@@ -25,7 +25,7 @@
 }
 
 /* The card clips to its header. Leave room inside it for two separate touch targets. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.card[data-files-upload-state="asking"] {
 		padding-block: var(--semantic-dimension-space-padding-medium);
 	}

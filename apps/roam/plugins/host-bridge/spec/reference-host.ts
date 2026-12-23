@@ -80,6 +80,10 @@ export class ReferenceHost {
 			case "route":
 			case "drag":
 			case "download":
+			case "haptic":
+			case "share":
+			case "keys":
+			case "composed":
 				return [];
 		}
 	}

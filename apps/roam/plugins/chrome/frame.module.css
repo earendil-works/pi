@@ -79,10 +79,18 @@
 	z-index: 1;
 	block-size: var(--titlebar-area-height, var(--semantic-dimension-size-top-navigation));
 	min-block-size: 44px;
-	margin-block-start: var(--titlebar-area-y, 0px);
+	margin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));
 	/* Physical sides: the area is the window's, whatever the page's writing direction. */
-	padding-right: max(var(--bar-padding), calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%)));
-	padding-left: max(var(--bar-padding), var(--titlebar-area-x, 0px));
+	padding-right: max(
+		var(--bar-padding),
+		var(--safe-area-inset-right, env(safe-area-inset-right, 0px)),
+		calc(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%))
+	);
+	padding-left: max(
+		var(--bar-padding),
+		var(--safe-area-inset-left, env(safe-area-inset-left, 0px)),
+		var(--titlebar-area-x, 0px)
+	);
 	border-block-end: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
 	background: var(--semantic-color-background-canvas);
 }
@@ -121,7 +129,7 @@
 .frame > header[data-top-bar="row"] {
 	--app-region: initial;
 	position: absolute;
-	inset-block-start: var(--titlebar-area-y, 0px);
+	inset-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));
 	left: var(--titlebar-area-x, 0px);
 	width: var(--titlebar-area-width, 100%);
 	block-size: var(--title-row-block-size);
@@ -150,6 +158,9 @@
 	flex-direction: column;
 	min-inline-size: 0;
 	min-block-size: 0;
+	/* Clear of a phone's camera on its side, an app's content too: its canvas reaches the edge behind it. */
+	padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+	padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
 	overflow: auto;
 }
 
@@ -166,13 +177,13 @@
 }
 
 .frame[data-area="page"] > .main {
-	margin-block-start: var(--titlebar-area-y, 0px);
+	margin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));
 	overflow: clip;
 }
 
 /* Under the row an app shares: the main area from the area's top, as a whole-page view's, the app's top in the row. */
 .frame[data-bar="row"] > .main {
-	margin-block-start: var(--titlebar-area-y, 0px);
+	margin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));
 }
 
 /* Each block padding no more than a quarter of the height left below the bar: a padding never shrinks, and in a short
@@ -186,7 +197,7 @@
 			var(--semantic-dimension-space-padding-x-large),
 			(
 				var(--frame-block-size) -
-				var(--titlebar-area-y, 0px) -
+				var(--titlebar-area-y, env(safe-area-inset-top, 0px)) -
 				max(
 					var(--semantic-dimension-size-x-large),
 					var(--titlebar-area-height, var(--semantic-dimension-size-top-navigation))
@@ -195,7 +206,14 @@
 			4
 		)
 	);
-	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	padding-left: max(
+		var(--semantic-dimension-space-padding-x-large),
+		var(--safe-area-inset-left, env(safe-area-inset-left, 0px))
+	);
+	padding-right: max(
+		var(--semantic-dimension-space-padding-x-large),
+		var(--safe-area-inset-right, env(safe-area-inset-right, 0px))
+	);
 }
 
 /*

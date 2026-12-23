@@ -15,6 +15,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { NATIVE_HOST_MESSAGES, NATIVE_PAGE_MESSAGES, nativeHostFault, nativePageFault } from "./native.ts";
 import { CAPABILITIES_MAX, CAPABILITY_NAME_MAX, codePointsEnd, inThisVersion, VERSION } from "./wire.ts";
 
 /** Any length or position: bounded, so a value no window has (and `Infinity`) is malformed. */
@@ -99,8 +100,8 @@ export const RouteEntry = union([lit("push"), lit("replace")]);
 /** How a move changed the page's history. */
 export type RouteEntry = Static<typeof RouteEntry>;
 
-/** The capabilities this page speaks (a host may name others: the page ignores them). */
-export type Capability = "pointer" | "route" | "signIn" | "fileDrag";
+/** The capabilities this page speaks (a host may name others: the page ignores them); a phone app's from `haptic` on. */
+export type Capability = "pointer" | "route" | "signIn" | "fileDrag" | "haptic" | "share" | "keys" | "compose";
 
 /** The most files one drag offers the host. */
 export const DRAG_FILES_MAX = 100;
@@ -123,7 +124,9 @@ const URL_MAX = 8_192;
  * numbered `ask`; capability `pointer`), the route to show, in a new history entry or the current one (`navigate`;
  * capability `route`), a question for the download address of file `file` of the page's latest drag (`download`,
  * numbered `ask`; capability `fileDrag`), or where the page's own drag the host carries is over the page (`over`, at
- * `at`, or `null`: it left) and dropped on it (`drop`, at `at`; capability `fileDrag`).
+ * `at`, or `null`: it left) and dropped on it (`drop`, at `at`; capability `fileDrag`). A phone app's are
+ * `NATIVE_HOST_MESSAGES`: the key tapped (`key`), what was shared into the app (`compose`),
+ * and what the person discarded of it (`discard`).
  */
 export const HostMessage = union([
 	obj({
@@ -139,6 +142,7 @@ export const HostMessage = union([
 	obj({ kind: lit("download"), version: lit(VERSION), ask: Sequence, file: FileId }),
 	obj({ kind: lit("over"), version: lit(VERSION), at: union([Point, nul()]) }),
 	obj({ kind: lit("drop"), version: lit(VERSION), at: Point }),
+	...NATIVE_HOST_MESSAGES,
 ]);
 
 /** The host's message to the page. */
@@ -152,7 +156,8 @@ export type HostMessage = Static<typeof HostMessage>;
  * entry (capability `route`); `signedOut`, the page has no sign-in, numbered as the host `hello` it answers, which a
  * host takes as it takes `ready` (capability `signIn`); `drag`, the drag starting in the document carries `files`, each
  * by its id and name (capability `fileDrag`); `download`, the answer to the host's `download` numbered `ask`: the
- * file's single-use download address on the page's origin, or `null` (capability `fileDrag`).
+ * file's single-use download address on the page's origin, or `null` (capability `fileDrag`). To a phone app
+ * `NATIVE_PAGE_MESSAGES`: `haptic`, `share`, `keys`, and `composed`, the answer to `compose`.
  */
 export const PageMessage = union([
 	obj({ kind: lit("hello"), version: lit(VERSION), appearance: Appearance }),
@@ -179,6 +184,7 @@ export const PageMessage = union([
 		ask: Sequence,
 		url: union([str({ min: 1, max: URL_MAX }), nul()]),
 	}),
+	...NATIVE_PAGE_MESSAGES,
 ]);
 
 /** The page's message to the host. */
@@ -204,19 +210,39 @@ const HOST_KINDS: ReadonlySet<string> = new Set<HostMessage["kind"]>([
 	"download",
 	"over",
 	"drop",
+	"key",
+	"compose",
+	"discard",
 ]);
 
 /**
- * How the page takes `value`, whatever its host sent (a trust boundary): its shape, and then the values' region ids,
- * unique within one message, which a schema cannot say.
+ * How the page takes `value`, whatever its host sent (a trust boundary): its shape, and then what a schema cannot say:
+ * the values' region ids unique within one message, a phone app's messages' limits (`nativeHostFault`).
  */
 export function readHostMessage(value: unknown): Reading<HostMessage> {
 	const reading = read<HostMessage>(value, HOST_KINDS, HostMessage);
 	if (reading.kind !== "take") return reading;
 	const message = reading.message;
-	if (message.kind !== "hello" && message.kind !== "values") return reading;
-	const repeated = repeatedRegion(message.values);
-	return repeated === undefined ? reading : { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+	switch (message.kind) {
+		case "hello":
+		case "values": {
+			const repeated = repeatedRegion(message.values);
+			return repeated === undefined
+				? reading
+				: { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+		}
+		case "key":
+		case "compose":
+		case "discard":
+			return fitting(reading, nativeHostFault(message));
+		default:
+			return reading;
+	}
+}
+
+/** `reading`, or its report when its message still has a `fault`. */
+function fitting<T>(reading: Reading<T>, fault: string | undefined): Reading<T> {
+	return fault === undefined ? reading : { kind: "report", why: fault };
 }
 
 /** The first region id `values` names twice, or `undefined` when each is named once. */
@@ -240,6 +266,10 @@ const PAGE_KINDS: ReadonlySet<string> = new Set<PageMessage["kind"]>([
 	"signedOut",
 	"drag",
 	"download",
+	"haptic",
+	"share",
+	"keys",
+	"composed",
 ]);
 
 /** How a host takes `value`, whatever the page sent (a trust boundary; hosts in other languages follow it). */
@@ -250,7 +280,16 @@ export function readPageMessage(value: unknown): Reading<PageMessage> {
 		if (typeof hello === "object" && hello?.kind === "hello" && Number.isSafeInteger(hello.version))
 			return { kind: "foreign", version: hello.version as number };
 	}
-	return read(value, PAGE_KINDS, PageMessage);
+	const reading = read<PageMessage>(value, PAGE_KINDS, PageMessage);
+	if (reading.kind !== "take") return reading;
+	const message = reading.message;
+	switch (message.kind) {
+		case "share":
+		case "keys":
+			return fitting(reading, nativePageFault(message));
+		default:
+			return reading;
+	}
 }
 
 /** A message ignored quietly. */

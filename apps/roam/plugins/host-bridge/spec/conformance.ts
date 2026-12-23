@@ -383,6 +383,126 @@ export const PAGE_MESSAGES: readonly MessageCase[] = [
 ];
 
 /**
+ * How the page takes what a phone app sends (`native.ts`), apart from `HOST_MESSAGES`: a host that names none of these
+ * capabilities never sends them.
+ */
+export const NATIVE_HOST_CASES: readonly MessageCase[] = [
+	{ name: "key", message: { kind: "key", version: 1, id: "esc" }, expect: "take" },
+	{ name: "key without an id", message: { kind: "key", version: 1 }, expect: "report" },
+	{ name: "key of an empty id", message: { kind: "key", version: 1, id: "" }, expect: "report" },
+	{
+		name: "compose, a text",
+		message: { kind: "compose", version: 1, id: "share-1", text: "Look at this" },
+		expect: "take",
+	},
+	{
+		name: "compose, a file",
+		message: {
+			kind: "compose",
+			version: 1,
+			id: "share-2",
+			files: [{ name: "note.txt", type: "text/plain", data: "aGk=" }],
+		},
+		expect: "take",
+	},
+	{
+		name: "compose, an empty file of no known type",
+		message: { kind: "compose", version: 1, id: "share-2", files: [{ name: "empty", type: "", data: "" }] },
+		expect: "take",
+	},
+	{ name: "compose of nothing", message: { kind: "compose", version: 1, id: "share-3" }, expect: "report" },
+	{
+		name: "compose of no files",
+		message: { kind: "compose", version: 1, id: "share-3", files: [] },
+		expect: "report",
+	},
+	{ name: "discard", message: { kind: "discard", version: 1, id: "share-1" }, expect: "take" },
+	{ name: "discard without an id", message: { kind: "discard", version: 1 }, expect: "report" },
+	{
+		name: "discard of an id over 64 characters",
+		message: { kind: "discard", version: 1, id: "a".repeat(65) },
+		expect: "report",
+	},
+	{ name: "compose without an id", message: { kind: "compose", version: 1, text: "a" }, expect: "report" },
+	{
+		name: "compose of an id over 64 characters",
+		message: { kind: "compose", version: 1, id: "a".repeat(65), text: "a" },
+		expect: "report",
+	},
+	{
+		name: "compose of a file with a path for a name",
+		message: { kind: "compose", version: 1, id: "share-4", files: [{ name: "../a", type: "", data: "" }] },
+		expect: "report",
+	},
+	{
+		name: "compose of a file that isn't base64",
+		message: { kind: "compose", version: 1, id: "share-4", files: [{ name: "a", type: "", data: "a b" }] },
+		expect: "report",
+	},
+];
+
+/** How a phone app takes what the page asks of its device (`native.ts`), apart from `PAGE_MESSAGES` for the same reason. */
+export const NATIVE_PAGE_CASES: readonly MessageCase[] = [
+	...["selection", "light", "medium", "heavy", "success", "warning", "error"].map(
+		(style): MessageCase => ({
+			name: `haptic, ${style}`,
+			message: { kind: "haptic", version: 1, style },
+			expect: "take",
+		}),
+	),
+	{ name: "haptic of another style", message: { kind: "haptic", version: 1, style: "soft" }, expect: "report" },
+	{
+		name: "share, an address",
+		message: { kind: "share", version: 1, title: "Fix the login", url: "https://pi.example/at/w/1" },
+		expect: "take",
+	},
+	{ name: "share, a text", message: { kind: "share", version: 1, text: "Done" }, expect: "take" },
+	{ name: "share of a title alone", message: { kind: "share", version: 1, title: "a" }, expect: "report" },
+	{
+		name: "share of a file's address",
+		message: { kind: "share", version: 1, url: "file:///etc/hosts" },
+		expect: "report",
+	},
+	{ name: "keys, no row", message: { kind: "keys", version: 1, items: null }, expect: "take" },
+	{
+		name: "keys",
+		message: {
+			kind: "keys",
+			version: 1,
+			items: [
+				{ id: "ctrl", label: "Ctrl", pressed: true },
+				{ id: "left", label: "Left", symbol: "arrow.left", repeats: true },
+			],
+		},
+		expect: "take",
+	},
+	{ name: "keys, an empty row", message: { kind: "keys", version: 1, items: [] }, expect: "report" },
+	{
+		name: "17 keys",
+		message: {
+			kind: "keys",
+			version: 1,
+			items: Array.from({ length: 17 }, (_, at) => ({ id: `k${at}`, label: "k" })),
+		},
+		expect: "report",
+	},
+	{
+		name: "keys of one id twice",
+		message: {
+			kind: "keys",
+			version: 1,
+			items: [
+				{ id: "a", label: "a" },
+				{ id: "a", label: "b" },
+			],
+		},
+		expect: "report",
+	},
+	{ name: "composed", message: { kind: "composed", version: 1, id: "share-1" }, expect: "take" },
+	{ name: "composed without an id", message: { kind: "composed", version: 1 }, expect: "report" },
+];
+
+/**
  * Route keys and whether they are the page's own (`isRouteKey`): the rule both sides check `route` and `navigate`
  * with; the shape's checks (a key of 1 to 2,048 characters) come first.
  */

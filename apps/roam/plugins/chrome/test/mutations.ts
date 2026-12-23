@@ -625,10 +625,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1311 polish: the page has one viewport media query, made at its first use",
 		file: "src/api/v1/web/viewport.ts",
-		find: "\tquery ??= matchMedia(NARROW);\n\treturn query;",
-		replace: "\treturn matchMedia(NARROW);",
+		find: "\tquery ??= matchMedia(PHONE);\n\treturn query;",
+		replace: "\treturn matchMedia(PHONE);",
 		tests: ["test/viewport.test.ts"],
 		fails: "one query, made once",
+	},
+	{
+		rule: "a phone keeps its form however it is held",
+		file: "src/api/v1/web/viewport.ts",
+		find: " or ((pointer: coarse) and ((device-width < 600px) or (device-height < 600px)))",
+		replace: "",
+		tests: ["test/viewport.test.ts"],
+		fails: "a phone held sideways",
+	},
+	{
+		rule: "the page's stylesheets follow the form as its components do",
+		file: "src/api/v1/web/viewport.ts",
+		find: 'list.addEventListener("change", mark);',
+		replace: "",
+		tests: ["test/viewport.test.ts"],
+		fails: "a narrow desktop window",
 	},
 	{
 		rule: "ERNDL-1550 the page's apps list every app in plugin order",
@@ -737,8 +753,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the frame: the main area scrolls",
 		file: `${C}/frame.module.css`,
-		find: "\tmin-block-size: 0;\n\toverflow: auto;\n}",
-		replace: "}",
+		find: "env(safe-area-inset-right, 0px));\n\toverflow: auto;\n}",
+		replace: "env(safe-area-inset-right, 0px));\n}",
 		tests: [`${C}/test/frame-scroll.test.ts`],
 		fails: "the main area runs from the bar's end to the window's",
 	},
@@ -761,8 +777,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the frame: a whole-page view's area does not scroll",
 		file: `${C}/frame.module.css`,
-		find: "\tmargin-block-start: var(--titlebar-area-y, 0px);\n\toverflow: clip;\n",
-		replace: "\tmargin-block-start: var(--titlebar-area-y, 0px);\n",
+		find: "\tmargin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));\n\toverflow: clip;\n",
+		replace: "\tmargin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));\n",
 		tests: [`${C}/test/frame-scroll.test.ts`],
 		fails: "neither the whole-page view's area nor the document scrolls",
 	},
@@ -1455,7 +1471,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the frame: the main area's padding no more than the space below the bar",
 		file: `${C}/frame.module.css`,
-		find: "\tpadding-block: max(\n\t\t0px,\n\t\tmin(\n\t\t\tvar(--semantic-dimension-space-padding-x-large),\n\t\t\t(\n\t\t\t\tvar(--frame-block-size) -\n\t\t\t\tvar(--titlebar-area-y, 0px) -\n\t\t\t\tmax(\n\t\t\t\t\tvar(--semantic-dimension-size-x-large),\n\t\t\t\t\tvar(--titlebar-area-height, var(--semantic-dimension-size-top-navigation))\n\t\t\t\t)\n\t\t\t) /\n\t\t\t4\n\t\t)\n\t);\n",
+		find: "\tpadding-block: max(\n\t\t0px,\n\t\tmin(\n\t\t\tvar(--semantic-dimension-space-padding-x-large),\n\t\t\t(\n\t\t\t\tvar(--frame-block-size) -\n\t\t\t\tvar(--titlebar-area-y, env(safe-area-inset-top, 0px)) -\n\t\t\t\tmax(\n\t\t\t\t\tvar(--semantic-dimension-size-x-large),\n\t\t\t\t\tvar(--titlebar-area-height, var(--semantic-dimension-size-top-navigation))\n\t\t\t\t)\n\t\t\t) /\n\t\t\t4\n\t\t)\n\t);\n",
 		replace: "\tpadding-block: var(--semantic-dimension-space-padding-x-large);\n",
 		tests: [`${C}/test/frame-scroll-window.test.ts`],
 		fails: "the main area ends at the window's end: in a browser",
@@ -1471,7 +1487,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1186 the frame: the main area's padding counts the titlebar area's top",
 		file: `${C}/frame.module.css`,
-		find: "\t\t\t\tvar(--titlebar-area-y, 0px) -\n",
+		find: "\t\t\t\tvar(--titlebar-area-y, env(safe-area-inset-top, 0px)) -\n",
 		replace: "",
 		tests: [`${C}/test/frame-scroll-window.test.ts`],
 		fails: "the main area ends at the window's end: below an opaque full-screen bar",
@@ -1487,7 +1503,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 the bar: starts at the titlebar area's top, the main area below it",
 		file: `${C}/frame.module.css`,
-		find: "\tmargin-block-start: var(--titlebar-area-y, 0px);\n\t/* Physical sides",
+		find: "\tmargin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));\n\t/* Physical sides",
 		replace: "\t/* Physical sides",
 		tests: [`${C}/test/frame.test.ts`],
 	},
@@ -1515,15 +1531,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 the bar: its content before the area's end",
 		file: `${C}/frame.module.css`,
-		find: "\tpadding-right: max(",
-		replace: "\tpadding-right: min(",
+		find: "\tpadding-right: max(\n\t\tvar(--bar-padding),",
+		replace: "\tpadding-right: min(\n\t\tvar(--bar-padding),",
 		tests: [`${C}/test/frame.test.ts`],
 	},
 	{
 		rule: "ERNDL-1209 the bar: its content after the area's start",
 		file: `${C}/frame.module.css`,
-		find: "\tpadding-left: max(var(--bar-padding), var(--titlebar-area-x, 0px));",
-		replace: "\tpadding-left: var(--bar-padding);",
+		find: "env(safe-area-inset-left, 0px)),\n\t\tvar(--titlebar-area-x, 0px)\n",
+		replace: "env(safe-area-inset-left, 0px))\n",
 		tests: [`${C}/test/frame.test.ts`],
 	},
 	{
@@ -1658,14 +1674,14 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 a whole-page view: its area at the titlebar area's top",
 		file: `${C}/frame.module.css`,
-		find: '.frame[data-area="page"] > .main {\n\tmargin-block-start: var(--titlebar-area-y, 0px);\n\toverflow: clip;\n}\n',
+		find: '.frame[data-area="page"] > .main {\n\tmargin-block-start: var(--titlebar-area-y, env(safe-area-inset-top, 0px));\n\toverflow: clip;\n}\n',
 		replace: '.frame[data-area="page"] > .main {\n\toverflow: clip;\n}\n',
 		tests: [`${C}/test/frame.test.ts`],
 	},
 	{
 		rule: "ERNDL-1209 the corner button: at the titlebar area's top",
 		file: `${C}/corner-button.module.css`,
-		find: "\ttop: calc(var(--titlebar-area-y, 0px) + var(--semantic-dimension-space-padding-medium));",
+		find: "\ttop: calc(var(--titlebar-area-y, env(safe-area-inset-top, 0px)) + var(--semantic-dimension-space-padding-medium));",
 		replace: "\ttop: var(--semantic-dimension-space-padding-medium);",
 		tests: [`${C}/test/corner-button.test.ts`],
 	},
@@ -1686,7 +1702,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1209 a sheet's drawer: out of the top inset",
 		file: "plugins/things/sheet-frame.module.css",
-		find: "\tinset-block-start: max(\n\t\tvar(--safe-area-inset-top, 0px),\n",
+		find: "\tinset-block-start: max(\n\t\tvar(--safe-area-inset-top, env(safe-area-inset-top, 0px)),\n",
 		replace: "\tinset-block-start: max(\n",
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
@@ -1694,9 +1710,9 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "ERNDL-1209 a sheet's drawer: out of the titlebar area",
 		file: "plugins/things/sheet-frame.module.css",
 		find:
-			"\t\tvar(--safe-area-inset-top, 0px),\n" +
+			"\t\tvar(--safe-area-inset-top, env(safe-area-inset-top, 0px)),\n" +
 			"\t\tcalc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))\n",
-		replace: "\t\tvar(--safe-area-inset-top, 0px)\n",
+		replace: "\t\tvar(--safe-area-inset-top, env(safe-area-inset-top, 0px))\n",
 		tests: [`${C}/test/page-sheets.test.ts`],
 	},
 	{

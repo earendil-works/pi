@@ -198,6 +198,7 @@ export const catalog = {
 		qrCodeLabel: "Der Einladungslink als QR-Code",
 		share: "Teilen",
 		copyLink: "Link kopieren",
+		sendLink: "Link senden…",
 		shareCommand: "Teilen…",
 		copyInviteLink: "Einladungslink kopieren…",
 		inviteAs: "Einladungslink kopieren mit Rolle",

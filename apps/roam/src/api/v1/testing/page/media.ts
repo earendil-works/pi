@@ -1,5 +1,5 @@
 // The page stand-ins' media queries (`matchMedia`, which jsdom lacks), from the stand-in's viewport and colour scheme.
-// One for the process, as the page's own narrow query is (`useNarrowViewport` makes its list once per process): the
+// One for the process, as the page's own query for its form is (`useNarrowViewport` makes its list once per process): the
 // lists listened to are kept while they have listeners, so a page stand-in's change reaches a list an earlier one made;
 // a page stand-in's end lets go of every listener.
 
@@ -101,15 +101,37 @@ export class StandInMediaList {
 /** Pixels per `rem`: the browser's default root font size. */
 const REM = 16;
 
-/** Whether `query` (conditions joined by `and`) matches in `state`. */
+/** Whether `query` matches in `state`: conditions joined by `and`, or by `or`, any of them a group in parentheses. */
 function answers(query: string, state: MediaState): boolean {
-	return query.split(/\s+and\s+/).every((condition) => holds(condition.trim(), state));
+	const text = query.trim();
+	const either = parts(text, " or ");
+	if (either.length > 1) return either.some((part) => answers(part, state));
+	const all = parts(text, " and ");
+	if (all.length > 1) return all.every((part) => answers(part, state));
+	return text.startsWith("((") ? answers(text.slice(1, -1), state) : holds(text, state);
 }
 
-/** Whether one parenthesized condition holds in `state`. */
+/** `text` cut at each `joint` that stands outside parentheses. */
+function parts(text: string, joint: string): string[] {
+	const found: string[] = [];
+	let from = 0;
+	let depth = 0;
+	for (let at = 0; at < text.length; at++) {
+		if (text[at] === "(") depth++;
+		else if (text[at] === ")") depth--;
+		else if (depth === 0 && text.startsWith(joint, at)) {
+			found.push(text.slice(from, at));
+			from = at + joint.length;
+		}
+	}
+	return [...found, text.slice(from)];
+}
+
+/** Whether one parenthesized condition holds in `state` (the screen a phone's page fills, so its size the viewport's). */
 function holds(condition: string, { viewport, colorScheme }: MediaState): boolean {
-	const range = /^\(\s*width\s*(<=|>=|<|>)\s*([\d.]+)(px|rem)\s*\)$/.exec(condition);
-	if (range !== null) return compared(viewport.width, range[1]!, length(range[2]!, range[3]!));
+	const range = /^\(\s*(?:device-)?(width|height)\s*(<=|>=|<|>)\s*([\d.]+)(px|rem)\s*\)$/.exec(condition);
+	if (range !== null)
+		return compared(range[1] === "width" ? viewport.width : viewport.height, range[2]!, length(range[3]!, range[4]!));
 	const feature = /^\(\s*([a-z-]+)\s*:\s*([a-z\d.-]+?)(px|rem)?\s*\)$/.exec(condition);
 	if (feature === null) return false;
 	const [, name, value, unit] = feature;
@@ -134,16 +156,16 @@ function length(value: string, unit: string): number {
 	return Number(value) * (unit === "rem" ? REM : 1);
 }
 
-/** `width` against `bound` by `op`. */
-function compared(width: number, op: string, bound: number): boolean {
+/** `side` against `bound` by `op`. */
+function compared(side: number, op: string, bound: number): boolean {
 	switch (op) {
 		case "<":
-			return width < bound;
+			return side < bound;
 		case "<=":
-			return width <= bound;
+			return side <= bound;
 		case ">":
-			return width > bound;
+			return side > bound;
 		default:
-			return width >= bound;
+			return side >= bound;
 	}
 }

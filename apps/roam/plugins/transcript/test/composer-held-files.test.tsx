@@ -93,18 +93,25 @@ describe("a composer outside a session holding files", () => {
 		probe = attachStandIn();
 		sent.length = 0;
 		host = async (send) => send.handOver?.(sessionOf(MADE));
-		page = await pageStandIns(
+		page = await opened();
+	});
+
+	/** A page as Anna with the case's `attach` part, its storage seeded with `storage`. */
+	async function opened(storage: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
+		const made = await pageStandIns(
 			{
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				as: { person: anna, name: "Anna" },
 				builtIns: ["things", "preferences", "transcript"],
 				facets: [{ name: "attach-probe", facet: PROBE }],
+				storage,
 			},
 			context,
 		);
 		// jsdom has no animations; the composer's scroller asks for them.
 		Element.prototype.getAnimations = () => [];
-	});
+		return made;
+	}
 
 	/**
 	 * Renders the composer, beside the page's hold of the handed sends with `hold` (a send handed over then goes on into
@@ -158,6 +165,39 @@ describe("a composer outside a session holding files", () => {
 		const leftOut = await present("[data-upload-left-out]");
 		assert.match(leftOut.textContent ?? "", /big\.zip is larger than 25 MB/);
 		assert.deepEqual(probe.uploaded, [], "nothing uploaded before a send");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("takes a share once: after a page load its repeat only tells the app, its words there, its files gone", async () => {
+		let told = 0;
+		const share = {
+			id: "share-1",
+			text: "What is this?",
+			files: [new File(["a"], "a.txt")],
+			taken: () => {
+				told++;
+			},
+		};
+		const take = async () => {
+			await waitFor(() => {
+				assert.ok(handle.current?.attach !== undefined, "the composer attaches");
+				assert.ok(handle.current.takeShared !== undefined, "the stored draft can be read");
+			});
+			handle.current!.takeShared!(share);
+		};
+		await open(true);
+		await take();
+		await present('[data-message] [data-chip-kind="upload"]');
+		assert.equal(told, 1);
+		const storage = Object.fromEntries(Object.entries(localStorage));
+		await page.close(context);
+		page = await opened(storage);
+		await open(true);
+		await waitFor(() => assert.match(field().textContent ?? "", /What is this\?/));
+		await take();
+		assert.equal(told, 2, "told again");
+		assert.equal(field().textContent?.split("What is this?").length, 2, "its words once");
+		assert.equal(document.querySelector('[data-message] [data-chip-kind="upload"]'), null);
 		assert.deepEqual(page.errors, []);
 	});
 

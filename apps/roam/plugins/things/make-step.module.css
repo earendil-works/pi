@@ -166,7 +166,7 @@
 	font: var(--semantic-typography-heading-app-6);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.back > button {
 		min-inline-size: var(--semantic-dimension-size-x-large);
 		min-block-size: var(--semantic-dimension-size-x-large);

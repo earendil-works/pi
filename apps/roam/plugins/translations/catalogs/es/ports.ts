@@ -52,6 +52,7 @@ export const catalog = {
 		open: "Abrir",
 		openInNewTab: "Abrir en una pestaña nueva",
 		copyLink: "Copiar enlace",
+		shareLink: "Compartir",
 		copyPublicLink: "Copiar enlace público",
 		copied: "Copiado",
 		copyFailed: "No se pudo copiar. Vuelve a intentarlo o cópialo a mano.",

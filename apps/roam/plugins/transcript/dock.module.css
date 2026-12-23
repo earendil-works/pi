@@ -52,3 +52,13 @@
 		padding-block-end: 0;
 	}
 }
+
+/* A phone held sideways with its keyboard up: no room but the field's (`composer.module.css`). */
+:where(:root[data-phone]) {
+	@media (height < 16rem) and (pointer: coarse) {
+		.dock {
+			gap: 0;
+			padding-block-end: 0;
+		}
+	}
+}

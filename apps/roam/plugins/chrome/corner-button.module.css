@@ -8,7 +8,7 @@
 .corner {
 	position: fixed;
 	/* Physical sides, as the bar's: the area is the window's. */
-	top: calc(var(--titlebar-area-y, 0px) + var(--semantic-dimension-space-padding-medium));
+	top: calc(var(--titlebar-area-y, env(safe-area-inset-top, 0px)) + var(--semantic-dimension-space-padding-medium));
 	right: calc(
 		var(--semantic-dimension-space-padding-medium) +
 		100% -

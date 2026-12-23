@@ -741,6 +741,48 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await read(w, `document.querySelector("[data-probe-page]").style.height = ""`);
 			});
 
+			// WebKit sends the scroll event of a clamp to the shorter end only at the next frame. Content that grew again by
+			// then makes the clamp look like a move up, away from the end.
+			it("follows its end where the content got shorter and grew again before the clamp's scroll event", async () => {
+				await w.show(deploy);
+				await w.shows("[data-transcript-answer]");
+				const list = `document.querySelector("[data-transcript-scroller]").parentElement`;
+				const room = (px: number) => `${list}.style.setProperty("--transcript-dock-overlap", "${px}px")`;
+				const below = async (said: string) => {
+					await frames(w.page.browser, 5);
+					const now = await scrolled(w.page.browser);
+					assert.equal(
+						now.atEnd,
+						true,
+						`${said}: the end ${now.height - now.top - now.client} px below the viewport`,
+					);
+				};
+				try {
+					await read(w, room(40));
+					await below("settled");
+					const clamped = await read<number>(
+						w,
+						`(() => {
+							const s = document.querySelector("[data-transcript-scroller]");
+							const before = s.scrollTop;
+							${room(30)};
+							const moved = before - s.scrollTop;
+							${room(80)};
+							// WebKit's order: the clamp's event before the resize observer (Chromium: after it).
+							s.dispatchEvent(new Event("scroll"));
+							return moved;
+						})()`,
+					);
+					assert.equal(clamped, 10, "the browser clamped the list to the shorter end");
+					await below("grown again");
+					await read(w, `document.querySelector("[data-probe-page]").style.height = "240px"`);
+					await below("the pane made shorter");
+				} finally {
+					await read(w, `document.querySelector("[data-probe-page]").style.height = ""`);
+					await read(w, `${list}.style.removeProperty("--transcript-dock-overlap")`);
+				}
+			});
+
 			// Rail search's Back to an entry at the end (coding's `rail-search.test.ts`): the Share line came into the dock
 			// after the list settled at its end, and its room at the end (`--transcript-dock-overlap`, the rows box's
 			// padding) grew the content with no size change of the rows box's content, which left the end 40 px below.

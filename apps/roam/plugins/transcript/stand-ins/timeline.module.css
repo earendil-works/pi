@@ -205,7 +205,7 @@
  * On a phone the step's width is its code's: what it opens to takes the whole width, under its icon too, so an open
  * step draws no line down its icon's column (it would cross what it opened to).
  */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.content {
 		padding-inline: 0;
 	}

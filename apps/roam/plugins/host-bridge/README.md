@@ -1,9 +1,10 @@
 # Desktop app bridge
 
 The page's side of the conversation with a host that shows a Pi's page and covers parts of it with its own controls:
-the macOS app, the Windows app and the Radius shell. The host says where its controls are and the page lays itself out
-around them, says when it is on screen so the host can uncover it, and tells its route, its theme and the files a drag
-carries out. Nothing for agents; in a browser tab it does nothing.
+the macOS app, the Windows app, the iOS app and the Radius shell. The host says where its controls are and the page lays
+itself out around them, says when it is on screen so the host can uncover it, and tells its route, its theme and the
+files a drag carries out. For plugins it is the way to the device: haptics, the share sheet and keys over the keyboard.
+Nothing for agents; in a browser tab only its sharing works.
 
 ## What it adds
 
@@ -26,12 +27,16 @@ carries out. Nothing for agents; in a browser tab it does nothing.
   link opens".
 - **Files dragged out** (the apps): dragging a file's mention (its row in the Files pane, its chip) out of the page to
   the desktop or another app carries the file itself, downloaded once the drop asks for it.
+- **The device, for plugins** (proposed page API, `/v1/web/host-bridge`): `useHaptic`, `useShare`, `useKeyRow` (the row is the
+  focused field's), `useSharedIn`, and `useHostSupport(feature)`, which says whether a feature is the app's (`native`),
+  the browser's (`web`) or nowhere (`none`).
 
 ## For people
 
 Nothing to set: in the desktop apps and the Radius shell the page fits the window (the title bar beside the window's
 buttons, content clear of the safe areas), the macOS app's Back and Forward follow the page's history, and a file
 dragged out of Pi lands as the file. The app is told the theme you chose in your settings.
+What you share into the iOS app waits in a new session's composer until you send it.
 
 ## Rules
 
@@ -48,6 +53,6 @@ dragged out of Pi lands as the file. The app is told the theme you chose in your
 ## More
 
 The plugin's `spec/README.md` (the messages, the handshake, the capabilities `pointer`, `route`, `signIn` and
-`fileDrag`, the transports), `pi:page` ("Phone and desktop": the window's zones), `pi:target-api` ("16. Preferences":
+`fileDrag`, the native ones, the transports), `pi:page` ("Phone and desktop": the window's zones), `pi:target-api` ("16. Preferences":
 the theme). Related plugins: `pi.chrome` (required: the page's frame and its sign-in), `pi.mentions` (what a drag
 carries), `pi.files`, `pi.radius`.

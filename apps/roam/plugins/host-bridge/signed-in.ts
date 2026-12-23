@@ -3,6 +3,7 @@
 
 import { reportError } from "@earendil-works/pi-roam/v1";
 import { TitlebarControls } from "./controls.ts";
+import type { Device, DeviceMessage } from "./device.ts";
 import { FileDrag, type OfferedFile } from "./file-drag.ts";
 import { Handshake } from "./handshake.ts";
 import { OwnDrag } from "./own-drag.ts";
@@ -19,10 +20,9 @@ type HostHello = Extract<HostMessage, { readonly kind: "hello" }>;
 type HostValues = Extract<HostMessage, { readonly kind: "values" }>;
 
 /** A capability's message from the host. */
-type HostCapabilityMessage = Extract<
-	HostMessage,
-	{ readonly kind: "pointer" | "navigate" | "download" | "over" | "drop" }
->;
+type HostCapabilityMessage =
+	| Extract<HostMessage, { readonly kind: "pointer" | "navigate" | "download" | "over" | "drop" }>
+	| DeviceMessage;
 
 /** The signed-in page's bridge to its host over `transport`. */
 export class SignedInBridge {
@@ -37,13 +37,17 @@ export class SignedInBridge {
 	readonly #fileDrag: FileDrag;
 	/** The page's own drag the host carries, played over the page where the host says. */
 	readonly #ownDrag = new OwnDrag();
+	/** What plugins ask of a phone app's device, which outlives the bridge's visits. */
+	readonly #device: Device | undefined;
 
 	constructor(
 		transport: Transport,
 		layout: (base: string | null, left: number | null) => void,
 		appearance: Appearance,
+		device: Device | undefined,
 	) {
 		this.#layout = layout;
+		this.#device = device;
 		this.#controls = new TitlebarControls((ask, control) =>
 			this.#handshake.send({ kind: "pointer", version: VERSION, sequence: this.#handshake.sequence, ask, control }),
 		);
@@ -92,6 +96,7 @@ export class SignedInBridge {
 	/** The host's `hello`: its capabilities from now on, also when its values were stale. */
 	#hello(message: HostHello): void {
 		this.#capabilities = new Set(message.capabilities);
+		this.#device?.connect(this.#capabilities, (asked) => this.#handshake.send(asked));
 		// The host gives the pointer again after each `hello`: one that no longer names `pointer` gets no answer more,
 		// also not for a pointer that rests.
 		if (!this.#speaks("pointer")) this.#controls.stop();
@@ -129,6 +134,11 @@ export class SignedInBridge {
 				return;
 			case "drop":
 				this.#ownDrag.drop(message.at);
+				return;
+			case "key":
+			case "compose":
+			case "discard":
+				this.#device?.receive(message);
 		}
 	}
 
@@ -138,6 +148,7 @@ export class SignedInBridge {
 	 */
 	#ended(): void {
 		this.#capabilities = new Set();
+		this.#device?.disconnect();
 		this.#route?.stop();
 		this.#route = undefined;
 		this.#controls.stop();

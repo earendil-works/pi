@@ -577,7 +577,9 @@ left to keep them by.
   never had the file); a handed send under way when the transcript plugin's code is replaced comes back not sent, once
   its files settled (into the start screen's draft with those words while they were still held there). The notices and the waiting line are read from the draft's data by the
   running code, against its own jobs. Upload chips are never stored (`draft.ts`: while a draft holds one, the draft as
-  the composer holds it is page state beside the stored words), so a page load drops them.
+  the composer holds it is page state beside the stored words), so a page load drops them. What the person shared into
+  the phone app comes in by the proposed `ComposerHandle.takeShared`. While that draft keeps the words and their
+  share id together, a retry after reload acknowledges them without inserting them again.
 - `TranscriptColumn`: the conversation's column (`column.tsx`, `column.module.css`, Max's Transcript spec, "Column"),
   where the rows, the transcript's own lines and the dock stand, and what another plugin lines up with them (the coding
   app's start composer): at most 832px, padded 32px in a view wider than 42rem and 12px in a narrower one (a named

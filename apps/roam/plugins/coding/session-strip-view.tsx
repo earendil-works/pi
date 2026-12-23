@@ -6,6 +6,7 @@
 
 import { IconButton, Tabs } from "@earendil-works/elanor-react";
 import { CloseIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { useHaptic } from "@earendil-works/pi-roam/v1/web/host-bridge";
 import { type PaneId, PaneTabMenu } from "@earendil-works/pi-roam/v1/web/layout";
 import { useLayoutEffect, useRef } from "react";
 import { hasAddChoices } from "./add-view.tsx";
@@ -20,6 +21,7 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 	const [chat, ...views] = tabs.views;
 	const row = useTabScroll(views, tabs.shown, chat?.pane);
 	const canAdd = hasAddChoices(tabs);
+	const haptic = useHaptic();
 	if (chat === undefined || (views.length === 0 && !canAdd)) return null;
 	const tab = (view: SessionTab) => (
 		<span
@@ -34,7 +36,10 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 				onClick={(event) => {
 					// A second press on the selected tab can bring its close button back after scrolling.
 					if (view.shown) reveal(event.currentTarget.parentElement);
-					else tabs.show(view.pane);
+					else {
+						haptic("selection");
+						tabs.show(view.pane);
+					}
 				}}
 				onDoubleClick={() => tabs.keep(view.pane)}
 				title={view.title}

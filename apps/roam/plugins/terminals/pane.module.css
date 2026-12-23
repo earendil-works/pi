@@ -267,6 +267,12 @@
 	);
 }
 
+/* A phone's pane runs to the screen's edges (a desktop's keeps its view's inset): the line stands under the
+   switcher's icon. The sides a turned phone's camera takes are the main area's (chrome's frame.module.css). */
+.pane[data-narrow] .footer {
+	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
+}
+
 /* Elanor's text in the line's size and colour; the place cut with an ellipsis. */
 .footer .where {
 	min-inline-size: 0;
@@ -357,4 +363,15 @@
 	color: var(--semantic-color-text-negative);
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/* A phone held sideways with its keyboard up: some 70px are left under its bar, the terminal's rows alone (the condition
+ * of the composer's rule for it, `transcript/composer.module.css`). */
+:where(:root[data-phone]) {
+	@media (height < 16rem) and (pointer: coarse) {
+		.footer,
+		.switcher {
+			display: none;
+		}
+	}
 }

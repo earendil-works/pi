@@ -11,7 +11,7 @@
 }
 
 /* On a phone the pane's edge is the screen's: room enough at its sides is less. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.steps {
 		padding-inline: var(--semantic-dimension-space-padding-small);
 	}

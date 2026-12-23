@@ -9,6 +9,22 @@ const H = "plugins/host-bridge";
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "a share the person discarded in the app reaches no composer",
+		file: "plugins/host-bridge/device.ts",
+		find: "if (this.#shared.delete(message.id)) this.#changed();",
+		replace: "",
+		tests: ["plugins/host-bridge/test/device.test.ts"],
+		fails: "'a' !== 'b'",
+	},
+	{
+		rule: "an open completions list follows the app's insets",
+		file: "plugins/transcript/list-room.ts",
+		find: 'insets.observe(document.documentElement, { attributeFilter: ["style"] });',
+		replace: "",
+		tests: ["plugins/host-bridge/test/phone-app.test.ts"],
+		fails: "- 60)",
+	},
+	{
 		rule: "appearance changes are reported once in an answered visit",
 		file: `${H}/handshake.ts`,
 		find: "if (this.#appearance === this.#toldAppearance) return;",

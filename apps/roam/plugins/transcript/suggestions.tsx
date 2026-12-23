@@ -59,6 +59,7 @@ import type { Scopes } from "./chip-scopes.ts";
 import type { MessageChip } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { type ComposerPart, ComposerParts, type TextSourceProps } from "./contract.web.ts";
+import { useListRoom } from "./list-room.ts";
 import { messages } from "./messages.ts";
 import { namedAtSpace, namedBy, noneSeen, type Seen, seenWith, type TriggerText } from "./named-mention.ts";
 import { useTouch } from "./touch.ts";
@@ -325,6 +326,7 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 	const { insert } = Composer.useActions<MessageChip>();
 	const { match, shown, done, empty, error, onClosed } = props;
 	const touch = useTouch();
+	const room = useListRoom(touch);
 	const goInto = t("goInto");
 	// Words typed on after a trigger nobody picked from: no list unless something matches them. Elanor keeps an open
 	// list open, so with nothing found for this query none is rendered at all, nor the last list kept in its place.
@@ -357,7 +359,7 @@ const SuggestionsPopup = memo(function SuggestionsPopup(props: {
 		>
 			<Composer.SuggestionStatus />
 			<Composer.SuggestionPortal>
-				<Composer.SuggestionPositioner collisionAvoidance={ABOVE_OR_BELOW}>
+				<Composer.SuggestionPositioner collisionAvoidance={ABOVE_OR_BELOW} collisionPadding={room}>
 					<Composer.SuggestionPopup className={styles.suggestions} data-suggestions="">
 						<Composer.SuggestionList aria-label={t("suggestions")}>
 							{(shown?.lists ?? []).map((group) => (

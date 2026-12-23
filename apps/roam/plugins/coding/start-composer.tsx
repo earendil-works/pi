@@ -86,6 +86,7 @@ import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
 import { useRailRoot, useStartPlace } from "./rail-data.tsx";
 import { startedIn } from "./rail-folds.ts";
+import { useTakeShared } from "./shared-in.ts";
 import { type StartLocation, type StartPicks, StartWhere } from "./start-where.tsx";
 
 /**
@@ -247,8 +248,15 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	);
 	// Where the composer writes: the chosen place, its completions' files where the session would work there.
 	const writes = useMemo(() => ({ workspace: where }), [where]);
-	// The composer's handle, for files dropped anywhere on the block.
+	// The composer's handle, for files dropped anywhere on the block, and as state for what was shared into the app: a
+	// new handle comes once the stored draft can be read and once files can attach.
 	const composer = useRef<ComposerHandle>(null);
+	const [handle, setHandle] = useState<ComposerHandle | null>(null);
+	const onComposer = useCallback((next: ComposerHandle | null) => {
+		composer.current = next;
+		setHandle(next);
+	}, []);
+	useTakeShared(handle);
 	if (start.kind === "refused" && start.why === "role")
 		return (
 			<TranscriptColumn>
@@ -281,7 +289,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 						draft={`start/${place}`}
 						footer={footer}
 						location={shownFolder}
-						ref={composer}
+						ref={onComposer}
 						send={send}
 						where={writes}
 					/>

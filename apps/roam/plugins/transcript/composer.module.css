@@ -329,3 +329,32 @@
 	block-size: auto;
 	margin-inline-start: var(--semantic-dimension-space-gap-medium);
 }
+
+/*
+ * A phone held sideways with its keyboard up. An iPhone's keyboard leaves the page about 120px, of which the bar takes
+ * 52. A tablet's leaves 270 or more. CSS cannot name a media query, so `dock.module.css`, the coding app's
+ * `coding.module.css`, and the terminal's `pane.module.css` repeat this condition.
+ */
+:where(:root[data-phone]) {
+	@media (height < 16rem) and (pointer: coarse) {
+		.panel {
+			padding-block: var(--semantic-dimension-space-padding-xx-small);
+		}
+
+		.notices,
+		.below,
+		.panel [data-composer-footer] {
+			display: none;
+		}
+
+		.panel [data-composer-field] {
+			flex-direction: row;
+			align-items: flex-end;
+		}
+
+		/* The text's scroller, all the room its controls leave. */
+		.panel [data-composer-field] > :not(.controls) {
+			flex: 1;
+		}
+	}
+}

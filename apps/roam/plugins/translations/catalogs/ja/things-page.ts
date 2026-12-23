@@ -188,6 +188,7 @@ export const catalog = {
 		qrCodeLabel: "招待リンクのQRコード",
 		share: "共有",
 		copyLink: "リンクをコピー",
+		sendLink: "リンクを送信…",
 		shareCommand: "共有…",
 		copyInviteLink: "招待リンクをコピー…",
 		inviteAs: "次のロールで招待するリンクをコピー",

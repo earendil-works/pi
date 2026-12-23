@@ -22,7 +22,7 @@
 }
 
 /* Extend the phone's touch targets into the space above the heading. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.tabs {
 		--tab-start: var(--semantic-dimension-space-padding-xx-large);
 	}
@@ -259,19 +259,21 @@
 }
 
 /* Touch keeps the time and ⋯ side by side. Keep ⋯ visible while the desktop menu has focus. */
-@media (width >= 48rem) and (hover: hover) and (pointer: fine) {
-	.actions > * {
-		grid-area: 1 / 1;
-	}
+:where(:root:not([data-phone])) {
+	@media (hover: hover) and (pointer: fine) {
+		.actions > * {
+			grid-area: 1 / 1;
+		}
 
-	.more {
-		margin-inline-end: 0;
-	}
+		.more {
+			margin-inline-end: 0;
+		}
 
-	.item:not(:hover, :focus-within) .more:not([data-popup-open]),
-	.actions:has(.more[data-popup-open]) time,
-	.item:is(:hover, :focus-within) .actions:has(.more) time {
-		opacity: 0;
-		pointer-events: none;
+		.item:not(:hover, :focus-within) .more:not([data-popup-open]),
+		.actions:has(.more[data-popup-open]) time,
+		.item:is(:hover, :focus-within) .actions:has(.more) time {
+			opacity: 0;
+			pointer-events: none;
+		}
 	}
 }

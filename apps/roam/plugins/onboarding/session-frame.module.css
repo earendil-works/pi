@@ -84,7 +84,7 @@
 	}
 }
 
-@media (max-width: 47.99rem) {
+:where(:root[data-phone]) {
 	.session {
 		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)
 			var(--semantic-dimension-space-padding-medium);

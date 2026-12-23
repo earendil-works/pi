@@ -27,6 +27,7 @@ import {
 	useMessageText,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
+import { useHaptic } from "@earendil-works/pi-roam/v1/web/host-bridge";
 import { mayTakeFocus } from "@earendil-works/pi-roam/v1/web/kit";
 import { MentionTypes, pastedMentionParts } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
@@ -65,6 +66,7 @@ import {
 } from "./chips.tsx";
 import styles from "./composer.module.css";
 import { ComposerButtons, keepFocusOnControls } from "./composer-buttons.tsx";
+import { ComposerKeyRow } from "./composer-key-row.tsx";
 import { ChatMode, Queue, Send, SendOther, Stop } from "./composer-keys.ts";
 import {
 	type ComposerChat,
@@ -122,15 +124,17 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	useLayoutEffect(() => {
 		latest.current = { props, overlap, chatPending };
 	});
+	const haptic = useHaptic();
 	const stoppable = props.stop !== undefined;
 	const stop = useCallback(() => {
 		const { props, overlap } = latest.current;
 		const { stop } = props;
 		if (stop === undefined) return;
+		haptic("medium");
 		void overlap(stop).then((result) => {
 			if (result.kind === "failed") store.failed(result.error);
 		});
-	}, [store]);
+	}, [store, haptic]);
 	// Where a send outside a session goes on once its host handed it over: the page, so it goes on when the composer goes.
 	const host = useHost();
 	// The mention the text at the open trigger names: a send makes it a chip.
@@ -163,6 +167,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				if (touch) actions.current?.blur();
 				else actions.current?.focus({ at: "end" });
 			}
+			haptic("light");
 			actions.current?.clearHistory();
 			const sendNumber = store.sent();
 			uploads.dismissLeftOut();
@@ -215,7 +220,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 					sendOutside(sending.files);
 			}
 		},
-		[store, uploads, touch, t, host],
+		[store, uploads, touch, t, host, haptic],
 	);
 	// Elanor's `submit` calls `onSubmit` at once, or not at all. `to` left out: to whom chat mode says.
 	const sendAs = useCallback((whenBusy: WhenBusy, to?: SendTo) => {
@@ -285,6 +290,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// part loads stays as it was; one whose part left, or another plugin's in its place, retries nothing and says so.
 	// Held files never fail here: they upload in the session their send was handed over to.
 	const retry = useCallback(() => uploads.retry(report?.now ?? NOWHERE), [uploads, report]);
+	// The composer can know its person a tick before the draft's slot does.
+	const draftReady = useSyncExternalStore(store.subscribe, store.ready);
 	useImperativeHandle(
 		props.ref,
 		() => ({
@@ -307,8 +314,22 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				// As a message taken back: the caret at the end, but no focus on a touch screen (no keyboard unasked).
 				if (!touch) actions.current?.focus({ at: "end" });
 			},
+			takeShared: draftReady
+				? (shared) => {
+						const { id, text, files } = shared;
+						if (!store.hasShare(id)) {
+							const composer = actions.current;
+							if (composer === null || (files.length > 0 && !attachable)) return;
+							if (files.length > 0) composer.attach([...files]);
+							// `insert` edits the draft before it returns.
+							if (text !== "") store.takeShare(id, () => composer.insert(text, { space: true }));
+							focusText();
+						}
+						shared.taken();
+					}
+				: undefined,
 		}),
-		[attachable, focusText, store, touch],
+		[attachable, draftReady, focusText, store, touch],
 	);
 	// A queued message taken back to edit: the focus to the field's end, on a touch screen too, as the person asked to
 	// edit. The focus given back by a control of the transcript that went (a compaction's Cancel): at the caret, not on
@@ -350,9 +371,11 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 		() => belows && [...(parts?.values() ?? [])].some(({ value }) => value.slot === "below"),
 		[belows, parts],
 	);
+	// The field with its controls, for the key row over a phone's keyboard.
+	const group = useRef<HTMLDivElement>(null);
 	const field = useMemo(
 		() => (
-			<Composer.InputGroup data-composer-field="">
+			<Composer.InputGroup data-composer-field="" ref={group}>
 				<Composer.Prompt
 					aria-label={t("message")}
 					data-message=""
@@ -416,6 +439,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 						<UploadNotices focus={focusText} retry={retry} uploads={uploads} />
 					</Composer.Header>
 					{field}
+					<ComposerKeyRow field={group} stoppable={stoppable} />
 					{footed ? (
 						<Composer.Footer data-composer-footer="">
 							{footers ? <ComposerButtons slot="footer" where={where} /> : null}

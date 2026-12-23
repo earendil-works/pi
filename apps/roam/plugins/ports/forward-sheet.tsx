@@ -16,6 +16,7 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { useHostSupport, useShare } from "@earendil-works/pi-roam/v1/web/host-bridge";
 import type { RefObject } from "react";
 import type { Forward } from "./contract.ts";
 import type { Managed } from "./forwards-settings.tsx";
@@ -150,7 +151,7 @@ function ForwardDetails({
 	);
 }
 
-/** An address's row: Open and Copy link, or that it isn't known yet. */
+/** An address's row: Open and Copy link (in a phone app its share sheet, which copies too), or that it isn't known yet. */
 function Address({
 	label,
 	url,
@@ -161,6 +162,8 @@ function Address({
 	readonly which: "owner" | "public";
 }) {
 	const { t } = useMessages(messages);
+	const share = useShare();
+	const shares = useHostSupport("share") === "native";
 	if (url === null) return <ValueRow data={{ "data-ports-no-address": which }} label={label} value={t("noAddress")} />;
 	return (
 		<ValueRow
@@ -169,15 +172,21 @@ function Address({
 					<Link data-ports-open={which} href={url} rel="noopener noreferrer" target="_blank">
 						{t("open")}
 					</Link>
-					<CopyButton
-						aria-label={t("copyLink")}
-						copiedLabel={t("copied")}
-						errorLabel={t("copyFailed")}
-						data-ports-copy={which}
-						value={url}
-					>
-						{t("copyLink")}
-					</CopyButton>
+					{shares ? (
+						<Button data-ports-share={which} hierarchy="tertiary" onClick={() => void share({ url })}>
+							{t("shareLink")}
+						</Button>
+					) : (
+						<CopyButton
+							aria-label={t("copyLink")}
+							copiedLabel={t("copied")}
+							errorLabel={t("copyFailed")}
+							data-ports-copy={which}
+							value={url}
+						>
+							{t("copyLink")}
+						</CopyButton>
+					)}
 				</Stack>
 			}
 			label={label}

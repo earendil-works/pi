@@ -1,10 +1,12 @@
-// The keys a touch screen's keyboard lacks, under the terminal in two rows that fit a phone.
+// The keys a touch screen's keyboard lacks, under the terminal in two rows that fit a phone; in a phone app that draws
+// a row over its own keyboard (`useKeyRow`), there instead, while the terminal's field has the focus.
 // Every button keeps the focus (and the on-screen keyboard) in the terminal's field.
 
 import { Button } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import type { PointerEvent as ReactPointerEvent } from "react";
-import { useSyncExternalStore } from "react";
+import { type HostKey, useHostSupport, useKeyRow } from "@earendil-works/pi-roam/v1/web/host-bridge";
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import type { KeyInput } from "./ghostty.ts";
 import { messages } from "./messages.ts";
 import styles from "./terminal.module.css";
@@ -17,6 +19,8 @@ export type KeyRowProps = {
 	/** A key, with the sticky modifiers held. */
 	readonly onKey: (input: KeyInput) => void;
 	readonly onPaste: () => void;
+	/** What holds the terminal's field: the app's row shows while the focus is in it. */
+	readonly within: RefObject<HTMLElement | null>;
 };
 
 /** A key of the row: its message, the key it presses, and what it shows (`""`: its message). */
@@ -41,7 +45,50 @@ const ARROWS: readonly RowKey[] = [
 ];
 
 /** The key row (see the file's head). */
-export function KeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) {
+export function KeyRow(props: KeyRowProps) {
+	return useHostSupport("keys") === "native" ? <HostKeyRow {...props} /> : <PageKeyRow {...props} />;
+}
+
+/** The app's row over the keyboard: the page's keys, an arrow held repeating. */
+function HostKeyRow({ modifiers, onModifiers, onKey, onPaste, within }: KeyRowProps) {
+	const { t } = useMessages(messages);
+	const { ctrl, alt } = modifiers;
+	const keys = useMemo(
+		(): readonly HostKey[] => [
+			{ id: "Escape", label: t("esc") },
+			{ id: "Tab", label: t("tabKey") },
+			{ id: "ctrl", label: t("ctrl"), pressed: ctrl },
+			{ id: "alt", label: t("alt"), pressed: alt },
+			...ARROWS.map(
+				({ code, label }): HostKey => ({
+					id: code,
+					label: t(label),
+					symbol: `arrow.${label}`,
+					repeats: true,
+				}),
+			),
+			{ id: "paste", label: t("paste"), symbol: "doc.on.clipboard" },
+		],
+		[t, ctrl, alt],
+	);
+	useKeyRow(within, keys, (id) => {
+		switch (id) {
+			case "ctrl":
+				return onModifiers({ ctrl: !ctrl, alt });
+			case "alt":
+				return onModifiers({ ctrl, alt: !alt });
+			case "paste":
+				return onPaste();
+			default:
+				onKey({ code: id, key: id, ctrl, alt });
+				onModifiers(NONE);
+		}
+	});
+	return null;
+}
+
+/** The page's own two rows under the terminal. */
+function PageKeyRow({ modifiers, onModifiers, onKey, onPaste }: KeyRowProps) {
 	const { t } = useMessages(messages);
 	const { ctrl, alt } = modifiers;
 	const press = (key: RowKey) => (

@@ -1,8 +1,9 @@
 // The host bridge's page facet: starts the signed-in bridge at once, with the theme this browser saw last, and tells the
 // chrome that the host keeps the page's sign-in (every host signs the page in again once it shows signed out: the apps
 // with a fresh owner link, the Radius shell through its sign-in provider), so the page offers no Sign out. A browser tab
-// has no host. The bridge's object reads no other plugin's registry, so its handshake never waits on an optional
-// plugin: the mention files a drag offers come from a second object, through the bridge's own `DragMentions`.
+// has no host. It also serves the device to the plugins (`DeviceHosts`, `contract.web.ts`). The bridge's object reads no
+// other plugin's registry, so its handshake never waits on an optional plugin: the mention files a drag offers come from
+// a second object, through the bridge's own `DragMentions`.
 
 import { contribute, defineFacet, isChordError, type RegistryValue, type TableItem } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
@@ -15,6 +16,8 @@ import {
 	Theme,
 } from "@earendil-works/pi-roam/v1/web/chrome";
 import { type MentionTypeEntry, MentionTypes } from "@earendil-works/pi-roam/v1/web/mentions";
+import { Device } from "./device.ts";
+import { DeviceHosts } from "./device-host.ts";
 import { dragData, dragFiles } from "./drag-files.ts";
 import { DragMentions } from "./own.ts";
 import { hostBridgePlugin } from "./plugin.ts";
@@ -24,9 +27,17 @@ import { appChannel, hostTransport } from "./transport.ts";
 
 export default defineFacet((host) => {
 	host.serve(DragMentions, { compose: (table) => table[0]?.value });
+	host.serve(DeviceHosts, { compose: (table) => table[0]?.value });
 	contribute(host, hostBridgePlugin.id("page"), (self) => {
 		const linkBase = self.writable<string | null>(null);
 		self.contribute(LinkBase, linkBase);
+		// Also without a host: the browser has a share sheet.
+		const device = new Device();
+		self.contribute(DeviceHosts, device);
+		self.open(
+			async () => device.start(),
+			() => device.stop(),
+		);
 		const transport = hostTransport();
 		if (transport === undefined) return;
 		self.contribute(HostKeepsSignIn, true);
@@ -49,6 +60,8 @@ export default defineFacet((host) => {
 						rail.set(left);
 					},
 					rememberedTheme(),
+					// A cross-origin parent can speak the window protocol, but it is never a native device.
+					app ? device : undefined,
 				);
 			},
 			(bridge, reason) => {

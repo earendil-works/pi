@@ -4,6 +4,7 @@
 import { Composer, KeyboardKey, KeyboardShortcut } from "@earendil-works/elanor-react";
 import type { SendTo, WhenBusy } from "@earendil-works/pi-roam/v1/sessions";
 import { ContextMenu, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
+import { useHaptic } from "@earendil-works/pi-roam/v1/web/host-bridge";
 import { Fragment, useMemo, useRef } from "react";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
@@ -33,6 +34,7 @@ export function SendMenu({
 	const touch = useTouch();
 	const actions = Composer.useActions();
 	const opened = usePopup();
+	const haptic = useHaptic();
 	// Read in the same event as the change: the press a long press ends with must not send as well.
 	const open = useRef(false);
 	// The menu's popup, its change noted in `open` as it happens (the spread keeps the answer's link to its overlay).
@@ -41,10 +43,12 @@ export function SendMenu({
 			...opened,
 			onOpenChange: (next: boolean) => {
 				open.current = next;
+				// A long press opened it: felt under the finger that covers it.
+				if (next) haptic("medium");
 				opened.onOpenChange(next);
 			},
 		}),
-		[opened],
+		[opened, haptic],
 	);
 	const button = useRef<HTMLButtonElement>(null);
 	// Placed against Send, not the pointer (a context menu's default).

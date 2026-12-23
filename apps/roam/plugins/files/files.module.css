@@ -30,7 +30,7 @@
 }
 
 /* Give both menus their own touch target, including the space beside the icon. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.head [data-icon-button] {
 		min-inline-size: var(--semantic-dimension-size-x-large);
 		min-block-size: var(--semantic-dimension-size-x-large);
@@ -236,7 +236,7 @@
 	min-inline-size: var(--semantic-dimension-size-x-large);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.sheetFoot {
 		block-size: calc(var(--semantic-dimension-size-x-large) + var(--semantic-dimension-border-width-default));
 	}

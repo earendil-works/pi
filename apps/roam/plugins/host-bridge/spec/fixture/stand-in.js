@@ -2,6 +2,34 @@
 // biome-ignore-all lint: generated, from code linted where it is written (pi-schema, Chord, this plugin)
 "use strict";
 (() => {
+	// plugins/host-bridge/browser-share.ts
+	function shareData({ title, text, url }) {
+		const data = {};
+		if (title) data.title = title;
+		if (text) data.text = text;
+		if (url) data.url = url;
+		return data;
+	}
+	async function shareInBrowser(content) {
+		const data = shareData(content);
+		const copy = data.url ?? data.text;
+		if (!copy) return "failed";
+		if (typeof navigator.share === "function") {
+			try {
+				await navigator.share(data);
+				return "shared";
+			} catch (error) {
+				return error instanceof DOMException && error.name === "AbortError" ? "dismissed" : "failed";
+			}
+		}
+		try {
+			await navigator.clipboard.writeText(copy);
+			return "copied";
+		} catch {
+			return "failed";
+		}
+	}
+
 	// ../../packages/schema/src/builders.ts
 	function str(options = {}) {
 		return { type: "string", ...options };
@@ -11,6 +39,9 @@
 	}
 	function int(options = {}) {
 		return { type: "integer", ...options };
+	}
+	function bool(options = {}) {
+		return { type: "boolean", ...options };
 	}
 	function nul(options = {}) {
 		return { type: "null", ...options };
@@ -2236,6 +2267,9 @@
 	function int2(options = {}) {
 		return int({ ...limits(options, "minimum", "maximum"), ...defaultOf(options) });
 	}
+	function bool2(options = {}) {
+		return bool(defaultOf(options));
+	}
 	function defaultOf(options) {
 		return options.default === void 0 ? {} : { default: options.default };
 	}
@@ -2277,6 +2311,252 @@
 	// plugins/host-bridge/spec/fixture/shim-v1.ts
 	function reportError(what, error) {
 		console.error(`${what}: ${typeof error === "string" ? error : String(error)}`);
+	}
+
+	// plugins/host-bridge/spec/wire.ts
+	var VERSION = 1;
+	var CHANNEL = "pi-host";
+	var HOST_EVENT = "pi-host";
+	var HANDLER = "piHost";
+	var CAPABILITIES_MAX = 16;
+	var CAPABILITY_NAME_MAX = 64;
+	function inThisVersion(value) {
+		return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
+	}
+	function codePointsEnd(text, max) {
+		if (text.length <= max) return text.length;
+		let end = 0;
+		for (let count = 0; count < max && end < text.length; count++) {
+			const unit = text.charCodeAt(end);
+			const low = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
+			end += unit >= 55296 && unit <= 56319 && low >= 56320 && low <= 57343 ? 2 : 1;
+		}
+		return end;
+	}
+
+	// plugins/host-bridge/spec/native.ts
+	var HapticStyle = union2([
+		lit2("selection"),
+		lit2("light"),
+		lit2("medium"),
+		lit2("heavy"),
+		lit2("success"),
+		lit2("warning"),
+		lit2("error"),
+	]);
+	var KEYS_MAX = 16;
+	var KeyId = str2({ min: 1, max: 64 });
+	var HostKey = obj2({
+		id: KeyId,
+		label: str2({ min: 1, max: 32 }),
+		symbol: opt(str2({ min: 1, max: 64 })),
+		pressed: opt(bool2()),
+		repeats: opt(bool2()),
+	});
+	var SHARED_TEXT_MAX = 1e5;
+	var SHARED_FILES_MAX = 20;
+	var SHARED_BYTES_MAX = 8 * 1024 * 1024;
+	var ShareId = str2({ min: 1, max: 64 });
+	var NATIVE_PAGE_MESSAGES = [
+		obj2({ kind: lit2("haptic"), version: lit2(VERSION), style: HapticStyle }),
+		obj2({
+			kind: lit2("share"),
+			version: lit2(VERSION),
+			title: opt(str2({ min: 1, max: 256 })),
+			text: opt(str2({ min: 1, max: SHARED_TEXT_MAX })),
+			url: opt(str2({ min: 1, max: 8192, pattern: "^https?://" })),
+		}),
+		obj2({
+			kind: lit2("keys"),
+			version: lit2(VERSION),
+			items: union2([nul2(), arr2(HostKey, { min: 1, max: KEYS_MAX })]),
+		}),
+		obj2({ kind: lit2("composed"), version: lit2(VERSION), id: ShareId }),
+	];
+	var SharedFile = obj2({
+		name: str2({ min: 1, max: 255, pattern: "^(?!\\.\\.?$)[^/\\u0000]+$" }),
+		type: str2({ max: 255 }),
+		data: str2({ max: Math.ceil(SHARED_BYTES_MAX / 3) * 4, pattern: "^[A-Za-z0-9+/]*={0,2}$" }),
+	});
+	var NATIVE_HOST_MESSAGES = [
+		obj2({ kind: lit2("key"), version: lit2(VERSION), id: KeyId }),
+		obj2({
+			kind: lit2("compose"),
+			version: lit2(VERSION),
+			id: ShareId,
+			text: opt(str2({ min: 1, max: SHARED_TEXT_MAX })),
+			files: opt(arr2(SharedFile, { min: 1, max: SHARED_FILES_MAX })),
+		}),
+		obj2({ kind: lit2("discard"), version: lit2(VERSION), id: ShareId }),
+	];
+	function nativeHostFault(message) {
+		if (message.kind !== "compose") return void 0;
+		const { text, files = [] } = message;
+		if (text === void 0 && files.length === 0) return "a compose of neither text nor files";
+		let bytes3 = 0;
+		for (const { data } of files) {
+			const padding = data.endsWith("==") ? 2 : data.endsWith("=") ? 1 : 0;
+			if (data.length % 4 === 1 || (padding !== 0 && data.length % 4 !== 0)) return "/files: invalid base64";
+			bytes3 += Math.floor((data.length * 3) / 4) - padding;
+		}
+		return bytes3 > SHARED_BYTES_MAX ? `/files: ${bytes3} bytes, at most ${SHARED_BYTES_MAX}` : void 0;
+	}
+
+	// plugins/host-bridge/device.ts
+	var Device = class {
+		/** Sends to the host during an answered visit; none in a browser and between visits. */
+		#send;
+		/** What the latest host `hello` named; kept between visits, so nothing on the page flickers. */
+		#capabilities = /* @__PURE__ */ new Set();
+		#listeners = /* @__PURE__ */ new Set();
+		#rows = /* @__PURE__ */ new Set();
+		/** The row the host shows; `undefined` before the visit's first. */
+		#row;
+		/** What was shared into the app and no composer took yet, by the share's id; the ids taken on this page. */
+		#shared = /* @__PURE__ */ new Map();
+		#taken = /* @__PURE__ */ new Set();
+		#focusMoved = () => {
+			queueMicrotask(() => this.#tellKeys());
+		};
+		/** Follows the page's focus, for the key row, until `stop`. */
+		start() {
+			addEventListener("focusin", this.#focusMoved);
+			addEventListener("focusout", this.#focusMoved);
+		}
+		/** The host answered a visit: what it speaks from now on, and the row of keys told anew. */
+		connect(capabilities, send) {
+			this.#send = send;
+			this.#capabilities = capabilities;
+			this.#row = void 0;
+			this.#tellKeys();
+			this.#changed();
+		}
+		/** The visit ended: nothing goes to the host until the next, in which it sends the shares no composer has again. */
+		disconnect() {
+			this.#send = void 0;
+			if (this.#shared.size === 0) return;
+			this.#shared.clear();
+			this.#changed();
+		}
+		/** Stops following the page's focus and sends nothing more. */
+		stop() {
+			this.disconnect();
+			removeEventListener("focusin", this.#focusMoved);
+			removeEventListener("focusout", this.#focusMoved);
+		}
+		/** Takes `message` of the phone app. */
+		receive(message) {
+			switch (message.kind) {
+				case "key":
+					if (this.#speaks("keys") && this.#row?.some(({ id }) => id === message.id))
+						this.#focused()?.onKey(message.id);
+					return;
+				case "compose":
+					if (this.#speaks("compose")) this.#compose(message);
+					return;
+				case "discard":
+					if (this.#shared.delete(message.id)) this.#changed();
+			}
+		}
+		subscribe = (changed) => {
+			this.#listeners.add(changed);
+			return () => {
+				this.#listeners.delete(changed);
+			};
+		};
+		support(feature) {
+			if (this.#speaks(feature)) return "native";
+			return feature === "share" ? "web" : "none";
+		}
+		haptic(style) {
+			if (this.#speaks("haptic")) this.#send?.({ kind: "haptic", version: VERSION, style });
+		}
+		async share(content) {
+			if (!this.#speaks("share")) return shareInBrowser(content);
+			const send = this.#send;
+			if (send === void 0) return "failed";
+			const data = shareData(content);
+			if (!data.text && !data.url) return "failed";
+			send({ kind: "share", version: VERSION, ...data });
+			return "shared";
+		}
+		keyRow(entry) {
+			this.#rows.add(entry);
+			this.#tellKeys();
+			return () => {
+				this.#rows.delete(entry);
+				queueMicrotask(() => this.#tellKeys());
+			};
+		}
+		shared = () => this.#shared.values().next().value;
+		#compose({ id, text, files = [] }) {
+			const composed = () => {
+				if (this.#speaks("compose")) this.#send?.({ kind: "composed", version: VERSION, id });
+			};
+			if (this.#taken.has(id)) {
+				composed();
+				return;
+			}
+			if (this.#shared.has(id)) return;
+			const item = {
+				id,
+				text: text ?? "",
+				files: files.map(({ name, type, data }) => new File([bytesOf(data)], name, { type })),
+				taken: () => {
+					if (!this.#shared.delete(id)) return;
+					this.#taken.add(id);
+					composed();
+					this.#changed();
+				},
+			};
+			this.#shared.set(id, item);
+			this.#changed();
+		}
+		#speaks(capability) {
+			return this.#capabilities.has(capability);
+		}
+		#changed() {
+			for (const listener of [...this.#listeners]) listener();
+		}
+		/** The row of the innermost element holding the focus, or `undefined`. */
+		#focused() {
+			const active = document.activeElement;
+			let found;
+			for (const entry of this.#rows)
+				if (entry.within.contains(active) && (found === void 0 || found.within.contains(entry.within)))
+					found = entry;
+			return found;
+		}
+		#tellKeys() {
+			if (!this.#speaks("keys") || this.#send === void 0) return;
+			const keys = this.#focused()?.keys.slice(0, KEYS_MAX) ?? [];
+			const items = keys.length === 0 ? null : keys;
+			if (this.#row !== void 0 && sameRow(this.#row, items)) return;
+			this.#row = items;
+			this.#send({ kind: "keys", version: VERSION, items });
+		}
+	};
+	function sameRow(a, b) {
+		if (a === null || b === null) return a === b;
+		return (
+			a.length === b.length &&
+			a.every((key, at) => {
+				const other = b[at];
+				return (
+					key.id === other.id &&
+					key.label === other.label &&
+					key.symbol === other.symbol &&
+					key.pressed === other.pressed &&
+					key.repeats === other.repeats
+				);
+			})
+		);
+	}
+	function bytesOf(data) {
+		const text = atob(data);
+		const bytes3 = new Uint8Array(text.length);
+		for (let at = 0; at < text.length; at++) bytes3[at] = text.charCodeAt(at);
+		return bytes3;
 	}
 
 	// plugins/host-bridge/controls.ts
@@ -2405,27 +2685,6 @@
 		return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y };
 	}
 
-	// plugins/host-bridge/spec/wire.ts
-	var VERSION = 1;
-	var CHANNEL = "pi-host";
-	var HOST_EVENT = "pi-host";
-	var HANDLER = "piHost";
-	var CAPABILITIES_MAX = 16;
-	var CAPABILITY_NAME_MAX = 64;
-	function inThisVersion(value) {
-		return typeof value === "object" && value !== null && "version" in value && value.version === VERSION;
-	}
-	function codePointsEnd(text, max) {
-		if (text.length <= max) return text.length;
-		let end = 0;
-		for (let count = 0; count < max && end < text.length; count++) {
-			const unit = text.charCodeAt(end);
-			const low = end + 1 < text.length ? text.charCodeAt(end + 1) : 0;
-			end += unit >= 55296 && unit <= 56319 && low >= 56320 && low <= 57343 ? 2 : 1;
-		}
-		return end;
-	}
-
 	// plugins/host-bridge/spec/schemas.ts
 	var Length = num2({ min: 0, max: 1e5 });
 	var Rect = obj2({ x: Length, y: Length, width: Length, height: Length });
@@ -2476,6 +2735,7 @@
 		obj2({ kind: lit2("download"), version: lit2(VERSION), ask: Sequence, file: FileId }),
 		obj2({ kind: lit2("over"), version: lit2(VERSION), at: union2([Point, nul2()]) }),
 		obj2({ kind: lit2("drop"), version: lit2(VERSION), at: Point }),
+		...NATIVE_HOST_MESSAGES,
 	]);
 	var PageMessage = union2([
 		obj2({ kind: lit2("hello"), version: lit2(VERSION), appearance: Appearance }),
@@ -2508,15 +2768,42 @@
 			ask: Sequence,
 			url: union2([str2({ min: 1, max: URL_MAX }), nul2()]),
 		}),
+		...NATIVE_PAGE_MESSAGES,
 	]);
-	var HOST_KINDS = /* @__PURE__ */ new Set(["hello", "values", "pointer", "navigate", "download", "over", "drop"]);
+	var HOST_KINDS = /* @__PURE__ */ new Set([
+		"hello",
+		"values",
+		"pointer",
+		"navigate",
+		"download",
+		"over",
+		"drop",
+		"key",
+		"compose",
+		"discard",
+	]);
 	function readHostMessage(value) {
 		const reading = read(value, HOST_KINDS, HostMessage);
 		if (reading.kind !== "take") return reading;
 		const message = reading.message;
-		if (message.kind !== "hello" && message.kind !== "values") return reading;
-		const repeated = repeatedRegion(message.values);
-		return repeated === void 0 ? reading : { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+		switch (message.kind) {
+			case "hello":
+			case "values": {
+				const repeated = repeatedRegion(message.values);
+				return repeated === void 0
+					? reading
+					: { kind: "report", why: `/values/regions: the id ${repeated} repeats` };
+			}
+			case "key":
+			case "compose":
+			case "discard":
+				return fitting(reading, nativeHostFault(message));
+			default:
+				return reading;
+		}
+	}
+	function fitting(reading, fault) {
+		return fault === void 0 ? reading : { kind: "report", why: fault };
 	}
 	function repeatedRegion(values) {
 		const ids = /* @__PURE__ */ new Set();
@@ -2921,8 +3208,11 @@
 		#fileDrag;
 		/** The page's own drag the host carries, played over the page where the host says. */
 		#ownDrag = new OwnDrag();
-		constructor(transport2, layout, appearance) {
+		/** What plugins ask of a phone app's device, which outlives the bridge's visits. */
+		#device;
+		constructor(transport2, layout, appearance, device) {
 			this.#layout = layout;
+			this.#device = device;
 			this.#controls = new TitlebarControls((ask, control) =>
 				this.#handshake.send({
 					kind: "pointer",
@@ -2972,6 +3262,7 @@
 		/** The host's `hello`: its capabilities from now on, also when its values were stale. */
 		#hello(message) {
 			this.#capabilities = new Set(message.capabilities);
+			this.#device?.connect(this.#capabilities, (asked) => this.#handshake.send(asked));
 			if (!this.#speaks("pointer")) this.#controls.stop();
 			if (!this.#speaks("fileDrag")) {
 				this.#fileDrag.stop();
@@ -3005,6 +3296,11 @@
 					return;
 				case "drop":
 					this.#ownDrag.drop(message.at);
+					return;
+				case "key":
+				case "compose":
+				case "discard":
+					this.#device?.receive(message);
 			}
 		}
 		/**
@@ -3013,6 +3309,7 @@
 		 */
 		#ended() {
 			this.#capabilities = /* @__PURE__ */ new Set();
+			this.#device?.disconnect();
 			this.#route?.stop();
 			this.#route = void 0;
 			this.#controls.stop();
@@ -3157,12 +3454,17 @@
 	var NEXT = "/stand-in/next";
 	var link = render();
 	var transport = hostTransport();
-	if (transport !== void 0)
+	if (transport !== void 0) {
+		const device = new Device();
+		device.start();
 		new SignedInBridge(
 			transport,
 			(base) => link.setAttribute("href", base === null ? NEXT : `${base}${NEXT}`),
 			"system",
+			appChannel() === void 0 ? void 0 : device,
 		);
+		Object.assign(window, { __device: device });
+	}
 	function render() {
 		const root = document.getElementById("root");
 		root.innerHTML = `

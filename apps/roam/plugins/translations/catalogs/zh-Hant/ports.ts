@@ -52,6 +52,7 @@ export const catalog = {
 		open: "開啟",
 		openInNewTab: "在新分頁中開啟",
 		copyLink: "複製連結",
+		shareLink: "共用",
 		copyPublicLink: "複製公開連結",
 		copied: "已複製",
 		copyFailed: "無法複製。請再試一次或手動複製。",

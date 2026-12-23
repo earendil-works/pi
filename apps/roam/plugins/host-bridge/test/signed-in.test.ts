@@ -271,6 +271,17 @@ describe("the signed-in page's bridge", { skip: BROWSER_SKIP }, () => {
 			);
 		}
 
+		it("does not give a framing parent the phone's key row even if it asks", async () => {
+			await browser.evaluate(
+				`__post({ kind: "hello", version: 1, sequence: __next(), values: ${JSON.stringify(AREAS)}, capabilities: ["keys"] })`,
+			);
+			await shell.posted('m.kind === "ready"');
+			assert.deepEqual(
+				(await shell.got()).map(({ message }) => message.kind),
+				["hello", "ready"],
+			);
+		});
+
 		it("applies the shell's hello and answers ready with its number, after its route; a change is not answered", async () => {
 			await browser.evaluate("__hello()");
 			await shell.posted(`m.kind === "ready"`);

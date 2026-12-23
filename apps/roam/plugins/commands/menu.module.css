@@ -47,7 +47,7 @@
 	margin-inline-end: var(--semantic-dimension-space-gap-x-small);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	/* Page, machine and folder chips can leave no room at all for the query. Wrap them above the search icon,
 	 * input and Close. Bound even a deep stack so the results stay reachable. */
 	.form {
@@ -63,9 +63,11 @@
 	}
 }
 
-@media (width >= 48rem) and (hover: hover) {
-	.line:not(:hover, :focus-within) .more:not([aria-expanded="true"]) {
-		opacity: 0;
+:where(:root:not([data-phone])) {
+	@media (hover: hover) {
+		.line:not(:hover, :focus-within) .more:not([aria-expanded="true"]) {
+			opacity: 0;
+		}
 	}
 }
 
@@ -87,6 +89,9 @@
 	padding: 0;
 	padding-block-start: var(--semantic-dimension-space-padding-small);
 	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+	/* Clear of the camera at a turned phone's side. */
+	padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+	padding-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
 	overflow: hidden;
 	/* Don't let the drawer break a result's timestamp mid-word. */
 	overflow-wrap: normal;

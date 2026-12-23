@@ -8,7 +8,15 @@ import { writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
-import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from "../conformance.ts";
+import {
+	HOST_MESSAGES,
+	NATIVE_HOST_CASES,
+	NATIVE_PAGE_CASES,
+	PAGE_MESSAGES,
+	ROUTE_KEYS,
+	TRACES,
+	WINDOW_TRACES,
+} from "../conformance.ts";
 
 /** This folder. */
 const HERE = fileURLToPath(new URL("./", import.meta.url));
@@ -101,6 +109,8 @@ function conformance(): string {
 		version: 1,
 		hostMessages: HOST_MESSAGES,
 		pageMessages: PAGE_MESSAGES,
+		nativeHostMessages: NATIVE_HOST_CASES,
+		nativePageMessages: NATIVE_PAGE_CASES,
 		routeKeys: ROUTE_KEYS,
 		traces: TRACES,
 		windowTraces: WINDOW_TRACES,

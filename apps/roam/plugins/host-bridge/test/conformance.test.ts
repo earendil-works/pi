@@ -8,18 +8,36 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from "../spec/conformance.ts";
+import {
+	HOST_MESSAGES,
+	NATIVE_HOST_CASES,
+	NATIVE_PAGE_CASES,
+	PAGE_MESSAGES,
+	ROUTE_KEYS,
+	TRACES,
+	WINDOW_TRACES,
+} from "../spec/conformance.ts";
 import { ReferenceHost } from "../spec/reference-host.ts";
 import { ReferenceWindow } from "../spec/reference-window.ts";
 import { isRouteKey, readHostMessage, readPageMessage } from "../spec/schemas.ts";
 
 describe("the conformance cases", () => {
 	it("are how the page takes each host message", () => {
-		for (const { name, message, expect } of HOST_MESSAGES) assert.equal(readHostMessage(message).kind, expect, name);
+		for (const { name, message, expect } of [...HOST_MESSAGES, ...NATIVE_HOST_CASES])
+			assert.equal(readHostMessage(message).kind, expect, name);
+	});
+
+	it("reports impossible base64 lengths and padding before the composer decodes them", () => {
+		for (const data of ["A", "A==", "AA=", "AAAA=", "="]) {
+			const files = [{ name: "a.txt", type: "text/plain", data }];
+			assert.throws(() => atob(data));
+			assert.equal(readHostMessage({ kind: "compose", version: 1, id: "a", files }).kind, "report", data);
+		}
 	});
 
 	it("are how a host takes each page message", () => {
-		for (const { name, message, expect } of PAGE_MESSAGES) assert.equal(readPageMessage(message).kind, expect, name);
+		for (const { name, message, expect } of [...PAGE_MESSAGES, ...NATIVE_PAGE_CASES])
+			assert.equal(readPageMessage(message).kind, expect, name);
 	});
 
 	it("name the page's own route keys", () => {

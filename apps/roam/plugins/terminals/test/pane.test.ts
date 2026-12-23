@@ -816,10 +816,12 @@ describe("the Terminals pane on a phone", { skip: BROWSER_SKIP }, () => {
 					const switcher = document.querySelector("[data-terminals-switcher]").getBoundingClientRect();
 					const keys = document.querySelector("[data-terminal-keys]").getBoundingClientRect();
 					const footer = document.querySelector("[data-terminals-footer]").getBoundingClientRect();
-					return { switcher: switcher.height >= full, list: document.querySelector("[data-terminals-list]") === null, keysAboveFooter: keys.bottom <= footer.top };
+					const line = document.querySelector("[data-terminals-where]").getBoundingClientRect();
+					const icon = document.querySelector("[data-terminals-switcher] svg").getBoundingClientRect();
+					return { lineUnderIcon: icon.left > 0 && Math.abs(line.left - icon.left) <= 1, switcher: switcher.height >= full, list: document.querySelector("[data-terminals-list]") === null, keysAboveFooter: keys.bottom <= footer.top };
 				})()`),
-				{ switcher: true, list: true, keysAboveFooter: true },
-				"the switcher a full touch target at the top, no list, the key row above the footer",
+				{ lineUnderIcon: true, switcher: true, list: true, keysAboveFooter: true },
+				"the switcher a full touch target at the top, no list, the key row above the footer, its line under the icon",
 			);
 			// The terminal opened at the pane's size, before the key row took its share: alone at it, the page drives it to
 			// the view's box, and the footer offers no Fit.

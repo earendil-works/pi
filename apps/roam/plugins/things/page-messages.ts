@@ -214,6 +214,8 @@ export const page = thingsPlugin.messages(
 			share: "Share",
 			// The commands on a hosted view's target (`target-commands.tsx`).
 			copyLink: "Copy link",
+			/** Hands the link to the phone's share sheet; "Share…" gives people access here. */
+			sendLink: "Send link…",
 			shareCommand: "Share…",
 			copyInviteLink: "Copy invite link…",
 			inviteAs: "Copy a link that invites as",

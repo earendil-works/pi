@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, Me } from "@earendil-works/pi-roam/v1";
 import type { MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { plugin, type SlotValue, slotOf } from "@earendil-works/pi-roam/v1/web";
@@ -207,6 +207,63 @@ describe("a draft", () => {
 		store!.sent();
 		assert.equal(localStorage.getItem(RECORD), null, "the emptied draft's record removed");
 		assert.deepEqual(store!.read().value, []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("writes a share's id with its words in one record, reads both back, and forgets them together", async () => {
+		page = await openedAsAnna({ [RECORD]: record(["mine "]) });
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		store!.takeShare("no words", () => {});
+		assert.equal(store!.hasShare("no words"), false, "nothing of it in the draft");
+		store!.takeShare("one", () => store!.edit(["mine ", "shared words"]));
+		assert.deepEqual(
+			JSON.parse(localStorage.getItem(RECORD) ?? "null")?.value,
+			{ words: ["mine ", "shared words"], shares: ["one"] },
+			"one record",
+		);
+		const kept = storageNow();
+		await page.close(context);
+		store = undefined;
+		page = await openedAsAnna(kept);
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		assert.deepEqual(store!.read().value, ["mine ", "shared words"]);
+		assert.equal(store!.hasShare("one"), true, "after a page load");
+		assert.equal(store!.hasShare("two"), false);
+		store!.edit(["shared words, edited"]);
+		assert.equal(store!.hasShare("one"), true, "after an edit");
+		store!.sent();
+		assert.equal(store!.hasShare("one"), false, "gone with the words");
+		assert.equal(localStorage.getItem(RECORD), null, "nothing left in storage");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("is ready only once its slot knows the person, so an edit no person made waits for the stored words", async () => {
+		page = await openedAsAnna({ [RECORD]: record(["kept"]) });
+		page.frames.gate(Me.name);
+		page.render(<Shown />);
+		await waitFor(() => assert.ok(store !== undefined));
+		assert.equal(store!.ready(), false, "the stored words can't be read yet");
+		page.frames.release();
+		await waitFor(() => assert.equal(store!.ready(), true));
+		assert.deepEqual(store!.read().value, ["kept"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("loses a share's words and its id together where storage keeps neither: a repeat brings them back", async () => {
+		page = await openedAsAnna();
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		await withFullStorage(async () => store!.takeShare("one", () => store!.edit(["shared words"])));
+		const kept = storageNow();
+		await page.close(context);
+		store = undefined;
+		page = await openedAsAnna(kept);
+		page.render(<Probe />);
+		await waitFor(() => assert.ok(store !== undefined));
+		assert.deepEqual(store!.read().value, []);
+		assert.equal(store!.hasShare("one"), false);
 		assert.deepEqual(page.errors, []);
 	});
 

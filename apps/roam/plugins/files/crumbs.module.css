@@ -89,7 +89,7 @@
 	}
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.up,
 	.ancestor {
 		min-inline-size: var(--semantic-dimension-size-x-large);

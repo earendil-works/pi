@@ -162,6 +162,8 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
 | `PublicAddressParts` (`PublicAddressPartsAt` draws a slot) | `/v1/web/things` | where a link would work only on this device: a way to reach the Pi, under an invite link (`invite`) or in "Sign in another device" (`device`) |
 | `ShareParts` (`SharePartsAt` draws a slot) | `/v1/web/things` | what access given here lets people do through a plugin: atop a place's or a thing's Share (`share`) and in an invite link's sheet (`invite`) |
+| `useHaptic()`, `useShare()`, `useKeyRow(within, keys, onKey)`, `useHostSupport(feature)` | `/v1/web/host-bridge` (proposed) | the device in Pi's phone app, a browser's own way or nothing elsewhere: a haptic, the share sheet, keys over the keyboard |
+| `useSharedIn()` | `/v1/web/host-bridge` (proposed) | what was shared into the phone app, for a composer |
 | `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
 | `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`; the Changes pane at a conversation's key, the Files pane at `{ conversation?, spot? }`) |
 

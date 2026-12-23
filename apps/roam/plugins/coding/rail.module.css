@@ -66,7 +66,7 @@
 	}
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.controls > [data-icon-button] {
 		block-size: var(--semantic-dimension-size-medium);
 		inline-size: var(--semantic-dimension-size-medium);
@@ -95,7 +95,7 @@
 }
 
 /* At large text sizes, wrap the actions instead of pushing More outside the drawer. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.top {
 		flex-wrap: wrap;
 		justify-content: flex-end;
@@ -159,7 +159,7 @@
 	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr) fit-content(40%);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.line,
 	.actions [data-icon-start] {
 		min-block-size: var(--semantic-dimension-size-large);
@@ -269,7 +269,7 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.foldLead::after {
 		content: "";
 		position: absolute;
@@ -382,7 +382,7 @@
 
 /* A phone's drawer reads at the transcript's size beside it: names in the primary type, their end in the secondary
  * (the desktop's sidebar keeps the compact pair above). The current row's weight still wins (`aria-current`). */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.line .link,
 	.foldLine,
 	.archivedText,
@@ -424,33 +424,35 @@
  * Only visible focus keeps the actions shown when the pointer leaves the row.
  * The buttons stay laid out so the row never shifts and ⋯ stays reachable by Tab. A failed mark
  * under ⋯ is out of a pointer's reach then: its row's link and menu say the failure (rail-menu.tsx). */
-@media (hover: hover) and (width >= 48rem) {
-	.cell {
-		display: grid;
-		grid-template-columns: minmax(0, auto);
-		justify-content: end;
-		justify-items: end;
-	}
+:where(:root:not([data-phone])) {
+	@media (hover: hover) {
+		.cell {
+			display: grid;
+			grid-template-columns: minmax(0, auto);
+			justify-content: end;
+			justify-items: end;
+		}
 
-	.cell > :is(.meta, .status, .reveal) {
-		grid-area: 1 / 1;
-	}
+		.cell > :is(.meta, .status, .reveal) {
+			grid-area: 1 / 1;
+		}
 
-	.top > .more,
-	.reveal {
-		opacity: 0;
-	}
+		.top > .more,
+		.reveal {
+			opacity: 0;
+		}
 
-	.top:is(:hover, :has(:focus-visible)) > .more,
-	.top > .more[data-popup-open],
-	.line:is(:hover, :has(:focus-visible), [data-popup-open]) .reveal,
-	.reveal:has([data-popup-open]) {
-		opacity: 1;
-	}
+		.top:is(:hover, :has(:focus-visible)) > .more,
+		.top > .more[data-popup-open],
+		.line:is(:hover, :has(:focus-visible), [data-popup-open]) .reveal,
+		.reveal:has([data-popup-open]) {
+			opacity: 1;
+		}
 
-	.cell:has(> .reveal [data-popup-open]) > :is(.meta, .status),
-	.line:is(:hover, :has(:focus-visible), [data-popup-open]) .cell:has(> .reveal) > :is(.meta, .status) {
-		opacity: 0;
+		.cell:has(> .reveal [data-popup-open]) > :is(.meta, .status),
+		.line:is(:hover, :has(:focus-visible), [data-popup-open]) .cell:has(> .reveal) > :is(.meta, .status) {
+			opacity: 0;
+		}
 	}
 }
 
@@ -469,7 +471,7 @@
 	gap: var(--semantic-dimension-space-gap-x-small);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	/* Center the caret on the drawer's 48 px menu buttons. */
 	.foldEnd {
 		margin-inline-end: calc(
@@ -740,7 +742,7 @@
 }
 
 /* A label or a note in the tree is a row's height on a phone too. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	:is(.groupLabel, .quiet) {
 		min-block-size: var(--semantic-dimension-size-large);
 	}

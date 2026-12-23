@@ -3,7 +3,8 @@
 // coding app's session frame, renders it there too), so they act on the view the focus is in: the session in the right
 // pane, the thing open on the page. Copy link puts the target's link, absolute (under a framing host's link base, the
 // host's; else at the Pi's public base, `usePublicHref`), on the clipboard, for any target, offered once the page
-// knows that origin (the menu, open meanwhile, offers it then: it lists the handlers anew at each change). Share…
+// knows that origin (the menu, open meanwhile, offers it then: it lists the handlers anew at each change). Send link…
+// hands the same link to a phone app's share sheet, offered only there (a browser has Copy link). Share…
 // opens the target's Share in its sheet (`ManageDialog`, as the rail's Share… and a row's sheet open it), for a place
 // but Global (its people are the owners' overviews) or a thing;
 // it opens from this component's state once the handler ran, and a pick in the command menu closes the menu before it
@@ -37,6 +38,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
+import { useHostSupport, useShare } from "@earendil-works/pi-roam/v1/web/host-bridge";
 import { useState } from "react";
 import { LINK_VALID_MS, linkUses } from "./invite-dialog.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -44,6 +46,9 @@ import { thingsPlugin } from "./plugin.ts";
 
 /** Copy link: the target's link, absolute, to the clipboard. */
 export const CopyLink: Command = { id: thingsPlugin.id("copy-link"), title: page.message("copyLink"), icon: LinkIcon };
+
+/** Send link…: the target's link, absolute, to the phone's share sheet. */
+export const SendLink: Command = { id: thingsPlugin.id("send-link"), title: page.message("sendLink"), icon: LinkIcon };
 
 /** Share…: the target's Share, in its sheet (a place but Global, or a thing). */
 export const ShareTarget: Command = {
@@ -62,6 +67,7 @@ export const CopyInviteLink: Command = {
 /** Declares the commands on a hosted view's target from the things plugin's web facet. */
 export function targetCommands(self: FacetSelf): void {
 	command(self, CopyLink);
+	command(self, SendLink);
 	command(self, ShareTarget);
 	command(self, CopyInviteLink);
 }
@@ -91,6 +97,12 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 					const href = publicHref(links.href(target));
 					return copying.run(() => navigator.clipboard.writeText(href));
 				},
+	);
+	const hand = useShare();
+	const hands = useHostSupport("share") === "native";
+	useCommand(
+		SendLink,
+		publicHref === undefined || !hands ? undefined : () => void hand({ url: publicHref(links.href(target)) }),
 	);
 	useCommand(ShareTarget, shared ? () => setSharing(true) : undefined);
 	useCommand(

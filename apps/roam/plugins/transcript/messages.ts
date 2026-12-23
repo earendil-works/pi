@@ -198,6 +198,13 @@ export const messages = transcriptPlugin.messages({
 		sendToPi: "Send to Pi",
 		sendToPeople: "Send to people",
 		stop: "Stop",
+		/** The keys of the row over a phone's keyboard (`composer-key-row.tsx`). */
+		keyEsc: "Esc",
+		keyTab: "Tab",
+		keyLeft: "Left",
+		keyUp: "Up",
+		keyDown: "Down",
+		keyRight: "Right",
 		/** The composer's keys as the keys editor lists them (`composer-keys.ts`). */
 		sendCommand: "Send message",
 		queueCommand: "Queue message",

@@ -35,7 +35,7 @@ import column from "../column.module.css";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
 import { listenToReader, ScrollGesture } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
-import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
+import { type KeptRow, keptAt, placeAt, type ReadPlace, readPlace, visibleRows } from "./keep-row.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
 import { RowIndex } from "./row-index.ts";
@@ -171,10 +171,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		fallback: false,
 		/** The reader's first visible rows as read at rest, for the fallback. */
 		kept: [] as readonly KeptRow[],
+		/** The scroller's width as last laid out, and the reader's place at it, read at rest, for the next width. */
+		width: 0,
+		place: undefined as ReadPlace | undefined,
 		/** The scroll position at the last scroll event or write: a gesture whose list still moves goes on. */
 		lastTop: 0,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
+		/** The heights of the content and the viewport as the list last put itself at its end. */
+		pinnedHeight: 0,
+		pinnedView: 0,
 		/** The reader scrolled since the list last asked for an earlier page (an addressed visit pages only then). */
 		readerScrolled: false,
 		/** Rows mounted since the last `markSeen`, to mark seen once laid out. */
@@ -257,6 +263,33 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		readKept();
 	}, [readKept, write]);
 
+	/** Reads the reader's place, at rest (once a scroll, never during one). */
+	const notePlace = useCallback(() => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null || content.current === null) return;
+		s.place = s.owner.kind === "place" ? readPlace(element, content.current) : undefined;
+	}, []);
+
+	/**
+	 * Whether the list has a new width (a turned phone, a window resized): the reader is then put back at their place in
+	 * it, where they rest and nothing moved the list since it was read. The place stays as it was read, so a window dragged
+	 * wide and narrow again ends where it began.
+	 */
+	const newWidth = useCallback((): boolean => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null || element.clientWidth === s.width) return false;
+		const first = s.width === 0;
+		s.width = element.clientWidth;
+		const { place } = s;
+		if (first || place === undefined || s.owner.kind !== "place" || gestured()) return false;
+		const top = placeAt(element, place);
+		if (top !== undefined) write(top);
+		s.place = { ...place, at: element.scrollTop };
+		return true;
+	}, [gestured, write]);
+
 	/** Draws from row `at` on (1 or less: every row, the edge first), from the next render on. */
 	const drawFrom = useCallback((at: number) => {
 		state.current.cut = at <= 1 ? undefined : indexRef.current.anchors[at];
@@ -267,9 +300,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const pin = useCallback(() => {
 		const element = scroller.current;
 		if (element === null || gestured()) return;
+		const s = state.current;
+		s.pinnedHeight = element.scrollHeight;
+		s.pinnedView = element.clientHeight;
 		const end = endTop(element);
 		if (element.scrollTop === end) return;
-		state.current.pinnedFrom = element.scrollTop;
+		s.pinnedFrom = element.scrollTop;
 		write(end);
 	}, [gestured, write]);
 
@@ -575,7 +611,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		turn();
 		if (s.owner.kind === "end") pin();
 		check();
-	}, [check, pin, turn]);
+		notePlace();
+	}, [check, notePlace, pin, turn]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -593,10 +630,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// Shown again: what waited while hidden (a reveal's steps, the chrome's row, rows to draw) goes on in the
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
+			const placed = newWidth();
 			if (s.owner.kind === "end") pin();
-			else keepRow();
+			else if (placed) readKept();
+			else {
+				keepRow();
+				// A row changed around the reader: their place is another share of it now.
+				if (s.place !== undefined && !gestured()) notePlace();
+			}
 		});
-	}, [keepRow, pin]);
+	}, [gestured, keepRow, newWidth, notePlace, pin, readKept]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -710,16 +753,24 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// it started from, after a pin moved the end): pinned back, once nothing holds the position.
 		const unpinned =
 			!ours && !reader && s.pinnedFrom !== undefined && Math.abs(element.scrollTop - s.pinnedFrom) <= 1;
+		// Content that got shorter clamps the list to its new end, and WebKit says so only at the next frame: grown again by
+		// then, the clamp looks like a move up, away from the end. Heights other than the last pin's tell it: pinned back.
+		const clamped =
+			!ours && !reader && (element.scrollHeight !== s.pinnedHeight || element.clientHeight !== s.pinnedView);
 		// Only a move up leaves the end (p2's rule): a scroll down short of an end that grows meanwhile still follows.
 		// Without the reader's input too (find in page, a focused row brought into view), past the browser's clamp of a
 		// pixel or so as the end comes up.
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
-		if (s.owner.kind === "end" && !atEnd && unpinned) pin();
+		if (s.owner.kind === "end" && !atEnd && (unpinned || clamped)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
 		else if (reader && s.owner.kind === "place" && atEnd) own(END);
 		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
 		// before this event came (a long message folding under Show more) is what it still has to put back.
 		if (!ours) readKept();
+		// Moved with no gesture that comes to rest (find in page): the place read before is not theirs any more. A new
+		// width moves the list too, before its observer hears of it: `newWidth` puts it back at the place.
+		if (!ours && !reader && element.clientWidth === s.width && Math.abs(element.scrollTop - (s.place?.at ?? 0)) > 1)
+			s.place = undefined;
 		if (bouncedBack) s.gesture?.rested();
 		check(reader && element.dataset.restoring === undefined && s.owner.kind !== "glide");
 	};

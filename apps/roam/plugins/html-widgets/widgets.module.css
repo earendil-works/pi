@@ -50,7 +50,7 @@
 	}
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.newest {
 		min-block-size: var(--semantic-dimension-size-large);
 		min-inline-size: var(--semantic-dimension-size-x-large);

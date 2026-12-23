@@ -74,7 +74,7 @@
 	align-self: center;
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.home {
 		--lock: min(1rem, calc((100vw - 2rem) / 22.4));
 		gap: 1.75rem;

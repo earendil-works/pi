@@ -41,3 +41,28 @@ export function keptAt(scroller: HTMLElement, kept: readonly KeptRow[]): number 
 	const moved = row.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - row.top;
 	return Math.abs(moved) < 0.5 ? undefined : scroller.scrollTop + moved;
 }
+
+/**
+ * The reader's place by how far through a row they are: what survives a new width (a turned phone, a window made wider),
+ * where a long message is half as high or twice, and the browser's own anchoring, which keeps the row's top at its
+ * distance, would show the message before it or after. `at`: the scroll position it was read at.
+ */
+export type ReadPlace = { readonly row: KeptRow; readonly through: number; readonly at: number };
+
+/** The reader's place now, by the first row they see; none with no row. */
+export function readPlace(scroller: HTMLElement, rowsBox: HTMLElement): ReadPlace | undefined {
+	const [row] = visibleRows(scroller, rowsBox);
+	if (row === undefined) return undefined;
+	const { height } = row.element.getBoundingClientRect();
+	// Below the viewport's top the row starts in view: its distance is the place, not a share of the row.
+	return { row, through: row.top < 0 && height > 0 ? -row.top / height : 0, at: scroller.scrollTop };
+}
+
+/** The scroll position that shows `place` again at the widths now; none where its row went, or it is there already. */
+export function placeAt(scroller: HTMLElement, { row, through }: ReadPlace): number | undefined {
+	if (!row.element.isConnected || row.element.dataset.scrollAnchor !== row.anchor) return undefined;
+	const box = row.element.getBoundingClientRect();
+	const wanted = through === 0 ? row.top : -through * box.height;
+	const moved = box.top - scroller.getBoundingClientRect().top - wanted;
+	return Math.abs(moved) < 0.5 ? undefined : scroller.scrollTop + moved;
+}

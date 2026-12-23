@@ -8,7 +8,7 @@ import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { keptAt, visibleRows } from "../list/keep-row.ts";
+import { keptAt, placeAt, readPlace, visibleRows } from "../list/keep-row.ts";
 
 /** A scroller of rows `heights` high (keys `edge`, then `r1`…), laid out one below the other, at scroll position 0. */
 function laidOut(heights: readonly number[]) {
@@ -94,4 +94,36 @@ describe("the fallback keeping the reader's row", () => {
 		add("p1", 200, rowsBox.children[1]);
 		assert.equal(keptAt(scroller, kept), 200);
 	});
+
+	it("shows the same part of a message at another width, or the same distance to one that starts in view", async () => {
+		page = await pageStandIns(
+			{
+				tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Root" },
+				as: { person: ids.person("anna"), name: "Anna" },
+			},
+			context,
+		);
+		const { scroller, rowsBox } = laidOut([0, 200, 1_000, 200]);
+		const halved = () => {
+			for (const row of rowsBox.children) {
+				const each = row as HTMLElement;
+				each.dataset.height = String(Number(each.dataset.height) / 2);
+				each.getBoundingClientRect = heightOf(each, each.getBoundingClientRect);
+			}
+		};
+		// Six tenths into the long message, which is half as high at the new width.
+		scroller.scrollTop = 800;
+		const place = readPlace(scroller, rowsBox)!;
+		assert.deepEqual([place.row.anchor, place.through], ["r2", 0.6]);
+		assert.equal(placeAt(scroller, place), undefined, "nothing moved: no write");
+		halved();
+		assert.equal(placeAt(scroller, place), 400);
+		place.row.element.dataset.scrollAnchor = "another";
+		assert.equal(placeAt(scroller, place), undefined, "its row went: the browser's own keeping stands");
+	});
 });
+
+/** `row`'s box at its place, as high as it is now. */
+function heightOf(row: HTMLElement, box: () => DOMRect): () => DOMRect {
+	return () => DOMRect.fromRect({ y: box().y, height: Number(row.dataset.height) });
+}

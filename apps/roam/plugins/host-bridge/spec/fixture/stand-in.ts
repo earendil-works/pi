@@ -1,8 +1,9 @@
 // The stand-in of a signed-in Pi's page (`../README.md`, "The fixture"): the real bridge (`../../signed-in.ts`) in a
 // page laid out by the values as Pi Roam's is.
 
+import { Device } from "../../device.ts";
 import { SignedInBridge } from "../../signed-in.ts";
-import { hostTransport } from "../../transport.ts";
+import { appChannel, hostTransport } from "../../transport.ts";
 
 /** The CSS properties the bridge sets, by the names the values have in `[data-stand-in-values]`. */
 const PROPERTIES = {
@@ -21,12 +22,18 @@ const NEXT = "/stand-in/next";
 
 const link = render();
 const transport = hostTransport();
-if (transport !== undefined)
+if (transport !== undefined) {
+	const device = new Device();
+	device.start();
 	new SignedInBridge(
 		transport,
 		(base) => link.setAttribute("href", base === null ? NEXT : `${base}${NEXT}`),
 		"system",
+		appChannel() === undefined ? undefined : device,
 	);
+	// For a phone app's tests: they ask of the device what a plugin would (`window.__device.haptic("light")`).
+	Object.assign(window, { __device: device });
+}
 
 /** The stand-in's content, and its values kept current as the bridge changes them; its link. */
 function render(): HTMLAnchorElement {

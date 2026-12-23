@@ -8,10 +8,21 @@
 // An upload's chip is never stored (a page load ends the upload): while a draft has one, the draft as the composer
 // holds it is page state beside the stored words. A send refused after its composer went (a reload, a closed pane)
 // still comes back into the draft, before what was written since; refused sends come back in the order they were sent,
-// also when answered out of order or with an edit between them. A send not yet answered lives only in this page's
+// also when answered out of order or with an edit between them. The ids of what was shared into the phone app and is
+// among the words are kept with them, in the one record (`StoredDraft`). A send not yet answered lives only in this page's
 // memory: a page closed or loaded before it was answered loses it.
 
-import { checkValue, type Host, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	checkValue,
+	type Host,
+	obj,
+	type PersonId,
+	type SessionId,
+	type Static,
+	str,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { type SlotHandle, slotOf, useHost } from "@earendil-works/pi-roam/v1/web";
 import { isUpload, Message } from "./chips.tsx";
@@ -29,8 +40,14 @@ export type Draft = {
 /** One draft's store (see `Draft`), for `useSyncExternalStore`. */
 export type DraftStore = {
 	readonly read: () => Draft;
+	/** Whether what was stored of the draft can be read: until then an edit no person made would overwrite it. */
+	readonly ready: () => boolean;
 	readonly subscribe: (changed: () => void) => () => void;
 	readonly edit: (value: Message) => void;
+	/** Whether the draft has the words of the share `id` (`takeShare`), also after a page load that kept them. */
+	readonly hasShare: (id: string) => boolean;
+	/** Runs `insert`, which edits the words of the share `id` into the draft: written with its id, until they go. */
+	readonly takeShare: (id: string, insert: () => void) => void;
 	/** After a send: empties the draft and clears the failure; answers the send's number, for `refused`. */
 	readonly sent: () => number;
 	/**
@@ -105,10 +122,17 @@ const EMPTY: Message = [];
  * on a full storage. A record read back goes through the chips' schema (a trust boundary: another version's shape is
  * dropped), an old record's upload chips left out.
  */
-const DraftWords = transcriptWeb.pageSlot<Message>("draft", {
+const DraftWords = transcriptWeb.pageSlot<StoredDraft>("draft", {
 	initial: EMPTY,
-	stored: { version: 1, parse: wordsOf, evict: "last" },
+	stored: { version: 1, parse: storedDraftOf, evict: "last" },
 });
+
+/**
+ * A draft's record: its words, and with words shared into the phone app the ids of those shares, in one value, so
+ * neither is written or evicted without the other. The words alone are the format every draft had before (told apart
+ * by the array: a tag would change it).
+ */
+type StoredDraft = Message | { readonly words: Message; readonly shares: readonly string[] };
 
 /** A draft's state beside its stored words, page state only. */
 type DraftState = {
@@ -137,7 +161,7 @@ const Drafts = transcriptWeb.pageSlot<DraftState>("drafts", { initial: FRESH });
  * The stores of the running code, by the words' slot part: made again by new code after a reload of the plugin, over
  * the data the slots kept.
  */
-const stores = new WeakMap<SlotHandle<Message>, DraftStore>();
+const stores = new WeakMap<SlotHandle<StoredDraft>, DraftStore>();
 
 /** A refused send or a message taken back, put back: its send's number (0: taken back) and its message. */
 type Restored = { readonly send: number; readonly message: Message };
@@ -147,14 +171,16 @@ type Restored = { readonly send: number; readonly message: Message };
  * changes (what `useSyncExternalStore` compares); the focus requests (a message taken back, the focus given back) are
  * the running code's own, no data.
  */
-function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): DraftStore {
+function draftStore(words: SlotHandle<StoredDraft>, state: SlotHandle<DraftState>): DraftStore {
 	const focusers = new Set<(why: FocusAsked) => void>();
-	let shown: { readonly words: Message; readonly state: DraftState; readonly draft: Draft } | undefined;
+	/** The share whose words the edit under way brings (`takeShare`). */
+	let taking: string | undefined;
+	let shown: { readonly words: StoredDraft; readonly state: DraftState; readonly draft: Draft } | undefined;
 	const read = (): Draft => {
 		const stored = words.read();
 		const now = state.read();
 		if (shown?.words === stored && shown.state === now) return shown.draft;
-		const draft: Draft = { value: now.live ?? stored, unsaved: now.unsaved, failure: now.failure };
+		const draft: Draft = { value: now.live ?? wordsIn(stored), unsaved: now.unsaved, failure: now.failure };
 		shown = { words: stored, state: now, draft };
 		return draft;
 	};
@@ -173,7 +199,11 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		if (live !== undefined || state.read().live !== undefined) change({ live: value });
 		let kept = true;
 		if (stored.length === 0 || (live !== undefined && stored.every(isSpace))) words.remove();
-		else kept = words.set(stored);
+		else {
+			const known = sharesIn(words.read());
+			const shares = taking === undefined ? known : [...known, taking];
+			kept = words.set(shares.length === 0 ? stored : { words: stored, shares });
+		}
 		// An edit with no chips that storage kept as it kept the last one changes nothing else: one change a keystroke.
 		const now = state.read();
 		if (next === undefined && now.unsaved === !kept && now.live === live) return;
@@ -196,6 +226,7 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 	};
 	return {
 		read,
+		ready: words.ready,
 		subscribe: (changed) => {
 			const stopWords = words.subscribe(changed);
 			const stopState = state.subscribe(changed);
@@ -206,6 +237,15 @@ function draftStore(words: SlotHandle<Message>, state: SlotHandle<DraftState>): 
 		},
 		edit: (value) => {
 			if (value !== read().value) write(value);
+		},
+		hasShare: (id) => sharesIn(words.read()).includes(id),
+		takeShare: (id, insert) => {
+			taking = id;
+			try {
+				insert();
+			} finally {
+				taking = undefined;
+			}
 		},
 		sent: () => {
 			const sends = current().sends + 1;
@@ -289,9 +329,38 @@ function afterLines(value: Message, restored: readonly Restored[]): Message | un
 	return [(value[item] as string).slice(offset), ...value.slice(item + 1)];
 }
 
+/** The words of `stored`. */
+function wordsIn(stored: StoredDraft): Message {
+	return isWords(stored) ? stored : stored.words;
+}
+
+/** The ids of the shares among the words of `stored`. */
+function sharesIn(stored: StoredDraft): readonly string[] {
+	return isWords(stored) ? NO_SHARES : stored.shares;
+}
+
+const NO_SHARES: readonly string[] = [];
+
+/** Whether `stored` is the words alone. */
+function isWords(stored: StoredDraft): stored is Message {
+	return Array.isArray(stored);
+}
+
+/** A stored draft with shares, its words unchecked: `wordsOf` reads them. */
+const WithShares = obj({ words: unknown(), shares: arr(str()) });
+
+/** A stored draft read back (a trust boundary: whatever any page wrote), its words by `wordsOf`; `undefined`: refused. */
+function storedDraftOf(value: unknown): StoredDraft | undefined {
+	if (checkValue(WithShares, value) !== undefined) return wordsOf(value);
+	// Checked just now.
+	const { words, shares } = value as Static<typeof WithShares>;
+	const kept = wordsOf(words);
+	return kept === undefined ? undefined : { words: kept, shares };
+}
+
 /**
- * A stored draft read back (a trust boundary: whatever any page wrote): its upload chips left out (a page load ended
- * their uploads; the chips' schema knows none), the rest through the chips' schema; `undefined`: refused.
+ * A stored draft's words read back: the upload chips left out (a page load ended their uploads; the chips' schema knows
+ * none), the rest through the chips' schema; `undefined`: refused.
  */
 function wordsOf(value: unknown): Message | undefined {
 	const kept = Array.isArray(value) ? value.filter((segment) => !isStoredUpload(segment)) : value;

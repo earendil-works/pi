@@ -128,7 +128,7 @@
 	}
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.up {
 		min-block-size: var(--semantic-dimension-size-large);
 	}

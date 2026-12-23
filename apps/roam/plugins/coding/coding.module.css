@@ -34,8 +34,13 @@
 .sidebar {
 	inline-size: var(--rail-width, calc(18rem + var(--semantic-dimension-space-padding-x-large)));
 	gap: 0;
-	/* The rail's actions start level with the session tabs. */
-	padding-block: 0 var(--semantic-dimension-space-padding-x-large);
+	/* The rail's actions start level with the session tabs. The foot keeps its room above what the system draws at the
+	 * bottom (an iPad's home indicator). */
+	padding-block: 0
+		calc(
+			var(--semantic-dimension-space-padding-x-large) +
+			var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+		);
 	padding-inline: 0;
 	border-inline-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
@@ -186,7 +191,7 @@
 	flex: none;
 	justify-content: flex-end;
 	/* Below the controls the sidebar's or the drawer's own bottom padding: the row stands midway between the line
-	 * above it and the bottom edge. */
+	 * above it and the bottom edge (in an app, the safe area's). */
 	padding-block: var(--semantic-dimension-space-padding-medium) 0;
 	padding-inline: calc(var(--foot-inset) + var(--rail-row-end));
 	border-block-start: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
@@ -360,7 +365,7 @@
 
 /* On a phone ☰ in the bar, also folded into ⋯, is a touch target, as the chrome's own (48 px, Elanor's x-large
  * size). */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.railOpen {
 		inline-size: var(--semantic-dimension-size-x-large);
 		block-size: var(--semantic-dimension-size-x-large);
@@ -482,7 +487,7 @@
  * On a phone the session fills the width. A placed header keeps its own side padding. While the transcript's
  * dock shows, it keeps the room below the composer itself (`data-main-foot`), so the frame adds none.
  */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.frame {
 		gap: var(--semantic-dimension-space-gap-small);
 		padding-block: var(--semantic-dimension-space-padding-x-large);
@@ -512,12 +517,20 @@
 	gap: var(--semantic-dimension-space-gap-small);
 	padding-block: var(--semantic-dimension-space-padding-medium);
 	padding-inline: 0;
+	/* Clear of the camera at a turned phone's side, and as much wider. */
+	padding-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 	padding-block-start: max(
 		var(--semantic-dimension-space-padding-medium),
-		var(--safe-area-inset-top, 0px),
+		var(--safe-area-inset-top, env(safe-area-inset-top, 0px)),
 		calc(var(--titlebar-area-y, 0px) + var(--titlebar-area-height, 0px))
 	);
-	inline-size: min(20rem, 85vw);
+	/* The foot's room below it as above it (`.railFoot`), from the safe area on: midway between its line and the edge a
+	 * phone's rounded corners and home indicator leave. */
+	padding-block-end: calc(
+		var(--semantic-dimension-space-padding-medium) +
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+	inline-size: min(20rem + var(--safe-area-inset-left, env(safe-area-inset-left, 0px)), 85vw);
 	block-size: 100dvh;
 	border-radius: 0;
 }
@@ -530,8 +543,6 @@
 .belowBar .drawer {
 	block-size: 100%;
 	padding-block-start: 0;
-	padding-left: var(--safe-area-inset-left, 0px);
-	padding-block-end: max(var(--semantic-dimension-space-padding-medium), var(--safe-area-inset-bottom, 0px));
 }
 
 /* Closed, the drawer stays mounted (`keepMounted`) and Base UI marks it `hidden`: the flex above would draw it anyway. */
@@ -1122,7 +1133,7 @@
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.thingsButton {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
@@ -1137,7 +1148,7 @@
 	font: var(--semantic-typography-ui-secondary);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.elevatedButton {
 		min-block-size: var(--semantic-dimension-size-large);
 	}
@@ -1264,7 +1275,7 @@
 	--chip-fill: var(--semantic-color-background-fill-ghost-neutral-active);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	/* At 320px the summary can yield to a lock, name and suffix without forcing a second line. */
 	.dockStart {
 		flex-basis: 7rem;
@@ -1283,24 +1294,37 @@
 	}
 }
 
+/* On a phone the invitation alone is a pixel or two short of the least touch target (24px). */
+:where(:root[data-phone]) {
+	@media (pointer: coarse) {
+		.here:has(.hereGlyph:only-child)::after {
+			position: absolute;
+			inset: -2px;
+			content: "";
+		}
+	}
+}
+
 /* Keep the 48px touch targets inside the dock and its two 8px gaps. Reserve the invitation's extra width
  * on the inside, clear of the pane's edge and the subagents' summary. Only the invisible target grows. */
-@media (width >= 48rem) and (pointer: coarse) {
-	.dockLine {
-		row-gap: var(--semantic-dimension-space-gap-large);
-		padding-block: var(--semantic-dimension-space-padding-x-small);
-	}
+:where(:root:not([data-phone])) {
+	@media (pointer: coarse) {
+		.dockLine {
+			row-gap: var(--semantic-dimension-space-gap-large);
+			padding-block: var(--semantic-dimension-space-padding-x-small);
+		}
 
-	.here:has(.hereGlyph:only-child) {
-		margin-inline-start: calc(var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small));
-	}
+		.here:has(.hereGlyph:only-child) {
+			margin-inline-start: calc(var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small));
+		}
 
-	.here::after {
-		content: "";
-		position: absolute;
-		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
-		inset-inline-end: 0;
-		inline-size: max(100%, var(--semantic-dimension-size-x-large));
+		.here::after {
+			content: "";
+			position: absolute;
+			inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
+			inset-inline-end: 0;
+			inline-size: max(100%, var(--semantic-dimension-size-x-large));
+		}
 	}
 }
 
@@ -1362,4 +1386,22 @@
 .notice {
 	-webkit-user-select: text;
 	user-select: text;
+}
+
+/* A phone held sideways with its keyboard up has room for the composer alone. The transcript's `composer.module.css`
+ * explains the condition. */
+:where(:root[data-phone]) {
+	@media (height < 16rem) and (pointer: coarse) {
+		.strip,
+		.dockLine,
+		[data-coding-start-composer] > .startHead,
+		.conversation > .notice {
+			display: none;
+		}
+
+		.startScreen,
+		.startComposer {
+			padding-block: 0;
+		}
+	}
 }

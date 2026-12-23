@@ -39,7 +39,7 @@
 }
 
 /* On a phone the title takes the row's width and the line goes under it. */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.row > .block {
 		flex-direction: column;
 		align-items: stretch;

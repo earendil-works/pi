@@ -182,6 +182,7 @@ export const catalog = {
 		qrCodeLabel: "邀请链接的二维码",
 		share: "共享",
 		copyLink: "复制链接",
+		sendLink: "发送链接…",
 		shareCommand: "共享…",
 		copyInviteLink: "复制邀请链接…",
 		inviteAs: "复制邀请链接，角色为",

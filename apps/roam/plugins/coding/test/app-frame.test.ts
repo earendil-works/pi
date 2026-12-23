@@ -49,6 +49,23 @@ const SIDEBAR = "[data-coding-sidebar]";
 const COLLAPSE = `${SIDEBAR} [data-coding-rail-foot] [data-coding-rail-collapse]`;
 const MARK = "[data-coding-rail-foot] [data-coding-pi-mark]";
 const MARK_SHOWN = shown(`${MARK} svg`);
+
+/**
+ * Whether the rail's foot in `rail` keeps off the bottom safe area of `inset` px an app gives (a phone's rounded corners
+ * and home indicator) with the same room below its row as above it: midway between its line and the area's edge.
+ */
+async function footMidway(browser: Browser, rail: string, inset: number): Promise<void> {
+	await browser.evaluate(`document.documentElement.style.setProperty("--safe-area-inset-bottom", "${inset}px")`);
+	const room = await browser.evaluate<{ above: number; below: number }>(`(() => {
+		const foot = document.querySelector("${rail} [data-coding-rail-foot]");
+		const row = foot.querySelector("[data-coding-pi-settings]").getBoundingClientRect();
+		return { above: row.top - foot.getBoundingClientRect().top - foot.clientTop, below: innerHeight - ${inset} - row.bottom };
+	})()`);
+	assert.ok(
+		room.above > 0 && Math.abs(room.above - room.below) <= 1,
+		`${rail}, ${inset} px kept: ${JSON.stringify(room)}`,
+	);
+}
 const RAIL = `${SIDEBAR} [data-coding-rail]`;
 const SCROLL = `${SIDEBAR} [data-coding-rail-scroll]`;
 const MAIN = "[data-coding-app] > main";
@@ -387,6 +404,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const glyph = await browser.box(`${MARK} svg`);
 			const open = await browser.box(COLLAPSE);
 			assert.ok(mark.x + mark.width < open.x, "Collapse to the right of the Pi mark");
+			for (const inset of [20, 0]) await footMidway(browser, SIDEBAR, inset);
 			const inbox = await browser.box(`${SIDEBAR} [data-coding-rail-foot] ${INBOX}`);
 			const things = await browser.box(`${SIDEBAR} [data-coding-things-switch]`);
 			assert.ok(
@@ -875,6 +893,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				(await browser.box(actions)).y >= area.y + area.height,
 				"the drawer's head below the window's controls",
 			);
+			await browser.settled("[data-coding-drawer]");
+			for (const inset of [0, 34]) await footMidway(browser, "[data-coding-drawer]", inset);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

@@ -30,7 +30,7 @@
 	content: "·" / "";
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.factLine {
 		flex-direction: column;
 	}
@@ -41,7 +41,7 @@
  * the row's edge only (the kit's row's inset: the sheet's scroller clips anything past it), so it
  * takes the rest at its start.
  */
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.signOut::after {
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-small) - var(--semantic-dimension-size-x-large)) / 2);

@@ -814,7 +814,21 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   row (it inherits: on a screen's root it would make the content drag), `no-drag` on a part of a control that isn't
   the button or link itself (a tab's whole shape) (`plugins/coding/coding.module.css`, `.titleRow`;
   `plugins/layout/tab-bar.module.css`).
-- **The viewport picks the form**: `useNarrowViewport()`, below 48rem, a media query known before the first render.
+- **The viewport picks the form**: `useNarrowViewport()`, a media query known before the first render: the phone's form
+  below 48rem, and on a phone however it is held (a touch screen whose shorter side is below 600px: the screen's, so
+  neither the on-screen keyboard nor a tablet's small window changes it). A stylesheet follows the same rule by the mark
+  the page keeps on its root, never by a width of its own (`src/api/v1/web/viewport.ts`; `test/viewport.test.ts` refuses
+  one):
+
+  ```css
+  :where(:root[data-phone]) {
+      .row { … }        /* the phone's form; `:not([data-phone])` for the desktop's */
+  }
+  ```
+
+  A phone held sideways with its keyboard up leaves the page some 120px. Nest `@media (height < 16rem) and (pointer: coarse)`
+  inside the phone rule above to show only what is being written (`plugins/transcript/composer.module.css`): a short
+  desktop window on a touch screen keeps its controls.
   Never measure a container for it: a narrow desktop pane shows the desktop form, and a look that follows the pane
   uses `@container` (each pane's body is a query container).
 - **The main area scrolls, never the document** (`plugins/chrome/frame.module.css`): a view sits in a scroller from the

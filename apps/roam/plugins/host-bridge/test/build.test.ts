@@ -8,7 +8,15 @@ import { after, before, describe, it } from "node:test";
 import { num, checkValue as pageCheck } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, type Browser } from "@earendil-works/pi-roam/v1/testing";
 import { SIGNED_OUT_SCRIPT } from "../signed-out.generated.ts";
-import { HOST_MESSAGES, PAGE_MESSAGES, ROUTE_KEYS, TRACES, WINDOW_TRACES } from "../spec/conformance.ts";
+import {
+	HOST_MESSAGES,
+	NATIVE_HOST_CASES,
+	NATIVE_PAGE_CASES,
+	PAGE_MESSAGES,
+	ROUTE_KEYS,
+	TRACES,
+	WINDOW_TRACES,
+} from "../spec/conformance.ts";
 import { fixtureFiles } from "../spec/fixture/build.ts";
 import { checkValue as standInCheck } from "../spec/fixture/shim-v1.ts";
 import { appBrowser, FIXTURE, type Served, serveFixture } from "./fixture-pages.ts";
@@ -34,6 +42,8 @@ describe("the shared fixture", () => {
 			version: 1,
 			hostMessages: HOST_MESSAGES,
 			pageMessages: PAGE_MESSAGES,
+			nativeHostMessages: NATIVE_HOST_CASES,
+			nativePageMessages: NATIVE_PAGE_CASES,
 			routeKeys: ROUTE_KEYS,
 			traces: TRACES,
 			windowTraces: WINDOW_TRACES,

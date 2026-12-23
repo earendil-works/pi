@@ -185,6 +185,7 @@ export const catalog = {
 		qrCodeLabel: "초대 링크 QR 코드",
 		share: "공유",
 		copyLink: "링크 복사",
+		sendLink: "링크 보내기…",
 		shareCommand: "공유…",
 		copyInviteLink: "초대 링크 복사…",
 		inviteAs: "다음 역할로 초대하는 링크 복사",

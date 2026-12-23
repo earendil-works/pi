@@ -58,6 +58,7 @@ export const messages = portsPlugin.messages({
 		open: "Open",
 		openInNewTab: "Open in new tab",
 		copyLink: "Copy link",
+		shareLink: "Share",
 		copyPublicLink: "Copy public link",
 		copied: "Copied",
 		copyFailed: "Couldn't copy. Try again or copy manually.",

@@ -60,7 +60,7 @@
 	block-size: var(--semantic-dimension-size-icon);
 }
 
-@media (max-width: 47.99rem) {
+:where(:root[data-phone]) {
 	.squares {
 		grid-template-columns: repeat(6, minmax(0, 1fr));
 	}

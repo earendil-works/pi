@@ -133,7 +133,7 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.field > input,
 	.quiet,
 	.actions > button {

@@ -91,7 +91,7 @@
 	min-block-size: var(--semantic-dimension-size-medium);
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.headLine {
 		min-block-size: var(--semantic-dimension-size-x-large);
 		gap: var(--semantic-dimension-space-control-gap-medium);
@@ -680,7 +680,7 @@
 	margin: 0;
 }
 
-@media (width < 48rem) {
+:where(:root[data-phone]) {
 	.navigatorBar,
 	.revision,
 	.treeRow,

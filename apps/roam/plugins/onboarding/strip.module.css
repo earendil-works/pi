@@ -91,7 +91,7 @@
 	inline-size: 100%;
 }
 
-@media (max-width: 47.99rem) {
+:where(:root[data-phone]) {
 	.global[data-carded],
 	.global:has(> [data-tour-session-frame]) {
 		padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium)

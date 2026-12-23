@@ -55,6 +55,7 @@ import { PlacedSessionFrame } from "./session-frame.tsx";
 import { SessionHere as SessionHereImpl } from "./session-here.tsx";
 import { preholdSession, SessionRowMark, SessionTime } from "./session-rows.tsx";
 import { SessionStripViewImpl } from "./session-strip-view.tsx";
+import { SharedInHold } from "./shared-in.ts";
 import { StartComposerImpl } from "./start-composer.tsx";
 
 export default defineFacet((host, self) => {
@@ -117,6 +118,7 @@ export default defineFacet((host, self) => {
 	inboxCommand(self);
 	railKeys(self);
 	pageHold(self, CodingCommandsHold);
+	pageHold(self, SharedInHold);
 	self.contribute(Translations, messages.translations);
 });
 

@@ -1,6 +1,8 @@
 // A terminal's mouse, wheel and fingers, as in a terminal (Shift keeps the browser's text selection; scrolling is
 // Ghostty's). A long press on output text is the browser's own (word selection, handles, Copy); on a blank spot the
-// hidden field goes under the finger first, so the browser offers Paste into it. Never cancel a touch's pointerdown or
+// hidden field goes under the finger first, so the browser offers Paste into it. It goes there only once the finger stayed
+// a moment: a tap needs its click, which focuses the field, and WebKit sends none when the tap's target went from under
+// the finger. Never cancel a touch's pointerdown or
 // contextmenu: that takes the long press's selection and menus away. Mouse reports are sent at the terminal's size now
 // (a person's press is no typing that resizes first: it is encoded on the grid shown), and the mouse merely moving goes
 // out only from the page that drives the size. For a person who only watches nothing goes to the program: no mouse
@@ -40,6 +42,9 @@ export type PointerSink = {
 /** A touch held this long without moving is a long press (before Chrome's own, about 400 to 500 ms). */
 const LONG_PRESS_MS = 350;
 
+/** A finger still down this long is no quick tap: the field goes under it, well before the browser's long press. */
+const MENU_MS = 200;
+
 /** A finger moving less than this many pixels is still a tap or a long press. */
 const TAP_SLOP = 8;
 
@@ -73,6 +78,8 @@ export class PointerInput {
 	#pressed: MouseInput["button"];
 	#touch: Touch | undefined;
 	#longPress: ReturnType<typeof setTimeout> | undefined;
+	/** The field about to go under a resting finger. */
+	#menuDue: ReturnType<typeof setTimeout> | undefined;
 	#fling = 0;
 	/** Pixels scrolled short of a row. */
 	#scrolled = 0;
@@ -116,7 +123,7 @@ export class PointerInput {
 
 	/** Removes the listeners and stops what runs. */
 	stop(): void {
-		clearTimeout(this.#longPress);
+		this.#endPress();
 		this.stopFling();
 		for (const remove of this.#removers) remove();
 	}
@@ -209,7 +216,7 @@ export class PointerInput {
 
 	#touchDown(event: PointerEvent): void {
 		this.stopFling();
-		clearTimeout(this.#longPress);
+		this.#endPress();
 		this.#endMenu();
 		// A second finger ends the scroll; an output selection is the browser's (its Copy menu and handles).
 		if (!event.isPrimary || this.#sink.selected()) {
@@ -230,11 +237,13 @@ export class PointerInput {
 		};
 		this.#touch = touch;
 		// On output text the long press is the browser's: the field must not be there, or it selects in the (empty)
-		// field and offers only Paste. On a blank spot the field goes under the finger before the browser's long-press
-		// deadline.
+		// field and offers only Paste.
 		const text = this.#sink.screen.textAt(x, y);
 		const { input } = this.#sink;
-		if (!text && input.kind === "act") this.#menuAt(input.field, x, y);
+		if (!text && input.kind === "act")
+			this.#menuDue = setTimeout(() => {
+				if (!this.#sink.selected()) this.#menuAt(input.field, x, y);
+			}, MENU_MS);
 		// A long press neither scrolls when the finger then moves (it extends the selection) nor taps on lifting.
 		this.#longPress = setTimeout(() => {
 			if (this.#touch !== touch || touch.moved || this.#sink.selected()) return;
@@ -251,7 +260,7 @@ export class PointerInput {
 		const touch = this.#touch;
 		if (touch === undefined || event.pointerId !== touch.id || touch.longPressed) return;
 		if (!touch.moved && Math.hypot(event.clientX - touch.start.x, event.clientY - touch.start.y) <= TAP_SLOP) return;
-		clearTimeout(this.#longPress);
+		this.#endPress();
 		this.#endMenu();
 		// Captured only once it moves: rows can be replaced while scrolling, but a capture during a still long press
 		// interferes with Chrome's text menu.
@@ -277,7 +286,7 @@ export class PointerInput {
 		const touch = this.#touch;
 		if (touch === undefined || event.pointerId !== touch.id) return;
 		this.#touch = undefined;
-		clearTimeout(this.#longPress);
+		this.#endPress();
 		if (touch.longPressed) return;
 		this.#endMenu();
 		if (touch.moved) this.#coast(touch, event.timeStamp);
@@ -286,7 +295,7 @@ export class PointerInput {
 	}
 
 	#cancel(): void {
-		clearTimeout(this.#longPress);
+		this.#endPress();
 		if (this.#touch?.longPressed !== true) this.#endMenu();
 		this.#pressed = undefined;
 		this.#touch = undefined;
@@ -326,6 +335,12 @@ export class PointerInput {
 		field.toggleAttribute("data-native-menu", true);
 		// The field is 44 px square there: its middle under the finger.
 		field.style.transform = `translate(${x - box.left - field.offsetLeft - 22}px, ${y - box.top - field.offsetTop - 22}px)`;
+	}
+
+	/** A press ended or became a scroll: neither the field nor the long press comes any more. */
+	#endPress(): void {
+		clearTimeout(this.#menuDue);
+		clearTimeout(this.#longPress);
 	}
 
 	/** The field goes back to following the cursor. */

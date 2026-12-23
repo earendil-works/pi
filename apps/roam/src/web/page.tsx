@@ -37,6 +37,7 @@ import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { PageCommandScope } from "../api/v1/web/command-scope.ts";
 import { RemountAtApplies } from "../api/v1/web/remount.ts";
 import { resetFocusOnRemount, startPageHistory } from "../api/v1/web/route.ts";
+import { markPhoneForm } from "../api/v1/web/viewport.ts";
 import {
 	forgetSignIn,
 	HEAD_SIGNED_OUT,
@@ -56,6 +57,9 @@ import { QuietReports } from "./quiet-reports.ts";
 import { SignedOut } from "./signed-out.tsx";
 import { TooOld } from "./too-old.tsx";
 import { WEB_MODULES } from "./web-modules.ts";
+
+// The stylesheets' form of the page, before anything renders.
+markPhoneForm();
 
 /** The connection's state, kept from the first report on: the page facet's object may go live after it. */
 let connection: ConnectionState = "connecting";

@@ -37,6 +37,7 @@ import {
 	useHostedRoute,
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
+import type { SharedIn } from "@earendil-works/pi-roam/v1/web/host-bridge";
 import type { Found, MentionChip } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
 import { transcriptPlugin } from "./plugin.ts";
@@ -320,6 +321,14 @@ export type ComposerHandle = {
 	 * text, but on a touch screen: a prompt a guide puts in the box for the person to send (the onboarding tour's).
 	 */
 	readonly fill: (text: string) => void;
+	/**
+	 * Takes what the person shared into the phone app: its files and its words at the caret, as if attached and typed,
+	 * and tells the app (`taken`). A draft that has its words already, kept over a page load, only tells the app. While
+	 * its files can't attach here it takes nothing: a new handle comes once they can. `undefined` until the stored
+	 * draft can be read (a new handle comes then), and in a session's composer (`SessionComposer`): what is shared starts
+	 * a new session.
+	 */
+	readonly takeShared?: ((shared: SharedIn) => void) | undefined;
 };
 
 /**

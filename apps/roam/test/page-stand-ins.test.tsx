@@ -1466,6 +1466,22 @@ describe("page stand-ins: closing", () => {
 		assert.deepEqual(page.log.moves.slice(moves), []);
 	});
 
+	it("answers media queries as a browser does: ranges, the screen's sides, and, or and groups of them", async () => {
+		const page = await pageStandIns({ viewport: { width: 874, height: 402, phone: true } }, context);
+		const matching = (query: string) => window.matchMedia(query).matches;
+		assert.deepEqual(
+			[
+				"(width < 48rem)",
+				"(width >= 48rem) and (pointer: coarse)",
+				"(width < 48rem) or (height < 30rem)",
+				"(width < 48rem) or ((pointer: coarse) and ((device-width < 600px) or (device-height < 600px)))",
+				"((width < 48rem) or (pointer: fine)) and (hover: none)",
+			].map(matching),
+			[false, true, true, true, false],
+		);
+		await page.close(context);
+	});
+
 	it("lets go of the media queries' listeners: none fires in the next page", async () => {
 		const page = await pageStandIns({ viewport: PHONE }, context);
 		let fired = 0;

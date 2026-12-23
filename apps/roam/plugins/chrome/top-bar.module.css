@@ -159,10 +159,16 @@
 	/* Let the safe inset widen the drawer instead of squeezing its labels. At large text sizes
 	 * keep the rows' icon gaps at their usual size. */
 	--semantic-dimension-space-gap-medium: min(1rem, 16px);
-	inline-size: min(20rem, 100vw, 85vw + var(--safe-area-inset-right, 0px));
+	inline-size: min(20rem, 100vw, 85vw + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
 	border-radius: 0;
 	padding-block-start: 0;
-	padding-block-end: max(var(--safe-area-inset-bottom, 0px), var(--semantic-dimension-space-padding-medium));
+	padding-block-end: max(
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)),
+		var(--semantic-dimension-space-padding-medium)
+	);
 	padding-inline: var(--semantic-dimension-space-padding-medium);
-	padding-right: max(var(--safe-area-inset-right, 0px), var(--semantic-dimension-space-padding-medium));
+	padding-right: max(
+		var(--safe-area-inset-right, env(safe-area-inset-right, 0px)),
+		var(--semantic-dimension-space-padding-medium)
+	);
 }

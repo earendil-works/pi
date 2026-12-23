@@ -167,6 +167,7 @@ export const TerminalView = memo(function TerminalView({
 							setModifiers(next);
 						}}
 						onPaste={paste}
+						within={area}
 					/>
 				) : null}
 			</div>

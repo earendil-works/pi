@@ -1,6 +1,6 @@
 # The host bridge
 
-A host (the macOS app, the Windows app, the Radius shell) shows a Pi's page and covers parts of it with its own
+A host (the macOS app, the Windows app, the iOS app, the Radius shell) shows a Pi's page and covers parts of it with its own
 controls. The bridge is their conversation: the host says where its controls are, and the page lays itself out around
 them and says when it is on screen, so the host can uncover it. Every host implements this spec; `schemas.ts` holds
 its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test against.
@@ -25,6 +25,13 @@ its schemas, `conformance.ts` its cases, and `fixture/` the pages hosts test aga
 | page → host | `download` | `ask`, `url` | capability `fileDrag`: that file's single-use download address, or `null` |
 | host → page | `over` | `at` | capability `fileDrag`: the page's own drag the host carries is over the page at `at`, or `null`: it left |
 | host → page | `drop` | `at` | capability `fileDrag`: the page's own drag the host carries was dropped on the page at `at` |
+| page → host | `haptic` | `style` | capability `haptic`: play this one now |
+| page → host | `share` | `title?`, `text?`, `url?` | capability `share`: hand this to the system's share sheet |
+| page → host | `keys` | `items` | capability `keys`: the row of keys over the on-screen keyboard for the field in focus, or `null`: none |
+| host → page | `key` | `id` | capability `keys`: the person tapped this key of the row shown |
+| host → page | `compose` | `id`, `text?`, `files?` | capability `compose`: what the person shared into the app, for a new session's composer |
+| host → page | `discard` | `id` | capability `compose`: the person discarded that share in the app |
+| page → host | `composed` | `id` | capability `compose`: that share is in a composer now: the host may forget it |
 
 - Every message says `version` (1). A message in another version is ignored quietly, and so is a kind the reader does
   not know (a capability's message reaching a side that does not speak it). A known kind that does not fit is ignored
@@ -122,9 +129,38 @@ above its latest `hello`, as a `ready`, and keeps the page covered until it sign
   `drop` with the point it was dropped at. The page plays its own drag there with the data its source put on it: the
   drag's enter, over and leave events on the elements under those points, and the drop, as a browser would.
 
+## Native capabilities
+
+Proposed for the iOS experiment. Only an app transport can offer these capabilities. A framing parent cannot
+supply keys or shared files or receive a share, even if its `hello` advertises them.
+
+What a phone app does for the page and its plugins (`native.ts` has the schemas and the limits). Each is a capability of
+its own: `haptic`, `share`, `keys`, `compose`. The page sends none of these messages to a host that doesn't name it, so
+the desktop apps and the shell need no code for them.
+
+- **A visit starts them over.** After each host `hello` the page tells `keys` anew; at `bye` the app takes the row away.
+  The host sends each `compose` the page hasn't answered again after each `hello`.
+- **`haptic`**: `selection`, `light`, `medium`, `heavy`, `success`, `warning` or `error`, by UIKit's names.
+- **`share`**: at least one of `text` and `url` (http or https). The page isn't told what became of it.
+- **`keys`**: 1 to 16 keys, their ids unique. A key's `label` is its word, for VoiceOver and where the host doesn't know
+  its `symbol` (an SF Symbol's name); `pressed`: drawn as held (a sticky Ctrl); `repeats`: sent again while a finger
+  holds it. A tap never takes the focus from the web view, and the host hands `key` over as a person's act (WebKit's
+  `evaluateJavaScript` does), as a key may read the clipboard. A `key` the row no longer has is dropped.
+- **`compose`**: a text of at most 100,000 code points, at most 20 files (base64, 8 MB of bytes in all), at least one of
+  the two. The page puts it into a new session's composer and never sends it; then it answers `composed`. `id` (1 to 64
+  characters) is the share's own, the same each time the host sends it, also after the app started again. The page keeps
+  it with the draft whose words hold the share's, as long as that draft lasts, so a page loaded again before its
+  `composed` arrived only answers the repeat and puts nothing in twice. A draft keeps words, never files: a page load
+  before the person sends drops those of a share as any other attachment, also after `composed`.
+  `discard` drops a share no composer has yet; one a composer has stays there, and an unknown `id` is ignored. A visit's
+  end drops every share no composer has, so the host discards only within the visit it sent the share in.
+- **The keyboard.** The host makes the web view end at the top of the keyboard and its row, with WebKit neither insetting
+  nor scrolling it, and gives a bottom inset of 0 meanwhile: the page lays out in what is left, its bar and its composer
+  both in view.
+
 ## Transports
 
-- **An app**: WebKit's message handler `piHost` (the macOS app) or WebView2's `chrome.webview` (the Windows app),
+- **An app**: WebKit's message handler `piHost` (the macOS and iOS apps) or WebView2's `chrome.webview` (the Windows app),
   which wins also when the page is framed. The app's messages come as the event `pi-host` on `window`, in `detail`.
 - **Framed**: `postMessage` with a parent of another origin (the Radius shell), each message in the envelope
   `{ channel: "pi-host", message }` and nothing else. The page's `hello` goes to any origin; the first host `hello`
@@ -138,5 +174,7 @@ above its latest `hello`, as a `ready`, and keeps the page covered until it sign
 `fixture/` is what hosts serve on the Pi's origin and load: `stand-in.html` (the signed-in page's real bridge, laying
 itself out by the values and showing them in `[data-stand-in-values]`), `stand-in-signed-out.html`, and
 `conformance.json` (`conformance.ts`'s cases: how each side takes each message, the route keys, and traces of the
-host's and the apps' window's rules, which `reference-host.ts` and `reference-window.ts` follow). `fixture/build.ts`
+host's and the apps' window's rules, which `reference-host.ts` and `reference-window.ts` follow; the native
+capabilities' messages in lists of their own, `nativeHostMessages` and `nativePageMessages`, for the hosts that name
+them). `fixture/build.ts`
 builds them, and the plugin's `signed-out.generated.ts`, from the page side's code; all are committed.
