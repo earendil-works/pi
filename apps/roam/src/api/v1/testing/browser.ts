@@ -725,6 +725,10 @@ class Chromium {
 				// With RenderDocument, DevTools loses the old page's pagehide warnings as leave() opens about:blank.
 				"--disable-features=RenderDocument",
 				"--hide-scrollbars",
+				// Google Chrome fetches updates of its parts in the background, over the network, and leaves the downloads
+				// in the temporary folder when it closes meanwhile.
+				"--disable-background-networking",
+				"--disable-component-update",
 				// No OS keychain for the throwaway profile: on macOS it would prompt "Keychain Not Found", also for a test
 				// that points HOME elsewhere.
 				"--use-mock-keychain",
