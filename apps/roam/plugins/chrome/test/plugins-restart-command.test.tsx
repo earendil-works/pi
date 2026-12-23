@@ -18,6 +18,7 @@ describe("the owner's plugin commands", () => {
 	onPlatform("Win32");
 
 	it("restarts under a supervisor, asking in the confirm once the menu closed", async () => {
+		// The restart is refused where the checkout's packages aren't built: not this case's.
 		await checkoutStarts();
 		const page = await commandsPage();
 		const restarts = () => page.calls.log.filter(({ method }) => method === "restart");
