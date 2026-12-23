@@ -96,6 +96,14 @@ const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly R
 		"is of a server of its own where its file asks for one",
 		[/own server (\d+)[\s\S]*a new server: what a first start does[\s\S]*own server (?!\1)\d+/],
 	],
+	"set-up-kept.tsx": [
+		"has what its server was set up with, put back after each case",
+		[/set up on (\d+)[\s\S]*set up on \1\b/],
+	],
+	"set-up-alone.tsx": [
+		"is of a server of its own where nothing puts its set-up back",
+		[/alone on (\d+)[\s\S]*set-up-once\.ts resets nothing[\s\S]*closed after[\s\S]*alone on (?!\1)\d+/],
+	],
 	"asset.tsx": ["runs beside a file that can't be bundled, a picture imported", [/✔ green has the picture's address/]],
 	"assert-in-page.tsx": [
 		"is Node's assert's, in the page itself too",
