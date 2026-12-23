@@ -1,6 +1,6 @@
 // The cross-origin shell's shared phone bar: navigation within the frame, both drawers at large text sizes,
-// the fold in the room the host gives it, and both statuses while offline. Each case opens a fresh document on
-// one Pi. Questions are withdrawn after each case; the last case stops the server to disconnect the page.
+// the fold in the room the host gives it, and both statuses while offline. Each case opens a fresh document;
+// questions are withdrawn after each case. The disconnect stops its own Pi, so the others can run in any order.
 
 import assert from "node:assert/strict";
 import { appendFile } from "node:fs/promises";
@@ -21,7 +21,7 @@ import { eventually } from "../../../test/until.ts";
 import type { Values } from "../spec/schemas.ts";
 import { SETTLED } from "./app-page.ts";
 import { ShellPage } from "./shell-page.ts";
-import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
+import { BUILDS, testPi } from "./test-pi.ts";
 
 // The 48px phone bar below an 8px safe area, then the 44px desktop bar with all host controls on the left.
 const PHONE: Values = {
@@ -69,26 +69,30 @@ function phoneArea(width: number): Values {
 	};
 }
 
-describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
-	let pi: TestPi;
+/** A real server of its own and the cross-origin shell around a page signed in to it. */
+async function phoneBar() {
+	const pi = await testPi(context, [], ["test/plugins/bar-hold"]);
 	let shell: ShellPage;
+	async function close() {
+		try {
+			await shell?.close();
+		} finally {
+			await pi.close(context);
+		}
+	}
+
 	let workspace: WorkspaceId;
 	let principal: PagePerson;
-	let start: string;
-
-	before(async () => {
-		pi = await testPi(context, [], ["test/plugins/bar-hold"]);
+	try {
 		// Size the frame before loading the page. A resize at the first hello races its initial render.
 		shell = await ShellPage.start(pi, context, 320);
 		workspace = (await thingsStore(pi.server.host, context)).pi;
 		principal = await owner(pi.server, context);
-		start = pathTo([workspace], "?app=pi.coding.app");
-	}, BUILDS);
-
-	after(async () => {
-		await shell?.close();
-		await pi?.close(context);
-	});
+	} catch (error) {
+		await close();
+		throw error;
+	}
+	const start = pathTo([workspace], "?app=pi.coding.app");
 
 	// Keep the expression and the frame's address in the runner's wait report, not just "false did not pass".
 	const wait = (expression: string) =>
@@ -169,7 +173,45 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		);
 	}
 
+	async function change() {
+		await appendFile(await pluginFile(pi.server.userRoot, "framer", "server.ts"), "\n// Changed\n");
+	}
+
+	async function pending(path: string) {
+		await until(pi.server.plugins, ({ dirty }) => dirty.includes("framer"), within("framer marked changed", context));
+		await open(path);
+		await wait(`${element(MENU)} && ${element('[data-plugins-chip="changed"]')} && ${element("[data-bar-hold]")}`);
+	}
+
+	return {
+		pi,
+		shell,
+		workspace,
+		start,
+		close,
+		wait,
+		click,
+		back,
+		at,
+		rect,
+		settled,
+		open,
+		values,
+		ask,
+		change,
+		pending,
+	};
+}
+
+describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
+	let bar: Awaited<ReturnType<typeof phoneBar>>;
+	before(async () => {
+		bar = await phoneBar();
+	}, BUILDS);
+	after(() => bar?.close());
+
 	it("moves Inbox only with a replacement, follows its count live and navigates from the sheet's entry", async (t) => {
+		const { pi, shell, workspace, start, wait, click, back, at, rect, settled, open, values, ask } = bar;
 		const { inFrame } = shell;
 		await open(start, { ...PHONE, regions: [] });
 		await wait(element(`${LEFT} ${INBOX}`));
@@ -226,6 +268,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("dismisses on widening, restores focus on Back and Escape and links Home", async () => {
+		const { pi, shell, start, wait, click, back, at, settled, open, values } = bar;
 		const { inFrame } = shell;
 		const { browser } = pi;
 		await open(start);
@@ -255,6 +298,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("keeps New, Search, More and a two-digit Inbox count visible at double text size", async (t) => {
+		const { pi, shell, start, wait, click, back, rect, settled, open, values, ask } = bar;
 		const { inFrame } = shell;
 		for (let i = 0; i < 12; i++) await ask(t);
 		await open(start);
@@ -324,21 +368,10 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 	});
 
 	describe("with a pending plugin change and a page hold", () => {
-		before(async () => {
-			await appendFile(await pluginFile(pi.server.userRoot, "framer", "server.ts"), "\n// Changed\n");
-		});
-
-		async function pending(path: string) {
-			await until(
-				pi.server.plugins,
-				({ dirty }) => dirty.includes("framer"),
-				within("framer marked changed", context),
-			);
-			await open(path);
-			await wait(`${element(MENU)} && ${element('[data-plugins-chip="changed"]')} && ${element("[data-bar-hold]")}`);
-		}
+		before(() => bar.change());
 
 		it("keeps the rail and menu pinned while the statuses and page items move between rows", async (t) => {
+			const { pi, shell, start, wait, rect, values, ask, pending } = bar;
 			const { browser } = pi;
 			const { inFrame } = shell;
 			await ask(t);
@@ -438,6 +471,7 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it("uses the empty rail slot for an app's More without stealing taps from the page", async () => {
+			const { pi, shell, wait, click, back, rect, pending, values } = bar;
 			const { browser } = pi;
 			const { inFrame } = shell;
 			await pending(CLOSE_APP);
@@ -504,7 +538,11 @@ describe("the shared phone bar", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(browser.errors, []);
 		});
 
-		it("keeps both statuses clear of the host and account when the page disconnects", async () => {
+		it("keeps both statuses clear of the host and account when the page disconnects", async (t) => {
+			const separate = await phoneBar();
+			t.after(separate.close);
+			await separate.change();
+			const { pi, shell, wait, rect, pending, values } = separate;
 			const { server, browser } = pi;
 			const { inFrame } = shell;
 			await pending(CLOSE_APP);
