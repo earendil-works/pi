@@ -266,11 +266,11 @@ describe("a Pi's directories", () => {
 	// Review of the platform paths: with --dir the cache is <dir>/cache, a name the owner may use; all of it was removed.
 	it("remove Pi Roam's own entries of a cache others may write to, and nothing else", async () => {
 		const dirs = dirsOf({ pi: "cached" });
-		await written(join(dirs.cache, "node", "planted"), "planted");
+		for (const entry of ["workers", "v8"]) await written(join(dirs.cache, entry, "planted"), "planted");
 		await written(join(dirs.cache, "mine"), "mine");
 		await chmod(dirs.cache, 0o777);
 		const opened = await openPiDirs(dirs, dirs.plugins);
-		assert.deepEqual(await readdir(opened.cache), ["mine"], "only Pi Roam's compile cache is removed");
+		assert.deepEqual(await readdir(opened.cache), ["mine"], "only the code Pi Roam runs from there is removed");
 		assert.equal(await modeOf(opened.cache), 0o700);
 	});
 
@@ -281,12 +281,12 @@ describe("a Pi's directories", () => {
 		async () => {
 			const dirs = dirsOf({ pi: "grouped" });
 			await written(join(dirs.config, "plugins", "mine", "plugin.ts"), "");
-			await written(join(dirs.cache, "node", "kept"), "kept");
+			await written(join(dirs.cache, "workers", "kept"), "kept");
 			for (const dir of [dirs.config, join(dirs.config, "plugins"), dirs.cache]) await chmod(dir, 0o775);
 			const opened = await openPiDirs(dirs, dirs.plugins);
 			assert.equal(await modeOf(opened.config), 0o775, "the config is left as it is");
 			assert.equal(await modeOf(opened.cache), 0o700);
-			assert.deepEqual(await readdir(join(opened.cache, "node")), ["kept"], "a group's cache is kept");
+			assert.deepEqual(await readdir(join(opened.cache, "workers")), ["kept"], "a group's cache is kept");
 		},
 	);
 

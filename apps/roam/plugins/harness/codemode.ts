@@ -3,6 +3,9 @@
 // worker's thread and Stop ends it at once. The sandbox is made at the first script and never closed: its only threads
 // are its scripts', each ending with its script, and Durable's close joins every invocation.
 
+import { getCompileCacheDir } from "node:module";
+// machine-paths: this worker's own cache folder, on the server's machine.
+import { dirname } from "node:path";
 import {
 	CodemodeSandbox,
 	type CodemodeSandboxBase,
@@ -26,8 +29,28 @@ export const CODEMODE_HEAP_BYTES = 64 * 1024 * 1024;
 export function workerSandbox({ worker }: WorkerRuntime["codemode"]): CodemodeSandbox {
 	return new CodemodeSandbox({
 		memoryLimitBytes: CODEMODE_HEAP_BYTES,
+		...withCompileCache(),
 		...(worker === undefined ? {} : { workerUrl: worker }),
 	});
+}
+
+/**
+ * The worker's compile cache for its script threads too, which find it by `NODE_COMPILE_CACHE` alone: a script takes
+ * about 20 ms with it, 40 without. The worker took the variable out of its environment, which every command it runs
+ * inherits (`src/worker.ts`), so it is there only while a thread is made, which copies the environment at once.
+ */
+function withCompileCache(): ConstructorParameters<typeof CodemodeSandbox>[0] {
+	const folder = getCompileCacheDir();
+	if (folder === undefined || process.env.NODE_COMPILE_CACHE !== undefined) return {};
+	const hide = () => void delete process.env.NODE_COMPILE_CACHE;
+	return {
+		acquireWorker: () => {
+			// Node keeps each of its versions a folder in the one the variable names.
+			process.env.NODE_COMPILE_CACHE = dirname(folder);
+			return hide;
+		},
+		onWorkerStarted: hide,
+	};
 }
 
 /**

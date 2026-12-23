@@ -43,6 +43,11 @@ export const Probe = probePlugin.remote("probe", {
 		 * completed and its value or error, as text.
 		 */
 		script: method(obj({ code: str() }), obj({ ok: bool(), text: str() })),
+		/**
+		 * Where Node keeps this worker's compiled code (`module.getCompileCacheDir`), and what `NODE_COMPILE_CACHE` is for
+		 * a command the worker runs with its own environment, as every tool does (empty: not set).
+		 */
+		compileCache: method(obj({}), obj({ worker: str(), command: str() })),
 		/** pi-ai's late loads on the worker (`late-loads.ts`): Anthropic's OAuth flow's first question, Bedrock's payload. */
 		lateLoads: method(obj({}), LateLoads),
 	},

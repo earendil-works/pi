@@ -150,7 +150,8 @@ export class WorkerProcess {
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
 		const options: ForkOptions & Pick<SpawnOptions, "windowsHide"> = {
 			execArgv: [...runtime.worker.execArgv],
-			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "node") },
+			// The worker's alone: it takes the variable out of its environment first (`src/worker.ts`).
+			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "workers") },
 			detached: true,
 			windowsHide: true,
 			serialization: "advanced",

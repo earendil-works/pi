@@ -90,7 +90,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   than the user's private group (a group of the user's alone, so a umask of 002 passes on a system with user private
   groups), with the fix in the message. A missing plugin root is made 0700 (whatever the umask) only under a folder of
   the user's own that it may write to; else it counts as empty. In a cache directory others
-  may write to, Pi Roam's own entry (`node/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the
+  may write to, the code Pi Roam runs from there (`workers/`, `v8/`) is removed, nothing else (with `--dir` it is `<dir>/cache`, a name the
   owner may use). Data and state are declared hidden from agents by the environments plugin (`MachineHost.hidden`); the
   config is not, so an agent can work on the owner's plugins (with `--dir` the config is in the data directory, so
   hidden too).
@@ -623,9 +623,12 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
 - **Lazy:** the page base builds at the first page request or apply, base records at the first apply (or once the
   owner holds `ControlPlugins`). A server that served no page and applied nothing has paid for neither.
 - **A worker start** is a fork, a lock, a store and plugin evaluation; the compile cache is flushed, so the next
-  starts warm. Facets compile from their code kept in the cache directory's `v8/` (Chord's `CodeCache`, the server's
-  and every worker's: the start message names it), written after a facet's first run. The runner's stand-in process (`plugins/runner/test/stand-in.ts`) takes the worker's real IPC envelope
-  from `src/api/v1/shared/control.ts` through `test/worker-control.ts`, without loading all of `/v1/server` per fork.
+  starts warm. That cache (Node's, `workers/` in the cache directory) is the worker's alone: it takes
+  `NODE_COMPILE_CACHE` out of its environment first, so no command it runs fills it. A start removes other Node
+  versions' folders there, and `node/`, its name until 2026-12-23, in the background (`src/cache-sweep.ts`).
+  Facets compile from their code kept in the cache directory's `v8/` (Chord's `CodeCache`, the server's and every
+  worker's: the start message names it), written after a facet's first run. The runner's stand-in process
+  (`plugins/runner/test/stand-in.ts`) takes the worker's real IPC envelope from `src/api/v1/shared/control.ts` through `test/worker-control.ts`, without loading all of `/v1/server` per fork.
 - **The composed runner** is recomposed only when the runner or a wrap changes.
 
 ## Footguns

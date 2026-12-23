@@ -580,7 +580,7 @@ describe("the local runner's worker processes", () => {
 		worker.say("cache");
 		assert.deepEqual(
 			await worker.next(),
-			{ event: "cache", scripts: join(t.runtime.cacheDir, "node") },
+			{ event: "cache", scripts: join(t.runtime.cacheDir, "workers") },
 			"the workers' compile cache is in the Pi's cache directory",
 		);
 	});

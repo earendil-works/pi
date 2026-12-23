@@ -2049,10 +2049,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: the workers' compile cache is in the Pi's cache directory",
 		file: "plugins/runner/worker-process.ts",
-		find: 'NODE_COMPILE_CACHE: join(runtime.cacheDir, "node")',
-		replace: 'NODE_COMPILE_CACHE: join(runtime.dataDir, "cache", "node")',
+		find: 'NODE_COMPILE_CACHE: join(runtime.cacheDir, "workers")',
+		replace: 'NODE_COMPILE_CACHE: join(runtime.dataDir, "cache", "workers")',
 		tests: ["plugins/runner/test/runner.test.ts"],
 		fails: "the workers' compile cache is in the Pi's cache directory",
+	},
+	{
+		rule: "a worker's commands don't inherit its compile cache",
+		file: "src/worker.ts",
+		find: "	delete process.env.NODE_COMPILE_CACHE;\n",
+		replace: "",
+		tests: ["test/skeleton.test.ts"],
+		fails: "a command inherits no compile cache",
+	},
+	{
+		rule: "a start clears the old compile cache away",
+		file: "src/server.ts",
+		find: "void sweepCache(dirs.cache, own.context.abortSignal);",
+		replace: "void sweepCache;",
+		tests: ["test/cache-sweep.test.ts"],
+		fails: "the old cache is still there",
 	},
 	{
 		rule: "code colors: a block is colored only once it shows, the first until told",

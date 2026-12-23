@@ -371,11 +371,11 @@ export class UntrustedFolder extends Error {
 }
 
 /**
- * What Pi Roam keeps in a Pi's cache directory: Node's compile cache for the workers (the runner's
- * `worker-process.ts`). Nothing else in the directory is Pi Roam's: with `--dir` the cache is `<dir>/cache`, a name the
- * owner may use too.
+ * The code Pi Roam runs from a Pi's cache directory: Node's compile cache for the workers (the runner's
+ * `worker-process.ts`) and the facets' compiled code (`server.ts`). With `--dir` the cache is `<dir>/cache`, a name the
+ * owner may use too, so nothing else in it is touched.
  */
-const CACHE_ENTRIES = ["node"] as const;
+const CACHE_ENTRIES = ["workers", "v8"] as const;
 
 /**
  * The real path of the cache directory `path`, opened as `openPrivateDir` opens one; when others may write to it

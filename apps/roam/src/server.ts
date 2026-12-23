@@ -106,6 +106,7 @@ import { ApplyRecords } from "./apply-records.ts";
 import { Applying } from "./applying.ts";
 import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { baseRoutes } from "./base-routes.ts";
+import { sweepCache } from "./cache-sweep.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
 import { type Listening, PiConfigFile } from "./config/pi-config.ts";
@@ -912,6 +913,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			failedStarts: options.failedStarts,
 		};
 		answering.host = host;
+		// Nobody waits for it, and it never fails.
+		void sweepCache(dirs.cache, own.context.abortSignal);
 		return {
 			dataDir,
 			port: listening.port,

@@ -10,5 +10,5 @@ export async function warmWorkers(cacheDir: string): Promise<void> {
 	if (shared === undefined) return;
 	await mkdir(cacheDir, { recursive: true, mode: 0o700 });
 	// A junction needs no privilege to create symbolic links on Windows. Never replace a Pi's existing cache.
-	await symlink(shared, join(cacheDir, "node"), process.platform === "win32" ? "junction" : "dir");
+	await symlink(shared, join(cacheDir, "workers"), process.platform === "win32" ? "junction" : "dir");
 }

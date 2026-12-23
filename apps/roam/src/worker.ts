@@ -55,6 +55,9 @@ if (import.meta.main && process.send !== undefined) runWorker();
 
 /** Runs this process as a session worker on its IPC channel. */
 function runWorker(): void {
+	// The runner's folder for this process's compiled code, which Node read as it started: before anything here can start a
+	// process, which would inherit it and fill the Pi's cache with the code of whatever an agent runs.
+	delete process.env.NODE_COMPILE_CACHE;
 	// A forked process is an IPC port. Made first: it queues what the server sends before the host listens.
 	const ipc = ipcLink(process as unknown as IpcPort);
 	// Made at the start, which names the code cache's folder.

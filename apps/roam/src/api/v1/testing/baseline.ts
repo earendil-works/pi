@@ -161,7 +161,7 @@ async function quiet(dataDir: string): Promise<void> {
  */
 async function filesOf(server: TestServer, databases: readonly string[]): Promise<string[]> {
 	const skipped = [
-		...[join("cache", "v8"), join("cache", "node"), "logs"].map((path) => join(server.dataDir, path)),
+		...[join("cache", "v8"), join("cache", "workers"), "logs"].map((path) => join(server.dataDir, path)),
 		...databases.flatMap((name) =>
 			["", "-wal", "-shm", "-journal"].map((end) => join(server.dataDir, "server", name + end)),
 		),
