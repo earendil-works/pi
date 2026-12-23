@@ -4,7 +4,7 @@
 
 import { obj } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
-import type { ForwardStatus } from "@earendil-works/pi-roam/v1/ports";
+import type { ForwardId, ForwardStatus } from "@earendil-works/pi-roam/v1/ports";
 import type { ForwardCarrier } from "@earendil-works/pi-roam/v1/server/ports";
 import { testPortsPlugin } from "./plugin.ts";
 
@@ -32,5 +32,7 @@ export const Bare = testPortsPlugin.thing("bare", {
  */
 export type TestCarrier = ForwardCarrier & {
 	setStatus(machine: MachineId, status: ForwardStatus): void;
+	/** Takes `forward`'s addresses away, as before a carrier knows them. */
+	withoutAddress(machine: MachineId, forward: ForwardId): void;
 	holdAnswers(): () => void;
 };
