@@ -86,10 +86,12 @@ describe("the invite sheet on a page at a host name", { skip: BROWSER_SKIP }, ()
 			await browser.open(`${origin}/w/${w.team}?probe=share&w=${w.team}`);
 			await holder(w);
 			await openInvite(w);
-			await makeLink(w);
+			const secret = await makeLink(w);
 			const url = await browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
-			assert.ok(url.startsWith(`${origin}/_pi-roam/invite/#`), url);
+			assert.equal(url, `${origin}/_pi-roam/invite/#${secret}`);
 			assert.ok(await w.gone("[data-things-invite-local]"), "no note");
+			const redeemed = await w.store((store, ctx) => store.redeemInvite({ link: secret, name: "Kim" }, ctx));
+			assert.equal(redeemed.kind, "made", "the link the server made");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
