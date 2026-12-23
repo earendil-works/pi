@@ -14,8 +14,9 @@ import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { caseServer, owner } from "@earendil-works/pi-roam/v1/testing";
 import { publishedFrame, reportPageError } from "../../../test/page-errors-report.ts";
+import { refusePageSteps } from "../../../test/page-step-refused.ts";
 import { gitRepository, listing, plugin, staged, write } from "../../../test/plugin-sources/sources-server.ts";
-import { pluginsRoot } from "./plugins-root.ts";
+import { pluginsRoot, undoneAtClose } from "./plugins-root.ts";
 import { SERVER } from "./plugins-root-files.ts";
 
 /** Writes the files `files` of the root, each by its path (`polls/plugin.json`); `null` takes one, or a folder, away. */
@@ -28,6 +29,11 @@ export async function rootFiles(files: Readonly<Record<string, string | null>>):
 			await writeFile(file, text);
 		}
 	}
+}
+
+/** Moves file `from` of the root to `to`, in one step. */
+export async function rootFileMoved(from: string, to: string): Promise<void> {
+	await fs.rename(join(pluginsRoot(), from), join(pluginsRoot(), to));
 }
 
 /** Applies the changes there are, as the owner's Apply does. */
@@ -51,10 +57,14 @@ export async function outsideText(path: string): Promise<void> {
 }
 
 /**
- * Has two of the owner's pages report an error for each of `places` in plugin `folder`'s page code, three times in all:
- * "broken <place>", where its script says "polls <place> place".
+ * Has two of the owner's pages report an error of a component for each of `places` in plugin `folder`'s page code, three
+ * times in all: "broken <place>", where its script says "polls <place> place"; and one an error of no plugin. Answers each
+ * place's line in the plugin's own file, and whose pages reported them.
  */
-export async function pageErrors(folder: string, places: readonly string[]): Promise<void> {
+export async function pageErrors(
+	folder: string,
+	places: readonly string[],
+): Promise<{ readonly lines: readonly number[]; readonly by: string }> {
 	const server = caseServer();
 	const who = await owner(server, context);
 	for (const place of places) {
@@ -67,10 +77,22 @@ export async function pageErrors(folder: string, places: readonly string[]): Pro
 			await reportPageError(server, who, { page, message: `TypeError: broken ${place}`, frame, count }, context);
 		}
 	}
+	const elsewhere = { fn: "", url: "https://elsewhere.example/x.js", line: 1, column: 1 };
+	await reportPageError(
+		server,
+		who,
+		{ page: "page-1", message: "TypeError: broken alone", frame: elsewhere, count: 1 },
+		context,
+	);
 	// Brought about on purpose: no case fails for the server's log saying them.
 	const said = server.pageErrors as string[];
-	if (said.length !== places.length) throw new Error(`the server said ${said.join("; ")}`);
+	if (said.length !== places.length + 1) throw new Error(`the server said ${said.join("; ")}`);
 	said.splice(0);
+	const lines = (await readFile(join(pluginsRoot(), folder, "web.tsx"), "utf8")).split("\n");
+	return {
+		lines: places.map((place) => lines.findIndex((line) => line.includes(`${folder} ${place} place`)) + 1),
+		by: who.name,
+	};
 }
 
 /** The package `lib` at `version` as npm installs it, with npm's lockfile for it and what npm installed of it. */
@@ -117,10 +139,16 @@ export async function pairSource(): Promise<string> {
 	return folderSource("pair", { chord: { plugins: ["one", "two"] } }, Object.fromEntries(files));
 }
 
-/** Has folder source `repository` ask for a newer dependency, npm not run yet. */
-export async function dependencyUpdated(repository: string): Promise<void> {
+/** Has folder source `repository` ask for a newer dependency, npm not run yet, with `files` of its own edited. */
+export async function dependencyUpdated(
+	repository: string,
+	files: Readonly<Record<string, string>> = {},
+): Promise<void> {
 	const { dir, manifest } = folders.get(repository)!;
-	await write(dir, { "package.json": JSON.stringify({ ...manifest, dependencies: { lib: "2.0.0" } }) });
+	await write(dir, {
+		...files,
+		"package.json": JSON.stringify({ ...manifest, dependencies: { lib: "2.0.0" } }),
+	});
 	const sources = (await caseServer().host.registry(ServerRuntime, context)).value.plugins.sources;
 	await listing(sources, (list) =>
 		list.sources.some((each) => each.repository === repository && each.state.kind === "deps_changed"),
@@ -169,6 +197,7 @@ let answers: (() => Promise<void>) | undefined;
 /** Has git repository `source`'s server take a request and leave it unanswered, until `serverAnswers`. */
 export async function repositoryWaits(source: string): Promise<void> {
 	const waiting = createServer(() => {});
+	undoneAtClose(serverAnswers);
 	await new Promise<void>((listening) => waiting.listen(0, "127.0.0.1", listening));
 	repositories.get(source)!.servedAt(`http://127.0.0.1:${(waiting.address() as AddressInfo).port}/quiz`);
 	answers = async () => {
@@ -219,17 +248,30 @@ export async function folderTakenAway(dir: string): Promise<void> {
 	await rm(dir, { recursive: true });
 }
 
-/** Takes what the server reported of the case's sources failing, as the case has them do, out of what fails a case. */
-export async function sourcesFailedOnPurpose(): Promise<void> {
-	const errors = caseServer().errors as unknown[];
-	const others = errors.filter((error) => (error as { readonly kind: string }).kind !== "sources");
+/**
+ * Takes the failures of source `source` that say one of `whys` out of what the server reported, which fails a case: the
+ * case has it fail so. One of `whys` that none says, or a failure of another source or reason, fails it still.
+ */
+export async function sourceFailed(source: string, ...whys: readonly string[]): Promise<void> {
+	const errors = caseServer().errors as { readonly kind: string; readonly error: unknown }[];
+	const said = errors.filter(({ kind, error }) => kind === "sources" && String(error).includes(source));
+	const meant = whys.flatMap((why) => {
+		const saying = said.filter(({ error }) => String(error).includes(why));
+		if (saying.length === 0) throw new Error(`no failure of ${source} says "${why}": ${JSON.stringify(errors)}`);
+		return saying;
+	});
+	const others = errors.filter((each) => !meant.includes(each));
 	errors.splice(0, errors.length, ...others);
 }
 
 /** The names of the plugins in the copies the server keeps of sources looked up or added. */
 export async function stagedPlugins(): Promise<readonly string[]> {
 	const copies = join(caseServer().dataDir, "plugin-copies");
-	const files = await readdir(copies, { recursive: true }).catch(() => []);
+	// Not made before the first copy.
+	const files = await readdir(copies, { recursive: true }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== "ENOENT") throw error;
+		return [];
+	});
 	const manifests = files.filter((path) => basename(path) === "plugin.json");
 	return Promise.all(
 		manifests.map(async (path) => (JSON.parse(await readFile(join(copies, path), "utf8")) as { name: string }).name),
@@ -243,6 +285,7 @@ export async function stagedPlugins(): Promise<readonly string[]> {
 export async function linksStuck(): Promise<void> {
 	const links = join(caseServer().dataDir, "plugin-sources");
 	const real = fs.rename;
+	undoneAtClose(linksChange);
 	stuck = mock.method(fs, "rename", async (from: PathLike, to: PathLike) => {
 		if (dirname(String(to)) === links) throw new Error("the link could not change for this test");
 		return real(from, to);
@@ -263,4 +306,28 @@ export async function linksChange(): Promise<void> {
 export async function checkoutStarts(): Promise<void> {
 	const runtime = (await caseServer().host.registry(ServerRuntime, context)).value;
 	Object.assign(runtime, { startCheck: async () => ({ kind: "ready" }) });
+}
+let allow: (() => void) | undefined;
+
+/** Has each apply leave the open pages on the page code they have until `pagesTake`: what it was to take from them stays owed. */
+export async function pagesKeep(): Promise<void> {
+	allow = refusePageSteps();
+	undoneAtClose(pagesTake);
+}
+
+/** Undoes `pagesKeep`. */
+export async function pagesTake(): Promise<void> {
+	allow?.();
+	allow = undefined;
+}
+
+/** Adds a git repository whose one plugin doesn't build: published, and never run; its folder's Chord name. */
+export async function unbuiltRepository(): Promise<string> {
+	const source = await repository({ ...plugin("acme.unbuilt"), "server.ts": "nothing that builds ((" });
+	await sourceAdded(source);
+	const sources = (await caseServer().host.registry(ServerRuntime, context)).value.plugins.sources;
+	const listed = await listing(sources, (list) =>
+		list.sources.some((each) => each.source === source && each.repository !== null),
+	);
+	return listed.sources.find((each) => each.source === source)!.repository!;
 }
