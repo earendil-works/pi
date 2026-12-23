@@ -111,6 +111,18 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	admission: obj({}),
 	methods: {
 		seed: method(Seed),
+		/** Old messages separated from the live tail by invisible entries. The addresses for the reveal cases. */
+		revealWindow: method(
+			obj({}),
+			obj({
+				first: EntryNumber,
+				second: EntryNumber,
+				ask: EntryNumber,
+				invisible: EntryNumber,
+				middle: EntryNumber,
+				tail: EntryNumber,
+			}),
+		),
 		/** Writes a purged request, starts a run and queues its reply and status notice. */
 		queueReplies: method(obj({}), Replies),
 		/** Replaces the queued reply and notice by committed ones, and writes malformed entries beside them. */
