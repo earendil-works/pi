@@ -3,7 +3,7 @@
 // read by its owner: Deploy fix's agents elevated at p3 (until taken back) and at Pi (until a time). The dock shows a
 // bolt and 2 beside Share; its list (a popover on a desktop, a sheet on a phone) names each place, who gave it and
 // until when; Take back on p3 takes that one back (the count follows), and the rail's bolt on Deploy fix follows too.
-// On page stand-ins: `session-elevated.stand-ins.test.tsx`.
+// In a component test: `session-elevated.component.test.tsx`.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

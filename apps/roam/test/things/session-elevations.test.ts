@@ -7,7 +7,7 @@
 // above, and an elevated party with no role row listed by it; a renewal's new end and giver on the rows held at its
 // place and below, and on a held Locate people row); a renewal asks its own session's dock alone, a switch, a
 // membership or another reader's role none (counted); a dock follows its place's and its giver's renames and its reader
-// gaining Share. The dock on page stand-ins: `plugins/coding/test/session-elevated.stand-ins.test.ts`.
+// gaining Share. The dock in a page: `plugins/coding/test/session-elevated.component.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

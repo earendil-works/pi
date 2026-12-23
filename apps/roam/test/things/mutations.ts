@@ -10006,14 +10006,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/coding/session-elevated.tsx",
 		find: "\tif (rows.length === 0 && !open) return null;\n",
 		replace: "",
-		tests: ["plugins/coding/test/session-elevated.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/session-elevated.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1551: the dock's Take back all takes back every one the reader shares at",
 		file: "plugins/coding/session-elevated.tsx",
 		find: "onChoose={() => back(mine)}",
 		replace: "onChoose={() => back(mine.slice(0, 1))}",
-		tests: ["plugins/coding/test/session-elevated.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/session-elevated.component.test.tsx"],
 		fails: "both taken back",
 	},
 	{
@@ -10066,7 +10066,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/coding/session-elevated.tsx",
 		find: "\tconst action = useAction(access);\n",
 		replace: "\tconst action = useAction();\n",
-		tests: ["plugins/coding/test/session-elevated.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/session-elevated.component.test.tsx"],
 		fails: "the action keeps its access across an apply",
 	},
 	{

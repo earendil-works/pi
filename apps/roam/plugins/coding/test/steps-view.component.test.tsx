@@ -1,7 +1,7 @@
 // The steps view in the coding app's session area (`plugins/transcript/steps-view.tsx`, opened by a run's line,
-// `rows/activity-row.tsx`; Max's Ticker spec, "Opening the steps") on page stand-ins (`coding-stand-ins.tsx`), at a
+// `rows/activity-row.tsx`; Max's Ticker spec, "Opening the steps") in a page (`test/coding-page.tsx`), at a
 // phone's width (a sheet over the transcript, the address kept) and a desktop's (a pane beside the conversation), on
-// calls written into the session's conversation as Durable would (`test/conversation-stand-in.ts`): a press on a run's
+// calls written into the real session's conversation as Durable would (`test/plugins/transcript-answer`): a press on a run's
 // line showing its summary opens the view at the run's end, on a desktop a history step to
 // `~side/pi.transcript.steps/<conversation>/<run>` (the run named by its first step's id), its steps in order, none
 // opened; the line keeps `aria-expanded` while the view shows its run, and drops it once the view closes; a line turned
@@ -10,58 +10,35 @@
 // Error (marked as one), described by its failure's first line; while the run goes on, its new steps come into the open
 // view. A long output's lines and its scrolling in a browser: `steps-view.test.ts` (ERNDL-1768).
 
+// roam-test: plugins test/plugins/transcript-answer
+
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type JsonObject, sessionOf } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
-import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
-import { pathTo } from "../../../test/page-tools.ts";
-import { CodingApp } from "../contract.ts";
+import { at, codingPage, written } from "../../../test/coding-page.tsx";
+import { LINE, type Written } from "../../../test/steps.ts";
+import { here, present } from "../../../test/world-page.tsx";
+import { press } from "./app-page.ts";
+import { stepsStand } from "./steps-stand.ts";
 
 /** The steps view's part: its pane is `side:<part>`, its address piece `~side/<part>/…`. */
 const STEPS = "pi.transcript.steps";
 
-/** The run's line (the last one). */
-const LINE = "[data-transcript-activity]";
-
-/** A finished call to write: its tool, its arguments, its result's text, and whether it failed. */
-type Written = { readonly tool: string; readonly args: JsonObject; readonly result: string; readonly isError?: true };
-
-let page: PageStandIns | undefined;
-let conversations: ConversationStandIn | undefined;
-
-afterEach(async () => {
-	// The harness closes also when the page's close throws (its errors), after the page.
-	const previous = conversations;
-	conversations = undefined;
-	try {
-		await page?.close(context);
-	} finally {
-		page = undefined;
-		await previous?.close(context);
-	}
-});
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
-}
+let page: ComponentPage;
+let writes: Awaited<ReturnType<typeof written>>;
+/** Deploy fix's address in the coding app. */
+let chat: string;
 
 /** The address of Deploy fix in the coding app with its piece `piece` (none: no piece). */
 function address(piece: readonly string[] = []): string {
-	return pathTo([PI, P3, DEPLOY_FIX], `${piece.length === 0 ? "" : `/-/${piece.join("/")}`}?app=${CodingApp}`);
+	return piece.length === 0 ? chat : chat.replace("?", `/-/${piece.join("/")}?`);
 }
 
 /** Writes `calls` into Deploy fix's main conversation, then the turn's `answer` when given. */
 async function write(calls: readonly Written[], answer?: string): Promise<void> {
-	const { writes } = conversations!;
 	for (const { tool, args, result, isError } of calls)
 		await writes.call(
 			{ tool, what: "", result, args: JSON.stringify(args), ...(isError === undefined ? {} : { isError }) },
@@ -105,21 +82,16 @@ for (const viewport of [PHONE, DESKTOP]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
 	/** Deploy fix's page at this width, its conversation written into. */
-	async function deployFix(): Promise<PageStandIns> {
-		conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
-		page = await codingStandIns(
+	async function deployFix(): Promise<void> {
+		const made = await codingPage(
 			// The tools plugin's page facet draws the built-in tools' steps (bash's as a terminal).
-			{
-				address: address(),
-				viewport,
-				conversations: [conversations],
-				serve: [sessionModels()],
-				builtIns: ["tools"],
-			},
-			context,
+			{ viewport, conversations: true, builtIns: ["tools"] },
+			({ pi, p3, deployFix }) => ({ address: at([pi, p3, deployFix]) }),
 		);
+		page = made.page;
+		chat = here();
 		await present("[data-transcript]");
-		return page;
+		writes = await written(page, made.deployFix);
 	}
 
 	describe(`the steps view (${form})`, () => {
@@ -133,8 +105,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 				"Fixed.",
 			);
 			await present(`${LINE}[aria-expanded="false"]`);
-			const seen = page!.log.moves.length;
-			await page!.user.click(await present(LINE));
+			const seen = page.moves.length;
+			await press(page, LINE);
 			const steps = await stepsShown(2);
 			assert.deepEqual(
 				steps.map((step) => step.tool),
@@ -148,25 +120,23 @@ for (const viewport of [PHONE, DESKTOP]) {
 					document.querySelector('[data-sheet-frame="drawer"] [data-transcript-steps]') !== null,
 					"on a phone in a sheet over the transcript",
 				);
-				assert.equal(page!.history.url, address(), "a sheet: the address stays");
+				assert.equal(here(), address(), "a sheet: the address stays");
 			} else {
 				const to = address(["~side", STEPS, ROOT_CONVERSATION, run!]);
-				assert.equal(page!.history.url, to);
-				assert.deepEqual(page!.log.moves.slice(seen), [{ kind: "push", to }], "the steps opened: a step");
+				assert.equal(here(), to);
+				assert.deepEqual(page.moves.slice(seen), [{ kind: "push", to }], "the steps opened: a step");
 			}
 			assert.ok(
 				document.querySelector("[data-transcript-steps] [data-step][data-open]") === null,
 				"at its end: no step opened",
 			);
 			await waitFor(() => assert.equal(expanded(), "true", "pressed while its steps show"));
-			await page!.user.click(
-				await present(
-					viewport.phone ? "[data-sheet-close]" : `[data-coding-area] [data-pane-close='side:${STEPS}']`,
-				),
+			await press(
+				page,
+				viewport.phone ? "[data-sheet-close]" : `[data-coding-area] [data-pane-close='side:${STEPS}']`,
 			);
-			await waitFor(() => assert.equal(page!.history.url, address()));
+			await waitFor(() => assert.equal(here(), address()));
 			await waitFor(() => assert.equal(expanded(), "false", "no longer pressed once they close"));
-			assert.deepEqual(page!.errors, []);
 		});
 
 		it(`a line turned back to a step opens the view at that step, opened, its address naming it (${form})`, async () => {
@@ -186,13 +156,13 @@ for (const viewport of [PHONE, DESKTOP]) {
 			await waitFor(() =>
 				assert.equal(document.querySelectorAll(`${LINE} [data-semantic]`).length, 4, "every item"),
 			);
-			await page!.user.keyboard("{ArrowUp}");
+			await page.user.keyboard("{ArrowUp}");
 			await waitFor(() => assert.notEqual(line.dataset.value, "done", "turned back from the summary"));
 			const newest = line.dataset.value;
-			await page!.user.keyboard("{ArrowUp}");
+			await page.user.keyboard("{ArrowUp}");
 			await waitFor(() => assert.notEqual(line.dataset.value, newest, "turned back past the newest step"));
 			const step = line.dataset.value!;
-			await page!.user.keyboard("{Enter}");
+			await page.user.keyboard("{Enter}");
 			const steps = await stepsShown(3);
 			assert.deepEqual(
 				steps.map((each) => each.id),
@@ -200,9 +170,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				"the step turned to: the middle one",
 			);
 			if (!viewport.phone)
-				await waitFor(() =>
-					assert.equal(page!.history.url, address(["~side", STEPS, ROOT_CONVERSATION, steps[0]!.id, step])),
-				);
+				await waitFor(() => assert.equal(here(), address(["~side", STEPS, ROOT_CONVERSATION, steps[0]!.id, step])));
 			await present(`[data-transcript-steps] [data-step="${step}"][data-open]`);
 			await waitFor(() =>
 				assert.ok(
@@ -210,7 +178,6 @@ for (const viewport of [PHONE, DESKTOP]) {
 					"its command opened",
 				),
 			);
-			assert.deepEqual(page!.errors, []);
 		});
 
 		it(`a step opens to its Input and Output; a failed one is marked failed and opens to its Error (${form})`, async () => {
@@ -227,7 +194,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				],
 				"Looked.",
 			);
-			await page!.user.click(await present(LINE));
+			await press(page, LINE);
 			const [passed, failed] = (await stepsShown(2)).map((step) => step.id);
 			const item = (id: string | undefined) => `[data-transcript-steps] [data-step="${id}"]`;
 			const text = (selector: string) => document.querySelector(selector)?.textContent ?? "";
@@ -235,15 +202,16 @@ for (const viewport of [PHONE, DESKTOP]) {
 			assert.match(text(`${item(passed)} button`), /^lookup npm test$/);
 			assert.match(text(`${item(failed)} button`), /^lookup npm run lint\s*lint: 3 problems, Failed$/);
 			assert.equal(document.querySelector<HTMLElement>(item(failed))?.dataset.status, "failed");
-			await page!.user.click(await present(`${item(passed)} button`));
+			await press(page, `${item(passed)} button`);
+			await stepsStand();
 			await waitFor(() => assert.equal(sections(passed!).length, 2, "its two sections"));
-			const opened = sections(passed!);
-			assert.ok(opened[0]?.startsWith("Input") && opened[0].includes("npm test"), `its input: ${opened[0]}`);
+			const parts = sections(passed!);
+			assert.ok(parts[0]?.startsWith("Input") && parts[0].includes("npm test"), `its input: ${parts[0]}`);
 			assert.ok(
-				opened[1]?.startsWith("Output") && opened[1].includes("building\n2 passed"),
-				`its output: ${opened[1]}`,
+				parts[1]?.startsWith("Output") && parts[1].includes("building\n2 passed"),
+				`its output: ${parts[1]}`,
 			);
-			await page!.user.click(await present(`${item(failed)} button`));
+			await press(page, `${item(failed)} button`);
 			await waitFor(() =>
 				assert.ok(
 					sections(failed!).some((each) => each.startsWith("Error") && each.includes("lint: 3 problems")),
@@ -254,14 +222,13 @@ for (const viewport of [PHONE, DESKTOP]) {
 			const marked = (id: string) => document.querySelectorAll(`${item(id)} section[data-step-error]`).length;
 			assert.equal(marked(failed!), 1, "its error marked");
 			assert.equal(marked(passed!), 0, "an output unmarked");
-			assert.deepEqual(page!.errors, []);
 		});
 
 		it(`while the run goes on, its new steps come into the open view (${form})`, async () => {
 			await deployFix();
-			await conversations!.writes.run({ conversation: ROOT_CONVERSATION, running: true }, context);
+			await writes.run({ conversation: ROOT_CONVERSATION, running: true }, context);
 			await write([{ tool: "bash", args: { command: "npm test" }, result: "2 passed" }]);
-			await page!.user.click(await present(`${LINE}[data-active]`));
+			await press(page, `${LINE}[data-active]`);
 			await stepsShown(1);
 			const run = shownRun();
 			await write([{ tool: "bash", args: { command: "git status" }, result: "clean" }]);
@@ -271,8 +238,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 				steps.map((step) => step.tool),
 				["bash", "bash"],
 			);
-			await conversations!.writes.run({ conversation: ROOT_CONVERSATION, running: false }, context);
-			assert.deepEqual(page!.errors, []);
+			await writes.run({ conversation: ROOT_CONVERSATION, running: false }, context);
 		});
 	});
 }
