@@ -3,7 +3,7 @@
 // project back; with no project the trigger says "without a project" while the session gets a scratch folder. At a
 // project its chip in the menu's field, taken away, goes on to the location page ("No project" its chip), as the No
 // project row does: a folder picked shows in the trigger as the folder's words, the × puts the scratch folder back; the
-// scratch folder picked there is no project as the screen starts. Its list, search and pick on page stand-ins: `place-picker.stand-ins.test.tsx`.
+// scratch folder picked there is no project as the screen starts. Its list, search and pick: `place-picker.component.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
