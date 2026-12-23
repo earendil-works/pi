@@ -409,7 +409,9 @@ describe("two steps", () => {
 		await press('[data-button="session"]', { key: "s", code: "KeyS", metaKey: true });
 		await press('[data-button="session"]', { key: "j", code: "KeyJ", metaKey: true });
 		document.querySelector<HTMLElement>('[data-button="session"]')!.blur();
-		await waitFor(() => assert.ok(document.querySelector("[data-key-pending]") === null, "the hint gone"));
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-key-pending]") === null, "the hint gone after the blur"),
+		);
 		await press(null, { key: "s", code: "KeyS", metaKey: true });
 		assert.deepEqual(seen.ran, [], "a focus change ends the first step, also one to the body");
 	});

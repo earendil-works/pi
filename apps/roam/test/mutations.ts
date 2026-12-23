@@ -102,7 +102,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'window.addEventListener("focusout", cancel, true);',
 		replace: "",
 		tests: ["test/key-dispatch.component.test.tsx"],
-		fails: "a focus change ends the first step, also one to the body",
+		fails: "the hint gone after the blur",
 	},
 	{
 		rule: "a handler held from before its unmount runs nothing",
