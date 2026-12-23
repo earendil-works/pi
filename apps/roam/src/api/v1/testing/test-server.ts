@@ -16,6 +16,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import {
 	type AppApi,
+	CodeCache,
 	testPlugin as chordTestPlugin,
 	createPlugins,
 	discoverPlugins,
@@ -498,7 +499,7 @@ export type TestServer = {
  * beside them. In a checkout its page's base is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
-	return startTestServer(options, undefined, context);
+	return startTestServer(options, undefined, options.dataDir === undefined ? SERVER_CODE : undefined, context);
 }
 
 /** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */
@@ -510,6 +511,10 @@ async function homeIn(root: string): Promise<FolderPath> {
 }
 
 const job = process.env.PI_ROAM_TEST_JOB;
+
+// Chord's CodeCache publishes by atomic rename (node/plugins/code-cache.ts), keyed by plugin, facet and source digest.
+// Like NODE_COMPILE_CACHE, it trusts this run's private folder: V8 rejects truncated or incompatible code, not every bit flip.
+const SERVER_CODE = INSTALLED || job === undefined ? undefined : new CodeCache(join(dirname(job), "server-v8"));
 
 /**
  * The process's build memo (Chord's `BuildMemo`): the page base the first server builds or reads from the run's
@@ -548,6 +553,7 @@ function pluginApply(result: ApplyResult): ApplyResult {
 async function startTestServer(
 	options: TestServerOptions,
 	owned: string | undefined,
+	codeCache: CodeCache | undefined,
 	context: Context,
 ): Promise<TestServer> {
 	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
@@ -618,6 +624,7 @@ async function startTestServer(
 				workerIdleMs: idleMs,
 				...(recorder === undefined ? {} : { telemetry: recorder }),
 				memo: MEMO,
+				...(codeCache === undefined ? {} : { codeCache }),
 				...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 				...(api === undefined ? {} : { api }),
 				hostExports: HOST_EXPORTS,
@@ -701,7 +708,7 @@ async function startTestServer(
 			},
 			restart: async (ctx) => {
 				await stop(ctx);
-				const next = await startTestServer({ ...options, dataDir }, root, ctx);
+				const next = await startTestServer({ ...options, dataDir }, root, codeCache, ctx);
 				handedOver = true;
 				return next;
 			},

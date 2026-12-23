@@ -128,6 +128,10 @@ file except for slow cases and grouped stand-ins. What it does:
   cache in this run's temporary folder (`PI_ROAM_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
   tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
   stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
+- **Compiled server facets.** In a checkout, `testServer` without a `dataDir` shares Chord's `CodeCache` across
+  the run, including through `restart`. It keeps V8 code by plugin, facet and source digest, never the evaluated
+  plugin, its objects or its store. Every worker still uses its Pi's own `cacheDir/v8`. For tests of the cache itself
+  (misses, eviction, permissions), pass a fresh `dataDir` so the server keeps its own too (`test/server-code.test.ts`).
 - **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group with
   `--test --test-isolation=none`. Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
   folder). With Node's default process isolation, force exit can drop the last events on the pipe from the child

@@ -1,8 +1,11 @@
 // The test process's startup rules, on the shared mutation runner (testing.md rule 12).
 
-import { mutate } from "../mutate.ts";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Mutation, mutate } from "../mutate.ts";
 
-await mutate([
+const rules: Mutation[] = [
 	{
 		rule: "the test server reads host exports from its loaded modules",
 		file: "src/api/v1/testing/host-exports.ts",
@@ -43,4 +46,29 @@ await mutate([
 		tests: ["test/testing-bases.test.ts"],
 		fails: "Missing expected exception",
 	},
-]);
+	{
+		rule: "each fresh test server takes the run's compiled code",
+		file: "src/server.ts",
+		find: 'options.codeCache ?? new CodeCache(join(dirs.cache, "v8"))',
+		replace: 'new CodeCache(join(dirs.cache, "v8"))',
+		tests: ["test/server-code.test.ts"],
+		fails: "a fresh server used the run's compiled code",
+	},
+	{
+		rule: "a supplied data directory keeps its private code cache",
+		file: "src/api/v1/testing/test-server.ts",
+		find: "options.dataDir === undefined ? SERVER_CODE : undefined",
+		replace: "SERVER_CODE",
+		tests: ["test/server-code.test.ts"],
+		fails: "a caller's data directory kept its own cache",
+	},
+];
+
+// mutate runs its checks without the test runner. Give those processes a run's private folder for the shared builds.
+const run = await mkdtemp(join(tmpdir(), "roam-startup-"));
+try {
+	process.env.PI_ROAM_TEST_JOB = join(run, "job-0");
+	await mutate(rules);
+} finally {
+	await rm(run, { recursive: true, force: true });
+}
