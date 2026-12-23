@@ -1,10 +1,56 @@
 // Work of a case in the test process that outlives it (`must-fail-a.tsx`, `scopes.tsx`).
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
 import { caseServer } from "../../src/api/v1/testing/in-page/case-server.ts";
+import type { TestServer } from "../../src/api/v1/testing/test-server.ts";
 
 let going = Promise.withResolvers<void>();
 let said = Promise.withResolvers<string>();
+
+/** What the first case took of its server, for a later use: the process's, as this module is each case's own. */
+const taken = globalThis as unknown as {
+	takenServer?: TestServer;
+	takenHost?: TestServer["host"];
+};
+export async function take(): Promise<number> {
+	const server = caseServer();
+	taken.takenServer = server;
+	taken.takenHost = server.host;
+	return server.port;
+}
+
+/** What each use of it says, in the case after. */
+export async function useTaken(): Promise<readonly string[]> {
+	const said = async (use: () => unknown) => {
+		try {
+			await use();
+			return "used";
+		} catch (error) {
+			return (error as Error).message;
+		}
+	};
+	const { takenServer, takenHost } = taken;
+	return [
+		await said(() => takenServer!.errors),
+		await said(() => takenServer!.host),
+		await said(() => takenServer!.apply(BACKGROUND_CONTEXT)),
+		await said(() => takenHost!.root(async () => {}, BACKGROUND_CONTEXT)),
+	];
+}
+
+/** Gives a token out: whoever holds it stays signed in while the server runs. */
+export async function takeToken(): Promise<void> {
+	caseServer().token({ kind: "server" });
+}
+
+/** Leaves work under way on the server. */
+export async function leaveWork(): Promise<void> {
+	// The server closes meanwhile.
+	void caseServer()
+		.host.root(() => new Promise((resolve) => setTimeout(resolve, 300)), BACKGROUND_CONTEXT)
+		.catch(() => {});
+}
 
 /** Answers after the caller's case ended. */
 export async function late(what: string): Promise<string> {

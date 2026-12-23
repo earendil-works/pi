@@ -36,6 +36,11 @@ function isolatedNone(args: readonly string[]): boolean {
 	);
 }
 
+/** The title of the case whose code runs now, for a message; a suite's in a hook. */
+export function caseName(): string {
+	return getTestContext()?.name ?? "an earlier case";
+}
+
 /** The waits `W` of each running case, kept from its start until it ended. */
 export class CaseWaits<W> {
 	readonly #cases = new Map<TestContext, Set<W>>();

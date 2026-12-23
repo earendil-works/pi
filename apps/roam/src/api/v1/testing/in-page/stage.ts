@@ -2,8 +2,8 @@
 // gets a new document of the bundle there (`openCase`), so nothing of another case's code is left in it; the browser
 // keeps the bundle's files and their compiled code (`bundle.ts`), also for the next server where its page still answers
 // (`replaced`). The server serves case after case while each leaves it as it was
-// (`baseline.ts`): one that leaves something, fails or hangs, or whose own code or plugin may keep hold of the server
-// (`case-server.ts`, `keepsState`), is its last, and the next gets a new stage.
+// (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something, fails or hangs is its
+// last, and the next gets a new stage.
 
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
@@ -13,14 +13,15 @@ import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Baseline } from "../baseline.ts";
 import { Browser, DESKTOP, type PageSession, pageSession, type Viewport } from "../browser.ts";
 import { owner } from "../identities.ts";
-import { keepsState } from "../kept-servers.ts";
+import { keepsState, SERVERS_ALONE } from "../kept-servers.ts";
 import { BY } from "../kind-server.ts";
 import { Place } from "../places/contract.ts";
+import { ServerLease } from "../server-lease.ts";
 import { TEST_PLACES } from "../test-places.ts";
 import { type TestServer, testServer } from "../test-server.ts";
 import { type TestThings, thingsStore } from "../things-store.ts";
 import type { Bundle, BundledFile } from "./bundle.ts";
-import { type CaseScope, inCase } from "./case-server.ts";
+import { inCase } from "./case-server.ts";
 import { input } from "./input.ts";
 import type { CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
 
@@ -32,6 +33,9 @@ const BLANK = `${PREFIX}blank`;
 
 /** A browser page with nothing of a case in it, and the session its calls into this process come over. */
 export type StagePage = { readonly browser: Browser; readonly calls: PageSession };
+
+/** What a file's cases ask of their server: its test plugins, and why each has one for itself, if so. */
+export type StageServer = { readonly plugins: readonly string[]; readonly ownServer: string | undefined };
 
 /** What a page answers of a case that hangs. */
 export type Stuck = ReturnType<typeof stuck>;
@@ -51,8 +55,8 @@ export class Stage {
 	readonly #things: TestThings;
 	#viewport: Viewport = DESKTOP;
 	#scheme: "light" | "dark" = "light";
-	/** The case running now, or the last one. */
-	#case: CaseScope | undefined;
+	/** The case running now, or the last one: whether it runs, whether it passed, its lease of the server. */
+	#case: { running: boolean; passed: boolean; readonly lease: ServerLease } | undefined;
 	#cases = 0;
 	/** Which stage of the process it is: a case's own modules are loaded for it alone. */
 	readonly #id = ++stages;
@@ -78,10 +82,10 @@ export class Stage {
 	}
 
 	/**
-	 * A new server with the test plugins `plugins` that serves the bundle's page, on the browser page `page` of a stage
+	 * A new server as `StageServer` says that serves the bundle's page, on the browser page `page` of a stage
 	 * before it or on a new one.
 	 */
-	static async open(bundle: Bundle, plugins: readonly string[], page?: StagePage): Promise<Stage> {
+	static async open(bundle: Bundle, { plugins, ownServer }: StageServer, page?: StagePage): Promise<Stage> {
 		const closers: (() => unknown)[] = page === undefined ? [] : [() => closed(page)];
 		try {
 			const server = await testServer(
@@ -100,7 +104,13 @@ export class Stage {
 				on = { browser, calls: await pageSession(browser) };
 				closers.push(() => on?.calls.close());
 			}
-			const stage = new Stage(server, baseline, on, things, keepsState(plugins));
+			const stage = new Stage(
+				server,
+				baseline,
+				on,
+				things,
+				ownServer ?? (SERVERS_ALONE ? "none is kept" : keepsState(plugins)),
+			);
 			await stage.#start();
 			return stage;
 		} catch (error) {
@@ -132,22 +142,20 @@ export class Stage {
 		await this.#browser.wait("(globalThis.__piTests ?? globalThis.__piStartFailed) !== undefined");
 		const failed = await this.#browser.evaluate<string | null>("globalThis.__piStartFailed ?? null");
 		if (failed !== null) throw new Error(`the component tests' page didn't start:\n${failed}`);
+		// The document is the tab's one entry: those before it left theirs, and Chromium keeps 50 at most.
+		await this.#browser.call("Page.resetNavigationHistory");
 	}
 
 	/** Runs the case at `place` in its document (`openCase`). */
 	async run(place: CasePlace): Promise<RunReport> {
 		this.#cases += 1;
-		const scope: CaseScope = {
-			name: place.titles.at(-1)!,
-			server: this.#server,
-			ended: false,
-			tookServer: false,
-		};
-		this.#case = scope;
+		const running = { running: true, passed: false, lease: new ServerLease(this.#server, place.titles.at(-1)!) };
+		this.#case = running;
 		try {
 			return await this.#browser.evaluate<RunReport>(`__piTests.runCase(${JSON.stringify(place)})`);
 		} finally {
-			scope.ended = true;
+			running.running = false;
+			running.lease.end();
 		}
 	}
 
@@ -170,12 +178,11 @@ export class Stage {
 	 * failure.
 	 */
 	async endCase(): Promise<void> {
-		await this.#browser.open(`http://127.0.0.1:${this.#server.port}${BLANK}`);
-		if (this.#case?.tookServer) this.spent ??= "its case's own code had the server";
-		this.spent ??= this.#alone;
+		await this.empty();
+		await this.#case?.lease.closeClients(context);
+		this.spent ??= this.#alone ?? this.#case?.lease.spent;
 		if (this.spent === undefined)
 			try {
-				await this.#forgets();
 				await this.#baseline.takeBack(context);
 				const left = await this.#baseline.left();
 				if (left.length > 0) this.spent ??= `it still has ${left.join(", ")}`;
@@ -187,6 +194,7 @@ export class Stage {
 			throw new Error(
 				`the server reported while the case ran:\n${[...errors.map((error) => inspect(error)), ...pageErrors].join("\n")}`,
 			);
+		if (this.#case !== undefined) this.#case.passed = true;
 	}
 
 	/** Closes the server and its browser page. */
@@ -194,31 +202,40 @@ export class Stage {
 		await closed(this.#page).finally(() => this.#closeServer());
 	}
 
-	/** Closes the server for the next stage; its browser page, emptied, for that one, unless its last case still runs. */
+	/**
+	 * Closes the server for the next stage; its browser page, emptied, for that one, after a case that passed: any other
+	 * may still send it keys and presses.
+	 */
 	async replaced(): Promise<StagePage | undefined> {
-		if (this.#case?.ended === false) {
+		if (this.#case?.passed === false) {
 			await this.close();
 			return undefined;
 		}
 		try {
-			await this.#browser.open(`http://127.0.0.1:${this.#server.port}${BLANK}`);
-			await this.#forgets();
-			await this.#show(DESKTOP);
-			await this.#colorScheme("light");
+			await this.empty();
 			return this.#page;
 		} finally {
 			await this.#closeServer();
 		}
 	}
 
-	async #closeServer(): Promise<void> {
-		await this.#baseline.close().finally(() => this.#server.close(context));
+	/**
+	 * Leaves the document in the tab, and gives the tab back what it had before one: its size, its colours, no name, no
+	 * mouse on it, an origin that stores nothing (a cookie is the host's, so of every test server).
+	 */
+	async empty(): Promise<void> {
+		const origin = `http://127.0.0.1:${this.#server.port}`;
+		await this.#browser.open(`${origin}${BLANK}`);
+		await this.#browser.evaluate('window.name = ""');
+		await this.#browser.call("Storage.clearDataForOrigin", { origin, storageTypes: STORED });
+		await this.#show(DESKTOP);
+		await this.#colorScheme("light");
+		// Off the page: what the next one draws where a case left the mouse would be hovered.
+		await this.#browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: -1, y: -1 });
 	}
 
-	/** Clears what the page's origin stores; a cookie is the host's, so of every test server. */
-	async #forgets(): Promise<void> {
-		const origin = `http://127.0.0.1:${this.#server.port}`;
-		await this.#browser.call("Storage.clearDataForOrigin", { origin, storageTypes: STORED });
+	async #closeServer(): Promise<void> {
+		await this.#baseline.close().finally(() => this.#server.close(context));
 	}
 
 	async #colorScheme(scheme: "light" | "dark"): Promise<void> {
@@ -233,16 +250,18 @@ export class Stage {
 			readonly kind: string;
 			readonly args: never[];
 		};
-		const scope = this.#case;
+		const asking = this.#case;
 		// Its case ended, and its document goes: nobody waits for an answer.
-		if (scope === undefined || scope.ended) return;
+		if (asking?.running !== true) return;
 		let answer: readonly [ok: boolean, value: unknown];
 		try {
 			// As the case's: whatever the call goes on to do is that case's.
-			answer = [true, await inCase(scope, () => this.#answers[kind]!(...args))];
+			answer = [true, await inCase(asking.lease, () => this.#answers[kind]!(...args))];
 		} catch (error) {
 			answer = [false, { ...(error as object), message: (error as Error).message }];
 		}
+		// It ended meanwhile: the call that has this number now is another document's.
+		if (!asking.running) return;
 		const value = JSON.stringify(answer[1]) ?? "undefined";
 		// A page gone meanwhile (its case hung) has nobody waiting for it.
 		await this.#calls
@@ -262,8 +281,6 @@ export class Stage {
 		}) => {
 			await this.#show(viewport ?? DESKTOP);
 			await this.#colorScheme(colorScheme);
-			// The case starts at the tab's one entry: the documents before it left theirs, and Chromium keeps 50 at most.
-			await this.#browser.call("Page.resetNavigationHistory");
 			return this.#server.host.root((ctx) => this.#world(as, ctx), context);
 		},
 		things: (method: keyof TestThings, ...args: unknown[]) =>

@@ -7,7 +7,11 @@
 import { WARNING_LINE } from "../warning-line.ts";
 import { described, isJson } from "./described.ts";
 
-export type CaseContext = { readonly name: string; after(fn: () => unknown): void; readonly signal: AbortSignal };
+export type CaseContext = {
+	readonly name: string;
+	after(fn: (context?: CaseContext) => unknown): void;
+	readonly signal: AbortSignal;
+};
 type Body = (context: CaseContext) => unknown;
 type Options = {
 	readonly skip?: boolean | string;
@@ -116,7 +120,10 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	const afters: (() => unknown)[] = [];
 	const context: CaseContext = {
 		name: place.titles.at(-1)!,
-		after: (fn) => void afters.push(fn),
+		after: (fn) => {
+			takesNoCallback("after", fn, 1);
+			afters.push(fn);
+		},
 		signal: ending.signal,
 	};
 	const steps = new Steps();
@@ -133,9 +140,11 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	}
 	for (const each of [...around].reverse())
 		for (const hook of each.afterEach) await steps.run(() => hook(context), `afterEach of ${nameOf(each)}`);
-	for (const fn of afters.reverse()) await steps.run(fn, "the case's after()");
+	// In their order, one added by another too, as Node runs them.
+	for (const fn of afters) await steps.run(fn, "the case's after()");
 	ending.abort();
 	for (const end of ends) await steps.run(end);
+	steps.nothingLeft("the case's last hook");
 	const running = [...timers.values()].map((at) => at.stack ?? "");
 	// A rejection nothing handled is told in a task after the one it happened in.
 	for (let turns = 0; turns < 2; turns++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -175,28 +184,37 @@ export async function waited<T>(what: string, run: () => Promise<T>): Promise<T>
 }
 
 /**
- * The timers started since this module loaded that are still to run, with where: a component's go as it unmounts; one of
- * the test's own left at the end is work nobody waited for, and would go with the document unseen.
+ * The timers and frames asked for since this module loaded that are still to come, with where: a component's go as it
+ * unmounts; one of the test's own left at the end is work nobody waited for, and would go with the document unseen.
  */
-const timers = new Map<number, Error>();
-for (const name of ["setTimeout", "setInterval"] as const) {
-	const start = window[name].bind(window) as (run: () => void, delay?: number) => number;
-	const timed = (run: (...args: unknown[]) => void, delay?: number, ...args: unknown[]): number => {
-		const timer = start(() => {
-			if (name === "setTimeout") timers.delete(timer);
-			run(...args);
-		}, delay);
-		timers.set(timer, new Error(name));
-		return timer;
-	};
-	Object.assign(window, { [name]: timed });
-}
-for (const name of ["clearTimeout", "clearInterval"] as const) {
-	const clear = window[name].bind(window);
+const timers = new Map<string, Error>();
+for (const [name, clearing] of [
+	["setTimeout", "clearTimeout"],
+	["setInterval", "clearInterval"],
+	["requestAnimationFrame", "cancelAnimationFrame"],
+	["requestIdleCallback", "cancelIdleCallback"],
+] as const) {
+	const [start, clear] = [window[name], window[clearing]].map((fn) => fn.bind(window)) as [
+		(run: (...args: unknown[]) => void, ...options: unknown[]) => number,
+		(id: number | undefined) => void,
+	];
+	// A timer cleared by the other's function is cleared too, as in the browser: their numbers are one count.
+	const key = (id: number | undefined) => `${name.startsWith("set") ? "timer" : name} ${id}`;
 	Object.assign(window, {
-		[name]: (timer?: number) => {
-			if (timer !== undefined) timers.delete(timer);
-			clear(timer);
+		[name]: (run: (...args: unknown[]) => void, ...options: unknown[]): number => {
+			const id = start(
+				(...args) => {
+					if (name !== "setInterval") timers.delete(key(id));
+					run(...args);
+				},
+				...options,
+			);
+			timers.set(key(id), new Error(name));
+			return id;
+		},
+		[clearing]: (id?: number) => {
+			timers.delete(key(id));
+			clear(id);
 		},
 	});
 }
@@ -241,6 +259,11 @@ class Steps {
 		} catch (error) {
 			this.fail(error, where);
 		}
+	}
+	/** Fails for a wait, a press or a call still under way as `what` ended. */
+	nothingLeft(what: string): void {
+		for (const left of underWay)
+			this.fail(new Error(`${what} ended while something it began still waited (await it):\n${left()}`));
 	}
 	fail(error: unknown, where?: string): void {
 		if (this.failure !== undefined) return;
@@ -294,6 +317,11 @@ function registering(what: string, body: unknown, options: Options = {}): Suite 
 	return current;
 }
 
+/** Refuses a body with more than `most` parameters: `node:test` waits for the callback in it; the page has none to give. */
+function takesNoCallback(what: string, body: (...args: never[]) => unknown, most: number): void {
+	if (body.length > most) throw new Error(`${what}: its body takes a callback: answer a promise`);
+}
+
 type Register<B> = (name: string, optionsOrBody: Options | B, maybe?: B) => void;
 
 /** `register` as `node:test` has it, with its `skip` and `todo`. */
@@ -325,17 +353,18 @@ export const describe = registrar<() => void>((name, options, body) => {
 
 export const it = registrar<Body>((name, options, body) => {
 	const suite = registering(`it("${name}")`, body, options);
-	// `node:test` waits for the callback of a body with two parameters; the page has none to give.
-	if (body.length > 1) throw new Error(`it("${name}"): its body takes a callback: answer a promise`);
+	takesNoCallback(`it("${name}")`, body, 1);
 	const place = placeIn("case", name, suite);
 	suite.tests.push({ kind: "case", place, options });
 	cases.set(keyOf(place), { place, suite, body });
 });
 
 export function beforeEach(body: Body): void {
+	takesNoCallback("beforeEach", body, 1);
 	registering("beforeEach", body).beforeEach.push(body);
 }
 export function afterEach(body: Body): void {
+	takesNoCallback("afterEach", body, 1);
 	registering("afterEach", body).afterEach.push(body);
 }
 export function before(): never {

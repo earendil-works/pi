@@ -438,7 +438,8 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
 ### Page tests keep their server
 
 `openPage` (and every world on it: `pageWorld`, `codingWorld`, `paging`, `onPages`) takes a server and a browser context
-the case before used when that one loaded the same plugins, instead of starting both. A test does nothing for it: open
+the case before used when that one loaded the same plugins, instead of starting both. A component test's cases
+("Component tests in a browser") get their server by the same rules. A test does nothing for it: open
 the page in each case, make the case's own data, close it, as if the server were new. A server's start and a new
 context's first load (the page's scripts fetched and compiled) were most of a case: `plugins/commands/test/menu.test.ts`
 (18 cases) went from 86 to 38 CPU-seconds, `plugins/files/test/pane.test.ts` (26) from 219 to 84.
@@ -466,11 +467,15 @@ What a case may count on (`src/api/v1/testing/kept-servers.ts`, `baseline.ts`, `
   compiled code stay. A case that opened a second tab or showed another origin leaves no context to the next.
 - **A server serves no other case** after an apply, a restart, a stop, a token given out (`server.token`) or a failed
   case; nor with plugins of the case's own (a copy, a folder outside the checkout). Nothing to declare.
+- **The case has the server on a lease** (`server-lease.ts`), its code in the test process too (a component test's
+  `.node.ts`). Once the next case has the server, each use of it is refused with the ended case's name: its functions, its
+  host, a reference the case got there. Work the case still had under way on it closes the server.
 - **What only the server's memory has is not seen.** A test plugin whose `server.ts` keeps what a case did in memory
   says so in a line after its head comment: `// roam-test: keeps state (<what>)`, and its servers serve one case;
   `// roam-test: keeps state by thing (<what>)` when it goes with the case's things, and they are kept
   (`test/kept-servers.test.ts` refuses a silent one). Any other case that leaves such state, or that is about a server's
-  start (its first page build, its first start's passes), says why it has its own: `openPage({ …, ownServer: "<why>" })`.
+  start (its first page build, its first start's passes), says why it has its own: `openPage({ …, ownServer: "<why>" })`, or
+  `// roam-test: own server (<why>)` in a component test's file.
 - **Chromium's clipboard is the process's**: a case that reads it checks for text only it wrote.
 
 So a page test is fast when its cases load the same plugins (name one set for the file; each set starts a server) and
@@ -602,14 +607,14 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
   for several cases: `before()` and `after()` are refused as the file loads; use `beforeEach()` and `afterEach()`. A new
   document costs about 0.1 CPU-seconds; a whole case 0.15, one with every built-in plugin's page code (the default;
   `builtIns: []` loads none) 0.25.
-- **A server for several cases:** the server serves the next case once what the last one left is taken back and proved
-  gone ("Page tests keep their server"). A case has a server for itself, about 2 CPU-seconds, when it fails or hangs,
-  leaves something, or its own code took the server (`caseServer()` in a `.node.ts` file), and in a file whose plugins
-  keep what a case did in the server's memory. A plugin outside the checkout counts as one that does if it has a server
-  facet, unless its `server.ts` says `// roam-test: keeps no state`.
+- **A server for several cases**, by the rules of "Page tests keep their server". A file runs with its own plugins only, so
+  files that ask for others get another server. A plugin outside the checkout, yours, counts as one that keeps state in
+  the server's memory if it has a server facet, and each case then has a new server (about 1.5 CPU-seconds): say
+  `// roam-test: keeps no state` in its `server.ts` when it keeps none.
 - **What fails a case besides its assertions:** an error its page or its server reports, at any time until it ends
   (`expectErrors` says why a case causes some; an assertion never counts as expected); a wait, a press or a call into the
-  test process still under way as its body ends; a timer the test file's own code started and left; a call it held or
+  test process still under way as its body or its last hook ends; a timer or a frame the test file's own code asked for
+  and left; a call it held or
   refused (`page.calls`) that the page never made; a press that landed on something else. A failure in a hook names the
   hook.
 - **A limit counts the case's own code:** `{ timeout }`, or two minutes, starts once its page is open. A case over it says
@@ -618,7 +623,8 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
   the browser's own (elements, events, blobs) are refused as "not supported in the page": compare what you mean of them.
   A Node that doesn't give its source fails the run at its start.
 - **Code in the test process:** a file `<name>.node.ts` runs there, loaded anew for each case; the page calls the
-  `async function`s it exports, with plain data both ways.
+  `async function`s it exports, with plain data both ways. `caseServer()` there is the case's server, as `page.server` is
+  in a page test.
 - **`console.log`** in a test shows in the run's output.
 
 ## The page, stand-ins

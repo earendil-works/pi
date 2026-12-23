@@ -73,6 +73,36 @@ describe("a hook that fails", () => {
 	});
 });
 
+describe("what a hook leaves under way", () => {
+	describe("afterEach", () => {
+		afterEach(() => {
+			void waitFor(() => assert.fail("never"));
+		});
+		it("red by its suite's hook", () => {});
+	});
+	it("red as its signal aborts", (t) => {
+		t.signal.addEventListener("abort", () => {
+			void waitFor(() => assert.fail("never"));
+		});
+	});
+	it("red by a hook in its hook", (t) => {
+		t.after(() => t.after(() => assert.fail("the inner one")));
+	});
+	it("red by a hook with a callback", (t) => {
+		t.after(((_context: unknown, _done: () => void) => {}) as () => void);
+	});
+	it("green with hooks in their order", (t) => {
+		const ran: number[] = [];
+		t.after(() => ran.push(1));
+		t.after(() => assert.deepEqual(ran, [1]));
+	});
+	it("red by its own", (t) => {
+		t.after(() => {
+			void waitFor(() => assert.fail("never"));
+		});
+	});
+});
+
 describe("what a case leaves under way", () => {
 	it("red by a rejection after its last wait", () => {
 		void Promise.resolve().then(() => assert.fail("nobody waits for this"));
@@ -82,6 +112,22 @@ describe("what a case leaves under way", () => {
 	});
 	it("red by an interval", () => {
 		setInterval(() => {}, 1000);
+	});
+	it("red by a frame to come", () => {
+		requestAnimationFrame(() => assert.fail("in the next frame"));
+	});
+	it("red by an idle moment to come", () => {
+		requestIdleCallback(() => assert.fail("in an idle moment"));
+	});
+	it("red by keys still going out", async () => {
+		const page = await componentPage({ builtIns: [] });
+		void page.user.keyboard("x".repeat(16_000));
+	});
+	it("green gets none of them", async () => {
+		const field = document.body.appendChild(document.createElement("input"));
+		field.focus();
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.equal(field.value, "");
 	});
 	it("green with a timer cleared", () => {
 		clearTimeout(setTimeout(() => {}, 1000));

@@ -12,7 +12,7 @@ import { after, describe, it } from "node:test";
 import { PLUGINS } from "../../../../install.ts";
 import { type Bundle, bundleOf } from "./bundle.ts";
 import type { CaseFailure, CasePlace, ListedTest, RunReport } from "./page-tests.ts";
-import { Stage, type StagePage, type Stuck } from "./stage.ts";
+import { Stage, type StagePage, type StageServer, type Stuck } from "./stage.ts";
 
 /** How long a case's own code may take, unless it has a limit of its own. */
 const CASE_MS = Number(process.env.PI_ROAM_CASE_MS ?? 120_000);
@@ -24,13 +24,14 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 	const bundle = await bundleOf(new Map(files.map((file) => [file, pluginOf(file)])));
 	const sources = new Sources(bundle, files);
 	let stage: Stage | undefined;
-	/** What of its server's plugins the stage was opened with. */
-	let plugins = "";
+	/** What the stage's server was opened with. */
+	let opened = "";
 	/** The stage for a case of `file`, a new one where the last can't be: a file has the plugins it asks for, no more. */
 	const next = async (file: string): Promise<Stage> => {
-		const wanted = [...new Set([...pluginOf(file), ...pluginsOf(file)])];
+		const wanted = serverOf(file);
+		const key = JSON.stringify(wanted);
 		let page: StagePage | undefined;
-		if (stage !== undefined && wanted.join() !== plugins) stage.spent ??= "the next file has other plugins";
+		if (stage !== undefined && key !== opened) stage.spent ??= "the next file asks for another";
 		if (stage?.spent !== undefined) {
 			const last = stage;
 			stage = undefined;
@@ -38,7 +39,7 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 			page = await last.replaced();
 		}
 		stage ??= await Stage.open(bundle, wanted, page);
-		plugins = wanted.join();
+		opened = key;
 		return stage;
 	};
 	// One at a time, as the process's own work: a case given up while a server starts for it leaves that to the next one,
@@ -67,6 +68,8 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 		// No case runs, so the server's plugins don't matter.
 		const on = stage ?? (await next(file));
 		listed.push([file, await on.openCase(bundle.files.get(file)!).catch((error: Error) => sources.loading(error))]);
+		// What the file's own top level stored reaches neither the next file nor a case.
+		await on.empty();
 	}
 	after(async () => {
 		await stage?.close();
@@ -150,7 +153,7 @@ function settle(report: RunReport | undefined, place: CasePlace, sources: Source
 	if (timer !== undefined)
 		throw sources.error({
 			name: "Error",
-			message: "the case ended with a timer of its own under way: await it, or clear it",
+			message: "the case ended with a timer or a frame of its own still to come: await it, or clear it",
 			stack: timer,
 		});
 }
@@ -164,9 +167,17 @@ function pluginOf(file: string): readonly string[] {
 	return [];
 }
 
-/** The test plugins the files' cases need on the server: `// roam-test: plugins <folder> …` in a file's head. */
-function pluginsOf(file: string): readonly string[] {
-	return /^\/\/ roam-test: plugins (.+)$/m.exec(readFileSync(file, "utf8"))?.[1]?.split(" ") ?? [];
+/**
+ * What test file `file` asks of its server: the plugin it is in, those a line `// roam-test: plugins <folders>` names (from
+ * the working directory), a server for each case where a line says `// roam-test: own server (<why>)`.
+ */
+function serverOf(file: string): StageServer {
+	const source = readFileSync(file, "utf8");
+	const named = /^\/\/ roam-test: plugins (.+)$/m.exec(source)?.[1]?.split(" ") ?? [];
+	return {
+		plugins: [...new Set([...pluginOf(file), ...named])],
+		ownServer: /^\/\/ roam-test: own server \((.+)\)$/m.exec(source)?.[1],
+	};
 }
 
 /** The bundle's places in the test's sources. */

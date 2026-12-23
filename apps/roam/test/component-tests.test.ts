@@ -114,7 +114,9 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 			[
 				/left behind: caseServer: the case "green leaves work in the test process" has ended/,
 				/server (\d+)[\s\S]*server (?!\1)\d+/,
-				/a new server: its case's own code had the server/,
+				/taken (\d+)[\s\S]*next \1\b/,
+				/a new server: it gave out a token/,
+				/a new server: its case's code was still at work on it/,
 			],
 		],
 		["is no pass where its page answers for another case, or for none", "misreported.tsx", [/the page ran .* for /]],
@@ -123,6 +125,11 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 			"is of a server of its own where its plugin keeps state",
 			"stateful.tsx",
 			[/a new server: base-probe keeps state/],
+		],
+		[
+			"is of a server of its own where its file asks for one",
+			"own-server.tsx",
+			[/server (\d+)[\s\S]*a new server: what a first start does[\s\S]*server (?!\1)\d+/],
 		],
 		[
 			"is Node's assert's, in the page itself too",
