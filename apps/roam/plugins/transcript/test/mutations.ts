@@ -842,7 +842,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/session-view.tsx`,
 		find: "\tuseHeld(SessionPresence, { session }, NO_READ);\n",
 		replace: "",
-		tests: [`${T}/test/session-view.stand-ins.test.tsx`],
+		tests: [`${T}/test/session-view.component.test.tsx`],
 		fails: "the session's presence held by the view",
 	},
 	{
