@@ -196,7 +196,7 @@ describe("the public address's Settings", () => {
 		await page.user.click(await page.screen.findByRole("button", { name: "Sign in another device" }));
 		const url = ((await present("[data-device-link-url]")) as HTMLInputElement).value;
 		const link = new URL(url);
-		assert.equal(`${link.origin}${link.pathname}`, `${location.origin}/_pi-roam/sign-in/link/`);
+		assert.equal(`${link.origin}${link.pathname}${link.search}`, `${location.origin}/_pi-roam/sign-in/link/`);
 		assert.ok(link.hash.startsWith(`#${page.person}.`), `the person's: ${link.hash}`);
 		assert.ok(link.hash.length > `#${page.person}.`.length, "its secret after it");
 	});
