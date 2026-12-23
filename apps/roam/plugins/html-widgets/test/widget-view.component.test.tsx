@@ -9,7 +9,7 @@
 // (`says`), and tells what the view posted into it (`heard`). More of the frame in a browser: `widget-view.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
@@ -130,6 +130,43 @@ async function echoed(inside: Window): Promise<Heard> {
 	return answer()!;
 }
 
+/**
+ * Has the next frame load before the effects React runs after a commit (`useEffect`), as on a slow page: from the frame's
+ * making on, React's scheduler finds its time used up, so it puts off all that isn't part of the commit, and what it puts
+ * off waits until the frame loaded and its bridge said `ready`. Resolves then.
+ */
+function loadsBeforeEffects(t: TestContext): Promise<void> {
+	const { postMessage } = MessagePort.prototype;
+	const now = performance.now.bind(performance);
+	const create = document.createElement.bind(document);
+	const waiting: (() => void)[] = [];
+	const ready = Promise.withResolvers<void>();
+	const load = Promise.withResolvers<void>();
+	const saysReady = ({ data }: MessageEvent) => {
+		if (data?.channel === BRIDGE_CHANNEL && data.kind === "ready") ready.resolve();
+	};
+	const made = t.mock.method(document, "createElement", (...args: Parameters<typeof create>) => {
+		const element = create(...args);
+		if (!(element instanceof HTMLIFrameElement)) return element;
+		made.mock.restore();
+		element.addEventListener("load", () => load.resolve(), { once: true });
+		window.addEventListener("message", saysReady);
+		const clock = t.mock.method(performance, "now", () => now() + 1000);
+		// A `function`: the port is its `this`.
+		const posts = t.mock.method(MessagePort.prototype, "postMessage", function (this: MessagePort, message: unknown) {
+			waiting.push(() => postMessage.call(this, message));
+		});
+		void Promise.all([ready.promise, load.promise]).then(() => {
+			window.removeEventListener("message", saysReady);
+			clock.mock.restore();
+			posts.mock.restore();
+			for (const post of waiting) post();
+		});
+		return element;
+	});
+	return Promise.all([ready.promise, load.promise]).then(() => {});
+}
+
 /** Has the widget in `inside` post `message` on the bridge's channel to the view. */
 const says = (inside: Window, message: Record<string, unknown>) =>
 	inside.postMessage({ say: { channel: BRIDGE_CHANNEL, ...message } }, "*");
@@ -224,6 +261,32 @@ describe("the widget view's frame", () => {
 		await waitFor(() => assert.notEqual(frameState().src, first, "a new address for the load again"));
 		// And it shows: the address used would show nothing.
 		await waitFor(() => assert.ok(frameState().src !== null, "framed again"));
+		await framed(1);
+	});
+
+	// Seen at a page slowed 12 times: the frame said `ready`, once, before the view's effects ran, and never got its state.
+	it("is heard though it loads before the view's effects ran: its state goes in", async (t) => {
+		const { page, widget } = await opened();
+		const loaded = loadsBeforeEffects(t);
+		show(page, widget, 1);
+		await loaded;
+		await framed(1);
+	});
+
+	it("counts a load before the view's effects ran: the next one asks a new address", async (t) => {
+		const { page, widget } = await opened();
+		const loaded = loadsBeforeEffects(t);
+		show(page, widget, 1);
+		await loaded;
+		const frame = document.querySelector<HTMLIFrameElement>("[data-html-widgets-frame]")!;
+		const first = frameState().src;
+		await waitFor(async () => assert.ok(await echoed(frame.contentWindow!), "the widget listens"));
+		frame.contentWindow!.postMessage({ reload: true }, "*");
+		await waitFor(() => {
+			const { src } = frameState();
+			assert.ok(src !== null && src !== first, "a new address for the load again");
+		});
+		// And it shows: the address used would show nothing.
 		await framed(1);
 	});
 
