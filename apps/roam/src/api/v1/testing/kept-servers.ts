@@ -21,11 +21,13 @@ import { basename, join, resolve, sep } from "node:path";
 import { after, afterEach, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { ROOT } from "../../../install.ts";
+import { inOneDirectory } from "../../../files.ts";
+import { INSTALLED, ROOT } from "../../../install.ts";
 import { Baseline } from "./baseline.ts";
 import { type Browser, renewed } from "./browser.ts";
 import { isTestFile } from "./case-waits.ts";
 import { type TestServer, type TestServerOptions, testServer } from "./test-server.ts";
+import { warmWorkers } from "./worker-cache.ts";
 
 /** What a page test's server starts with: what decides whether a kept one serves it. */
 export type PageServerOptions = Pick<
@@ -76,7 +78,7 @@ export async function leaseServer(options: PageServerOptions, context: Context):
 		return lease;
 	}
 	note("a new server");
-	const server = await testServer(serverOptions, context);
+	const server = await fresh(serverOptions, context);
 	try {
 		return (await KeptServer.of(key, server, context)).lease(undefined);
 	} catch (error) {
@@ -85,9 +87,22 @@ export async function leaseServer(options: PageServerOptions, context: Context):
 	}
 }
 
-/** A server of the case's own, closed with its page. */
-async function own(options: TestServerOptions, context: Context): Promise<LeasedServer> {
+/** Even a server used once can share the checkout's worker bytecode. Link only on a fresh page server, not a restart. */
+async function fresh(options: PageServerOptions, context: Context): Promise<TestServer> {
 	const server = await testServer(options, context);
+	if (INSTALLED || options.bases === "recorded" || !checkoutPlugins(options)) return server;
+	try {
+		await warmWorkers(inOneDirectory(server.dataDir).cache);
+		return server;
+	} catch (error) {
+		await server.close(context);
+		throw error;
+	}
+}
+
+/** A server of the case's own, closed with its page. */
+async function own(options: PageServerOptions, context: Context): Promise<LeasedServer> {
+	const server = await fresh(options, context);
 	return {
 		server,
 		page: undefined,
@@ -106,15 +121,20 @@ async function own(options: TestServerOptions, context: Context): Promise<Leased
  * is the checkout's, which no test edits, and no test plugin keeps state of a case in the server's memory (it says so,
  * `KEEPS_STATE`; a built-in's memory follows its rows).
  */
-function oneCaseOnly({ plugins = [], shipped = [], builtIn }: PageServerOptions): string | undefined {
-	const dirs = plugins.map((dir) => resolve(dir));
-	if (builtIn !== undefined || shipped.length > 0 || !dirs.every((dir) => dir.startsWith(`${ROOT}${sep}`)))
-		return "its plugins are the case's";
-	const keeping = dirs.find((dir) => {
+function oneCaseOnly(options: PageServerOptions): string | undefined {
+	if (!checkoutPlugins(options)) return "its plugins are the case's";
+	const keeping = options.plugins?.find((dir) => {
 		const facet = join(dir, "server.ts");
 		return existsSync(facet) && KEEPS_STATE.test(readFileSync(facet, "utf8"));
 	});
 	return keeping === undefined ? undefined : `${basename(keeping)} keeps state`;
+}
+
+/** The default built-ins and only test plugins from this checkout, no copies. */
+function checkoutPlugins({ plugins = [], shipped = [], builtIn }: PageServerOptions): boolean {
+	return (
+		builtIn === undefined && shipped.length === 0 && plugins.every((dir) => resolve(dir).startsWith(`${ROOT}${sep}`))
+	);
 }
 
 /** The line of a test plugin's server facet that keeps what a case did in memory ("by thing" goes with the thing). */

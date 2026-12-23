@@ -142,8 +142,10 @@ file except for slow cases and grouped stand-ins. What it does:
   `setTestTemp`, SIGINT and SIGTERM included.
 - **Node's compile cache** for the test processes (`NODE_COMPILE_CACHE`, else `node_modules/.cache/node-compile`
   at the repository's root): a test process loads about 5,000 source files and starts in about half the time warm.
-  A session worker uses its Pi's own `cacheDir/node`. `warmWorkers` ("Fast tests") links just `node` to a compile
-  cache in this run's temporary folder (`PI_ROAM_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
+  A session worker uses `cacheDir/node`. On a fresh checkout page server, `openPage` links just `node` to a compile
+  cache in this run's temporary folder (`PI_ROAM_TEST_WORKER_CACHE`), even for `ownServer`. A copied plugin,
+  `builtIn` or recorded bases keeps it private. Node checks the source on each load (`test/worker-cache.test.ts`):
+  workers still fork and evaluate their modules afresh. Outside the runner nothing is shared. The runner's
   tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
   stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
 - **Compiled server facets.** In a checkout, `testServer` without a `dataDir` shares Chord's `CodeCache` across
@@ -376,9 +378,9 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
 - **Share the server, not the case's data** (rule 1). `plugins/files/test/server.test.ts`: 31 cases, 17 s with a
   server each, 2.4 s with one. Give each case its own people, folders, things and sessions. If a case changes Pi's
   settings, owner or plugins, applies or restarts, give it its own server (`beforeEach`/`afterEach` in a separate
-  `describe`). `test/skeleton.test.ts` shares only in "session workers". Before the first fork, `warmWorkers`
-  (`test/worker-cache.ts`) shares just the run's bytecode cache: about 900 ms cold, 440 ms warm. Call once per fresh
-  Pi, not again on restart:
+  `describe`). `test/skeleton.test.ts` shares only in "session workers". For a server-only test that forks workers,
+  `warmWorkers` (`test/worker-cache.ts`) shares just the run's bytecode cache: about 900 ms cold, 440 ms warm.
+  Call once per fresh Pi before the first fork, not on restart or for `openPage`:
 
   ```ts
   before(async () => {
