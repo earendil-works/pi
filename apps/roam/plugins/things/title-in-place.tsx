@@ -67,8 +67,9 @@ export function TitleInPlace({
 				maxLength={NAME_MAX}
 				onBlur={save}
 				onChange={(event) => setEditing(event.currentTarget.value)}
-				onKeyDown={(event: KeyboardEvent) => {
-					if (event.key === "Enter") save();
+				onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+					// Blur is the single save path: disabling a focused field can itself blur it (Chrome 161 does).
+					if (event.key === "Enter") event.currentTarget.blur();
 					if (event.key !== "Escape") return;
 					// The innermost active thing takes Escape: it cancels the edit only, never also closing the dialog or
 					// modal route the title is in (Base UI's dismissal listens on the document); the next Escape does.
