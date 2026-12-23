@@ -223,9 +223,11 @@ it("looks in a second folder picked while the first one's look is out, and offer
 	page.render(<RestoreCard />);
 	const a = await page.screen.findByRole("button", { name: "a" });
 	await page.loaded();
-	const [first, latest] = [page.calls.hold(BackupKind, "backupsIn"), page.calls.hold(BackupKind, "backupsIn")];
+	// The first look is answered, its answer still on its way to the page as the second folder is picked.
+	const first = page.calls.holdAnswer(BackupKind, "backupsIn");
 	await page.user.click(a);
-	await first.made;
+	await first.answered;
+	const latest = page.calls.hold(BackupKind, "backupsIn");
 	await page.user.click(page.screen.getByRole("button", { name: "b" }));
 	await waitFor(() => assert.equal(looked().length, 2, "the second look went with the first still out"));
 	const settings = ({ machine, folder }: (typeof folders)[number]) => ({
@@ -233,18 +235,19 @@ it("looks in a second folder picked while the first one's look is out, and offer
 		settings: { machine, path: folder },
 	});
 	assert.deepEqual(looked(), folders.map(settings), "in order");
-	// The earlier look, aborted by the second pick, ends as soon as it goes on: an overtaken look offers nothing, so the
-	// card stays on where the backup is until the latest pick answers.
-	first.release();
-	for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
-	assert.ok(page.screen.queryByRole("button", { name: "b" }) !== null, "an overtaken look offers nothing");
+	assert.ok(
+		page.screen.queryByRole("button", { name: "b" }) !== null,
+		"still where the backup is: no look answered yet",
+	);
 	latest.release();
 	await present('[data-backup-restore-device="in-b"]');
+	// The earlier look's answer comes last.
+	first.release();
 	await page.loaded();
 	const offered = [...document.querySelectorAll("[data-backup-restore-device]")].map((button) =>
 		button.getAttribute("data-backup-restore-device"),
 	);
-	assert.deepEqual(offered, ["in-b"], "the latest pick's backups are offered");
+	assert.deepEqual(offered, ["in-b"], "the latest pick's backups stay: an overtaken look offers nothing");
 });
 
 // M3 review (Astra must 3): StrictMode's replayed effect asks whether the Pi is new twice, overlapping; the earlier
@@ -258,6 +261,8 @@ for (const earlier of ["new", "refused"] as const)
 		const [first, latest] = [page.calls.hold(BackupKind, "isNew"), page.calls.hold(BackupKind, "isNew")];
 		page.render(<RestoreCard />);
 		await latest.made;
+		const asks = () => page.calls.log.filter(({ method }) => method === "isNew").length;
+		assert.equal(asks(), 2, "StrictMode's two reads, overlapping");
 		const card = () => document.querySelector("[data-backup-restore]");
 		page.rendered("Steps");
 		latest.release();
@@ -271,6 +276,7 @@ for (const earlier of ["new", "refused"] as const)
 		if (earlier === "new") first.release();
 		else first.refuse(new Error("The earlier read failed."));
 		await page.loaded();
+		assert.equal(asks(), 2, "asked no more");
 		if (earlier === "new") assert.ok(card() === null, "the earlier read's answer, dropped");
 		else assert.ok(card()?.querySelector("[data-error-line]") === null, "its refusal, dropped: no failure line");
 	});
