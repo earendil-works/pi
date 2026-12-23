@@ -88,7 +88,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.ok(go.matches(":disabled"), "the second kind waits for the first make");
 			assert.equal(makes(page).length, 1, "one make call");
 			make.release();
-			await waitFor(() => assert.notEqual(document.querySelector("[data-added]:not(:empty)"), null));
+			await waitFor(() => assert.ok(document.querySelector("[data-added]:not(:empty)") !== null));
 			assert.equal(makes(page).length, 1, "and none after it");
 		});
 
