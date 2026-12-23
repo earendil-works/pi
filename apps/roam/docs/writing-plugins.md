@@ -23,7 +23,7 @@ reading-list/
   contract.ts       the starter kind: a counter (acme.reading-list.counter), its method and two ticks
   server.ts         the counter's server: a value per counter, no store
   web.tsx           its view: the count and a +1
-  test/server.test.ts  test/counter-view.test.tsx    a server test (kindServer) and a page test (stand-ins)
+  test/server.test.ts  test/counter-view.test.tsx    a server test (kindServer) and a component test (a real page)
   README.md  CHANGELOG.md  tsconfig.json  biome.json  .gitignore
 ```
 
@@ -46,7 +46,7 @@ npm install --ignore-scripts
 npm run format        # Biome writes Pi Roam's formatting (a long name reflows plugin.ts)
 npm run check         # tsc, Biome, pi-roam plugin check
 npm test              # the server tests: node --import @earendil-works/pi-roam/v1/testing/register --test "test/*.test.ts"
-npm run test:page     # the page tests (*.test.tsx) on page stand-ins
+npm run test:page     # the component tests (*.test.tsx), in a page of Chrome or Chromium (CHROMIUM_BIN names one it doesn't find)
 ```
 
 `tsconfig.json` extends `@earendil-works/pi-roam/tsconfig.plugin.json` and `biome.json` `@earendil-works/pi-roam/biome.plugin.json`:
@@ -114,7 +114,7 @@ admin" shows it whole).
 
 What a third party's test may use and which tier proves what: `pi:testing` "What runs where: the tiers"
 (`docs/testing.md`). A kind's server: `kindServer` from `/v1/testing` (the starter's `test/server.test.ts`); its view:
-page stand-ins from `/v1/testing/page` (`test/counter-view.test.tsx`); an agent tool: `testHarness`; end to end:
+a component test, `componentPage` from `/v1/testing/component` (`test/counter-view.test.tsx`); an agent tool: `testHarness`; end to end:
 `testServer`. Chord directly and Pi Roam's shared `test/` helpers are the built-ins' only.
 
 ## 7. Data changes after shipping

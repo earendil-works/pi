@@ -1,12 +1,13 @@
-// A browser's window as the page's history owner sees it, recorded for the owner's and the sheets' tests and for a page
-// stand-in's history. It moves as a browser's does: `navigation.traverseTo` lands in a later task and the person's own
+// A browser's window as the page's history owner sees it, recorded for the owner's and the sheets' tests. It moves as a browser's does: `navigation.traverseTo` lands in a later task and the person's own
 // traversal aborts it; a traversal's `popstate` may come alone (`traverse(delta, "popstate")`: WebKit's Back in a
 // cross-origin frame withholds the entry change). An entry given as another document's (`sameDocument: false`) is one
-// from before a reload. Ended (a page stand-in's close), a traversal on its way never lands
+// from before a reload. Ended, a traversal on its way never lands
 // and nothing moves the history any more.
 
-import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../../web/page-history.ts";
-import { ORIGIN } from "./origin.ts";
+import type { EntryChange, HistoryNavigation, HistoryWindow, NavigationEvent } from "../src/api/v1/web/page-history.ts";
+
+/** The origin of its addresses. */
+const ORIGIN = "http://pi.test";
 
 /**
  * One history entry: its address, its state, its slot's key, its own id (a new one at each replace), and whether it is
@@ -179,7 +180,7 @@ export class RecordedWindow implements HistoryWindow {
 	}
 
 	/**
-	 * The window's `popstate` listeners (the sheets' coordinator's; a page stand-in's window's, which it forwards to).
+	 * The window's `popstate` listeners (the sheets' coordinator's).
 	 */
 	addEventListener(_type: "popstate", listener: () => void): void {
 		this.#popped.push(listener);

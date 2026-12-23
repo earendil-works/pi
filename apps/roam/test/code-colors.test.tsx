@@ -1,6 +1,6 @@
 // The page's code colors (`src/api/v1/web/code-colors.ts`, `code-lines.ts`) in a page: `CodeText` colors code
 // in its language with the page's Shiki once it and the grammar loaded, leaves code plain in a language Shiki doesn't
-// color and without one, and colors only the blocks on screen (the first, until an observer tells: jsdom has none);
+// color and without one, and colors only the blocks on screen (the first, until an observer tells);
 // `useCodeColors` over a stand-in tokenizer colors a task at a time, about 10 ms of each page task shared by all code
 // (each code's first block at once), keeps where the grammar stood every block, so a window further down, also in code
 // that grew or changed far above it, starts from there, but only for code that starts with those lines whole (a last

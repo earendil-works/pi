@@ -6,10 +6,7 @@
 // - One pool: a job takes its share of the machine (`shareOf`: a browser file more than another), so browser files
 //   start with the rest and no kind of file waits for another's last one.
 // - Shards (`shardOf`): a run split over several machines, each file in one shard, the shards about as long.
-// - Page stand-ins grouped: the `*.test.tsx` files are packed into groups, each one process
-//   (`stand-in-group.ts`: a suite per file), so their module graph (jsdom, React, the register's compiles) loads once per group instead
-//   of once per file (measured 2026-12-14: 569 CPU-s to 151 for the 157 files).
-// - Component tests in groups too (`componentJobs`): the `*.test.tsx` files that run in a page, so that their bundle, their
+// - Component tests in groups (`componentJobs`): the `*.test.tsx` files, several to a process, so that their bundle, their
 //   Chromium and their server start once for several (`component-group.ts`); they count as browser files.
 // - Heavy files (a line `// roam-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
 //   builds) run at most a few at once inside their pool.
@@ -22,7 +19,7 @@
 /** What `test/timings.json` keeps for a test file: its seconds. */
 export type FileTiming = { readonly seconds: number };
 
-/** The recorded timings, by file path relative to apps/roam (stand-ins with their `./`). */
+/** The recorded timings, by file path relative to apps/roam. */
 export type Timings = Readonly<Record<string, FileTiming>>;
 
 /** The `node:test` files a whole run takes (globs relative to apps/roam). */
@@ -34,19 +31,19 @@ export const TEST_FILES = [
 	"plugins/*/test/*.test.ts",
 ] as const;
 
-/** The page stand-ins' and the component tests' files a whole run takes (globs relative to apps/roam). */
-export const PAGE_FILES = ["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"] as const;
+/** The component tests' files a whole run takes (globs relative to apps/roam). */
+export const COMPONENT_FILES = ["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"] as const;
 
 /** One process of a run: what it runs, its extra arguments, its estimated seconds and whether it counts as heavy. */
 export type Job = {
-	/** The job's name in the output and its log's: the file, `<file>.slow`, or `group-<i>`. */
+	/** The job's name in the output and its log's: the file, `<file>.slow`, or `components-<i>`. */
 	readonly name: string;
 	/** The files it runs: one, or a group's. */
 	readonly files: readonly string[];
 	/** The file whose slow cases, or whose other cases, it runs (its result is the file's with the other job's). */
 	readonly partOf?: string;
-	/** What runs its files in one process, each in a suite of its own: `stand-in-group.ts`, `component-group.ts`. */
-	readonly group?: "stand-ins" | "components";
+	/** Runs component files, each in a suite of its own (`component-group.ts`). */
+	readonly components?: true;
 	/** The part of its file it runs, `<i>/<n>` (a file in parts). */
 	readonly part?: string;
 	/** Arguments before the files: the slow cases' name or skip pattern. */
@@ -64,7 +61,6 @@ export type Concurrency = {
 	readonly files: number;
 	readonly browser: number;
 	readonly heavy: number;
-	readonly groups: number;
 };
 
 const GIB = 1024 ** 3;
@@ -80,7 +76,6 @@ export function concurrencyFor(cpus: number, memory: number): Concurrency {
 		files,
 		browser: Math.max(1, Math.min(Math.floor(cpus / 3), Math.floor(memory / (2.5 * GIB)))),
 		heavy: Math.max(1, Math.floor(cpus / 12)),
-		groups: Math.max(1, Math.min(6, Math.floor(cpus / 4))),
 	};
 }
 
@@ -175,27 +170,9 @@ export function slowJobs(units: readonly string[], secondsOf: (file: string) => 
 	);
 }
 
-/** The jobs running `files` in `count` groups of one process each, packed longest first, longest group first. */
-export function groupJobs(files: readonly string[], secondsOf: (file: string) => number, count: number): Job[] {
-	const bins = pack(
-		files.map((file) => ({ item: file, seconds: secondsOf(file) })),
-		count,
-	);
-	return longestFirst(
-		bins.map((bin, i) => ({
-			name: `group-${i + 1}`,
-			files: bin.items,
-			args: [],
-			group: "stand-ins" as const,
-			seconds: bin.seconds,
-			heavy: false,
-		})),
-	);
-}
-
 /**
  * How long a process of component tests runs at most, about, in seconds: its start costs 20 CPU-seconds and 10 s whatever
- * it runs, a case 0.25 and 0.4 (testing.md, "Component tests grouped"), and no job may be a run's floor.
+ * it runs, a case 0.25 and 0.4 (testing.md, "Running the suite"), and no job may be a run's floor.
  */
 export const COMPONENT_SECONDS = 120;
 
@@ -232,7 +209,7 @@ export function componentJobs(
 			name: `components-${i + 1}`,
 			files: group.files,
 			args: [],
-			group: "components" as const,
+			components: true as const,
 			seconds: group.seconds,
 			heavy: false,
 			browser: true as const,
@@ -255,7 +232,7 @@ export function componentSeconds(log: string): ReadonlyMap<string, number> {
 }
 
 /** `items` packed into `count` bins, each item into the lightest bin, the longest items first. */
-function pack<T>(items: readonly { item: T; seconds: number }[], count: number): { items: T[]; seconds: number }[] {
+function _pack<T>(items: readonly { item: T; seconds: number }[], count: number): { items: T[]; seconds: number }[] {
 	const bins = Array.from({ length: count }, () => ({ items: [] as T[], seconds: 0 }));
 	packInto(bins, items);
 	return bins.filter((bin) => bin.items.length > 0);

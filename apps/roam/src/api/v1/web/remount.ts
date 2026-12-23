@@ -1,5 +1,5 @@
 // The page's UI drawn anew when a client reload of plugin scripts ends (page.md, "A plugin apply"): the page's entry
-// and its stand-ins draw their content keyed by the reloads of the page's host that ended, so each end drops every
+// (and a component test's page) draws its content keyed by the reloads of the page's host that ended, so each end drops every
 // component, memo, ref and render closure made before it, and with them whatever code of a replaced generation they
 // kept. What a component reads comes back with its mount: page slots, page state, the address, a held reference that
 // was ready (given back and taken again in the same commit: `held-store.ts`), the scroll positions the chrome keeps per

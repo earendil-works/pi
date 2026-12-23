@@ -30,8 +30,7 @@ export type PendingKeys = {
 };
 
 /**
- * Each window's pending step, gone with its window. Per window, not per host: a page has one window and one host, and
- * the page stand-ins open a window per page.
+ * Each window's pending step, gone with its window. Per window, not per host: a page has one of each.
  */
 const pendingByWindow = new WeakMap<Window, PendingKeys>();
 

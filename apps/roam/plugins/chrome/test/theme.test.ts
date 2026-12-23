@@ -1,6 +1,6 @@
 // The real theme control (the person's own modal route's Preferences section, over home: a kit's `PickRow`, its values
 // in a small sheet on a phone): device appearance, saved overrides and updates across a person's sign-ins; the control's run at a
-// phone's width with the computed colour scheme and a real reload (the desktop's, on page stand-ins:
+// phone's width with the computed colour scheme and a real reload (the desktop's, in component tests:
 // `theme.component.test.tsx`).
 
 import assert from "node:assert/strict";

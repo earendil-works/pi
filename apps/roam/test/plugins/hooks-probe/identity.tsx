@@ -312,7 +312,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useLocate: ({ w, t }) => useLocate({ kind: "thing", workspace: w, thing: t }),
 	useLockedFields: ({ t }) => {
 		const row = useFilePolicy(RadiusAccount.name);
-		// The seed on stand-ins, an unrelated thing when the files set nothing.
+		// The seed, or an unrelated thing when the files set nothing.
 		return useLockedFields(RadiusAccount.name, row === "loading" || row === null ? t : row.seed);
 	},
 	useMachines: ({ w }) => useMachines(w),

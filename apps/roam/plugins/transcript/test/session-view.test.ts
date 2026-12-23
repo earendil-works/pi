@@ -3,8 +3,8 @@
 // conversation's dock (on the rows' keylines, hung on a desktop, the column 832px wide there; its room to the window's
 // bottom edge with no padding of the chrome's, an app's host's bottom safe area too, and 6px above a phone's on-screen
 // keyboard, back as the keyboard goes down, also with the focus kept in the field as Android's Back leaves it), an answer's Quote into it for a reader who may write and none for
-// one who may not, nor a composer, a swapped one included, also after a live revocation and a reload. On page stand-ins
-// (`session-view.stand-ins.test.tsx`): the phone's Quote into the composer, and the extension points' one entry per
+// one who may not, nor a composer, a swapped one included, also after a live revocation and a reload. In component tests
+// (`session-view.component.test.tsx`): the phone's Quote into the composer, and the extension points' one entry per
 // name (test 15: a second plugin's card for a tool name and renderer for an entry kind are reported, the first by
 // plugin name kept; ERNDL-1768).
 
@@ -99,7 +99,7 @@ function revokeSend(page: OpenedPage, session: SessionId): Promise<void> {
 }
 
 describe("the session's own view", { skip: BROWSER_SKIP }, () => {
-	// The phone's run, the Quote into the composer, is on page stand-ins (`session-view.stand-ins.test.tsx`).
+	// The phone's run, the Quote into the composer, is in component tests (`session-view.component.test.tsx`).
 	it("opens for ?view=pi.transcript.session (desktop)", async () => {
 		let pi = PI_WORKSPACE;
 		let session = ids.session("");

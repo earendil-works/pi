@@ -1,13 +1,11 @@
-// A drag's data: the browser's own in a component test, sent with `drag` (Testing Library's `fireEvent` copies a real
-// one empty); on page stand-ins, where jsdom has none, this one for `fireEvent.dragStart(row, { dataTransfer })`: it keeps what `setData` put, by type, answers
-// `types` in the order they were put, and reads back as a drop target reads, `""` for a type it doesn't hold.
+// A drag's data in a component test: the browser's own, sent with `drag` (Testing Library's `fireEvent` copies a real one
+// empty), or a plain object that keeps what `setData` put, by type, for what reads and writes it outside a drag.
 
 /** A drag's data: `DataTransfer`'s parts drag sources and drop targets use. */
 export type DragData = Pick<DataTransfer, "types" | "files" | "setData" | "getData" | "effectAllowed" | "dropEffect">;
 
 /** An empty drag's data, as a drag starts with; `files` are those dragged from the device. */
 export function dragData(files: readonly File[] = []): DragData {
-	if (typeof DataTransfer === "undefined") return plainDragData(files);
 	const data = new DataTransfer();
 	for (const file of files) data.items.add(file);
 	return data;

@@ -1,4 +1,4 @@
-// Mentions on a drag or a copy (`mention-drag.ts`), on a page stand-in's window (its origin): what a source puts on the
+// Mentions on a drag or a copy (`mention-drag.ts`), in a page's window (its origin): what a source puts on the
 // drag reads back at the drop as it was put, with the workspace it started in, its text for any other target, copying;
 // while the drag is over a target it says that it carries mentions, and which types; a drag from another origin, or one
 // whose data doesn't fit, reads as none. A copy's words and mentions read back at the paste as put; from another

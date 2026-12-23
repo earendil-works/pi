@@ -27,6 +27,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { ApplyAnswer } from "@earendil-works/pi-roam/v1/server";
+import { chromiumPath } from "../../src/api/v1/testing/chromium-path.ts";
 import { askServer } from "../../src/local-socket.ts";
 import { ASKED, PAYLOAD_MADE } from "../plugins/probe/contract.ts";
 import {
@@ -424,13 +425,15 @@ describe("the installed release", () => {
 		}
 	});
 
-	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, Pi Roam and
+	// Network: the repository's tools (TypeScript, Biome, Testing Library) come from the registry, Pi Roam and
 	// its workspace packages from the release's tarballs: `PI_ROAM_RELEASE` is `release:roam:local`'s `install/`, its
 	// folder the release `--release` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
 	it("makes a plugin with the release's own `pi-roam plugin new --release`, which installs, formats, checks and tests as after a publish", async (t) => {
 		const dir = join(root, "scaffolded");
 		await mkdir(dir);
-		const env = { ...(await homeEnv(t)), NODE_TEST_CONTEXT: undefined };
+		// Found here: the home is the test's own there, where a browser of the machine's isn't looked for.
+		const chromium = chromiumPath();
+		const env = { ...(await homeEnv(t)), NODE_TEST_CONTEXT: undefined, CHROMIUM_BIN: chromium };
 		const release = join(PI_ROAM_RELEASE!, "..");
 		const made = await run(
 			process.execPath,
@@ -484,7 +487,8 @@ describe("the installed release", () => {
 		await npm("run", "format");
 		await npm("run", "check");
 		assert.match((await npm("test")).stdout, /ℹ pass 3\n/);
-		assert.match((await npm("run", "test:page")).stdout, /ℹ pass 2\n/);
+		// Its component test needs a browser, which a machine that only builds the release may lack.
+		if (chromium !== undefined) assert.match((await npm("run", "test:page")).stdout, /ℹ pass 2\n/);
 		// The type check read the plugin, its node_modules and TypeScript's library, never a checkout's files.
 		const listed = await run(
 			process.execPath,

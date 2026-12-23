@@ -51,11 +51,11 @@ import {
 	PHONE,
 	SHOTS,
 } from "@earendil-works/pi-roam/v1/testing";
-import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { historyOf } from "../src/api/v1/web/page-history.ts";
 import { startHistoryOf } from "../src/api/v1/web/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/web/sheet.ts";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED, WITHHOLD_TRAVERSALS } from "./held-traversals.ts";
+import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected, eventually } from "./until.ts";
 
 /** A recorded window on `urls` (the last current) with its coordinator. */

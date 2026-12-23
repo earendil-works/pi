@@ -47,7 +47,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   kind with data: `plugins/sessions/defaults.ts`. A kind with tools and no view: `plugins/tools/`. A kind with a
   Settings part and no view: `plugins/prompt/`.
 - **Chord:** plugin-authoring "Values you hand to Chord", "Tables shown live", "Queries other objects read".
-- **Skip:** `testing.md` "The page, stand-ins" and "UI tests" without a view; `things.md`, `base.md`, `sessions.md`,
+- **Skip:** `testing.md` "Component tests in a browser" and "UI tests" without a view; `things.md`, `base.md`, `sessions.md`,
   `apps.md`; Durable.
 
 ### Changing a table, a document or a kind's stored data
@@ -57,7 +57,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Source:** `packages/chord/test/examples/22-migrations.ts` (a table over two deployments); Chord's
   `src/store/table-evolve.ts`, `table-history.ts`; `src/documents/README.md`.
 - **Chord:** design §10 (the bullets "Table versions", "`json(…)` columns", "Eager `rows` migrations"), §27.
-- **Skip:** `testing.md` "The page, stand-ins" and "UI tests"; `things.md`, `base.md`, `page.md`, `harness.md`,
+- **Skip:** `testing.md` "Component tests in a browser" and "UI tests"; `things.md`, `base.md`, `page.md`, `harness.md`,
   `sessions.md`, `apps.md`; Durable.
 
 ### An interface, or a kind implementing one
@@ -87,7 +87,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   `plugins/prompt/worker.ts`; files read through the request's environment: `plugins/prompt/project-context.ts`;
   `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").
 - **Durable:** only past what `harness.md` covers: README "Tools", "Hooks", "System Prompt", "Code Mode"; spec §7, §12.
-- **Skip:** `testing.md` "The page, stand-ins" and "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
+- **Skip:** `testing.md` "Component tests in a browser" and "UI tests"; `page.md`, `apps.md`, `things.md`, `base.md`.
 
 ### Sessions and the transcript
 - **Docs:** core, `sessions.md` (page work: its "The transcript", "Read marks", "Footguns"); `harness.md` for worker
@@ -105,7 +105,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** core, `page.md`; about 51k.
 - **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
   "I want a control in the window's title bar", "I want a sheet that Back closes", "I want the
-  built-in Settings and Share", "I want texts in the reader's language", "I want to test my page components fast".
+  built-in Settings and Share", "I want texts in the reader's language", "I want to test my page components".
 - **target-api:** §5, §18; §21 "The address", "Back, reload, links" for addresses and sheets.
 - **Source:** `plugins/markdown-documents/document-view.tsx`, `src/things/thing-page.ts`, `src/api/v1/web/held.ts`,
   `src/things/lists-page.ts`, `plugins/coding/rail-sections.tsx` (a list) (`page.md` "Reference code").

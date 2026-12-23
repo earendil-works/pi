@@ -42,11 +42,6 @@
 			"types": "./dist/src/api/v1/testing.d.ts",
 			"import": "./dist/src/api/v1/testing.js"
 		},
-		"./v1/testing/page": {
-			"source": "./src/api/v1/testing-page.ts",
-			"types": "./dist/src/api/v1/testing-page.d.ts",
-			"import": "./dist/src/api/v1/testing-page.js"
-		},
 		"./v1/testing/component": {
 			"source": "./src/api/v1/testing-component.ts",
 			"types": "./dist/src/api/v1/testing-component.d.ts",
@@ -125,9 +120,9 @@
 		"test": "node --disable-warning=ExperimentalWarning scripts/test.ts",
 		"test:page": "node --disable-warning=ExperimentalWarning scripts/test.ts --page",
 		"test:timings": "node --disable-warning=ExperimentalWarning scripts/test.ts --record",
-		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.tsx\"",
+		"test:recipes": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"docs/recipes/*/test/*.test.tsx\"",
 		"examples:write": "node --conditions=source --disable-warning=ExperimentalWarning scripts/write-examples.ts",
-		"test:examples": "node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts plugin check examples/hello && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"examples/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"examples/*/test/*.test.tsx\"",
+		"test:examples": "node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts plugin check examples/hello && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"examples/*/test/*.test.ts\" && node --conditions=source --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"examples/*/test/*.test.tsx\"",
 		"test:bench": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-timeout=120000 --test-force-exit --test-reporter=dot \"bench/test/*.test.ts\"",
 		"test:release": "node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1 --test-timeout=900000 --test-force-exit \"test/release/*.test.ts\""
 	},

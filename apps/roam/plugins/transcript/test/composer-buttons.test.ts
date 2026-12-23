@@ -1,7 +1,7 @@
 // The composer's buttons (`composer-buttons.tsx`, ERNDL-1430; review round 1: Astra's and Opus's should 7, musts 13),
 // phone and desktop, a world per case: a press on a button in the row below leaves the focus and the caret in the
-// field, and so does a pick in a phone's More, which closes it, and a press beside its buttons. On page stand-ins
-// (`composer-buttons.stand-ins.test.tsx`): the buttons in plugin order across plugins, a phone's More, and a composer
+// field, and so does a pick in a phone's More, which closes it, and a press beside its buttons. In component tests
+// (`composer-buttons.component.test.tsx`): the buttons in plugin order across plugins, a phone's More, and a composer
 // where no session is (ERNDL-1768).
 
 import assert from "node:assert/strict";

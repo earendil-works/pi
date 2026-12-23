@@ -71,7 +71,7 @@ describe("drawing rows", () => {
 			]);
 		draw(both());
 		let before = boxes();
-		// jsdom lays nothing out: the measuring run of 100 characters is given a width (`cellOf`).
+		// The measuring run of 100 characters is given a width (`cellOf`): nine pixels each, whatever the machine's fonts.
 		t.mock.method(HTMLSpanElement.prototype, "getBoundingClientRect", () => ({ width: 900, height: 16 }));
 		screen.measure();
 		assert.equal(screen.cell.width, 9);

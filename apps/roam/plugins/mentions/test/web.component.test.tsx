@@ -271,7 +271,7 @@ describe("the suggestions while a search is out", () => {
 		assert.equal(count('[data-suggestion="Leo"]'), 0, "the answer in the last list's place");
 	});
 
-	// Enter on the offered item is the browser's (`web.test.ts`): jsdom lays nothing out, so the list takes no keys.
+	// Enter on the offered item is the browser's (`web.test.ts`).
 	it("offers what is found, to be picked at once, after a query every source answered with nothing", async () => {
 		const { page } = await open(DESKTOP);
 		await type(page, "ask @open plx");

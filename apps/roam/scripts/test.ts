@@ -1,7 +1,7 @@
 // Pi Roam's test runner (`npm test`, `npm run test:page`; testing.md "Running the suite"): every test file of apps/roam
 // in processes of their own, as many at once as the machine takes, planned by `test-plan.ts` from the recorded timings
 // (`test/timings.json`, else estimated from each file's source): longest first, the slow cases in a lane of
-// their own from the start, the page stand-ins and the component tests grouped a few files per process, the heavy
+// their own from the start, the component tests grouped a few files per process, the heavy
 // end-to-end files a few at once. One pool runs them all, each taking its share of the machine. The component tests run
 // wherever the machine has a Chromium (`chromium-path.ts`); the page tests' browser cases only when asked for as well
 // (PI_ROAM_BROWSER_TESTS=1), their files then taking a larger share. What did not run is said last, with how to run it.
@@ -9,12 +9,12 @@
 // without it the files that need one would each fail, some only after minutes of waiting.
 //
 //   node scripts/test.ts [files...] [--page | --no-page] [--ungrouped] [--serial] [--concurrency <n>]
-//     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>] [--component-seconds <n>]
+//     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--component-seconds <n>]
 //     [--shard <i>/<n>] [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record] [--changed [--range <a..b>]]
 //     [--name <pattern>]... [--shuffle <seed>] [--node-arg <arg>]... [--slow-pages <n>]
 //
-// - files: only these (paths relative to apps/roam, or whole ones; a `.tsx` one is a component test where it imports
-//   `/v1/testing/component`, else a stand-in file); default every test file.
+// - files: only these (paths relative to apps/roam, or whole ones; a `.tsx` one is a component test); default every
+//   test file.
 // - --name: only the cases whose name matches one of the patterns (Node's `--test-name-pattern`, a regular expression),
 //   each file whole in one process: Node runs a case matching any name pattern, so a slow lane's pattern would widen
 //   the selection. Not with --record: the files' times would be the chosen cases'.
@@ -24,15 +24,15 @@
 //   `--node-arg=--cpu-prof`); repeat it for several.
 // - --slow-pages: every page's CPU slowed that many times (Chromium's own throttling), for page and component tests that
 //   hold only on a fast machine: `npm test -- <file> --slow-pages 6`.
-// - --page: the stand-ins only (`npm run test:page`); --no-page: every file but them.
+// - --page: the component tests only (`npm run test:page`); --no-page: every file but them.
 // - --component-seconds: how long a process of component files runs, about (default 120).
-// - --ungrouped: each stand-in or component file in a process of its own (it catches a file that leaves state behind for the next
+// - --ungrouped: each component file in a process of its own (it catches a file that leaves state behind for the next
 //   one in its group); --serial: one process at a time, each file whole, nothing grouped or moved to the slow lane.
-// - --concurrency (or PI_ROAM_TEST_CONCURRENCY), --browser-concurrency, --heavy-concurrency, --groups: override the counts
+// - --concurrency (or PI_ROAM_TEST_CONCURRENCY), --browser-concurrency, --heavy-concurrency: override the counts
 //   `concurrencyFor` picks from this machine's CPUs (as this process may use them) and memory.
 // - --shard: the i-th of n parts of the files (from 1), each file in one part: a run spread over n machines.
 // - --changed (with browser tests asked for): run the browser files the change needs (`test-changes.ts`): every one
-//   for the base (except the page stand-ins), Chord, Durable, browser harness, runner or Pi Roam's dependencies, else
+//   for the base, Chord, Durable, browser harness, runner or Pi Roam's dependencies, else
 //   changed files, a changed plugin's own files and those importing a changed plugin or test helper.
 //   The three hot-swap lanes run only for a change to hot swap. A browser file left out
 //   still runs its other cases. The change: --range <a..b>, else the merge base with origin/main to the working tree.
@@ -71,9 +71,9 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import { chromiumPath } from "../src/api/v1/testing/chromium-path.ts";
-import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { browserSelection, changedFiles } from "./test-changes.ts";
 import {
+	COMPONENT_FILES,
 	COMPONENT_SECONDS,
 	type Concurrency,
 	componentJobs,
@@ -82,12 +82,10 @@ import {
 	estimated,
 	type FileTiming,
 	fileJobs,
-	groupJobs,
 	hasSlowCases,
 	isHeavy,
 	type Job,
 	longestFirst,
-	PAGE_FILES,
 	partsIn,
 	shardOf,
 	shareOf,
@@ -121,7 +119,6 @@ const { values, positionals } = parseArgs({
 		concurrency: { type: "string" },
 		"browser-concurrency": { type: "string" },
 		"heavy-concurrency": { type: "string" },
-		groups: { type: "string" },
 		"component-seconds": { type: "string", default: `${COMPONENT_SECONDS}` },
 		shard: { type: "string" },
 		"file-timeout": { type: "string", default: "1800" },
@@ -157,11 +154,8 @@ const CALLER_ARGS = [
 	...(values.shuffle === undefined ? [] : ["--test-randomize", `--test-random-seed=${values.shuffle}`]),
 ];
 
-/** What runs a group of files in one process. */
-const GROUP = {
-	"stand-ins": realpathSync(join(ROAM, "scripts", "stand-in-group.ts")),
-	components: realpathSync(join(ROAM, "scripts", "component-group.ts")),
-};
+/** What runs a group of component files in one process. */
+const COMPONENT_GROUP = realpathSync(join(ROAM, "scripts", "component-group.ts"));
 
 /**
  * Run a file (or a group's entry) directly: node:test runs it and the spec reporter in the same process. With `--test`
@@ -176,16 +170,13 @@ const NODE_TEST = [
 	"--test-reporter=spec",
 ];
 
-/** A stand-in file's register, loaded before it (testing.md, "The page, stand-ins"). */
-const PAGE_REGISTER = ["--import", "@earendil-works/pi-roam/v1/testing/page"];
-
 const timings: Timings = readTimings(values.timings);
 const concurrency = pickConcurrency();
 const fileTimeoutMs = Number(values["file-timeout"]) * 1000;
 const logs = values.logs ?? mkdtempSync(join(tmpdir(), "pi-roam-test-"));
 mkdirSync(logs, { recursive: true });
 
-const { files, browserFiles, pageFiles, componentFiles, slowFiles, heavyFiles } = selectFiles();
+const { files, browserFiles, componentFiles, slowFiles, heavyFiles } = selectFiles();
 const heavyTests = new Set(heavyFiles);
 /** Whether the machine can run a page, and whether the page tests were asked for too: they take most of a full run. */
 const hasChromium = chromiumPath() !== undefined;
@@ -196,10 +187,6 @@ const slow = new Set(fileNames(slowUnits));
 const browserRun = browserTests ? selectBrowserFiles() : [];
 const leftOut = browserFiles.filter((file) => !browserRun.includes(file));
 const slowPool = slowJobs(slowUnits, secondsOf);
-const pagePool =
-	values.ungrouped || values.serial
-		? fileJobs(pageFiles, secondsOf)
-		: groupJobs(pageFiles, secondsOf, concurrency.groups);
 const each = values.ungrouped || values.serial ? 0 : Number(values["component-seconds"]);
 if (!Number.isFinite(each) || each < 0 || values["component-seconds"].trim() === "") {
 	console.error(
@@ -218,13 +205,10 @@ const pool = longestFirst([
 		withoutBrowser: true as const,
 	})),
 	...fileJobs(browserRun, secondsOf, slow, heavyTests).map((job) => ({ ...job, browser: true as const })),
-	...pagePool,
 ]);
 // Whatever a plan does with them, each file is in a job, or the run says so: one it left out would pass unseen.
 const planned = new Set([...pool, ...slowPool].flatMap((job) => job.files));
-const unplanned = fileNames([...files, ...browserFiles, ...pageFiles, ...componentRun]).filter(
-	(file) => !planned.has(file),
-);
+const unplanned = fileNames([...files, ...browserFiles, ...componentRun]).filter((file) => !planned.has(file));
 if (
 	unplanned.length > 0 ||
 	(positionals.length > 0 && values.shard === undefined && !values.changed && planned.size === 0)
@@ -239,9 +223,9 @@ for (const job of [...pool, ...slowPool]) {
 }
 
 console.log(
-	`Pi Roam tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${componentFiles.length} component files, ${pageFiles.length} stand-in files; ` +
-		`${concurrency.files} at once (browser ${concurrency.browser}, heavy ${concurrency.heavy}, stand-in groups ` +
-		`${values.ungrouped || values.serial ? "none" : concurrency.groups}); logs in ${logs}`,
+	`Pi Roam tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${componentFiles.length} component files; ` +
+		`${concurrency.files} at once (browser ${concurrency.browser}, heavy ${concurrency.heavy}); ` +
+		`logs in ${logs}`,
 );
 
 placeDaemon();
@@ -344,7 +328,7 @@ function secondsOf(unit: string): number {
 	const recorded = timings[file]?.seconds;
 	if (recorded !== undefined) return recorded;
 	const source = readFileSync(join(ROAM, file), "utf8");
-	if (isComponentTest(join(ROAM, file))) return estimated(source, "component");
+	if (file.endsWith(".tsx")) return estimated(source, "component");
 	return estimated(source, process.env.PI_ROAM_BROWSER_TESTS === "1" && isBrowserFile(source) ? "browser" : "plain");
 }
 
@@ -383,49 +367,38 @@ function pickConcurrency(): Concurrency {
 		files: given(values.concurrency ?? process.env.PI_ROAM_TEST_CONCURRENCY, picked.files),
 		browser: given(values["browser-concurrency"], picked.browser),
 		heavy: given(values["heavy-concurrency"], picked.heavy),
-		groups: given(values.groups, picked.groups),
 	};
 }
 
-/** The files to run: the ones named, else every test file; the browser files, the stand-ins and the component tests apart. */
+/** The files to run: the ones named, else every test file; the browser files and the component tests apart. */
 function selectFiles(): {
 	files: string[];
 	browserFiles: string[];
-	pageFiles: string[];
 	componentFiles: string[];
 	slowFiles: string[];
 	heavyFiles: string[];
 } {
-	const component = (file: string) => isComponentTest(fullPath(file));
-	// A stand-in file is named with its `./`, in the timings too.
-	const nameOf = (file: string) => {
-		const path = relative(ROAM, fullPath(file));
-		return file.endsWith(".tsx") && !component(file) ? `./${path}` : path;
-	};
-	const named = positionals.map(nameOf);
+	const component = (file: string) => file.endsWith(".tsx");
+	const named = positionals.map((file) => relative(ROAM, fullPath(file)));
 	const all = sharded(
 		named.length > 0
 			? named
 			: [
 					...(values.page ? [] : globSync([...TEST_FILES], { cwd: ROAM })),
-					...globSync([...PAGE_FILES], { cwd: ROAM })
-						.map(nameOf)
-						.filter((file) => (component(file) ? !values.page : !values["no-page"])),
+					...(values["no-page"] ? [] : globSync([...COMPONENT_FILES], { cwd: ROAM })),
 				].flatMap((file) =>
 					// The serial run and a run of cases by name run each file whole.
-					values.serial || values.name.length > 0 || file.endsWith(".tsx")
+					values.serial || values.name.length > 0 || component(file)
 						? [file]
 						: unitsOf(file, partsIn(readFileSync(join(ROAM, file), "utf8"))),
 				),
 	);
-	const pageFiles = all.filter((file) => file.endsWith(".tsx") && !component(file));
-	const ts = all.filter((file) => !file.endsWith(".tsx")).sort();
+	const ts = all.filter((file) => !component(file)).sort();
 	const source = new Map(ts.map((unit) => [unit, readFileSync(join(ROAM, unit.split(" ")[0]!), "utf8")]));
 	const browser = (file: string): boolean => isBrowserFile(source.get(file) ?? "");
 	return {
 		files: ts.filter((file) => !browser(file)),
 		browserFiles: ts.filter(browser),
-		pageFiles: pageFiles.sort(),
 		componentFiles: all.filter(component).sort(),
 		slowFiles: ts.filter((unit) => hasSlowCases(source.get(unit) ?? "")),
 		heavyFiles: fileNames(ts.filter((unit) => isHeavy(source.get(unit) ?? ""))),
@@ -483,13 +456,11 @@ function runPool(jobs: readonly Job[], share: (job: Job) => number): Promise<voi
 				pending.splice(at, 1);
 				taken += share(job);
 				if (job.heavy) heavy++;
-				void runJob(job, job.group !== "components" && job.files[0]!.endsWith(".tsx") ? PAGE_REGISTER : []).then(
-					() => {
-						taken -= share(job);
-						if (job.heavy) heavy--;
-						next();
-					},
-				);
+				void runJob(job).then(() => {
+					taken -= share(job);
+					if (job.heavy) heavy--;
+					next();
+				});
 			}
 			if (pending.length === 0 && taken < 1e-6) resolve();
 		};
@@ -498,7 +469,7 @@ function runPool(jobs: readonly Job[], share: (job: Job) => number): Promise<voi
 }
 
 /** Runs one job's process; counts its totals, records its timing when it passed, keeps it among the failed if not. */
-function runJob(job: Job, extra: readonly string[]): Promise<void> {
+function runJob(job: Job): Promise<void> {
 	return new Promise((resolve) => {
 		const start = performance.now();
 		// Marks everything the job starts, also what leaves its process group (Linux reads it back after a timeout): a
@@ -507,15 +478,15 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 		const env: NodeJS.ProcessEnv = { ...process.env, PI_ROAM_TEST_JOB: marker };
 		if (job.withoutBrowser) delete env.PI_ROAM_BROWSER_TESTS;
 		const paths = job.files.map((file) => realpathSync(fullPath(file)));
-		if (job.group !== undefined) env.PI_ROAM_TEST_GROUP = JSON.stringify(paths);
+		if (job.components) env.PI_ROAM_TEST_GROUP = JSON.stringify(paths);
 		if (job.part !== undefined) env.PI_ROAM_TEST_PART = job.part;
-		const entry = job.group === undefined ? paths[0]! : GROUP[job.group];
+		const entry = job.components ? COMPONENT_GROUP : paths[0]!;
 		env.PI_ROAM_TEST_ENTRY = entry;
 		// Node writes stdout and stderr synchronously to a regular file. A pipe can still have writes queued
 		// when --test-force-exit ends the process, losing the end of the report.
 		const log = logOf(job);
 		const fd = openSync(log, "w");
-		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...extra, ...job.args, entry], {
+		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...job.args, entry], {
 			cwd: ROAM,
 			env,
 			stdio: ["ignore", fd, fd],
@@ -587,18 +558,17 @@ function count(output: string, result: "pass" | "fail"): void {
 
 /**
  * Keeps a passed job's timing for --record: a file's seconds; a file run as its slow cases and the rest, their sum once
- * both passed; each file's of a group of component tests, by its log. A stand-in group's files are not timed one by one.
+ * both passed; each file's of a group of component tests, by its log.
  */
 function note(job: Job, seconds: number): void {
-	if (job.group === "components") {
+	if (job.components) {
 		// Skipped, they took no time worth keeping.
 		if (!browserTests) return;
 		for (const [file, its] of componentSeconds(stripVTControlCharacters(readFileSync(logOf(job), "utf8"))))
 			recorded[file] = { seconds: Math.round(its * 10) / 10 };
 		return;
 	}
-	if (job.files.length !== 1) return;
-	const file = job.files[0];
+	const file = job.files[0]!;
 	if (job.partOf === undefined) {
 		recorded[file] = { seconds: Math.round(seconds * 10) / 10 };
 		return;
@@ -622,7 +592,7 @@ function writeTimings(path: string): void {
 
 /** A job's log file. */
 function logOf(job: Job): string {
-	return join(logs, `${job.name.replace(/^\.\//, "").replaceAll("/", "__")}.log`);
+	return join(logs, `${job.name.replaceAll("/", "__")}.log`);
 }
 
 /**

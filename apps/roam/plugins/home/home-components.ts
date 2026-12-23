@@ -1,5 +1,5 @@
 // Home's look for other pages: the components drawing `contract.web.ts`'s tokens, which the web facet contributes (and
-// its tests give page stand-ins).
+// its tests give their pages).
 
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { Act } from "./act.tsx";

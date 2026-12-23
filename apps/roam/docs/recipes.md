@@ -312,7 +312,7 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
 - **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
   (target-api §4, "A text per thing").
 
-Test: the editor on page stand-ins with the owner's rules in the test (`test/text-editor.component.test.tsx`), two
+Test: the editor in a component test (`test/text-editor.component.test.tsx`), two
 browsers typing at once (`test/text-editor.test.ts`), the server side through real holds
 (`test/things/thing-text.test.ts`). Read more: target-api §4, "A text per thing".
 
@@ -3821,7 +3821,7 @@ entryRenderer(self, CiRun, ({ entry }) => <a href={entry.data.url}>{`Run ${entry
   own `pi.harness.input`, drawn as a message.
 
 Test: `apps/roam/plugins/sessions/test/session-control.test.ts`; the drawn message,
-`apps/roam/plugins/transcript/test/transcript-view.stand-ins.test.tsx`, "draws a drawn input". See: target
+`apps/roam/plugins/transcript/test/transcript-view.component.test.tsx`, "draws a drawn input as its author's message". See: target
 [§6](target-api.md#who-sent-an-input), "Inputs from server code".
 
 ### I want my kind to be mentionable
@@ -4029,94 +4029,71 @@ describe("counting", () => {
 
 See: [`testing.md`](testing.md).
 
-### I want to test my page components fast
+### I want to test my page components
 
-Page stand-ins (`/v1/testing/page`) render your page code, unchanged, in jsdom on a real page host against a server
-you seed: milliseconds a case. Test files are `*.test.tsx`, run with the register loaded first:
-`node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test ./test/counter-view.test.tsx` (a plugin
-outside Pi Roam installs `jsdom`, `@testing-library/dom` and `@testing-library/user-event`, Pi Roam's optional peers).
+A component test runs your page code in a page of a real browser on a real Pi with your plugin loaded: about 0.3 s a case,
+once the page and the Pi are up. Test files are `*.test.tsx`, run with the register loaded first:
+`node --conditions=source --import @earendil-works/pi-roam/v1/testing/register --test ./test/counter-view.test.tsx` (a
+plugin outside Pi Roam leaves `--conditions=source` out and installs `@testing-library/dom`, Pi Roam's optional peer). It
+needs Chrome or Chromium; `CHROMIUM_BIN` names one it doesn't find by itself.
 
 ```tsx
 // rc-counter/test/counter-view.test.tsx
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
+import { it } from "node:test";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { CounterKind, CounterView } from "../contract.ts";
-import counterWeb from "../web.tsx";
 
-const pi = ids.workspace("pi");
-const counter = ids.thing("c1", CounterKind);
-
-/** The page: what its address shows, drawn by the page host (as the chrome's frame draws it). */
-function Page() {
-  return <PageView current page={usePageView()} />;
-}
-
-let page: PageStandIns;
-beforeEach(async () => {
-  // The count the stand-in shows: the test sets it, as the counter's server would.
-  const count = standInValue<number>(0);
-  page = await pageStandIns(
-    {
-      tree: {
-        workspace: pi,
-        kind: ids.kind("pi.things.pi"),
-        name: "Root",
-        things: [{ thing: counter, kind: CounterKind.name, name: "Visits", ticks: ["read", "write"] }],
-      },
-      // The counter's server, as the test plays it: the count, and +1 adding one.
-      serve: [
-        standIn(CounterKind, ({ self }) => ({
-          count: () => count.watch(self),
-          increment: async () => {
-            count.set(count.value + 1);
-            return null;
-          },
-        })),
-      ],
-      builtIns: ["things"],
-      facets: [{ name: "rc-counter", facet: counterWeb }],
-      address: `/w/${pi}/t/${counter}?view=${CounterView}`,
-    },
-    context,
-  );
-  page.render(<Page />);
-});
-afterEach(() => page.close(context));
-
-it("counts with Write, shows the count with Read alone, and is gone without a tick", async () => {
+it("counts with Write, shows the count with Read alone, and is gone without a role", async () => {
+  const page = await componentPage({ as: "participant" });
+  const counter = await page.make(CounterKind, { name: "Visits" });
+  page.show(counter, CounterView);
   await page.user.click(await page.screen.findByRole("button", { name: "+1" }));
   await page.screen.findByText("1");
-  // The grant changes live: Read alone draws the count, no +1.
-  page.behavior.setTicks(counter, ["read"]);
+  // What the person may do changes live: a Viewer sees the count, no +1.
+  await page.setRole("viewer");
   await waitFor(() => assert.ok(page.screen.queryByRole("button", { name: "+1" }) === null));
-  page.behavior.setTicks(counter, []);
+  await page.screen.findByText("1");
+  await page.setRole("none");
   await waitFor(() => assert.ok(page.screen.queryByText("1") === null));
-  assert.deepEqual(page.errors, []);
+});
+
+it("says why +1 was refused, on the kit's error line", async () => {
+  const page = await componentPage({ as: "participant" });
+  page.show(await page.make(CounterKind), CounterView);
+  const button = await page.screen.findByRole("button", { name: "+1" });
+  page.calls.refuse(CounterKind, "increment", new Error("The counter is full."));
+  await page.user.click(button);
+  await waitFor(() =>
+    assert.match(
+      document.querySelector("[data-error-line]")?.textContent ?? "",
+      /The counter is full\./,
+      "its words",
+    ),
+  );
+  assert.equal(document.querySelector("[data-counter-count]")?.textContent, "0", "nothing counted");
 });
 ```
 
-- `render` draws under React's StrictMode, always: every component renders twice and every mount is replayed, so a
-  write during render or an effect that doesn't clean up fails the case; fix the component, never the test.
-- `tree` is Pi and the places below with the person's ticks, facts, marks and things; `behavior` changes them live
-  (`setTicks(thing, ["read"])`: a grant change, re-admitted as on a real server; `setFacts`, `setMark`, `addChild`,
-  `setRows`, …).
-- Your kind's object is a `standIn`: you play its server, with `standInValue` and `standInRows` (a list's rows) you set.
-- `builtIns` loads built-in plugins' real page facets (`things` draws `PageView`, sheets and rows; `layout` the panes);
-  `components` stands in for other plugins' tokens.
-- Assert `page.log.moves` (each history step with its address), `page.log.calls`, `page.rendered("MyRow")` (renders by
-  key) and `page.errors` empty.
+- Each case opens one page of its own: `componentPage` makes a person with a role (`as`, an Editor unless said) in a place
+  named Team, signed in; `page.setRole` changes the role live, as an Admin would.
+- Your kind's server is the real one: `page.make(Kind, { name, input })` makes a thing in Team, `page.things` writes and
+  reads any other row as server code, `page.host.get(...)` calls an object as the page's person.
+- `page.show(thing, view)` opens a thing's address and draws it as the page's frame does; `page.render(<Part />)` draws a
+  part alone. It renders under React's StrictMode, always: every component renders twice and every mount is replayed, so
+  a write during render or an effect that doesn't clean up fails the case; fix the component, never the test.
+- `page.user` is a person's mouse and keyboard; it waits until what it presses is there, enabled and still.
+- Wait for the state itself (`page.screen.findByText`, `waitFor`), never for a time. Before saying that something isn't
+  shown, `await page.loaded()`: the page then has all it asked for, and has drawn it.
+- `page.calls.hold(Kind, "increment")` holds a call back so the case sees the page while it is out; `refuse` fails it.
+- Assert `page.moves` (each history step with its address), `page.calls.log` and `page.rendered("MyRow")` (renders by key).
+  What the page reports, an error or a warning, fails the case by itself.
 - Assert on text or `null`, never with an element as an operand of `assert.equal`, `deepEqual` and their kin:
-  `assert.ok(page.screen.queryByText("1") === null, "gone")`, `assert.equal(row?.textContent, "1")`. A failing
-  `assert.equal(element, null, "gone")` doesn't fail: Node builds its diff (also with a message given) over the
-  element's React fiber, which reaches the whole page, and takes the machine's memory (testing.md "Footguns").
-- Keep a browser test (`openPage`) for the look at both widths, light and dark, and for layout and the real history.
+  `assert.ok(page.screen.queryByText("1") === null, "gone")` (testing.md "Footguns").
+- Keep a page test (`openPage`) for the whole page: its look at both widths, light and dark, a reload, two people at once.
 
-See: [`testing.md`](testing.md) "The page, stand-ins".
+See: [`testing.md`](testing.md) "Component tests in a browser".
 
 ### I want to test an agent tool
 

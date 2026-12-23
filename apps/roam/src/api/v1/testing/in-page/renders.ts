@@ -1,8 +1,8 @@
-// What React rendered on a page stand-in, by component (`rendered`), counted through React's DevTools hook: the one way
-// React reports a commit outside its own profiling build. The register installs it before React DOM loads, which finds
+// What React rendered on a component test's page, by component (`rendered`), counted through React's DevTools hook: the one way
+// React reports a commit outside its own profiling build. The page's start installs it before React DOM loads, which finds
 // the hook as it loads. Commits, not calls: StrictMode calls a component twice per render and replays its mount, so a
-// render counts once; a `memo` row that didn't render isn't counted. One hook for the process, as React DOM is one
-// instance: it counts for the page stand-in that listens, and nothing while none does.
+// render counts once; a `memo` row that didn't render isn't counted. It counts for the
+// page that listens (`page.rendered`), and nothing while none does.
 
 /** The renders counted since the last read, by component name: each render's key (`null` without one). */
 export type Renders = Map<string, (string | null)[]>;
@@ -20,10 +20,10 @@ type Fiber = {
 /** React's flag on a fiber that did its work in the commit (`PerformedWork`). */
 const PERFORMED_WORK = 1;
 
-/** Where the hook counts now: the listening page stand-in's renders. */
+/** Where the hook counts now: the listening page's renders. */
 let counting: Renders | undefined;
 
-/** Installs React's DevTools hook on the process: the register calls it once, before React DOM loads. */
+/** Installs React's DevTools hook on the page: its start calls it once, before React DOM loads. */
 export function installRenderHook(): void {
 	Object.defineProperty(globalThis, "__REACT_DEVTOOLS_GLOBAL_HOOK__", {
 		value: {

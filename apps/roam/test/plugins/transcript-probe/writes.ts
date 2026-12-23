@@ -2,8 +2,8 @@
 // harness: the main conversation written as Durable would (a fixture of entries, a streaming answer and a run in
 // `pi.live`, messages by their senders, a follow-up queued through Durable while a run goes on, a compaction, a stop, a
 // failure, the probe's own entry kind, a chat message, tool calls with their results or live slots, a script's calls). The probe's
-// worker facet writes through the session's open harness; page stand-ins' conversations (`test/conversation-stand-in.ts`,
-// `probe`) through a Durable harness of their own, in memory. Test code: no plugin's files.
+// worker facet writes through the session's open harness; a server test's
+// conversations (`test/memory-conversations.ts`) through a Durable harness in memory. Test code: no plugin's files.
 
 import type { Harness } from "@earendil-works/pi-durable";
 import {

@@ -43,7 +43,7 @@ export type CodeTokenizer = {
 	readonly warm: () => Promise<void>;
 };
 
-/** The page's tokenizer, provided by the page's entry (and the page stand-ins) beside Markdown's engines. */
+/** The page's tokenizer, provided by the page's entry beside Markdown's engines. */
 export const CodeTokenizerContext = createContext<CodeTokenizer | undefined>(undefined);
 
 /** Lines in a block of `CodeLines`, and between the grammar's kept states. */

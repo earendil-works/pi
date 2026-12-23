@@ -6,9 +6,8 @@
 // `<details>`'s chips are left out as the rest of it; a triple-click on an item copies that item alone, not the chip
 // starting the next one; a backward selection starting inside a chip stays as it was; and a chip in the steps view (a
 // read's file, on the session's machine) copies as its full path. A chip in a user's message copies as its copy text
-// too: `mention-chip.test.ts`, "copies as the said text". The paste's reading of the data, on page stand-ins
-// (`mention-copy.stand-ins.test.tsx`); the copy needs a browser: jsdom draws nothing, so its `Selection.toString` keeps
-// a hidden chip's words and gives no line breaks between blocks.
+// too: `mention-chip.test.ts`, "copies as the said text". The paste's reading of the data, in component tests
+// (`mention-copy.component.test.tsx`).
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

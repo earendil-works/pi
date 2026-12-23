@@ -48,7 +48,7 @@ afterEach(async () => {
 	}
 });
 
-describe("the corner button on stand-ins", () => {
+describe("the corner button in a page", () => {
 	it("stands alone over a whole-page view: Home, the apps and the person's own modal route in its menu", async () => {
 		page = await opened({ address: ({ PI, A }) => `/w/${PI}/${A}?view=roam-test-app.whole` });
 		await drawn("[data-whole]", "the whole-page view");

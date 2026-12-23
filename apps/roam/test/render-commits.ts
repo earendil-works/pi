@@ -2,7 +2,7 @@
 // what one change renders. A commit that rendered no component (React commits one to settle a ref or an update that
 // changed nothing) isn't counted. Counting takes the page's own counter (`page.rendered`) over until the case ends.
 
-import { listen, type Renders } from "../src/api/v1/testing/page/renders.ts";
+import { listen, type Renders } from "../src/api/v1/testing/in-page/renders.ts";
 
 /** Counts from now on, once the page is open: `take` answers each of `parts`' renders and the `commits` since the last. */
 export function renderCommits<Part extends string>(

@@ -177,9 +177,9 @@ fixture: pin it at two sizes when the rule is "constant".
 				assert.ok(renders[streamed]! <= drawn + 2, `${renders[streamed]} renders in ${drawn} frames`);
 ```
 
-  On page stand-ins the same hook counts in milliseconds: `rendered(name)` answers each render of a component since the
-  last read, by key (`plugins/transcript/test/session-view.stand-ins.test.tsx`: a change the view doesn't show renders it
-  not); a count that needs the production build or frames stays in the browser.
+  In a component test the same hook counts: `page.rendered(name)` answers each render of a component since the last read,
+  by key (`plugins/transcript/test/session-view.component.test.tsx`: a change the view doesn't show renders it not); a
+  count that needs the production build stays in a page test.
 
 ## Rules
 

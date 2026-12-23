@@ -85,8 +85,8 @@ export function useDefaultCommandScope(scope: ElementCommandScope | undefined): 
 }
 
 /**
- * The page-level scope, with the hint of a pending two-step key: the page's entry renders it around everything (the
- * page stand-ins too).
+ * The page-level scope, with the hint of a pending two-step key: the page's entry renders it around everything (a
+ * component test's page too).
  */
 export function PageCommandScope(props: { readonly children: ReactNode }): ReactNode {
 	return createElement(BoxScope, { kind: "page", name: "page", keeps: false }, props.children, createElement(KeyHint));

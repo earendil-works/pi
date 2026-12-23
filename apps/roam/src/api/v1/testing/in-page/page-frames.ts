@@ -1,13 +1,12 @@
-// What a page stand-in's page sends its server (`PageStandIns.frames`), recorded as the browser driver records them.
-// The frames are the ones Chord's link carries between the two real hosts, the same a socket would. A gate holds them
-// back, from the first one naming a text on, until the test lets them go, so an answer stays outstanding for as long as
-// a case needs, with no timing of its own.
+// What a component test's page sends its server (`page.frames`), recorded as the browser driver records a page test's: the
+// frames Chord's link carries. A gate holds them back, from the first one naming a text on, until the test lets them go,
+// so an answer stays outstanding for as long as a case needs, with no timing of its own.
 
 import type { Link } from "@earendil-works/chord";
 import { frameOf, type SentFrame, type SentHold } from "../frames.ts";
 
-/** What a page stand-in's page sent, and the gate (see the file's head). */
-export type StandInFrames = {
+/** What the page sent, and the gate (see the file's head). */
+export type PageFrames = {
 	/** Every frame the page sent since it started (those the gate let go), in order. */
 	sent(): readonly SentFrame[];
 	/** The holds among them, in order. */
@@ -24,7 +23,7 @@ export type StandInFrames = {
 };
 
 /** The page's end of the link, `inner`, recording what it sends and gating it: the link and its frames. */
-export function recordedLink(inner: Link): { readonly link: Link; readonly frames: StandInFrames } {
+export function recordedLink(inner: Link): { readonly link: Link; readonly frames: PageFrames } {
 	const sent: Uint8Array[] = [];
 	const gate: { match: string | undefined; held: Uint8Array[] } = { match: undefined, held: [] };
 	const decoder = new TextDecoder();
@@ -41,7 +40,7 @@ export function recordedLink(inner: Link): { readonly link: Link; readonly frame
 		close: () => inner.close(),
 		onClose: (listener) => inner.onClose(listener),
 	};
-	const frames: StandInFrames = {
+	const frames: PageFrames = {
 		sent: () => sent.map(frameOf),
 		holds: () => sent.map(frameOf).flatMap((frame) => (frame.kind === "hold" ? [frame] : [])),
 		gate: (text) => {
