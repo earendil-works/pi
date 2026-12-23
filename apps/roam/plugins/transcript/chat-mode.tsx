@@ -6,9 +6,9 @@
 
 import { type GroupId, lit, nul, type PersonId, type SessionId, ShareList, union } from "@earendil-works/pi-roam/v1";
 import { AgentKind, FIRST_HERE, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
-import { useHeld, useHeldEach, usePageSlot, useThings } from "@earendil-works/pi-roam/v1/web";
+import { slotOf, useHeld, useHeldEach, useHost, usePageSlot, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { NotReady } from "@earendil-works/pi-roam/v1/web/sessions";
-import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ChatMember, NO_GROUP } from "./chat-member.ts";
 import type { ComposerChat } from "./contract.web.ts";
 import { transcriptWeb } from "./web-plugin.ts";
@@ -100,15 +100,17 @@ const PRESENCE = ["count", "first"] as const;
  * count the person, else a second person would look alone.
  */
 export function DecideChatMode({ session, person }: { readonly session: SessionId; readonly person: PersonId }) {
-	const [, setMode] = usePageSlot(ChatModes, partOf(session, person));
+	// The composer can know its person a tick before the slot does. Decide only against the saved choice.
+	const mode = slotOf(useHost(), ChatModes, partOf(session, person));
+	const ready = useSyncExternalStore(mode.subscribe, mode.ready);
 	const presence = useHeld(SessionPresence, { session }, PRESENCE);
 	const data = presence.kind === "ready" ? presence.held.data : undefined;
 	const count = data?.count;
 	// Counted: among the first by name, or more are here than those (then surely someone else is).
 	const counted = data !== undefined && (data.count > FIRST_HERE || data.first.some((row) => row.person === person));
 	useEffect(() => {
-		if (counted && count !== undefined) setMode((before) => before ?? (count > 1 ? "chat" : "direct"));
-	}, [counted, count, setMode]);
+		if (ready && counted && count !== undefined) mode.set((before) => before ?? (count > 1 ? "chat" : "direct"));
+	}, [ready, counted, count, mode]);
 	return null;
 }
 
