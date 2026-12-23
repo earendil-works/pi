@@ -1,8 +1,8 @@
 // The Radius plugin's offer of remote access in "Sign in another device" (`address-parts.tsx`) on the real server,
 // signed in through a fake relay as its gateway (`fake-relay.ts`): the owner's Turn on remote access in the person's
 // own modal route turns it on in place, the relay connects, and the section then gives the Pi's page in Radius to
-// open on the other device, at both widths. Who gets what, and every state's part: the page stand-ins'
-// (`address-parts.stand-ins.test.tsx`).
+// open on the other device, at both widths. Who gets what, and every state's part: the component tests'
+// (`address-parts.component.test.tsx`).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

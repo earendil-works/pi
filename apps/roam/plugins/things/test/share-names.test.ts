@@ -1,7 +1,7 @@
 // Share's names and parties (ERNDL-1503 step 3, review rounds 1 and 2: Astra 7, should 3 and item 27), in a browser at
 // both widths: a party no page of here admits has no Open in its sheet (a guest of one thing) and a link's newcomer to
 // one thing is a row that opens nothing, while a person the reader may see through a group opens from both; a party's
-// sheet offers a plugin role only once a kind here offers it, live. On page stand-ins
+// sheet offers a plugin role only once a kind here offers it, live. In a component test
 // (`share-names.component.test.tsx`): the desktop's run of a party that opens nothing, and an agents' plugin role on an
 // agents' row only. Adding people and invite targets: `share-adding.test.ts`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.

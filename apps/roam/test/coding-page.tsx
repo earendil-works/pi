@@ -37,6 +37,9 @@ export type CodingPlaces = {
 /** The case's server, with the world's places made. */
 export type CodingTree = Tree & CodingPlaces & { session(name: string, workspace?: WorkspaceId): Promise<SessionId> };
 
+/** A contract whose new holds fail, and what they say. */
+export type Refusal = readonly [Type: { readonly name: string }, words: string];
+
 /** The transcript, the composer and the subagents' bar as marked places: for a case about what is around them. */
 const AROUND: readonly ComponentEntry[] = [
 	componentOf(Transcript, () => <div data-fake-transcript="" />, { replaces: true }),
@@ -44,8 +47,8 @@ const AROUND: readonly ComponentEntry[] = [
 	componentOf(SubagentsBar, () => null),
 ];
 
-/** The built-in plugins whose page facets the app's frame draws. */
-const FRAME = ["chrome", "coding", "things", "layout", "preferences", "transcript", "mentions"] as const;
+/** The built-in plugins whose page facets the app's frame draws or asks. */
+const FRAME = ["chrome", "coding", "things", "layout", "preferences", "transcript", "mentions", "commands"] as const;
 
 /** The address of `path`, Pi down to its workspace, in the coding app. */
 export const at = (path: readonly WorkspaceId[]): string => `/w/${path.join("/")}?app=${CodingApp}`;
@@ -53,9 +56,9 @@ export const at = (path: readonly WorkspaceId[]): string => `/w/${path.join("/")
 /**
  * The coding app's page, drawn, at the address `tree` answers once it made the case's own rows (`address`); what else it
  * answers comes back beside the page and the world's ids. `conversations`: the transcript and the composer are the
- * transcript plugin's own. As someone else than the owner (`as: "outsider"`), give them their roles in `tree`.
+ * transcript plugin's own. `refused`: the holds that fail from the page's first render on. As someone else than the owner (`as: "outsider"`), give them their roles in `tree`.
  */
-export async function codingPage<T extends { readonly address: string }>(
+export async function codingPage<T extends { readonly address: string; readonly refused?: readonly Refusal[] }>(
 	{
 		conversations = false,
 		builtIns = [],
@@ -88,6 +91,7 @@ export async function codingPage<T extends { readonly address: string }>(
 			return { ...(await tree({ ...world, ...places, session })), ...places };
 		},
 	);
+	for (const [Type, words] of made.refused ?? []) page.calls.refuseHolds(Type, words);
 	page.render(<Root />);
 	return { ...(made as T & CodingPlaces), page };
 }

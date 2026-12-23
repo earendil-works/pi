@@ -127,7 +127,7 @@ export function SourceSection({
 }) {
 	const { t } = useMessages(messages);
 	const others = useMemo(() => row.plugins.filter((name) => name !== shownFor), [row.plugins, shownFor]);
-	const info = usePluginInfo(others);
+	const info = usePluginInfo(row.plugins);
 	const running = row.running === null ? "" : shownVersion(row.running);
 	const wanted = row.wanted === null ? "" : shownVersion(row.wanted);
 	const update = row.update?.result;

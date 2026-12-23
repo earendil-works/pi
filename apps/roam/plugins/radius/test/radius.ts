@@ -66,6 +66,8 @@ export type GatewayModel = {
 	cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
 	contextWindow: number;
 	maxTokens: number;
+	/** How long what a request caches lasts, in seconds, by retention (none: it says nothing of it). */
+	promptCache?: { short?: number; long?: number };
 };
 
 /** A chat model of the organization named `id`. */

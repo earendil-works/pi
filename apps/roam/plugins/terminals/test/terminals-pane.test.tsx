@@ -10,15 +10,17 @@
 // roam-test: server plugins/terminals/test/terminals.server.ts
 
 import assert from "node:assert/strict";
-import { describe, it, type TestContext } from "node:test";
+import { beforeEach, describe, it, type TestContext } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import type { ViewRoute } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, type ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useLayoutEffect } from "react";
 import { renderCommits } from "../../../test/render-commits.ts";
 import { withFullStorage } from "../../../test/stored-slots.tsx";
 import { absent, present } from "../../../test/world-page.tsx";
 import type { TerminalId } from "../contract.ts";
+import { type TerminalScreen, Terminals } from "../own.ts";
 import { TerminalsPane } from "../terminals-pane.tsx";
 import { dropMachine, typeAsAgents } from "./terminals-case.node.ts";
 import { terminalsPage } from "./terminals-page.tsx";
@@ -81,56 +83,92 @@ async function openedPane(access: "use" | "read", viewport: Viewport) {
 	return { page, session, t1, t2, draw: () => page.render(pane(session, t1)) };
 }
 
+/** Whether screens `a` and `b` say the same. */
+const sameScreen = (a: TerminalScreen, b: TerminalScreen) =>
+	a.title === b.title && a.reachable === b.reachable && a.outputAt === b.outputAt;
+
 const item = (terminal: TerminalId) => document.querySelector(`[data-terminals-item="${terminal}"]`);
+
+/** Each value of the session's screens the page was given, in order (`Screens`), and the last one of each terminal. */
+let given: (readonly TerminalScreen[])[] = [];
+beforeEach(() => {
+	given = [];
+});
+
+/** Reads the session's screens beside the pane, for what the pane was given whatever it does with it. */
+function Screens({ session }: { readonly session: SessionId }) {
+	const hold = useHeld(Terminals, { session }, SCREENS);
+	const rows = hold.kind === "ready" ? hold.held.data.screens.rows : undefined;
+	useLayoutEffect(() => {
+		if (rows !== undefined && given.at(-1) !== rows) given.push(rows);
+	}, [rows]);
+	return null;
+}
+const SCREENS = ["screens"] as const;
+
+/** Nothing can draw a terminal: libghostty-vt doesn't load. */
+function withoutGhostty(t: TestContext): void {
+	const { fetch } = window;
+	t.mock.method(window, "fetch", (...args: Parameters<typeof fetch>) =>
+		String(args[0]).includes(".wasm") ? Promise.reject(new TypeError("Failed to fetch")) : fetch(...args),
+	);
+}
 
 describe("the Terminals pane's renders", () => {
 	it("renders, at a screen update, only the part it changes, never the pane or the view", async (t) => {
+		// The view stops its socket, so only the screens change.
+		withoutGhostty(t);
 		// Read: with Use, the list's "New terminal on another machine…" menu commits once more at each render of the list,
 		// which is not what this counts.
-		const { session, t1, t2, draw } = await openedPane("read", DESKTOP);
+		const { page, session, terminals } = await terminalsPage({ count: 2, access: "read" });
+		const [t1, t2] = terminals as [TerminalId, TerminalId];
 		const counting = renderCommits(PARTS);
 		t.after(() => counting.stop());
-		draw();
-		await present('[data-terminal-state="connected"]');
+		page.render(
+			<>
+				{pane(session, t1)}
+				<Screens session={session} />
+			</>,
+		);
+		await present('[data-terminal-state="failed"]');
 		await waitFor(() => assert.ok(item(t2) !== null));
-		/** Every render since, once `updates` screen updates came at least and nothing rendered for three turns. */
-		const settled = async (updates: number): Promise<Record<string, number>> => {
-			const all: Record<string, number> = { ...NOTHING };
-			for (let still = 0; still < 3 || all.SessionTerminals! < updates; ) {
-				await new Promise((turn) => setTimeout(turn, 50));
-				const now = Object.entries(counting.take());
-				for (const [part, count] of now) all[part] = (all[part] ?? 0) + count;
-				still = now.every(([, count]) => count === 0) ? still + 1 : 0;
-			}
-			return all;
+		await page.loaded();
+		/** How many screens values were given by the last look; the renders since are the later ones'. */
+		let looked = given.length;
+		counting.take();
+		/** `terminal`'s screens given since the last look, each other than the one before. */
+		const screensOf = (terminal: TerminalId) =>
+			given
+				.slice(looked - 1)
+				.map((rows) => rows.find((row) => row.terminal === terminal)!)
+				.filter((row, index, all) => index > 0 && row !== all[index - 1] && !sameScreen(row, all[index - 1]!));
+		/**
+		 * Once `terminal` had `screens` new screens at least: what the page rendered since the last look, each value it was
+		 * given one commit of the update's own parts, whichever terminal's it was, and `changed`.
+		 */
+		const updated = async (terminal: TerminalId, screens: number, changed: Readonly<Record<string, number>>) => {
+			await waitFor(() => assert.ok(screensOf(terminal).length >= screens, `${screensOf(terminal).length} screens`));
+			// What a commit's effects ask for is drawn too.
+			await page.loaded();
+			const updates = given.length - looked;
+			const rendered = counting.take();
+			looked = given.length;
+			assert.deepEqual(rendered, { ...times(UPDATE, updates), ...changed });
 		};
-		/** What rendered since: each update's own parts in one commit, and `changed`. */
-		const updated = async (changed: Readonly<Record<string, number>>) => {
-			// The server tells a program's output at most once a second: an update still to come is the next one's.
-			const seen = await settled(1);
-			const updates = seen.SessionTerminals!;
-			assert.deepEqual(seen, { ...times(UPDATE, updates), ...changed });
-		};
-		await settled(0);
 		// The other terminal prints: its row gains the marker; nothing else renders.
 		await typeAsAgents(session, t2, "echo o\\ne", "one");
 		await waitFor(() => assert.ok(item(t2)?.hasAttribute("data-terminals-unseen")));
-		await updated({ ListView: 1, TerminalListRow: 1 });
+		await updated(t2, 1, { ListView: 1, TerminalListRow: 1 });
 		// It prints again, still marked: nothing renders.
 		await typeAsAgents(session, t2, "echo t\\wo", "two");
-		await updated({});
-		// The shown terminal prints 20 times: nothing renders (it is shown, so never marked).
-		await typeAsAgents(
-			session,
-			t1,
-			"for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do echo n-$i; sleep 0.02; done",
-			"n-20",
-		);
-		await updated({});
+		await updated(t2, 1, {});
+		// The shown terminal keeps printing (told at most once a second): nothing renders (it is shown, so never marked).
+		await typeAsAgents(session, t1, "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo n-$i; sleep 0.3; done", "n-12");
+		await updated(t1, 3, {});
 		// The shown terminal's program sets its title: only its row renders, with the new name.
 		await typeAsAgents(session, t1, "printf '\\033]2;vim\\007'; echo d\\one", "done");
 		await waitFor(() => assert.ok(item(t1)?.textContent?.includes("vim")));
-		await updated({ ListView: 1, TerminalListRow: 1 });
+		await updated(t1, 1, { ListView: 1, TerminalListRow: 1 });
 		// Its machine stops answering: only the footer renders, saying so.
 		await dropMachine();
 		await waitFor(() =>
@@ -139,15 +177,13 @@ describe("the Terminals pane's renders", () => {
 				"The machine can't be reached now.",
 			),
 		);
+		await updated(t1, 1, { FooterLine: 1 });
 	});
 
 	// Page audit: libghostty-vt failing to load showed Connecting forever while the socket went on; now the view says why and
 	// the footer that it can't be shown.
-	it("says a terminal can't be shown when nothing can draw it", async (t: TestContext) => {
-		const { fetch } = window;
-		t.mock.method(window, "fetch", (...args: Parameters<typeof fetch>) =>
-			String(args[0]).includes(".wasm") ? Promise.reject(new TypeError("Failed to fetch")) : fetch(...args),
-		);
+	it("says a terminal can't be shown when nothing can draw it", async (t) => {
+		withoutGhostty(t);
 		const { draw } = await openedPane("read", DESKTOP);
 		draw();
 		await waitFor(() =>

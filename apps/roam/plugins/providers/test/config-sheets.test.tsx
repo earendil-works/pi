@@ -235,6 +235,7 @@ describe("a provider's configuration", () => {
 		const { page } = await opened({ file: { baseUrl: "https://proxy.example/anthropic", apiKey: "sk-file" } });
 		assert.equal((await shown("[data-providers-config]")).dataset.providersConfig, "read");
 		none("[data-providers-json-open]", "JSON editor");
+		await page.loaded();
 		await press(page, "[data-providers-advanced]");
 		await shown('[data-providers-address="https://proxy.example/anthropic"]');
 		none("[data-providers-address-field]", "field: the address opens nothing");
