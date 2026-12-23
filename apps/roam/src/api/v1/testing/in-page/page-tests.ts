@@ -317,7 +317,13 @@ console.warn = (...args: unknown[]) => {
 	if (typeof args[0] === "string" && WARNING_LINE.test(args[0])) reports.push(args[0]);
 	console_.warn(...args);
 };
-addEventListener("error", (event) => reports.push(event.error ?? event.message));
+addEventListener("error", (event) => {
+	// The browser's note that a size changed while sizes were told is no code's failure: it tells the rest a frame later,
+	// and no page test over DevTools hears it either.
+	if (event.error === null && event.message === RESIZE_NOTE) return;
+	reports.push(event.error ?? event.message);
+});
+const RESIZE_NOTE = "ResizeObserver loop completed with undelivered notifications.";
 addEventListener("unhandledrejection", (event) => reports.push(event.reason));
 
 function isAssertion(error: unknown): boolean {
