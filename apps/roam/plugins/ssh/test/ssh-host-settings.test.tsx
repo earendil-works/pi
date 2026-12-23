@@ -214,6 +214,30 @@ describe("an SSH host's Settings, moving it", () => {
 			"no sign-in tested",
 		);
 	});
+
+	it("tests a moved password host with no sign-in: the saved password never goes to the new host", async () => {
+		const of = await opened();
+		const { page } = of;
+		await drawn(of);
+		const host = await control("[data-ssh-host]");
+		await page.user.clear(host);
+		await page.user.type(host, OTHER_HOST.host);
+		await page.user.tab();
+		await control('[data-ssh-test="failed"]');
+		await page.loaded();
+		await page.user.click(await control("[data-ssh-test-run]"));
+		await waitFor(() => assert.equal(tests(page).length, 2, "the fields' own check, then the press's test"));
+		assert.deepEqual(tests(page)[1], { address: OTHER_HOST, hostKeys: [] }, "no saved sign-in for a moved host");
+	});
+
+	it("checks an unmoved host's key again without its saved sign-in", async () => {
+		const of = await opened();
+		const { page } = of;
+		await drawn(of);
+		await page.user.click(await control("[data-ssh-check-again]"));
+		await waitFor(() => assert.equal(tests(page).length, 1));
+		assert.deepEqual(tests(page), [{ address: UNREACHED, hostKeys: [] }], "the key alone is checked");
+	});
 });
 
 describe("an SSH host's Settings, a test's result", () => {
