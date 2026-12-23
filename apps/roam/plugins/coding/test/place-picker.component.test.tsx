@@ -52,6 +52,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.match(row("No project")?.textContent ?? "", /Global/, "Global its hint");
 			const mark = (title: string) => row(title)?.querySelector("svg")?.outerHTML;
 			const checked = mark("No project");
+			assert.ok(checked !== undefined, "Global has a mark");
 			assert.notEqual(mark("p3"), checked, "Global checked, p3 with its kind's icon");
 			// Into the menu's field (a phone's menu leaves it unfocused: its keyboard would rise).
 			await page.user.type(await present("[data-command-menu] input"), "p3");

@@ -80,8 +80,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 			const [first, more] = [cards.slice(0, 3), cards.slice(3)];
 			await present("[data-transcript]");
 			// The page holds what the agents show (an event reaches the holders there when it is emitted).
-			await waitFor(() => assert.ok(page.frames.holds().some(({ contract }) => contract === ShownThings.name)));
 			await page.loaded();
+			assert.equal(page.frames.holds().filter(({ contract }) => contract === ShownThings.name).length, 1, "held");
 			const moves = page.moves.length;
 			// The calls ended before the page saw them run: they come ended (shown then), then the script settles.
 			await writes.shown({ call: "s1", things: first, to: reader, step: "quick" }, context);

@@ -18,7 +18,7 @@
 // area; a reload keeps the layout and the focused view; a part the registry doesn't have and `~thing` where no session
 // is focused fall back in place; a tab dragged away and released back on itself moves no history.
 // A plugin going away is in session-area-gone.test.ts. Shots at 1300 px. A session met archived dropping its stored area,
-// and two frames placed side by side by another app, are page stand-ins' (`session-area.stand-ins.test.tsx`,
+// and two frames placed side by side by another app, are the component cases' (`session-area.component.test.tsx`,
 // ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

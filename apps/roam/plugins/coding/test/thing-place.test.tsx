@@ -7,18 +7,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-	Locate,
-	type SessionId,
-	sessionOf,
-	type ThingId,
-	ThingPlace,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { type SessionId, sessionOf, type ThingId, ThingPlace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { refuseLocateAt } from "../../../test/refused-locate.ts";
 import { type Tree, worldPage } from "../../../test/world-page.tsx";
 import { useThingPlace } from "../thing-place.ts";
 
@@ -31,19 +25,16 @@ type World = {
 };
 
 /** The page of an Editor of Deploy fix, a guest there (in no place above it), and what `more` gives her beside. */
-async function guest(more: (at: Tree & World) => Promise<void> = async () => {}, expectErrors?: string) {
-	return worldPage(
-		{ as: "outsider", builtIns: [], ...(expectErrors === undefined ? {} : { expectErrors }) },
-		async (at) => {
-			const session = sessionOf(await at.place("Deploy fix", at.team, SessionWorkspace));
-			await at.role(session, "editor");
-			const other = await at.place("Other", at.pi);
-			const plan = await at.thing(DocumentKind, "Plan");
-			const world = { session, other, plan, secret: await at.thing(DocumentKind, "Secret", other) };
-			await more({ ...at, ...world });
-			return { address: "/", ...world };
-		},
-	);
+async function guest(more: (at: Tree & World) => Promise<void> = async () => {}) {
+	return worldPage({ as: "outsider", builtIns: [] }, async (at) => {
+		const session = sessionOf(await at.place("Deploy fix", at.team, SessionWorkspace));
+		await at.role(session, "editor");
+		const other = await at.place("Other", at.pi);
+		const plan = await at.thing(DocumentKind, "Plan");
+		const world = { session, other, plan, secret: await at.thing(DocumentKind, "Secret", other) };
+		await more({ ...at, ...world });
+		return { address: "/", ...world };
+	});
 }
 
 /** Shows where `thing` is seen from in `session`. */
@@ -94,31 +85,12 @@ describe("where a thing in a session's area is seen from", () => {
 	// refusal or an unusable row only).
 	for (const [what, fail] of [
 		["its place's hold", (page: ComponentPage) => page.calls.refuseHolds(ThingPlace, "test hold down")],
-		["its home's Locate", (page: ComponentPage) => failLocateAt(page, page.team)],
+		["its home's Locate", (page: ComponentPage) => refuseLocateAt(page, page.team, "test hold down")],
 	] as const) {
 		it(`answers ${what} failing as failed, never the session's row`, async () => {
-			const { page, session, plan } = await guest(
-				({ team, role }) => role(team, "viewer"),
-				"a hold the test breaks is reported",
-			);
+			const { page, session, plan } = await guest(({ team, role }) => role(team, "viewer"));
 			fail(page);
 			assert.equal(await placed(page, session, plan), "failed");
 		});
 	}
 });
-
-/**
- * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). `page.calls.refuseHolds` refuses a
- * contract everywhere; this case needs the session's `Locate` to stay open, so that falling through to the session
- * (the rule broken) answers its row, not failed.
- */
-function failLocateAt(page: ComponentPage, workspace: WorkspaceId): void {
-	const hold = page.host.hold.bind(page.host);
-	Object.assign(page.host, {
-		hold: (...args: Parameters<typeof hold>) => {
-			const params = args[1] as { readonly workspace?: string };
-			if (args[0].name === Locate.name && params.workspace === workspace) throw new Error("test hold down");
-			return hold(...args);
-		},
-	});
-}
