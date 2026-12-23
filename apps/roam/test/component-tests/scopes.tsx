@@ -123,16 +123,26 @@ it("green finds none of it", async () => {
 });
 
 it("green leaves files on the server", async () => {
-	console.log(`server ${await leaveFiles()}`);
+	console.log(`left on ${await leaveFiles()}`);
 });
 it("green gets another server", async () => {
-	console.log(`server ${await port()}`);
+	console.log(`left on ${await port()}`);
 });
 
 it("red by an error of the server", async () => {
 	await serverError();
 });
 it("green after it", () => {});
+
+const clock = { now: () => 1 };
+it("green mocks a method as node:test does", (t) => {
+	const mocked = t.mock.method(clock, "now", () => 2);
+	assert.deepEqual([clock.now(), mocked.mock.calls.length], [2, 1]);
+	t.mock.restoreAll();
+	assert.equal(clock.now(), 1);
+	t.mock.method(clock, "now", () => 3);
+	t.after(() => assert.equal(clock.now(), 3, "until the case ends"));
+});
 
 it("green has its own timers in a wait's callback", async () => {
 	const own = window.setTimeout;

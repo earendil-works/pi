@@ -7,7 +7,17 @@
 import { WARNING_LINE } from "../warning-line.ts";
 import { described, isJson } from "./described.ts";
 
+/** `node:test`'s mocks of a method, for a case: put back as it ends, or by `restoreAll`. */
+export type Mocks = {
+	method<K extends string>(
+		object: { [P in K]: unknown },
+		name: K,
+		implementation: (...args: never[]) => unknown,
+	): { readonly mock: { readonly calls: readonly { readonly arguments: readonly unknown[] }[] } };
+	restoreAll(): void;
+};
 export type CaseContext = {
+	readonly mock: Mocks;
 	readonly name: string;
 	after(fn: (context?: CaseContext) => unknown): void;
 	readonly signal: AbortSignal;
@@ -118,7 +128,9 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	const around = suitesOf(suite);
 	const ending = new AbortController();
 	const afters: (() => unknown)[] = [];
+	const mocks = mocking();
 	const context: CaseContext = {
+		mock: mocks,
 		name: place.titles.at(-1)!,
 		after: (fn) => {
 			takesNoCallback("after", fn, 1);
@@ -143,6 +155,7 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	// In their order, one added by another too, as Node runs them.
 	for (const fn of afters) await steps.run(fn, "the case's after()");
 	ending.abort();
+	mocks.restoreAll();
 	for (const end of ends) await steps.run(end);
 	steps.nothingLeft("the case's last hook");
 	const running = [...timers.values()].map((at) => at.stack ?? "");
@@ -155,6 +168,30 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 
 function nameOf({ place }: Suite): string {
 	return place.titles.length === 0 ? "the file" : `"${place.titles.at(-1)}"`;
+}
+
+/** A case's mocks, none made yet. */
+function mocking(): Mocks {
+	const restores: (() => void)[] = [];
+	return {
+		method: (object, name, implementation) => {
+			const own = Object.getOwnPropertyDescriptor(object, name);
+			const calls: { readonly arguments: readonly unknown[] }[] = [];
+			const mocked = function (this: unknown, ...args: unknown[]) {
+				calls.push({ arguments: args });
+				return Reflect.apply(implementation, this, args);
+			};
+			Object.defineProperty(object, name, { value: mocked, configurable: true, writable: true });
+			restores.push(() => {
+				if (own === undefined) Reflect.deleteProperty(object, name);
+				else Object.defineProperty(object, name, own);
+			});
+			return { mock: { calls } };
+		},
+		restoreAll: () => {
+			for (const restore of restores.splice(0).reverse()) restore();
+		},
+	};
 }
 
 /** `suite` and the suites around it, the outermost first. */

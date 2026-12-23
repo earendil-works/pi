@@ -8,9 +8,15 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
-import { late } from "./late.node.ts";
+import { late, port } from "./late.node.ts";
 
-it("red first", () => assert.fail("first"));
+it("red first", async () => {
+	console.log(`failed on ${await port()}`);
+	assert.fail("first");
+});
+it("green on the same server", async () => {
+	console.log(`next on ${await port()}`);
+});
 
 it("red twin", () => assert.fail("the first of two of one title"));
 it("green twin", () => {});
@@ -40,9 +46,22 @@ describe("a suite", () => {
 		await theme.set({ version: Theme.version, value: "dark" }, context);
 		theme.release();
 	});
-	it("green has its hooks on a new server", () => assert.deepEqual([cases, around], [1, 1]));
-	it("red on a new server", () => assert.fail("on a new server"));
+	it("green has its hooks after it", () => assert.deepEqual([cases, around], [1, 1]));
+	it("red after it", () => assert.fail("on a new server"));
 
+	it("red leaves a row nothing takes back", async () => {
+		const page = await componentPage({ as: "owner" });
+		const theme = await page.host.get(MyPreferences, { key: Theme.name }, context);
+		await theme.set({ version: Theme.version, value: "light" }, context);
+		theme.release();
+		assert.fail("and fails");
+	});
+	it("green finds no such row", async () => {
+		const page = await componentPage({ as: "owner" });
+		const theme = await page.host.get(MyPreferences, { key: Theme.name }, context);
+		assert.notDeepEqual(theme.current.value.value, "light");
+		theme.release();
+	});
 	it("red hangs", { timeout: 300 }, () => new Promise(() => {}));
 	it("red after one that hung", () => assert.fail("after a hang"));
 	it("green after one that hung", () => assert.deepEqual([cases, around], [1, 1]));

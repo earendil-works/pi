@@ -635,7 +635,8 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
   for several cases: `before()` and `after()` are refused as the file loads; use `beforeEach()` and `afterEach()`. A new
   document costs about 0.1 CPU-seconds; a whole case 0.15, one with every built-in plugin's page code (the default;
   `builtIns: []` loads none) 0.25.
-- **A server for several cases**, by the rules of "Page tests keep their server". A file runs with its own plugins only, so
+- **A server for several cases**, by the rules of "Page tests keep their server"; a case that failed leaves it to the next
+  too once it is proved clean, as its document and its lease are over (one that hung doesn't). A file runs with its own plugins only, so
   files that ask for others get another server. A plugin outside the checkout, yours, counts as one that keeps state in
   the server's memory if it has a server facet, and each case then has a new server (about 1.5 CPU-seconds): say
   `// roam-test: keeps no state` in its `server.ts` when it keeps none.
@@ -658,6 +659,7 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
 - **`node:assert` is Node's own:** its source, as the running Node holds it, runs in the page. Two different objects of
   the browser's own (elements, events, blobs) are refused as "not supported in the page": compare what you mean of them.
   A Node that doesn't give its source fails the run at its start.
+- **A file that can't be bundled** (it reaches code only Node has) fails under its own name; the others of its process run.
 - **Code in the test process:** a file `<name>.node.ts` runs there, loaded anew for each case; the page calls the
   `async function`s it exports, with plain data both ways. `caseServer()` there is the case's server, as `page.server` is
   in a page test.

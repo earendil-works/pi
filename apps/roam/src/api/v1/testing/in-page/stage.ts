@@ -2,8 +2,8 @@
 // gets a new document of the bundle there (`openCase`), so nothing of another case's code is left in it; the browser
 // keeps the bundle's files and their compiled code (`bundle.ts`), also for the next server where its page still answers
 // (`replaced`). The server serves case after case while each leaves it as it was
-// (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something, fails or hangs is its
-// last, and the next gets a new stage.
+// (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something or hangs is its last,
+// and the next gets a new stage.
 
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
@@ -55,8 +55,11 @@ export class Stage {
 	readonly #things: TestThings;
 	#viewport: Viewport = DESKTOP;
 	#scheme: "light" | "dark" = "light";
-	/** The case running now, or the last one: whether it runs, whether it passed, its lease of the server. */
-	#case: { running: boolean; passed: boolean; readonly lease: ServerLease } | undefined;
+	/**
+	 * The case running now, or the last one: whether it runs, how many calls of its page this process still answers, and
+	 * its lease of the server; `over` once it ended with nothing of it left at work.
+	 */
+	#case: { running: boolean; answering: number; over: boolean; readonly lease: ServerLease } | undefined;
 	#cases = 0;
 	/** Which stage of the process it is: a case's own modules are loaded for it alone. */
 	readonly #id = ++stages;
@@ -155,10 +158,18 @@ export class Stage {
 	/** Runs the case at `place` in its document (`openCase`). */
 	async run(place: CasePlace): Promise<RunReport> {
 		this.#cases += 1;
-		const running = { running: true, passed: false, lease: new ServerLease(this.#server, place.titles.at(-1)!) };
+		const running = {
+			running: true,
+			answering: 0,
+			over: false,
+			lease: new ServerLease(this.#server, place.titles.at(-1)!),
+		};
 		this.#case = running;
 		try {
 			return await this.#browser.evaluate<RunReport>(`__piTests.runCase(${JSON.stringify(place)})`);
+		} catch (error) {
+			this.spent ??= "its page went";
+			throw error;
 		} finally {
 			running.running = false;
 			running.lease.end();
@@ -179,11 +190,16 @@ export class Stage {
 	}
 
 	/**
-	 * Ends a case that ran to its end: its document goes, then what it left on the server and what its page's origin
-	 * stores; where something stays, the stage is spent. Rejects with what the server reported meanwhile: the case's
-	 * failure.
+	 * Ends a case that ran to its end, passed or failed: its document goes, then what it left on the server and what its
+	 * page's origin stores; where something stays, or is still at work, the stage is spent. Rejects with what the server
+	 * reported meanwhile: the case's failure.
 	 */
 	async endCase(): Promise<void> {
+		// Keys and presses still going out would reach the next document of the tab.
+		if ((this.#case?.answering ?? 0) > 0) {
+			this.spent ??= "its case's calls were still going out";
+			return;
+		}
 		await this.empty();
 		await this.#case?.lease.closeClients(context);
 		this.spent ??= this.#alone ?? this.#case?.lease.spent;
@@ -196,11 +212,13 @@ export class Stage {
 				this.spent ??= `taking back what the case left failed: ${String(error)}`;
 			}
 		const { errors, pageErrors } = this.#server;
-		if (errors.length + pageErrors.length > 0)
+		if (errors.length + pageErrors.length > 0) {
+			this.spent ??= "it reported errors";
 			throw new Error(
 				`the server reported while the case ran:\n${[...errors.map((error) => inspect(error)), ...pageErrors].join("\n")}`,
 			);
-		if (this.#case !== undefined) this.#case.passed = true;
+		}
+		if (this.#case !== undefined) this.#case.over = true;
 	}
 
 	/** Closes the server and its browser page. */
@@ -209,11 +227,11 @@ export class Stage {
 	}
 
 	/**
-	 * Closes the server for the next stage; its browser page, emptied, for that one, after a case that passed: any other
-	 * may still send it keys and presses.
+	 * Closes the server for the next stage; its browser page, emptied, for that one, where the last case is over: any
+	 * other may still send it keys and presses.
 	 */
 	async replaced(): Promise<StagePage | undefined> {
-		if (this.#case?.passed === false) {
+		if (this.#case?.over === false) {
 			await this.close();
 			return undefined;
 		}
@@ -260,11 +278,14 @@ export class Stage {
 		// Its case ended, and its document goes: nobody waits for an answer.
 		if (asking?.running !== true) return;
 		let answer: readonly [ok: boolean, value: unknown];
+		asking.answering += 1;
 		try {
 			// As the case's: whatever the call goes on to do is that case's.
 			answer = [true, await inCase(asking.lease, () => this.#answers[kind]!(...args))];
 		} catch (error) {
 			answer = [false, { ...(error as object), message: (error as Error).message }];
+		} finally {
+			asking.answering -= 1;
 		}
 		// It ended meanwhile: the call that has this number now is another document's.
 		if (!asking.running) return;

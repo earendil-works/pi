@@ -6,5 +6,5 @@ import { port } from "./late.node.ts";
 
 for (const name of ["green one", "green two"])
 	it(name, async () => {
-		console.log(`server ${await port()}`);
+		console.log(`own server ${await port()}`);
 	});

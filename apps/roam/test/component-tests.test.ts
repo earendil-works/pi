@@ -5,7 +5,6 @@
 // Node's. And how a failure reads: an assertion's difference and its place in the `.tsx`; an error the page reported, and
 // a view that crashed; a page that fails to start leaves nothing for the next; a case that hangs says its wait, its place
 // and what the page shows. Skipped without `PI_ROAM_BROWSER_TESTS=1`.
-// roam-test: parts 4 (each order starts a server for each of its red cases)
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -16,18 +15,12 @@ import { describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
 import { chromiumPath } from "../src/api/v1/testing/chromium-path.ts";
-import { inThisPart } from "./test-part.ts";
 
 /**
- * Runs `file` of `test/component-tests/` in a process of its own with `args`, and `files` for `run.ts`; what it prints.
- * Whatever its servers and bundles kept in the temporary folder is gone at its end: each was closed.
+ * Runs `files` of `test/component-tests/` in one process with `args`; what it prints. Whatever its servers and bundles
+ * kept in the temporary folder is gone at its end: each was closed.
  */
-async function run(
-	signal: AbortSignal,
-	file: string,
-	args: readonly string[] = [],
-	files: readonly string[] = [],
-): Promise<string> {
+async function run(files: readonly string[], args: readonly string[] = []): Promise<string> {
 	const temporary = await mkdtemp(join(tmpdir(), "ct-"));
 	const output = await new Promise<string>((resolve) =>
 		execFile(
@@ -41,7 +34,7 @@ async function run(
 				"--test-reporter=spec",
 				...args,
 				"--test",
-				join(import.meta.dirname, "component-tests", file),
+				join(import.meta.dirname, "component-tests", "run.ts"),
 			],
 			{
 				env: {
@@ -51,7 +44,6 @@ async function run(
 					PI_ROAM_KEPT_SERVERS: "log",
 					PI_ROAM_COMPONENT_FILES: files.join(" "),
 				},
-				signal,
 			},
 			(_error, stdout, stderr) => resolve(stripVTControlCharacters(stdout + stderr)),
 		),
@@ -71,49 +63,26 @@ function outcomes(output: string): readonly { readonly name: string; readonly pa
 	}));
 }
 
-/** How many cases titled `red` or `green` the files' sources have. */
-async function titled(...files: readonly string[]): Promise<number> {
+/** The titles, `red …` or `green …`, of the cases written in the files' sources; two of one title twice. */
+async function titled(...files: readonly string[]): Promise<readonly string[]> {
 	const sources = await Promise.all(
 		files.map((file) => readFile(join(import.meta.dirname, "component-tests", file), "utf8")),
 	);
-	return sources.flatMap((source) => [...source.matchAll(/^\s*it\("(?:red|green) /gm)]).length;
+	return sources.flatMap((source) =>
+		[...source.matchAll(/^\s*it\("((?:red|green) [^"]+)"/gm)].map(([, title]) => title!),
+	);
 }
 
-/** Each case here runs a process with builds and several servers: some 30 s alone, minutes under a suite's load. */
+/** A process bundles all of its files and starts servers: about a minute alone, minutes under a suite's load. */
 const BUILDS = { timeout: 600_000 };
-const VERDICT = "a component test's verdict";
 
-/** `must-fail-a.tsx` and `must-fail-b.tsx` in one process, run with `args` (`how`); `all` of their cases, or some. */
-function inEveryPlace(how: string, args: readonly string[], all = true): void {
-	const files = ["must-fail-a.tsx", "must-fail-b.tsx"];
-	describe(VERDICT, { skip: BROWSER_SKIP }, () => {
-		it(
-			`is the case's own, wherever it stands: every red one red, every green one green (${how})`,
-			BUILDS,
-			async (t) => {
-				const output = await run(t.signal, "run.ts", args, files);
-				const ran = outcomes(output);
-				assert.deepEqual(
-					ran.filter(({ name, passed }) => passed !== name.startsWith("green ")),
-					[],
-					output,
-				);
-				if (all) assert.equal(ran.length, await titled(...files), output);
-				else assert.ok(ran.length >= 12, output);
-				assert.doesNotMatch(output, /runs though skipped/);
-				if (all) assert.match(output, /in beforeEach of "before": no set-up/);
-			},
-		);
-	});
-}
-
-/** What a file of its own shows, with what its run prints. */
+/** What each file shows, with what the run prints of it. */
 const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly RegExp[]]>> = {
 	"scopes.tsx": [
 		"is of that case alone: what one leaves reaches no other",
 		[
 			/left behind: caseServer: the case "green leaves work in the test process" has ended/,
-			/server (\d+)[\s\S]*server (?!\1)\d+/,
+			/left on (\d+)[\s\S]*left on (?!\1)\d+/,
 			/taken (\d+)[\s\S]*next \1\b/,
 			/a new server: it gave out a token/,
 			/a new server: its case's code was still at work on it/,
@@ -124,7 +93,7 @@ const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly R
 	"stateful.tsx": ["is of a server of its own where its plugin keeps state", [/a new server: base-probe keeps state/]],
 	"own-server.tsx": [
 		"is of a server of its own where its file asks for one",
-		[/server (\d+)[\s\S]*a new server: what a first start does[\s\S]*server (?!\1)\d+/],
+		[/own server (\d+)[\s\S]*a new server: what a first start does[\s\S]*own server (?!\1)\d+/],
 	],
 	"assert-in-page.tsx": [
 		"is Node's assert's, in the page itself too",
@@ -132,132 +101,135 @@ const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly R
 	],
 };
 
-function shown(...files: readonly string[]): void {
-	describe(VERDICT, { skip: BROWSER_SKIP }, () => {
-		for (const file of files) {
-			const [what, printed] = SHOWN[file]!;
-			it(what, BUILDS, async (t) => {
-				const output = await run(t.signal, file);
-				const ran = outcomes(output);
-				assert.deepEqual(
-					ran.filter(({ name, passed }) => passed !== name.startsWith("green ")),
-					[],
-					output,
-				);
-				assert.ok(ran.length >= (await titled(file)) && ran.length > 0, output);
-				for (const says of printed) assert.match(output, says);
+/** Files nothing of runs, each a failure of its own: a once-only hook, cases side by side, code only Node has. */
+const NOT_LOADED = {
+	"refused-before.tsx": /use beforeEach\(\)\s+at .*refused-before\.tsx:5:/,
+	"refused-concurrent.tsx": /one at a time: no concurrency/,
+	"unbundled.tsx": /unbundled\.tsx did not load: [\s\S]*Could not resolve "node:fs"/,
+};
+const EVERY_PLACE = ["must-fail-a.tsx", "must-fail-b.tsx"];
+
+/** What every file here prints, run once in one process: its start costs more than all their cases. */
+const whole = (() => {
+	let running: Promise<string> | undefined;
+	return () => {
+		running ??= run(["failures.tsx", ...EVERY_PLACE, ...Object.keys(SHOWN), ...Object.keys(NOT_LOADED)]);
+		return running;
+	};
+})();
+
+/** Every case titled `red …` of `output` failed, every `green …` passed. */
+function asTitled(output: string): readonly { readonly name: string; readonly passed: boolean }[] {
+	const ran = outcomes(output);
+	const wrong = ran.filter(({ name, passed }) => passed !== name.startsWith("green "));
+	assert.deepEqual(wrong, [], output);
+	return ran;
+}
+
+describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
+	it(
+		"is the case's own: every red one red, every green one green, none missing, whatever ran before it",
+		BUILDS,
+		async () => {
+			const output = await whole();
+			const ran = asTitled(output);
+			const names = ran.map(({ name }) => name);
+			const missing = (await titled(...EVERY_PLACE, ...Object.keys(SHOWN))).filter((title) => {
+				const at = names.indexOf(title);
+				if (at >= 0) names.splice(at, 1);
+				return at < 0;
 			});
+			assert.deepEqual(missing, [], output);
+			assert.doesNotMatch(output, /runs though skipped/);
+			assert.match(output, /in beforeEach of "before": no set-up/);
+			// A failure costs no server where nothing of its case is left.
+			assert.match(output, /failed on (\d+)[\s\S]*next on \1\b/);
+		},
+	);
+
+	it(
+		"is so in another order and for the cases picked by name, each kind of leftover before a case it would reach",
+		BUILDS,
+		async () => {
+			const names =
+				"red first|same server|twin|row nothing|no such row|hangs|that hung|keys still|none of them|last";
+			const args = ["--test-randomize", "--test-random-seed=3", `--test-name-pattern=${names}`];
+			const output = await run([...EVERY_PLACE, "refused-before.tsx", "unexported.tsx"], args);
+			assert.ok(asTitled(output).length >= 16, output);
+			// A file that didn't load is told also where the names leave its report out.
+			assert.match(output, /refused-before\.tsx did not load: Error: before\(\)/);
+			assert.match(output, /unexported\.tsx did not load: [\s\S]*No matching export in .* for import "noSuchName"/);
+		},
+	);
+
+	for (const [file, [what, printed]] of Object.entries(SHOWN))
+		it(`${what} (${file})`, BUILDS, async () => {
+			const output = await whole();
+			for (const says of printed) assert.match(output, says);
+		});
+
+	it("is a failure of the file, under its name, where nothing of it can run", BUILDS, async () => {
+		const output = await whole();
+		for (const [file, says] of Object.entries(NOT_LOADED)) {
+			assert.match(output, new RegExp(`✖ \\S*${file.replace(".", "\\.")}`));
+			assert.match(output, says);
 		}
 	});
-}
+});
 
-function refused(): void {
-	describe(VERDICT, { skip: BROWSER_SKIP }, () => {
-		it("is a failure of the file where it can't be one: once-only hooks, cases side by side", BUILDS, async (t) => {
-			assert.match(
-				await run(t.signal, "refused-before.tsx"),
-				/ℹ pass 0\nℹ fail 1[\s\S]*use beforeEach\(\)\s+at .*refused-before\.tsx:5:/,
-			);
-			// One that can't be bundled fails under its own name, the others of its process run.
-			const apart = await run(t.signal, "run.ts", [], ["unbundled.tsx", "stateful.tsx"]);
-			assert.match(apart, /unbundled\.tsx did not load: [\s\S]*Could not resolve "node:fs"/);
-			assert.match(apart, /ℹ pass 2\nℹ fail 1/);
-			// Also where the names picked leave its report out.
-			const picked = await run(t.signal, "refused-before.tsx", ["--test-name-pattern=none of these"]);
-			assert.match(picked, /did not load: Error: before\(\)[\s\S]*ℹ pass 0\nℹ fail 1/);
-			assert.match(
-				await run(t.signal, "refused-concurrent.tsx"),
-				/ℹ pass 0\nℹ fail 1[\s\S]*one at a time: no concurrency/,
-			);
-		});
-	});
-}
-
-function failuresRead(): void {
-	describe("a component test's failures", { skip: BROWSER_SKIP }, () => {
-		it("say what failed and where, and reach no other case", async (t) => {
-			const output = await run(t.signal, "failures.tsx");
-			const [report, failures] = output.split("failing tests:") as [string, string];
-			for (const passed of [
-				"finds nothing of the case that failed to start",
-				"runs after one that hung",
-				"leaves a row nothing takes back",
-				"finds no such row",
-			])
-				assert.ok(report.includes(`✔ ${passed}`), `${passed}: ${output}`);
-			/** What the case `name` failed with. */
-			const failure = (name: string) =>
-				failures.split("✖ ").find((part) => part.startsWith(`${name} (`)) ??
-				assert.fail(`${name} did not fail: ${output}`);
-			const wrong = failure("fails an assertion");
-			assert.match(wrong, /\+ {3}'Hello'\n\s+- {3}'Goodbye'/);
-			assert.match(wrong, /at .*test\/component-tests\/failures\.tsx:22:/);
-			assert.match(failure("reports an error of its page"), /the view said no/);
-			// At once: the case's limit is two minutes.
-			assert.match(
-				failure("crashes a view"),
-				/a view crashed, so this wait fails at once\s+caused by Error: no such row[\s\S]*failures\.tsx:3\d:/,
-			);
-			assert.match(failure("fails to start"), /no address/);
-			const hung = failure("hangs");
-			assert.match(hung, /the case took over 2000 ms: it hangs in\s+at .*failures\.tsx:61:/);
-			assert.match(hung, /found last: the other greeting\s+actual: \["Hello"\]\s+expected: \["Goodbye"\]/);
-			assert.match(hung, /and shows: Hello/);
-			assert.match(output, /a new server: its case failed/);
-			assert.match(output, /a new server: it still has pi\.preferences\.store/);
-			assert.match(report, /printed by the page/);
-		});
-	});
-}
-
-function chromiumFound(): void {
-	describe("the Chromium of a page test", () => {
-		it("is CHROMIUM_BIN's, else the PATH's, else the newest one Playwright downloaded, else none", async () => {
-			const home = await mkdtemp(join(tmpdir(), "pi-roam-chromium-"));
-			try {
-				const made = async (path: string) => {
-					await mkdir(dirname(join(home, path)), { recursive: true });
-					await writeFile(join(home, path), "", { mode: 0o755 });
-					return join(home, path);
-				};
-				const found = (env: NodeJS.ProcessEnv) => chromiumPath(env, "linux", home);
-				assert.equal(found({ PATH: join(home, "bin") }), undefined);
-				await made(".cache/ms-playwright/chromium-990/chrome-linux64/chrome");
-				const newest = await made(".cache/ms-playwright/chromium-1260/chrome-linux64/chrome");
-				assert.equal(found({ PATH: join(home, "bin") }), newest);
-				const onPath = await made("bin/google-chrome");
-				assert.equal(found({ PATH: join(home, "bin") }), onPath);
-				assert.equal(found({ PATH: join(home, "bin"), CHROMIUM_BIN: "/opt/chrome" }), "/opt/chrome");
-			} finally {
-				await rm(home, { recursive: true, force: true });
-			}
-		});
-	});
-}
-
-/** The jobs of this file, about as long as each other. */
-const PARTS: readonly (() => void)[] = [
-	() => {
-		inEveryPlace("in order", []);
-		failuresRead();
-		chromiumFound();
-	},
-	() => {
-		inEveryPlace("in another order", ["--test-randomize", "--test-random-seed=3"]);
-		shown("stateful.tsx");
-		refused();
-	},
-	() => {
-		inEveryPlace("in a third order", ["--test-randomize", "--test-random-seed=11"]);
-		shown("own-server.tsx");
-	},
-	() => {
-		inEveryPlace(
-			"by name",
-			["--test-name-pattern=red twin|on a new server|after one that hung|has its hooks|last"],
-			false,
+describe("a component test's failures", { skip: BROWSER_SKIP }, () => {
+	it("say what failed and where, and reach no other case", BUILDS, async () => {
+		const [report, failures] = (await whole()).split("failing tests:") as [string, string];
+		for (const passed of [
+			"finds nothing of the case that failed to start",
+			"runs after one that hung",
+			"leaves a row nothing takes back",
+			"finds no such row",
+		])
+			assert.ok(report.includes(`✔ ${passed}`), `${passed}: ${report}`);
+		/** What the case `name` failed with. */
+		const failure = (name: string) =>
+			failures.split("✖ ").find((part) => part.startsWith(`${name} (`)) ??
+			assert.fail(`${name} did not fail: ${report}`);
+		const wrong = failure("fails an assertion");
+		assert.match(wrong, /\+ {3}'Hello'\n\s+- {3}'Goodbye'/);
+		assert.match(wrong, /at .*test\/component-tests\/failures\.tsx:22:/);
+		assert.match(failure("reports an error of its page"), /the view said no/);
+		// At once: the case's limit is two minutes.
+		assert.match(
+			failure("crashes a view"),
+			/a view crashed, so this wait fails at once\s+caused by Error: no such row[\s\S]*failures\.tsx:3\d:/,
 		);
-		shown("scopes.tsx", "misreported.tsx", "given-up.tsx", "assert-in-page.tsx");
-	},
-];
-for (const part of inThisPart(PARTS)) part();
+		assert.match(failure("fails to start"), /no address/);
+		const hung = failure("hangs");
+		assert.match(hung, /the case took over 2000 ms: it hangs in\s+at .*failures\.tsx:61:/);
+		assert.match(hung, /found last: the other greeting\s+actual: \["Hello"\]\s+expected: \["Goodbye"\]/);
+		assert.match(hung, /and shows: Hello/);
+		assert.match(report, /a new server: its case hung/);
+		assert.match(report, /a new server: it still has pi\.preferences\.store/);
+		assert.match(report, /printed by the page/);
+	});
+});
+
+describe("the Chromium of a page test", () => {
+	it("is CHROMIUM_BIN's, else the PATH's, else the newest one Playwright downloaded, else none", async () => {
+		const home = await mkdtemp(join(tmpdir(), "pi-roam-chromium-"));
+		try {
+			const made = async (path: string) => {
+				await mkdir(dirname(join(home, path)), { recursive: true });
+				await writeFile(join(home, path), "", { mode: 0o755 });
+				return join(home, path);
+			};
+			const found = (env: NodeJS.ProcessEnv) => chromiumPath(env, "linux", home);
+			assert.equal(found({ PATH: join(home, "bin") }), undefined);
+			await made(".cache/ms-playwright/chromium-990/chrome-linux64/chrome");
+			const newest = await made(".cache/ms-playwright/chromium-1260/chrome-linux64/chrome");
+			assert.equal(found({ PATH: join(home, "bin") }), newest);
+			const onPath = await made("bin/google-chrome");
+			assert.equal(found({ PATH: join(home, "bin") }), onPath);
+			assert.equal(found({ PATH: join(home, "bin"), CHROMIUM_BIN: "/opt/chrome" }), "/opt/chrome");
+		} finally {
+			await rm(home, { recursive: true, force: true });
+		}
+	});
+});
