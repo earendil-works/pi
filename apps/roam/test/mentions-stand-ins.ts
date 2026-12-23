@@ -1,4 +1,4 @@
-// Composer mentions on page stand-ins (`mentions/test/web.stand-ins.test.tsx`), the world `mentions-world.ts` makes in a browser:
+// Composer mentions on page stand-ins (`mentions/test/web.component.test.tsx`), the world `mentions-world.ts` makes in a browser:
 // Anna in Team, Leo beside her, a session "Deploy fix" in Team with its agent, a card in Team; the mentions plugin's
 // and the providers' real page facets, the mention probes' (`test/plugins/mention-probe`, `-2`, `mention-kind`), under
 // their folders' names so the groups take the plugin order they take there. Seeded for the composer's sources: Team's

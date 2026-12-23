@@ -5,7 +5,7 @@
 // case's own holding the project template `review` (argument hint `[focus]`), the user's template `revise` in This
 // device's home: `/` at the very start of a message lists it with its hint and description; a pick inserts `/review `
 // as plain text, the caret after it; with the project switch off it is not offered. The desktop's runs, `/` after text
-// or a leading space, the start screen and no templates thing in effect are `template-completion.stand-ins.test.tsx`'s
+// or a leading space, the start screen and no templates thing in effect are `template-completion.component.test.tsx`'s
 // (ERNDL-1768). Browser cases skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -267,7 +267,7 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
-// The phone's runs: the desktop's and the cases a component decides are `template-completion.stand-ins.test.tsx`'s
+// The phone's runs: the desktop's and the cases a component decides are `template-completion.component.test.tsx`'s
 // (ERNDL-1768).
 describe("the prompt templates' `/` completion", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS.filter((each) => each.viewport.phone)) {

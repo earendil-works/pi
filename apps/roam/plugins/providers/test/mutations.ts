@@ -492,14 +492,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "listed: listedProviders(models, listing.listed)",
 		replace: "listed: listedProviders(models)",
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 	},
 	{
 		rule: "a provider joining is left out while its hold loads: the rows shown stay, an open list stays open",
 		file: `${P}/contract.web.ts`,
 		find: "const shown = (complete && settled) || answered === of;",
 		replace: "const shown = complete && settled;",
-		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/contract.web.test.tsx`, `${P}/test/model-picker.component.test.tsx`],
 	},
 	{
 		rule: "a session's model rows are named as its list names them",
@@ -716,7 +716,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "thinking: value?.thinking ?? DEFAULT_LEVEL",
 		replace: "thinking: DEFAULT_LEVEL",
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 		fails: '"a/haiku/high"',
 	},
 	{
@@ -724,7 +724,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "onChange({ ...value, thinking: next });",
 		replace: "onChange({ ...value });",
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 		fails: '"a/sonnet/high"',
 	},
 	{
@@ -748,7 +748,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "\t\tif (!same)\n\t\t\tonChange(",
 		replace: "\t\tif (true)\n\t\t\tonChange(",
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 		fails: "a reselect reported no change",
 	},
 	{
@@ -756,7 +756,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: "if (next === null || next === shown) return;",
 		replace: "if (next === null) return;",
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 		fails: "a reselect reported no change",
 	},
 	{
@@ -764,7 +764,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/model-picker.tsx`,
 		find: 'return variant === "field"\n\t\t? ({ variant: "default", density: "default" } as const)',
 		replace: 'return false\n\t\t? ({ variant: "default", density: "default" } as const)',
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 		fails: "a form's field trigger",
 	},
 	{
@@ -837,7 +837,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${P}/messages.ts`,
 		find: 'noneFound: "No models found.",',
 		replace: 'noneFound: "No model matches.",',
-		tests: [`${P}/test/model-picker.stand-ins.test.tsx`],
+		tests: [`${P}/test/model-picker.component.test.tsx`],
 		fails: "nothing matches: No models found.",
 	},
 	{

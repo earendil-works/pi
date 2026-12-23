@@ -6,13 +6,20 @@
 // (`PublicAddressParts`)); Share by link there with no links; the open links' rows and sheets with
 // their facts and people, Show link answering the link again (or why not), Revoke asked to remove them too or to leave
 // them. At the desktop's width. The whole app's page (`invite-sheet.test.ts`): the phone's runs, a link's note on a
-// loopback address, and a name typed at once as the sheet opens (ERNDL-1768). On page stand-ins still
-// (`invite-sheet.stand-ins.test.tsx`): the link of a page on no loopback address.
+// loopback address, and a name typed at once as the sheet opens (ERNDL-1768). The link of a page at a host name:
+// `invite-host.test.ts`.
 // roam-test: plugins test/plugins/relay-address
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, partyKey } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type InviteId,
+	partyKey,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { PublicAddressParts } from "@earendil-works/pi-roam/v1/web/things";
@@ -32,6 +39,20 @@ const asked = (page: ComponentPage) => writes(page, "invite", "inviteLink", "rev
 async function openSheet(page: ComponentPage): Promise<void> {
 	await press(page, "[data-things-share-links] [data-things-invite-open]");
 	await present("[data-things-invite]");
+}
+
+/** The address of the one link listed in Share, as the server answers it to a Share holder, whole. */
+async function onlyLink(page: ComponentPage): Promise<string> {
+	await page.loaded();
+	const [invite, ...more] = Array.from(
+		document.querySelectorAll<HTMLElement>("[data-things-links] [data-things-link]"),
+		(row) => row.dataset.thingsLink as InviteId,
+	);
+	assert.ok(invite !== undefined && more.length === 0, "one link listed");
+	const share = withTicks(await page.host.get(Workspace, { workspace: page.team }, context), "share");
+	const answer = await share!.inviteLink({ invite }, context);
+	assert.ok(answer !== null, "the server has it");
+	return new URL(answer.url, location.origin).href;
 }
 
 /** The link shown to copy. */
@@ -59,8 +80,9 @@ describe("the invite sheet (desktop)", () => {
 		await (await page.host.get(RelayAddress, {}, context)).turn({ on: true }, context);
 		await openSheet(page);
 		await press(page, "[data-things-invite-go]:not([disabled])");
-		assert.ok((await shownLink()).startsWith(`${RELAY_BASE}/join`), await shownLink());
-		await page.loaded();
+		const link = await onlyLink(page);
+		assert.ok(link.startsWith(`${RELAY_BASE}/join`), `at the relay: ${link}`);
+		assert.equal(await shownLink(), link);
 		assert.ok(absent("[data-things-invite-local]"), "no note");
 		assert.ok(absent("[data-test-offer]"), "no offer");
 	});
@@ -125,11 +147,7 @@ describe("the invite sheet (desktop)", () => {
 		await gone(`[data-things-pick-sheet="group"]`);
 		await present(`[data-things-invite-group="${crew}"]`);
 		await press(page, "[data-things-invite-go]:not([disabled])");
-		const start = new URL("/_pi-roam/invite/#", location.origin).href;
-		const made = await shownLink();
-		assert.ok(made.startsWith(start), made);
-		// The link listed in Share under the sheet is the one shown.
-		await present(`[data-things-link="${made.slice(start.length).split(".")[0]}"]`);
+		const shown = await shownLink();
 		assert.equal(document.querySelector("[data-things-invite-for]")?.textContent, "The invite link (for Kim)");
 		assert.deepEqual(
 			asked(page),
@@ -142,6 +160,8 @@ describe("the invite sheet (desktop)", () => {
 			],
 			"the link asked for once, as chosen",
 		);
+		assert.equal(shown, await onlyLink(page), "the server's link, completed with the page's origin");
+		assert.ok(shown.startsWith(new URL("/_pi-roam/invite/#", location.origin).href), shown);
 	});
 
 	it("lists the open links with the people who came through each; Revoke asked to remove them too, then to leave them", async () => {

@@ -616,15 +616,15 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/prompt/place-location.tsx",
 		find: "inEffect.row !== null && inEffect.row.thing !== thing",
 		replace: "false",
-		tests: ["plugins/prompt/test/agents-files-session.stand-ins.test.tsx"],
-		fails: "the nearer setting's line",
+		tests: ["plugins/prompt/test/agents-files-session.component.test.tsx"],
+		fails: 'nothing is [data-agents-files-state="other"]',
 	},
 	{
 		rule: "a skill's row takes its fields: one skill changing draws its row alone",
 		file: `${P}/skills-form.tsx`,
 		find: "const SkillRow = memo(function SkillRow({",
 		replace: "const SkillRow = (function SkillRow({",
-		tests: [`${P}/test/skills-form.stand-ins.test.tsx`],
+		tests: [`${P}/test/skills-form.component.test.tsx`],
 	},
 ];
 

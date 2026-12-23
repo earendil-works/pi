@@ -1,11 +1,11 @@
 // Where a session runs (`session-location.tsx`) in a browser on the real server: the computer icon in the coding app's
-// composer footer (its tooltip is the page stand-ins'), never a line in the title bar. With Configure (the owner, on a
+// composer footer (its tooltip is the component test's), never a line in the title bar. With Configure (the owner, on a
 // desktop: 1300 px, the menu drawn whole) it is the folder picker: a press opens its location page in the command
 // menu, a pick moves the session's default and its main conversation (the agent thing's rows) and records the person's
 // recent folder. Without Configure (a Participant, who sends but doesn't configure; on a phone: 400 px) a press opens
 // it whole, read only (the machine and the folder as rows, the full path under them), a sheet whose Back closes it with
-// the address kept. The phone's pick, the desktop's read-only popover, a move made elsewhere and a folder outside the home are page
-// stand-ins' (`session-location.test.tsx`, ERNDL-1768).
+// the address kept. The phone's pick, the desktop's read-only popover, a move made elsewhere and a folder outside the home are the
+// component test's (`session-location.component.test.tsx`, ERNDL-1768).
 // Screenshots go to `SHOTS`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

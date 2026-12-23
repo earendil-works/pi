@@ -1,11 +1,10 @@
-// How long ago (`time-ago.ts`) on page stand-ins: under a minute it reads "now", never "0m"; a time shown after every
+// How long ago (`time-ago.ts`) in a page: under a minute it reads "now", never "0m"; a time shown after every
 // shown time went (no clock running) reads the time now from its first frame, never the minute the clock last ran.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it, mock } from "node:test";
-import { BACKGROUND_CONTEXT as context, epochOf } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { epochOf } from "@earendil-works/pi-roam/v1";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { useLayoutEffect, useRef } from "react";
 import { TimeAgo } from "../time-ago.ts";
@@ -27,17 +26,8 @@ function FirstFrame() {
 }
 
 describe("how long ago", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		mock.timers.reset();
-		await page?.close(context);
-	});
-
 	it("reads now under a minute, a count from a minute on", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" } },
-			context,
-		);
+		const page = await componentPage({ builtIns: [] });
 		const { screen } = page;
 		page.render(
 			<>
@@ -52,15 +42,20 @@ describe("how long ago", () => {
 	});
 
 	// Page audit round 2 (sessions-subagents-2 S1): with no clock running, the first frame read the time it last ran.
-	it("reads the time now in its first frame after a quiet spell", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" } },
-			context,
-		);
-		// Two hours later, nothing shown meanwhile.
-		mock.timers.enable({ apis: ["Date"], now: Date.now() + 2 * 60 * 60_000 });
+	it("reads the time now in its first frame after a quiet spell", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		// Run the clock and let the last subscriber go before moving the time ahead two hours.
+		page.render(<TimeAgo at={epochOf(Date.now())} data-testid="just" />);
+		await page.screen.findByTestId("just");
+		await page.loaded();
+		page.render(null);
+		await page.loaded();
+		assert.ok(page.screen.queryByTestId("just") === null);
+		const later = Date.now() + 2 * 60 * 60_000;
+		t.mock.method(Date, "now", () => later);
 		page.render(<FirstFrame />);
-		await waitFor(() => assert.equal(painted.length, 1));
+		// StrictMode replays the mount. It is the first paint, not the replay's, that counts.
+		await waitFor(() => assert.equal(painted.length, 2));
 		// Half an hour, to the minute the clock reads (29 or 30), never the two hours back it last ran.
 		assert.ok(/^(29|30)/.test(painted[0]!), painted[0]);
 	});

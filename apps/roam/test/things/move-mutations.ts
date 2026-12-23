@@ -1,12 +1,12 @@
 // The mutation check's rules for moving a workspace (ERNDL-1343; testing.md rule 12), each undone: the move's check
 // and its group uses, the sweep by parent, the pre-move report's rules, a move's reach in the World, the page's
-// destination rule, dialog (on page stand-ins), paged lists and follow. Spread into the things plugin's `mutations.ts`;
+// destination rule, dialog (in a page), paged lists and follow. Spread into the things plugin's `mutations.ts`;
 // the browser ones run with `PI_ROAM_BROWSER_TESTS=1`.
 
 import type { Mutation } from "../mutate.ts";
 
 const MOVE = "test/things/move-workspace.test.ts";
-const DIALOG = "plugins/things/test/move-dialog.stand-ins.test.tsx";
+const DIALOG = "plugins/things/test/move-dialog.component.test.tsx";
 
 /** Moving a workspace's rules, each undone (see the file's head). */
 export const MOVES: readonly Mutation[] = [

@@ -23,12 +23,12 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { within } from "@earendil-works/pi-roam/v1/testing";
 import { type WebSocket, WebSocketServer } from "ws";
 import { ORGANIZATION, oauthStandIn, type StandInOAuth } from "../../../test/radius-stand-in.ts";
+import { SHELL } from "./relay-names.ts";
 
 /** The principal the oauth stand-in's `/v1/context` names: the owner as the relay names a channel's principal. */
 export const OWNER = { kind: "user", id: "principal-1", organization_id: ORGANIZATION } as const;
 
-/** The shell the cases expect to frame the page (the Pi's `PI_ROAM_RADIUS_SHELL`). */
-export const SHELL = "http://radius.localhost:8787";
+export { SHELL };
 
 /** The public origin the relay names for the Pi's channels. */
 export const PUBLIC_ORIGIN = "http://pi-test.radius.localhost:8787";
@@ -113,6 +113,8 @@ export class FakeRelay {
 	readonly attempts: Attempt[] = [];
 	/** Whether another host holds the server: a connect without `replace=1` is refused with 409. */
 	occupied = false;
+	/** While set, a connect of the host is left unanswered until it settles. */
+	holding: PromiseWithResolvers<void> | undefined;
 	/** Whether to issue tickets when the host asks; off for an older relay. */
 	channelTickets = true;
 	/** Simulate a ticketed upgrade reaching an older gateway: refuse it with 401, then require a bearer. */
@@ -378,7 +380,7 @@ export class FakeRelay {
 	}
 
 	/** A WebSocket upgrade: the Pi's socket for a channel, or a connect of the host (refused as `#refusal` says). */
-	#upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): void {
+	async #upgrade(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
 		const url = new URL(request.url ?? "/", "http://relay");
 		const bearer = (request.headers.authorization ?? "").replace(/^Bearer /, "");
 		const protocols = request.headers["sec-websocket-protocol"] ?? "";
@@ -387,6 +389,7 @@ export class FakeRelay {
 			this.#channel(channel[1]!, protocols, request, socket, head);
 			return;
 		}
+		await this.holding?.promise;
 		const refusal = this.#refusal(url, bearer, protocols);
 		if (refusal === undefined) {
 			this.#sockets.handleUpgrade(request, socket, head, (ws) => {
