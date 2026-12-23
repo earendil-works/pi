@@ -2,7 +2,7 @@
 // Radius through the real plugin, its machine made by the sync, on a phone (one column, desktop and phone alike): the
 // owner sees the status line under the name, visible, the machine (its Radius id and its state at Radius) and removes
 // it from Radius after confirming in the one confirm (the sync on, its thing goes too). Read only from a place below
-// Pi and a Participant's view are page stand-ins' (`machine-settings.test.tsx`, ERNDL-1768). Skipped without
+// Pi and a Participant's view are `machine-settings.component.test.tsx`'s (ERNDL-1768). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

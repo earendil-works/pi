@@ -2,7 +2,7 @@
 // in to a fake relay (`fake-relay.ts`), in Global Settings on desktop and phone: the owner names the Pi at
 // Radius and turns "Remote access" on, the connect carrying the name; its status shows online with the Pi's page at
 // Radius as a link, and off again. Refused by Radius, and an
-// Admin who is no owner, are page stand-ins' (`account-remote.stand-ins.test.tsx`, ERNDL-1768). Skipped without
+// Admin who is no owner, are `account-remote.component.test.tsx`'s (ERNDL-1768). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
