@@ -220,7 +220,8 @@ describe("the rail's foot", () => {
 		page = await opened(PHONE);
 		page.render(<Drawer />);
 		await page.user.click(await page.screen.findByText("Drawer"));
-		await waitFor(() => assert.ok(thingsSwitch() !== null, "the switch in the drawer's foot"));
+		// ⚙ comes once the roles are read, and moves the switch.
+		await waitFor(() => assert.ok(gear() !== null, "the drawer's foot drawn whole"));
 		await page.user.click(thingsSwitch()!);
 		assert.deepEqual(switched, ["content"]);
 		await waitFor(() => assert.equal(thingsSwitch()?.dataset.codingThingsSwitch, "content"));

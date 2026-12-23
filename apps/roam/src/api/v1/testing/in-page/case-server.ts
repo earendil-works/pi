@@ -1,16 +1,23 @@
-// The server of the component case running now, for a test's own code in the test process (`<name>.node.ts`).
+// The server of the component case a test's own code in the test process (`<name>.node.ts`) runs for. The case is the
+// call's: code still running after its case ended is refused, and never finds the next case's server.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { TestServer } from "../test-server.ts";
 
-let current: TestServer | undefined;
+/** A case as its calls into the test process carry it. */
+export type CaseScope = { readonly name: string; readonly server: TestServer; ended: boolean };
 
-/** Set by `run-files.ts` for the life of its page. */
-export function serves(server: TestServer | undefined): void {
-	current = server;
+const SCOPES = new AsyncLocalStorage<CaseScope>();
+
+/** Runs `call` as a call of the case `scope`. */
+export function inCase<T>(scope: CaseScope, call: () => Promise<T>): Promise<T> {
+	return SCOPES.run(scope, call);
 }
 
-/** The server the component tests of this process run on. */
+/** The server of the case whose page called this. */
 export function caseServer(): TestServer {
-	if (current === undefined) throw new Error("caseServer: no component test's page is open");
-	return current;
+	const scope = SCOPES.getStore();
+	if (scope === undefined) throw new Error("caseServer: no call of a component test's page");
+	if (scope.ended) throw new Error(`caseServer: the case "${scope.name}" has ended`);
+	return scope.server;
 }

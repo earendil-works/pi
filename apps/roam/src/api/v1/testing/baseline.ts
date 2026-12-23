@@ -41,7 +41,7 @@ export class Baseline {
 		const copies = await mkdtemp(join(tmpdir(), "pi-roam-baseline-"));
 		try {
 			const rows = await ServerRows.baseline(server.dataDir, copies);
-			return new Baseline(server, rows, new Set(await filesOf(server)), copies);
+			return new Baseline(server, rows, new Set(await filesOf(server, rows.files)), copies);
 		} catch (error) {
 			await rm(copies, { recursive: true, force: true });
 			throw error;
@@ -83,7 +83,7 @@ export class Baseline {
 		const { errors, pageErrors, plugins } = this.#server;
 		const { dirty, install, set, base } = plugins.value;
 		const workers = Object.values(await this.#server.workers(BACKGROUND_CONTEXT));
-		const files = await filesOf(this.#server);
+		const files = await filesOf(this.#server, this.#rows.files);
 		return [
 			...this.#rows.differing(),
 			...(workers.length > 0 ? ["sessions' workers"] : []),
@@ -136,26 +136,31 @@ async function quiet(dataDir: string): Promise<void> {
 }
 
 /**
- * The files of `server`'s data directory and its home, each with its size and time: a config file, a plugin of the
- * owner's, a session's folder. Not its databases (`ServerRows`), its sockets, its log and the caches of compiled code.
+ * The files and folders of `server`'s data directory and its home, a file with its size and time: a config file, a plugin
+ * of the owner's, a session's folder, a database made since. Not the databases `databases` (`ServerRows` compares them),
+ * its sockets, its log and the caches of compiled code.
  */
-async function filesOf(server: TestServer): Promise<string[]> {
-	const skipped = [join("cache", "v8"), join("cache", "node"), "logs"].map((path) => join(server.dataDir, path));
+async function filesOf(server: TestServer, databases: readonly string[]): Promise<string[]> {
+	const skipped = [
+		...[join("cache", "v8"), join("cache", "node"), "logs"].map((path) => join(server.dataDir, path)),
+		...databases.flatMap((name) =>
+			["", "-wal", "-shm", "-journal"].map((end) => join(server.dataDir, "server", name + end)),
+		),
+	];
 	const files: string[] = [];
 	for (const root of [server.dataDir, server.home])
 		for (const name of await readdir(root, { recursive: true })) {
 			const path = join(root, name);
-			if (DATABASE.test(path) || skipped.some((each) => path.startsWith(`${each}${sep}`))) continue;
+			if (skipped.some((each) => path === each || path.startsWith(`${each}${sep}`))) continue;
 			// Gone since the listing: the next look says so.
 			const file = await stat(path).catch(() => undefined);
-			if (file === undefined || file.isDirectory() || file.isSocket()) continue;
-			files.push(`${path} (${file.size} bytes, ${file.mtimeMs})`);
+			if (file === undefined || file.isSocket()) continue;
+			// The runner makes its folder at a Pi's first session and keeps it: what is in it counts, not that it is there.
+			if (path === join(server.dataDir, "workers")) continue;
+			files.push(file.isDirectory() ? path : `${path} (${file.size} bytes, ${file.mtimeMs})`);
 		}
 	return files;
 }
-
-/** A server's database, or a file SQLite keeps beside one. */
-const DATABASE = /[/\\]server[/\\][^/\\]+\.sqlite(-wal|-shm|-journal)?$/;
 
 /** Ends process group `pid` (a worker leads its own), if it still runs. */
 function kill(pid: number): void {

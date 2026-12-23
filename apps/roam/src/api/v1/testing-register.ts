@@ -31,7 +31,7 @@ registerHooks({
 });
 
 /** What makes a test file a component test. */
-const COMPONENT = /from "@earendil-works\/pi-roam\/v1\/testing\/component"/;
+const COMPONENT = /(?:from|import) "@earendil-works\/pi-roam\/v1\/testing\/component"/;
 /** The runner beside this module, as source or compiled. */
 const RUN_IN_PAGE = new URL(`./testing/in-page/run-in-page${extname(fileURLToPath(import.meta.url))}`, import.meta.url)
 	.href;

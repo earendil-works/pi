@@ -1,4 +1,4 @@
-// The page's calls into the test process (`run-files.ts` answers them): over a DevTools binding, one JSON message a call.
+// The page's calls into the test process (`stage.ts` answers them): over a DevTools binding, one JSON message a call.
 
 declare global {
 	var __piCall: (message: string) => void;
@@ -19,10 +19,35 @@ globalThis.__piAnswer = (id, ok, value) => {
 };
 
 /** Calls `kind` in the test process with `args` (plain data); its answer. */
-export function callNode<T>(kind: string, ...args: readonly unknown[]): Promise<T> {
+export type Caller = <T>(kind: string, ...args: readonly unknown[]) => Promise<T>;
+
+/**
+ * Calls from code no page owns (a `<name>.node.ts`'s function). One still under way as its case ends fails that case
+ * (`pending`): nothing could tell it from the next one's.
+ */
+export const callNode: Caller = <T>(kind: string, ...args: readonly unknown[]) => {
 	const id = ++next;
 	const call = Promise.withResolvers<unknown>();
 	waiting.set(id, call);
 	__piCall(JSON.stringify({ id, kind, args }));
 	return call.promise as Promise<T>;
+};
+
+/** How many calls wait for their answer. */
+export function pending(): number {
+	return waiting.size;
+}
+
+/** The calls of one case's page: refused once `end` ran, whoever kept its objects, with the case's name. */
+export function callerOf(name: string): { readonly call: Caller; end(): void } {
+	let ended = false;
+	return {
+		call: (kind, ...args) =>
+			ended
+				? Promise.reject(new Error(`${kind}: the case "${name}" has ended, and its page with it`))
+				: callNode(kind, ...args),
+		end: () => {
+			ended = true;
+		},
+	};
 }
