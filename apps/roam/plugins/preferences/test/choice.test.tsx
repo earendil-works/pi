@@ -1,14 +1,14 @@
-// A preference's choice (`choice.tsx`, `PreferenceChoice`) on page stand-ins at a desktop's width: a pick goes out at
+// A preference's choice (`choice.tsx`, `PreferenceChoice`) in a page at a desktop's width: a pick goes out at
 // once, and a later pick doesn't wait for it, also one back to the value shown; the latest pick's refusal alone shows
 // under the row: a pick takes the refusal before it away, an earlier pick refused after a later one says nothing, and
 // the latest one refused does. The implementation is drawn from its source, not through the token: a facet's build
 // is minified, so its components' names, which `rendered` counts by, are not theirs.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { invalid } from "@earendil-works/pi-roam/v1";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { RowList } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { PreferenceChoicePart } from "../choice.tsx";
@@ -25,16 +25,15 @@ const OPTIONS: readonly { readonly value: Letter; readonly label: string }[] = [
 /** The value the choice shows: none of the picks changes it. */
 const START: Letter = "a";
 
-let page: PageStandIns | undefined;
-afterEach(() => page?.close(context));
+let page: ComponentPage | undefined;
 
 /** Each pick's answer, held until the case settles it, by the value picked, in the order they came. */
 let picks: Map<string | number, PromiseWithResolvers<void>>;
 
 /** The choice at `a`, each pick held (`picks`). */
-async function opened(): Promise<PageStandIns> {
+async function opened(): Promise<ComponentPage> {
 	picks = new Map();
-	page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
+	page = await componentPage({ builtIns: ["things"], viewport: DESKTOP });
 	page.render(
 		<RowList>
 			<PreferenceChoicePart
@@ -63,7 +62,7 @@ const present = (selector: string) =>
 	});
 
 /** Picks `value` from the choice's menu, then waits until it went out. */
-async function pick(on: PageStandIns, value: Letter): Promise<void> {
+async function pick(on: ComponentPage, value: Letter): Promise<void> {
 	await on.user.click(await present("[data-test-choice]"));
 	// The menu a pick before closed may still be in the document, taking no pointer: an item of the open one
 	// (`data-open`).
@@ -73,7 +72,7 @@ async function pick(on: PageStandIns, value: Letter): Promise<void> {
 
 /** Settles the pick of `value` with `settle`, then waits until the choice drew its answer. */
 async function answer(
-	on: PageStandIns,
+	on: ComponentPage,
 	value: Letter,
 	settle: (answer: PromiseWithResolvers<void>) => void,
 ): Promise<void> {
@@ -83,10 +82,10 @@ async function answer(
 }
 
 /** Saves the pick of `value`, then waits until the choice drew its answer. */
-const save = (on: PageStandIns, value: Letter) => answer(on, value, (pending) => pending.resolve());
+const save = (on: ComponentPage, value: Letter) => answer(on, value, (pending) => pending.resolve());
 
 /** Refuses the pick of `value` with `message` (the error's own, as said), then waits until the choice drew it. */
-const refuse = (on: PageStandIns, value: Letter, message: string) =>
+const refuse = (on: ComponentPage, value: Letter, message: string) =>
 	answer(on, value, (pending) => pending.reject(invalid("args", message)));
 
 /** The refusal said under the row, `null` without one. */

@@ -5,9 +5,8 @@
 // group of stand-in files the process's window is the one the file before closed, whose computed style is empty.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { beforeEach, describe, it } from "node:test";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { flightStart, onScreen } from "../flight.ts";
 
 /** A box as `getBoundingClientRect` answers it. */
@@ -37,13 +36,11 @@ function element(box: DOMRect, attached = true): HTMLElement {
 const TO = { left: 600, top: 300, width: 40, height: 40 };
 
 describe("the mark's flight's start", () => {
-	let page: PageStandIns;
+	let _page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns({}, context);
+		_page = await componentPage({ builtIns: [] });
 	});
-
-	afterEach(() => page.close(context));
 
 	it("sets off from the mark on screen, the first of those given", () => {
 		const gone = element(rect(0, 0, 0, 0), false);

@@ -1,18 +1,16 @@
-// A widget's send in the transcript (`send-row.tsx`) on page stand-ins: the widget named by its mention (its words outside a
+// A widget's send in the transcript (`send-row.tsx`) in a page: the widget named by its mention (its words outside a
 // transcript, where no chip opens anything), the version its frame showed, and the value laid out as JSON. Run with `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test
-// plugins/html-widgets/test/send-row.stand-ins.test.tsx`.
+// plugins/html-widgets/test/send-row.test.tsx`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { WidgetKind, WidgetSend } from "../contract.ts";
 import { WidgetSendBody } from "../send-row.tsx";
 
-let page: PageStandIns | undefined;
-afterEach(() => page?.close(context));
+let page: ComponentPage | undefined;
 
 /** The body of a send of `json` from version 2 of widget "Quick poll". */
 function Send({ json }: { readonly json: string }) {
@@ -29,7 +27,7 @@ function Send({ json }: { readonly json: string }) {
 
 describe("a widget's send", () => {
 	it("names its widget and version, and lays its value out as JSON", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		page.render(<Send json='{"pick":"inbox"}' />);
 		await waitFor(() => assert.ok(document.querySelector("[data-html-widgets-send]")));
 		const send = document.querySelector("[data-html-widgets-send]")!;

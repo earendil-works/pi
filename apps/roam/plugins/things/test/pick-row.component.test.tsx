@@ -1,24 +1,19 @@
-// A PickRow on page stand-ins: the default menu and sheet, and the opt-in dropdown on desktop and phone.
+// A PickRow in a page: the default menu and sheet, and the opt-in dropdown on desktop and phone.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { PickRow, RowList } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 
-let page: PageStandIns | undefined;
+let page: ComponentPage | undefined;
 
 afterEach(async () => {
 	const opened = page;
 	page = undefined;
 	if (opened === undefined) return;
-	try {
-		assert.deepEqual(opened.errors, []);
-	} finally {
-		await opened.close(context);
-	}
+	assert.deepEqual(opened.errors, []);
 });
 
 /** The element `selector` finds, once there. */
@@ -33,7 +28,7 @@ function present(selector: string): Promise<HTMLElement> {
 describe("a pick row's default presentation", () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`picks from a ${viewport.phone ? "sheet" : "menu"} and closes`, async () => {
-			page = await pageStandIns({ builtIns: ["things"], viewport }, context);
+			page = await componentPage({ builtIns: ["things"], viewport });
 			const picks: string[] = [];
 			page.render(
 				<RowList>
@@ -48,19 +43,19 @@ describe("a pick row's default presentation", () => {
 					/>
 				</RowList>,
 			);
-			const before = page.history.index;
+			const before = navigation.currentEntry!.index;
 			await page.user.click(await present("li button"));
 			const option = await present('[data-pick-option="editor"]');
 			if (viewport.phone) {
 				assert.ok(option.closest("[data-pick-sheet]") !== null);
-				assert.equal(page.history.index, before + 1);
-				page.back();
+				assert.equal(navigation.currentEntry!.index, before + 1);
+				history.back();
 				await waitFor(() => assert.ok(document.querySelector("[data-pick-sheet]") === null));
 				assert.deepEqual(picks, []);
 				await page.user.click(await present("li button"));
 			} else {
 				assert.equal(option.getAttribute("role"), "menuitemradio");
-				assert.equal(page.history.index, before);
+				assert.equal(navigation.currentEntry!.index, before);
 			}
 			await page.user.click(await present('[data-pick-option="editor"]'));
 			await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null));
@@ -75,7 +70,7 @@ describe("a pick row with a dropdown", () => {
 		{ value: "long", label: "Long" },
 	] as const;
 	it("picks a string value on a phone without a sheet or history entry", async () => {
-		page = await pageStandIns({ builtIns: ["things"], viewport: PHONE }, context);
+		page = await componentPage({ builtIns: ["things"], viewport: PHONE });
 		const picks: string[] = [];
 		page.render(
 			<RowList>
@@ -96,18 +91,18 @@ describe("a pick row with a dropdown", () => {
 				trigger,
 			true,
 		);
-		const before = page.history.index;
+		const before = navigation.currentEntry!.index;
 		await page.user.click(trigger);
 		await present('[data-open] [data-pick-option="short"][aria-selected="true"]');
 		assert.ok(document.querySelector("[data-pick-sheet]") === null);
-		assert.equal(page.history.index, before);
+		assert.equal(navigation.currentEntry!.index, before);
 		await page.user.click(await present('[data-open] [data-pick-option="long"]'));
 		await waitFor(() => assert.equal(trigger.getAttribute("aria-expanded"), "false"));
 		assert.deepEqual(picks, ["long"]);
 		assert.equal(trigger.textContent, "Short", "the saved value remains until its owner changes it");
 	});
 	it("accepts closed-trigger typeahead and a keyboard pick from the open list", async () => {
-		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["things"], viewport: DESKTOP });
 		const picks: string[] = [];
 		page.render(
 			<RowList>
@@ -134,7 +129,7 @@ describe("a pick row with a dropdown", () => {
 	});
 
 	it("shows a pending dropdown but no trigger for a read-only value", async () => {
-		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["things"], viewport: DESKTOP });
 		const picks: string[] = [];
 		page.render(
 			<RowList>

@@ -1,4 +1,4 @@
-// The file card (`file-view.tsx`) on page stand-ins, over a `Files` of the test's own: Download saves through a download
+// The file card (`file-view.tsx`) in a page, over a `Files` of the test's own: Download saves through a download
 // link and leaves the page where it is; a Download answered after its card went saves nothing (page audit round 2, P5:
 // it navigated Pi to the address, a 404 replacing Pi); the size is in Pi's language, not the browser's (P7), beside
 // the type the name says (another plugin's too, `FileTypes`); a Markdown file is rendered first, its source the other
@@ -8,9 +8,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, type EpochMs } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type EpochMs } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { slotOf } from "@earendil-works/pi-roam/v1/web";
 import { type SessionSide, SessionSideProvider } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
@@ -49,16 +49,16 @@ const RUST_TYPE = {
 };
 
 describe("the file card", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 	/** The download links clicked: each one's address and file name. */
 	let clicked: { href: string; download: string }[];
 	const click = HTMLAnchorElement.prototype.click;
 
 	beforeEach(async () => {
-		page = await pageStandIns(
-			{ builtIns: ["preferences", "transcript", "mentions", "files", "translations"], facets: [RUST_TYPE] },
-			context,
-		);
+		page = await componentPage({
+			builtIns: ["preferences", "transcript", "mentions", "files", "translations"],
+			facets: [RUST_TYPE],
+		});
 		clicked = [];
 		HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) {
 			clicked.push({ href: this.getAttribute("href") ?? "", download: this.download });
@@ -67,7 +67,6 @@ describe("the file card", () => {
 
 	afterEach(async () => {
 		HTMLAnchorElement.prototype.click = click;
-		await page.close(context);
 	});
 
 	it("saves a download through a download link, the page staying where it is", async () => {
@@ -96,7 +95,7 @@ describe("the file card", () => {
 		await gone.promise;
 		answer("/x/pi.files/download/a?token=t");
 		// The download continuation would click synchronously after the promise resolves.
-		await new Promise((turn) => setImmediate(turn));
+		await new Promise((turn) => setTimeout(turn, 0));
 		assert.deepEqual(clicked, []);
 		assert.equal(window.location.href, before);
 		assert.deepEqual(page.errors, []);
@@ -106,7 +105,7 @@ describe("the file card", () => {
 		const { files } = machine();
 		page.render(<FileView entry={ENTRY} files={files} machine={MACHINE} />);
 		await page.screen.findByText("1.5 kB · text/plain");
-		page.behavior.setLanguage("de");
+		page.setLanguage("de");
 		await page.screen.findByText("1,5 kB · text/plain");
 		assert.deepEqual(page.errors, []);
 	});
@@ -117,12 +116,12 @@ describe("the file card", () => {
 		} as unknown as FilesAccess;
 		const entry: FileEntry = { ...ENTRY, name: "notes.md", path: "/w/notes.md", size: 21 };
 		page.render(<FileView entry={entry} files={files} machine={MACHINE} />);
-		await waitFor(() =>
-			assert.equal(
-				document.querySelector("[data-files-markdown] h2, [data-files-markdown] h1")?.textContent,
-				"Notes",
-			),
-		);
+		await waitFor(() => {
+			const heading = document.querySelector("[data-files-markdown] h2, [data-files-markdown] h1");
+			assert.equal(heading?.textContent, "Notes");
+			// It is there before its card shows, which moves the menu above it.
+			assert.ok(heading.checkVisibility(), "shown");
+		});
 		assert.equal(document.querySelector("[data-files-facts]")?.textContent, "21 bytes · text/markdown");
 		assert.equal(
 			document.querySelector("[data-files-viewers]")?.textContent,

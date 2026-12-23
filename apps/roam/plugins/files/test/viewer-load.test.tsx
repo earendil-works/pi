@@ -1,18 +1,18 @@
-// A viewer's load on page stand-ins (`viewer-load.ts`): one load live per file (StrictMode's replayed mount aborts the
+// A viewer's load in a page (`viewer-load.ts`): one load live per file (StrictMode's replayed mount aborts the
 // first it asked), never asked again for another language (a sound would restart, a picture be fetched again), its
 // failure still said in the reader's words; another file's load goes at once while the one before is still out
 // (aborted), never refused for it.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import type { ViewedFile, ViewerStatus } from "../contract.web.ts";
 import { type Loaded, useViewerLoad } from "../viewer-load.ts";
 
-const pi = ids.workspace("pi");
+const _pi = ids.workspace("pi");
 
 /** The file the viewer shows. */
 const FILE = { name: "song.wav", path: "/r/song.wav", size: 1 } as ViewedFile;
@@ -41,19 +41,12 @@ function Viewer() {
 }
 
 describe("a viewer's load", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
 		loads = [];
 		statuses = [];
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, builtIns: ["translations"] },
-			context,
-		);
-	});
-
-	afterEach(async () => {
-		await page.close(context);
+		page = await componentPage({ as: "owner", builtIns: ["translations"] });
 	});
 
 	// Page audit: the load's effect depended on the error's words, one function per language.
@@ -62,7 +55,7 @@ describe("a viewer's load", () => {
 		await waitFor(() => assert.equal(document.querySelector("[data-loaded]")?.textContent, "blob:/r/song.wav"));
 		// StrictMode's replayed mount asks a second time and aborts the first: one load stays live.
 		const asked = loads.length;
-		page.behavior.setLanguage("de");
+		page.setLanguage("de");
 		await new Promise((turn) => setTimeout(turn, 100));
 		assert.equal(loads.length, asked, "no load asked for another language");
 		assert.equal(loads.filter((ctx) => ctx.abortSignal?.aborted === false).length, 1, "one load live");

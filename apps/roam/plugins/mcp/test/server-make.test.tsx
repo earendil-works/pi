@@ -1,29 +1,29 @@
-// The MCP server's make form (`server-make.tsx`) on page stand-ins: the name it proposes to the make step's frame
+// The MCP server's make form (`server-make.tsx`) in a page: the name it proposes to the make step's frame
 // (`MakeState.name`) follows the address's host, none while the fields give no transport. The form in a browser on the
 // real server: `web.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { MakeState } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { McpServerInput } from "../contract.ts";
 import { McpServerMake } from "../server-make.tsx";
 
 describe("the MCP server's make form", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
 
 	it("starts with a suggested address and reports only the visible transport", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await componentPage({ builtIns: ["things"] });
 		const transport = { kind: "http", url: "https://mcp.acme.dev/mcp" } as const;
 		const states: MakeState<McpServerInput>[] = [];
 		page.render(
 			<McpServerMake
 				blocked={false}
-				onState={(state) => states.push(state)}
+				onState={(state) => {
+					states.push(state);
+				}}
 				prefill={{ transport, source: "internal" }}
 				workspace={ids.workspace("pi")}
 			/>,
@@ -35,7 +35,7 @@ describe("the MCP server's make form", () => {
 	});
 
 	it("proposes the address's host as the name once the fields give a transport", async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await componentPage({ builtIns: ["things"] });
 		const states: MakeState<McpServerInput>[] = [];
 		page.render(
 			<McpServerMake

@@ -4534,7 +4534,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/rows.tsx",
 		find: "readOnly={pending}",
 		replace: "readOnly={false}",
-		tests: ["plugins/things/test/pick-row.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/pick-row.component.test.tsx"],
 		fails: "a pending dropdown preserves a read-only trigger",
 	},
 	{

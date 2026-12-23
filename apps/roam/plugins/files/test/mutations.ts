@@ -751,8 +751,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "<NumberedText language={codeLanguage(file.name)} line={line} text={text} />",
 		replace: "<NumberedText language={undefined} line={line} text={text} />",
 		tests: ["plugins/files/test/text-viewer.test.tsx"],
-		// The case's wait on the keywords' color times out: its expression is what the runner prints.
-		fails: "span.style.color.includes(",
+		fails: "the file's keywords in the keyword color",
 	},
 	{
 		rule: "a link's chip is the file it leads to: one file, one key",

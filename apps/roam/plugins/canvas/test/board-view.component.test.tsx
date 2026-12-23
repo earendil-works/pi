@@ -1,4 +1,4 @@
-// The board view (`board-view.tsx`, `gestures.ts`, `toolbar.tsx`, `undo.ts`) on page stand-ins: the board's items drawn,
+// The board view (`board-view.tsx`, `gestures.ts`, `toolbar.tsx`, `undo.ts`) in a page: the board's items drawn,
 // an empty board saying what to do; a pen stroke shown to the others as it is drawn and done once added, undone and
 // redone as the person's own; an erase undone by restoring its items; the eraser
 // erasing what it passes over; the text tool writing a text added as the person leaves the field; a reader shown no
@@ -6,16 +6,14 @@
 // export's pixels) is `board-view.test.ts`'s.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { BoardScreen } from "../board-view.tsx";
 import { BoardKind, type Item, type ItemBody, type ItemId } from "../contract.ts";
 
-let page: PageStandIns | undefined;
-afterEach(() => page?.close(context));
+let page: ComponentPage | undefined;
 
 /** A call the view made on the board, by its method's name. */
 type Call = { readonly method: string; readonly args: unknown };
@@ -76,7 +74,12 @@ function View(props: {
 		},
 		route: { value: undefined, go: () => {}, replace: () => {} },
 	} as unknown as Parameters<typeof BoardScreen>[0];
-	return <BoardScreen {...viewProps} />;
+	// The room its pane gives it.
+	return (
+		<div style={{ display: "grid", height: 700, width: 1000 }}>
+			<BoardScreen {...viewProps} />
+		</div>
+	);
 }
 
 /** The element `selector` finds once it shows. */
@@ -88,12 +91,18 @@ function shown(selector: string): Promise<HTMLElement> {
 	});
 }
 
-/** A press, a drag through `points` and a release on the surface, as the person's mouse. */
-async function drag(points: readonly (readonly [number, number])[]) {
-	const target = await shown("[data-canvas-surface]");
-	const [first, ...rest] = points.map(([clientX, clientY]) => ({ target, coords: { clientX, clientY } }));
-	const last = rest.at(-1) ?? first!;
-	await page!.user.pointer([{ ...first!, keys: "[MouseLeft>]" }, ...rest, { ...last, keys: "[/MouseLeft]" }]);
+/**
+ * A press, a drag through `points` (from the corner of what `from` finds: the surface, or an item, wherever the board
+ * put it) and a release there, as the person's mouse.
+ */
+async function drag(points: readonly (readonly [number, number])[], from = "[data-canvas-surface]") {
+	const box = (await shown(from)).getBoundingClientRect();
+	const { mouse } = page!.user;
+	const [first, ...rest] = points.map(([x, y]) => ({ x: box.left + x, y: box.top + y }));
+	await mouse.move(first!);
+	await mouse.down();
+	for (const point of rest) await mouse.move(point);
+	await mouse.up();
 }
 
 /** The changes called so far, in order (what goes to the others live, `sketch` and `point`, left out). */
@@ -102,7 +111,7 @@ const methods = (calls: readonly Call[]) =>
 
 describe("the board view", () => {
 	it("draws the board's items, and says what to do on an empty board", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		page.render(
 			<View
 				calls={[]}
@@ -121,7 +130,7 @@ describe("the board view", () => {
 	});
 
 	it("adds a pen stroke on release, and undoes and redoes it as the person's own", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[]} />);
 		await drag([
@@ -153,7 +162,7 @@ describe("the board view", () => {
 	});
 
 	it("undoes every one of the person's strokes in turn, the last one drawn first", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[]} />);
 		for (const y of [10, 40, 70]) {
@@ -181,14 +190,17 @@ describe("the board view", () => {
 	});
 
 	it("undoes an erase by restoring the items as they were, not adding them anew", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[item("box", { kind: "rect" }, 0, 0, 50, 50)]} />);
 		await page.user.click(await shown('button[data-tool="eraser"]'));
-		await drag([
-			[10, 10],
-			[20, 20],
-		]);
+		await drag(
+			[
+				[10, 10],
+				[20, 20],
+			],
+			'[data-item="box"]',
+		);
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase"]));
 		await page.user.click(await shown("[data-canvas-undo]"));
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase", "restore"]));
@@ -197,7 +209,7 @@ describe("the board view", () => {
 	});
 
 	it("erases what the eraser passes over", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const calls: Call[] = [];
 		page.render(
 			<View
@@ -206,17 +218,20 @@ describe("the board view", () => {
 			/>,
 		);
 		await page.user.click(await shown('button[data-tool="eraser"]'));
-		await drag([
-			[10, 10],
-			[20, 20],
-		]);
+		await drag(
+			[
+				[10, 10],
+				[20, 20],
+			],
+			'[data-item="box"]',
+		);
 		await waitFor(() => assert.deepEqual(methods(calls), ["erase"]));
 		assert.deepEqual(calls.find(({ method }) => method === "erase")!.args, { items: ["box"] });
 		assert.deepEqual(page.errors, []);
 	});
 
 	it("writes a text with the text tool, added as the person leaves the field", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const calls: Call[] = [];
 		page.render(<View calls={calls} rows={[]} />);
 		await page.user.click(await shown('button[data-tool="text"]'));
@@ -240,7 +255,7 @@ describe("the board view", () => {
 	});
 
 	it("follows another's view from their chip, until the person moves the board", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const bea = {
 			// A test's ids, as the server and a page mint them.
 			tab: "t-bea",
@@ -267,10 +282,10 @@ describe("the board view", () => {
 	});
 
 	it("opens an existing text's shared editor over it with the text tool, and closes it with a press on the board", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		page.render(<View calls={[]} rows={[item("t", { kind: "text", text: "Kickoff", size: 20 }, 0, 0, 100, 25)]} />);
 		await page.user.click(await shown('button[data-tool="text"]'));
-		await drag([[10, 10]]);
+		await drag([[10, 10]], '[data-item="t"]');
 		await shown('[data-canvas-shared-text="t"]');
 		assert.ok(document.querySelector('[data-item="t"]') === null, "the text shows in its editor alone");
 		await drag([[300, 300]]);
@@ -279,7 +294,7 @@ describe("the board view", () => {
 	});
 
 	it("shows a reader no tools", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		page.render(<View calls={[]} drawing={false} rows={[]} />);
 		await shown("[data-canvas-bar]");
 		assert.ok(document.querySelector("[data-tool]") === null, "no tools");
@@ -288,7 +303,7 @@ describe("the board view", () => {
 	});
 
 	it("asks before Clear clears", async () => {
-		page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+		page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 		const calls: Call[] = [];
 		page.render(<View admin calls={calls} rows={[]} />);
 		await page.user.click(await shown("[data-canvas-clear]"));

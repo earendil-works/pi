@@ -487,7 +487,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\t\t\tif (live.current) sheets.leave(owner);\n\t\t\telse sheets.release(owner);",
 		replace: "\t\t\tsheets.leave(owner);",
-		tests: ["test/sheet.stand-ins.test.tsx"],
+		tests: ["test/sheet.component.test.tsx"],
 		fails: "the first's close back, then the second's push",
 	},
 	{

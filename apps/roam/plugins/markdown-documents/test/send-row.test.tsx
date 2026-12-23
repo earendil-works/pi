@@ -1,19 +1,17 @@
-// A person's comments in the transcript (`send-row.tsx`) on page stand-ins: the document named by its mention (its
+// A person's comments in the transcript (`send-row.tsx`) in a page: the document named by its mention (its
 // words outside a transcript, where no chip opens anything), and each comment's quote (or that its text was deleted)
 // and words; an entry stored before documents had a live text (a version, each comment's place) draws the same, its
-// version not shown. Run with `npm test -- ./plugins/markdown-documents/test/send-row.stand-ins.test.tsx` (in `apps/roam`).
+// version not shown. Run with `npm test -- ./plugins/markdown-documents/test/send-row.test.tsx` (in `apps/roam`).
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { DocumentComments, DocumentKind } from "../contract.ts";
 import { DocumentCommentsBody } from "../send-row.tsx";
 
-let page: PageStandIns | undefined;
-afterEach(() => page?.close(context));
+let page: ComponentPage | undefined;
 
 /** The body of `data`'s comments, as the transcript draws an entry of the kind. */
 function Sent({ data }: { readonly data: object }) {
@@ -26,7 +24,7 @@ function Sent({ data }: { readonly data: object }) {
 
 /** The comments' rows as drawn, once there: the document's words and each row's text. */
 async function drawn(data: object) {
-	page = await pageStandIns({ builtIns: ["things", "transcript", "mentions", "preferences"] }, context);
+	page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
 	page.render(<Sent data={data} />);
 	await waitFor(() => assert.ok(document.querySelector("[data-markdown-documents-sent]") !== null));
 	const sent = document.querySelector("[data-markdown-documents-sent]")!;

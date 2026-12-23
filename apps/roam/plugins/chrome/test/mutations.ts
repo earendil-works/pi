@@ -285,7 +285,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "if (live.current) sheets.open(",
 		replace: "if (true) sheets.open(",
-		tests: ["test/sheet.stand-ins.test.tsx"],
+		tests: ["test/sheet.component.test.tsx"],
 		fails: "a late open moves nothing and tells its opener",
 	},
 	{
@@ -293,7 +293,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\tuseInsertionEffect(() => {\n\t\tlive.current = true;\n",
 		replace: "\tuseEffect(() => {\n\t\tlive.current = true;\n",
-		tests: ["test/sheet.stand-ins.test.tsx"],
+		tests: ["test/sheet.component.test.tsx"],
 		fails: "an open after the commit moves nothing",
 	},
 	{

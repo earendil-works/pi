@@ -7,20 +7,23 @@ export type DragData = Pick<DataTransfer, "types" | "files" | "setData" | "getDa
 
 /** An empty drag's data, as a drag starts with; `files` are those dragged from the device. */
 export function dragData(files: readonly File[] = []): DragData {
-	if (typeof DataTransfer !== "undefined") {
-		const data = new DataTransfer();
-		for (const file of files) data.items.add(file);
-		return data;
-	}
-	const data = new Map<string, string>();
+	if (typeof DataTransfer === "undefined") return plainDragData(files);
+	const data = new DataTransfer();
+	for (const file of files) data.items.add(file);
+	return data;
+}
+
+/** The same as a plain object, for what reads and writes it outside a drag: the browser keeps no `effectAllowed` there. */
+export function plainDragData(files: readonly File[] = []): DragData {
+	const kept = new Map<string, string>();
 	return {
 		get types() {
-			return [...(files.length === 0 ? [] : ["Files"]), ...data.keys()];
+			return [...(files.length === 0 ? [] : ["Files"]), ...kept.keys()];
 		},
 		// The parts of a `FileList` the page reads: its length and its iterator.
 		files: files as unknown as FileList,
-		setData: (type, value) => void data.set(type, value),
-		getData: (type) => data.get(type) ?? "",
+		setData: (type, value) => void kept.set(type, value),
+		getData: (type) => kept.get(type) ?? "",
 		effectAllowed: "uninitialized",
 		dropEffect: "none",
 	};
