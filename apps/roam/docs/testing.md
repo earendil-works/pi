@@ -35,12 +35,18 @@ its server's start itself.
 `npm test` runs every test file of apps/roam (`scripts/test.ts`, its plan `scripts/test-plan.ts`), one process per
 file except for slow cases and grouped stand-ins. What it does:
 
-- **As many at once as the machine takes:** half the CPUs for the test files (a file's process uses about two at
-  its busiest: its server, workers and esbuild), a third for the browser files, bounded by memory (1.5 GiB a file, 2.5
-  GiB a browser file). More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
+- **As many at once as the machine takes, in one pool:** each job takes its share, a test file 1/n where n is half the
+  CPUs (a file's process uses about two at its busiest: its server, workers and esbuild), a browser file 1/m where m is a
+  third of them, both bounded by memory (1.5 GiB a file, 2.5 GiB a browser file). Browser files start with the rest, so
+  no kind of file waits for another's last one. More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
   them with `--concurrency`, `--browser-concurrency`, `--heavy-concurrency`, `--groups` or `PI_ROAM_TEST_CONCURRENCY`.
-- **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
-  file starts last. The file is each checkout's own (gitignored); `npm run test:timings` records a run's into it.
+- **Longest first**, by the seconds `test/timings.json` records for each file, else by an estimate from its source (its
+  cases, a browser case the most), so no long file starts last. The file is each checkout's own (gitignored);
+  `npm run test:timings` records a run's into it.
+- **Shards:** `--shard <i>/<n>` runs the i-th of n parts of the files, each file in one part, the parts about as long:
+  one run over n machines (GitHub's runners).
+- **The pi-env daemon** is put in place before the run where the checkout has none (a fresh worktree): a kept build of
+  the same sources is copied, else cargo builds it. Without it about 20 files fail, some after minutes of waiting.
 - **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
   beside the main pool from the start, one job per file (`<file>.slow`, `--test-name-pattern`); the rest of the
   file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
@@ -49,8 +55,8 @@ file except for slow cases and grouped stand-ins. What it does:
   builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
   available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
   the command's start limit.
-- **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
-  are asked for; without, they run with the rest and their browser cases skip.
+- **Browser files** (a file that reads `BROWSER_SKIP`) take a larger share of the machine when browser tests are asked
+  for; without, their browser cases skip.
 - **A change's tests:** a change runs a minimal set of test files picked by hand, the gating tests at its landing,
   and the whole suite once after it landed, its reds fixed forward (process.md "Check"). `--changed` stays for a
   wider run when one is wanted.
