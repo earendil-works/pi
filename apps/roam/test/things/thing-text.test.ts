@@ -318,19 +318,22 @@ describe("people typing at once", () => {
 		});
 	});
 
-	it("merges a source's outside change with typing", async () => {
-		const thing = await padOfBoth();
-		await k.holding(ann, k.pi, thing, async (ref, ctx) => {
-			const editor = await editorOn(ref, ctx);
-			type(editor, 0, 0, "A ");
-			await eventually(() => OUTSIDE.has(thing), Boolean);
-			// On disk someone appended a line while Ann typed at the start.
-			await OUTSIDE.get(thing)!.setText("seeded\nfrom disk", ctx);
-			type(editor, 2, 2, "B ");
-			assert.equal(await settled([editor], ref, ctx), "A B seeded\nfrom disk");
-			await editor.session.close();
+	for (const landed of [true, false])
+		it(`merges a source's outside change with typing (${landed ? "after" : "before"} what was typed landed)`, async () => {
+			const thing = await padOfBoth();
+			await k.holding(ann, k.pi, thing, async (ref, ctx) => {
+				const editor = await editorOn(ref, ctx);
+				await eventually(() => OUTSIDE.has(thing), Boolean);
+				type(editor, 0, 0, "A ");
+				if (landed) assert.equal(await settled([editor], ref, ctx), "A seeded");
+				// On disk someone appended a line while Ann typed at the start: against the file as it was (`base`), or the
+				// change would take back what she typed meanwhile.
+				await OUTSIDE.get(thing)!.setText("seeded\nfrom disk", ctx, { base: "seeded" });
+				type(editor, 2, 2, "B ");
+				assert.equal(await settled([editor], ref, ctx), "A B seeded\nfrom disk");
+				await editor.session.close();
+			});
 		});
-	});
 });
 
 describe("who edits and who is shown", () => {
