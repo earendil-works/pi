@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ThingId } from "@earendil-works/pi-roam/v1";
+import { Me, type ThingId } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/pi-roam/v1/testing";
 import { address, areaWorld, makeDocument, noErrors, thingPane, writeCall } from "../../../test/coding-area.ts";
 import type { CodingWorld } from "../../../test/coding-world.ts";
@@ -52,19 +52,11 @@ async function world(count: number): Promise<{ readonly w: CodingWorld; readonly
 }
 
 /**
- * Shows Deploy fix's area as `tree` (holding views of `things`), the group `last` taking the next view opened, in the
- * titlebar area `area` (`undefined`: a browser's): the stored area written, the page opened anew. The area's record
- * exists once a view was opened: its first thing's, by its card.
+ * Stores Deploy fix's area as `tree` (holding views of `things`), the group `last` taking the next view opened.
+ * The area's record exists once a view was opened: its first thing's, by its card.
  */
-async function show(
-	w: CodingWorld,
-	things: readonly ThingId[],
-	tree: Node,
-	last: string,
-	area: Area | undefined,
-): Promise<void> {
+async function store(w: CodingWorld, things: readonly ThingId[], tree: Node, last: string): Promise<string> {
 	const { browser } = w.page;
-	const deployFix = [w.pi, w.p3, w.deployFix];
 	let key = await browser.evaluate<string | null>(
 		`Object.keys(localStorage).find((k) => k.includes(":pi.coding.area:")) ?? null`,
 	);
@@ -76,7 +68,20 @@ async function show(
 	const views = Object.fromEntries(things.map((thing) => [thingPane(thing), { kind: "thing", thing, piece: [] }]));
 	const record = { version: 1, lastUse: Date.now(), value: { tree, views, lastThing: last, unseen: [] } };
 	await browser.evaluate(`localStorage.setItem(${JSON.stringify(key)}, ${JSON.stringify(JSON.stringify(record))})`);
-	await w.page.open(address(deployFix));
+	return key;
+}
+
+/** Opens the page anew with the stored tree, in the titlebar area `area` (`undefined`: a browser's). */
+async function show(
+	w: CodingWorld,
+	things: readonly ThingId[],
+	tree: Node,
+	last: string,
+	area: Area | undefined,
+): Promise<void> {
+	const { browser } = w.page;
+	await store(w, things, tree, last);
+	await w.page.open(address([w.pi, w.p3, w.deployFix]));
 	await browser.wait(`document.querySelector("[data-coding-area] [data-title-row]") !== null`);
 	await setTitlebarArea(browser, area);
 	await browser.evaluate(PAINTED);
@@ -203,6 +208,48 @@ describe("the session's grid in the window's top row", { skip: BROWSER_SKIP }, (
 				// The transcript's group and the right column's first: the lower group's band is its group's.
 				assert.equal(seen.bands.length, 2, "two top bands");
 			}
+			noErrors(w);
+		} finally {
+			await w.close();
+		}
+	});
+
+	it("shows and keeps the stored tabs and split when Me answers after the frame mounts", async () => {
+		const { w, things } = await world(2);
+		try {
+			const { browser } = w.page;
+			const tabs = things.map(thingPane);
+			const tree: Node = {
+				kind: "split",
+				direction: "row",
+				children: [group(1, tabs), group(2, [TRANSCRIPT])],
+				sizes: [0.4, 0.6],
+			};
+			const key = await store(w, things, tree, "g-0000000000000001");
+			// Only Me waits: the frame's other holds must reach the server for the session to open.
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `const send = WebSocket.prototype.send;
+					WebSocket.prototype.send = function (data) {
+						if (new TextDecoder().decode(data).includes(${JSON.stringify(Me.name)})) {
+							window.sendMe = () => send.call(this, data);
+							return;
+						}
+						return send.call(this, data);
+					};`,
+			});
+			await w.page.open(address([w.pi, w.p3, w.deployFix]));
+			await browser.wait(
+				`window.sendMe && document.querySelector("[data-coding-frame-loading], [data-coding-area]") !== null`,
+			);
+			await browser.evaluate("window.sendMe()");
+			const saved = `JSON.parse(localStorage.getItem(${JSON.stringify(key)})).value`;
+			await browser.wait(`${saved}.recent?.[0] === "${TRANSCRIPT}"`);
+			assert.deepEqual(await browser.evaluate(`${saved}.tree`), tree, "the address updated focus, not the split");
+			await browser.wait(`document.querySelectorAll("[data-pane-tab]").length === 3`);
+			assert.deepEqual(
+				await browser.evaluate(`[...document.querySelectorAll("[data-pane-tab]")].map(tab => tab.dataset.paneTab)`),
+				[...tabs, TRANSCRIPT],
+			);
 			noErrors(w);
 		} finally {
 			await w.close();

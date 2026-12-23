@@ -102,11 +102,17 @@ export type PageSlotOptions<in out T extends SlotValue> = { readonly initial: T;
 
 /** A slot's value at one part, outside React: read, set, follow and remove it. */
 export type SlotHandle<T> = {
+	/**
+	 * Whether a read can take the stored record into account (always true for a plain slot). `subscribe` tells when
+	 * this changes. Wait for it before an effect sets a stored slot: even an updater returning `initial` would win
+	 * over the record. A person's deliberate choice needn't wait.
+	 */
+	readonly ready: () => boolean;
 	readonly read: () => T;
 	/**
 	 * Sets a value or a change of it; answers whether browser storage kept it: `false` when the slot is stored and the
 	 * value lives in page state alone (storage refused, full or absent). Before the page knows its person, `true` means
-	 * queued, not saved, with no later answer: a caller that must know waits for `Me`.
+	 * queued, not saved, with no later answer: a caller that must know waits for `ready`.
 	 */
 	readonly set: (next: T | ((before: T) => T)) => boolean;
 	readonly subscribe: (changed: () => void) => () => void;
@@ -251,6 +257,7 @@ export class Slots<P extends Principal = Principal> {
 			return kept.retired ? slot.initial : state.read();
 		};
 		const handle: SlotHandle<T> = {
+			ready: () => kept.record.kind !== "waiting",
 			read,
 			subscribe: state.subscribe,
 			set: (next) => {
@@ -390,8 +397,8 @@ export class Slots<P extends Principal = Principal> {
 	}
 
 	/**
-	 * The person is known (`null`: no person): every live part waiting for it is met, and only then are the untouched
-	 * ones' readers told to read again, so a reader acting on another part finds that one ready too. The removes the page
+	 * The person is known (`null`: no person): the live parts waiting for it are met, and only then are their readers
+	 * told (also where only `ready` changed), so a reader acting on another part finds it ready too. The removes the page
 	 * made go first, then its sets are written; an untouched part's record is left to read at its next read, and is in
 	 * use now for those writes' evictions (the most recent of its class, where it is of the part's version), so a set
 	 * evicts no record the page is opening before others of its class (`#evictionOrder`). A reader already told of a
@@ -408,6 +415,8 @@ export class Slots<P extends Principal = Principal> {
 			for (const [part, made] of named.parts) {
 				if (made.record.kind !== "waiting") continue;
 				made.record = MET;
+				made.toldPending = true;
+				opening.push(made);
 				switch (made.touched) {
 					case "set":
 						// A waiting part is a stored one's: its name's version is set.
@@ -417,10 +426,7 @@ export class Slots<P extends Principal = Principal> {
 						this.#remove(name, part);
 						break;
 					case "no":
-						if (person === null) break;
-						made.record = unread();
-						made.toldPending = true;
-						opening.push(made);
+						if (person !== null) made.record = unread();
 				}
 			}
 		}

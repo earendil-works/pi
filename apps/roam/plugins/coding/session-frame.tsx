@@ -12,7 +12,7 @@
 // In native windows the grid always starts below the bar.
 
 import { Notice, Skeleton } from "@earendil-works/elanor-react";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { Me, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -68,6 +68,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
 import { BelowTitleRow } from "./app-frame.tsx";
 import { addressedMessage, type CodingRoute, codingRoute } from "./app-route.ts";
@@ -137,7 +138,10 @@ export function RoutedSessionFrame({
 	const [frame, setFrame] = useState({ main, key: main ?? "" });
 	if (main !== undefined && main !== frame.main) setFrame({ main, key: frame.main === undefined ? frame.key : main });
 	const area = usePageSlot(Areas, session);
-	const { remove } = slotOf(useHost(), Areas, session);
+	// Following the address writes the grid on mount. Until the slot itself knows Me that would replace the
+	// person's tabs and splits with the fresh grid, even if another holder has seen Me already.
+	const { remove, subscribe, ready } = slotOf(useHost(), Areas, session);
+	const areaReady = useSyncExternalStore(subscribe, ready);
 	const denied = held.kind === "unavailable";
 	const message = route.value.kind === "message" ? route.value : undefined;
 	// The page can keep this frame drawn while another address resolves. Only the matching destination owns a reveal.
@@ -165,6 +169,8 @@ export function RoutedSessionFrame({
 				frameState(<NotAvailable />)
 			) : failure !== undefined ? (
 				frameState(<ErrorLine text={failure} />)
+			) : !areaReady ? (
+				frameState(<WaitingForArea />)
 			) : // Wait for the main key before a reveal, so the first frame uses the conversation's current role.
 			parts === undefined || (message !== undefined && main === undefined) ? (
 				frameState(<Skeleton data-coding-frame-loading="" />)
@@ -183,6 +189,16 @@ export function RoutedSessionFrame({
 			)}
 		</>
 	);
+}
+
+/** The slot waits through a failed Me for its first value. Show the failure until then, not a permanent skeleton. */
+function WaitingForArea() {
+	const me = useHeld(Me, {}, ["me"]);
+	if (me.kind === "failed") return <ErrorLine text={me.error} />;
+	if (me.kind === "unavailable") return <NotAvailable />;
+	// The member itself can fail even on a live hold. Only its first value matters here, not who it names.
+	if (me.kind === "ready") void me.held.data.me;
+	return <Skeleton data-coding-frame-loading="" />;
 }
 
 /**
