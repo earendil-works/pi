@@ -1,5 +1,5 @@
-// A command's keys for the components that show or listen for them (`src/api/v1/web/command-hooks.ts`), on page
-// stand-ins: `useKeyMatch` says whether a press is one of the command's one-step keys now (Anna's Cmd+Enter for Send,
+// A command's keys for the components that show or listen for them (`src/api/v1/web/command-hooks.ts`), in a
+// page: `useKeyMatch` says whether a press is one of the command's one-step keys now (Anna's Cmd+Enter for Send,
 // no longer Enter; a two-step key never), `useCommandKeys` writes the first key in effect for people on this device
 // (the person's first), none without a key, and `useCommandTakes` asks the dispatcher (a key a command takes from the
 // focus, a two-step key's first step); each keeps its answer while the keys stay, and gives a new one when the rules
@@ -7,24 +7,19 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, contribute, defineFacet, type Writable } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { contribute, defineFacet, type Writable } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { command, useCommand, useCommandKeys, useCommandTakes, useKeyMatch } from "@earendil-works/pi-roam/v1/web";
 import { KeyRules, type KeyRulesValue, NamedCommandScope } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { ANNA, Clear, COMMANDS, NewTerminal, SaveAll, Send } from "./plugins/commands-probe/commands.ts";
 
-let page: PageStandIns | undefined;
+let page: ComponentPage | undefined;
 
 /** The rules the test's facet contributes, which a case changes. */
 let rules: Writable<KeyRulesValue> | undefined;
 
-afterEach(async () => {
-	const errors = page?.errors ?? [];
-	await page?.close(context);
-	page = undefined;
-	assert.deepEqual(errors, [], "the page reported nothing");
-});
+afterEach(() => assert.deepEqual(page?.errors ?? [], [], "the page reported nothing"));
 
 /** The probe's commands declared, Anna's changes as the rules (changed through `rules`). */
 const facet = defineFacet((host, self) => {
@@ -37,8 +32,8 @@ const facet = defineFacet((host, self) => {
 });
 
 /** A page on a Mac (`apple`) or elsewhere, with the facet. */
-async function opened(apple: boolean): Promise<PageStandIns> {
-	page = await pageStandIns({ facets: [{ name: "keys", facet }] }, context);
+async function opened(apple: boolean): Promise<ComponentPage> {
+	page = await componentPage({ builtIns: [], facets: [{ name: "keys", facet }] });
 	Object.defineProperty(navigator, "platform", { value: apple ? "MacIntel" : "Win32", configurable: true });
 	return page;
 }

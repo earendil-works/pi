@@ -10,9 +10,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { startTransition, useLayoutEffect, useMemo, useRef } from "react";
 import { flushSync } from "react-dom";
@@ -102,17 +100,13 @@ const failures = () =>
 	Array.from(document.querySelectorAll<HTMLElement>("[data-failed]"), (failed) => failed.dataset.failed);
 
 describe("the list of what sources report", () => {
-	let page: PageStandIns | undefined;
+	let page: ComponentPage | undefined;
 
 	afterEach(async () => {
 		const opened = page;
 		page = undefined;
 		if (opened === undefined) return;
-		try {
-			assert.deepEqual(opened.errors, []);
-		} finally {
-			await opened.close(context);
-		}
+		assert.deepEqual(opened.errors, []);
 	});
 
 	/** Draws the list for `query` over `groups` (again: with these now); answers once their sources have reporters. */
@@ -121,7 +115,7 @@ describe("the list of what sources report", () => {
 		groups: readonly ListGroup<ListSource, string>[],
 		reporters: Reporters,
 	): Promise<void> {
-		page ??= await pageStandIns({ as: { person: ids.person("anna"), name: "Anna" } }, context);
+		page ??= await componentPage({ builtIns: [] });
 		page.render(<Listed groups={groups} query={query} reporters={reporters} />);
 		await waitFor(() =>
 			assert.ok(
