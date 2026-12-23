@@ -1,6 +1,6 @@
 // The Files pane's tree on a desktop (`files-tree.tsx`, `folders.ts`, `uploads.ts`) in a browser on the real server: a
 // file dropped on a folder's row lands in that folder, its card under the folder (which opens) until it landed; a
-// failed upload says why and Retry sends it again. A folder's next page at its More row is `pane-stand-ins.test.tsx`'s
+// failed upload says why and Retry sends it again. A folder's next page at its More row is `pane.component.test.tsx`'s
 // (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

@@ -44,6 +44,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	createContext,
+	Fragment,
 	type ReactNode,
 	type RefObject,
 	use,
@@ -68,6 +69,12 @@ import {
 } from "./menu-parts.tsx";
 import { messages } from "./messages.ts";
 import { MenuInput, type MenuInputValue, MenuQuery } from "./own.web.ts";
+
+/**
+ * The keyboard handling of a phone drawer with fields; none on Android (ERNDL-1987, until Base UI 1.10): the page resizes
+ * with the keyboard there, which the provider misses, so it refocused a held field and closed its Paste menu.
+ */
+const DrawerKeyboard = /Android/.test(navigator.userAgent) ? Fragment : Drawer.VirtualKeyboardProvider;
 
 /**
  * A page in the menu's stack: the root page, or one a handler answered or a control opened, with its title (its chip;
@@ -248,7 +255,7 @@ function Popup(props: {
 		// inside the drawer so there is only one focus trap, backdrop and dismissal.
 		return (
 			<Drawer.Root open onOpenChange={onOpenChange}>
-				<Drawer.VirtualKeyboardProvider>
+				<DrawerKeyboard>
 					<Drawer.Portal>
 						<Drawer.Backdrop />
 						<Drawer.Viewport className={styles.viewport}>
@@ -268,7 +275,7 @@ function Popup(props: {
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>
-				</Drawer.VirtualKeyboardProvider>
+				</DrawerKeyboard>
 			</Drawer.Root>
 		);
 	}

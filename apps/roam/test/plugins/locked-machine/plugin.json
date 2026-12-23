@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-locked-machine",
+	"version": "0.0.0",
+	"title": "Locked machine",
+	"description": "A test plugin of Pi Roam's suite: locked machine."
+}

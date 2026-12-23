@@ -1,7 +1,7 @@
 // The folder and file pickers (`picker.tsx`, ERNDL-1438) in a browser on a real server, through the picker probe (a
 // form's caller of the `FolderPicker` and `FilePicker` tokens): on a phone the folder picker's sheet lists only folders
 // and picks the folder shown, its Use visible; a person without Use on the machine there is refused in the picker.
-// Every other rule of the pickers runs on page stand-ins over a machine's tree (`picker-stand-ins.test.tsx`).
+// Every other rule of the pickers runs in component tests over a machine's tree (`picker.component.test.tsx`).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -160,7 +160,7 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 	});
 
 	// The phone's run: the picker's sheet and its Use visible on a phone (the desktop's and every other rule of the
-	// pickers are `picker-stand-ins.test.tsx`'s, ERNDL-1768).
+	// pickers are `picker.component.test.tsx`'s, ERNDL-1768).
 	for (const viewport of [PHONE]) {
 		const form = "phone";
 		it(`the folder picker lists only folders and picks the folder shown (${form})`, async () => {

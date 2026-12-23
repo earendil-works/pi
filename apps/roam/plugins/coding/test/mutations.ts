@@ -32,7 +32,7 @@ const FRAME_STAND_INS = [`${C}/test/session-frame.component.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
-const STRIP_STAND_INS = [`${C}/test/session-strip.stand-ins.test.tsx`];
+const STRIP_COMPONENT = [`${C}/test/session-strip.component.test.tsx`];
 const PINNED = [`${C}/test/rail-pinned.test.tsx`];
 const RAIL = [`${C}/test/rail-view.component.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
@@ -347,7 +347,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/add-view.tsx`,
 		find: 'return menu.filter((entry) => entry.tabs === "each" || !open.has(entry.part));',
 		replace: "return menu;",
-		tests: STRIP_STAND_INS,
+		tests: STRIP_COMPONENT,
 		fails: "an entry with one tab is offered only while it isn't open",
 	},
 	{
@@ -420,7 +420,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const between = narrow && focused !== TRANSCRIPT && view !== undefined;",
 		replace: "const between = false;",
-		tests: STRIP_STAND_INS,
+		tests: STRIP_COMPONENT,
 		fails: "a view to another: a replace",
 	},
 	{
@@ -428,7 +428,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-frame.tsx`,
 		find: "if (denied) remove();",
 		replace: "if (false) remove();",
-		tests: [`${C}/test/session-area.stand-ins.test.tsx`],
+		tests: [`${C}/test/session-area.component.test.tsx`],
 		fails: "the stored area dropped",
 	},
 	{
@@ -660,7 +660,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const to = narrow ? (closed.grid.recent[0] ?? TRANSCRIPT) : closed.focus;",
 		replace: "const to = narrow ? TRANSCRIPT : closed.focus;",
-		tests: [`${C}/test/back-stack.stand-ins.test.tsx`],
+		tests: [`${C}/test/back-stack.component.test.tsx`],
 		fails: "the plan again, not Chat",
 	},
 	{
@@ -955,7 +955,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-things.tsx`,
 		find: 'if (target.kind === "thing" && side !== undefined) side.open(target.thing);',
 		replace: 'if (target.kind === "thing" && side !== undefined) return;',
-		tests: [`${C}/test/open-area.stand-ins.test.tsx`],
+		tests: [`${C}/test/open-area.component.test.tsx`],
 		fails: "opened in the placed frame",
 	},
 	{

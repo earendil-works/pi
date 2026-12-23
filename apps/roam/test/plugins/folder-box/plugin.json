@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-folder-box",
+	"version": "0.0.0",
+	"title": "Folder box",
+	"description": "Two machines for tests of location choices: one with a home of its own, one offline."
+}

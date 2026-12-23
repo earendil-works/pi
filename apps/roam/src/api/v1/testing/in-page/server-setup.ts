@@ -7,8 +7,12 @@ import type { TestServerOptions } from "../test-server.ts";
 
 /** What a module named so answers for one server (its export `server`, called anew for each). */
 export type ComponentServer = {
-	/** What the server starts with (`testServer`'s options): a supervisor, recorded bases, a shared plugin root. */
-	readonly options?: Omit<TestServerOptions, "facets" | "admin" | "dataDir">;
+	/**
+	 * What the server starts with (`testServer`'s options): a supervisor, recorded bases, a shared plugin root. A
+	 * `dataDir` of its own holds what counts from its start (`pi.json`): a new folder at each call, one per server, which
+	 * `close` removes; a `reset` leaves its `pi.json` as it was at the start.
+	 */
+	readonly options?: Omit<TestServerOptions, "facets" | "admin">;
 	/**
 	 * The device policy it starts under, each file's content by its name (`pi.json`): what counts only at a start. One a
 	 * case writes while it runs is `policyFolder`'s.

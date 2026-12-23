@@ -3297,7 +3297,7 @@ const OPEN: readonly Mutation[] = [
 		file: "plugins/coding/shown-things.ts",
 		find: "side.open(value.thing, { focus: false })",
 		replace: "side.open(value.thing)",
-		tests: ["plugins/coding/test/open-area.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/open-area.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1314: a running script's calls are told though the transcript never saw them run",
@@ -7948,8 +7948,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: "\t\t\t<EditWhereItLives\n\t\t\t\tfrom={row.from}\n",
 		replace: "\t\t\t<EditWhereItLives\n\t\t\t\tkey={String(hide === undefined)}\n\t\t\t\tfrom={row.from}\n",
-		tests: ["plugins/coding/test/back-stack.stand-ins.test.tsx"],
-		fails: "the link's click landed",
+		tests: ["plugins/coding/test/back-stack.component.test.tsx"],
+		fails: "the link keeps its element",
 	},
 	{
 		rule: "a route over an erased shape (a registration's, or one of two shapes) sends no value",
@@ -10006,14 +10006,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/coding/session-elevated.tsx",
 		find: "\tif (rows.length === 0 && !open) return null;\n",
 		replace: "",
-		tests: ["plugins/coding/test/session-elevated.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/session-elevated.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1551: the dock's Take back all takes back every one the reader shares at",
 		file: "plugins/coding/session-elevated.tsx",
 		find: "onChoose={() => back(mine)}",
 		replace: "onChoose={() => back(mine.slice(0, 1))}",
-		tests: ["plugins/coding/test/session-elevated.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/session-elevated.component.test.tsx"],
 		fails: "both taken back",
 	},
 	{
@@ -10066,7 +10066,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/coding/session-elevated.tsx",
 		find: "\tconst action = useAction(access);\n",
 		replace: "\tconst action = useAction();\n",
-		tests: ["plugins/coding/test/session-elevated.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/session-elevated.component.test.tsx"],
 		fails: "the action keeps its access across an apply",
 	},
 	{
