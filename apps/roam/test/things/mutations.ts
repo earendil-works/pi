@@ -2567,7 +2567,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "editable && row.rowHere ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,",
 		replace: "editable ? { workspace, thing: thing ?? NO_THING, party: row.partyKey } : undefined,",
-		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-menu.component.test.tsx"],
 		fails: "Use inherited needs a row here",
 	},
 	{
@@ -2591,7 +2591,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "const target = row.opens ? targetOf(row.party, workspace) : undefined;",
 		replace: "const target = targetOf(row.party, workspace);",
-		tests: ["plugins/things/test/share-names.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-names.component.test.tsx"],
 		fails: "a guest of one thing opens no page",
 	},
 	{
@@ -2599,7 +2599,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: 'const offered = row.party.kind === "agent" ? roles.agents : roles.people;',
 		replace: "const offered = roles.people;",
-		tests: ["plugins/things/test/share-names.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-names.component.test.tsx"],
 		fails: "the agents' Operator offered",
 	},
 	{
@@ -2623,7 +2623,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: "{warns ? (",
 		replace: "{false ? (",
-		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-adding.component.test.tsx"],
 		fails: "shows the session privacy notice",
 	},
 	{
@@ -2647,7 +2647,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: "disabled={privacyUnknown}",
 		replace: "disabled={false}",
-		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-adding.component.test.tsx"],
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
@@ -2655,7 +2655,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: "{warns ? (",
 		replace: '{warns && privacy.kind !== "loading" ? (',
-		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-adding.component.test.tsx"],
 		fails: "unknown Private: warned, Add waits",
 	},
 	{
@@ -2663,7 +2663,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/add-people.tsx",
 		find: "const warns = session !== undefined && !(info?.present === true && info.private);",
 		replace: "const warns = session !== undefined;",
-		tests: ["plugins/things/test/share-adding.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-adding.component.test.tsx"],
 		fails: "no Private warning for a session Private already",
 	},
 	{
@@ -2679,7 +2679,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "const line = from === undefined ? role : `",
 		replace: "const line = true ? role : `",
-		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-menu.component.test.tsx"],
 		fails: "Owner · from Global",
 	},
 	{
@@ -2719,8 +2719,8 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/invite-dialog.tsx",
 		find: "share === undefined ? undefined : { workspace, agentsOn: Machine.name },",
 		replace: "undefined,",
-		tests: ["plugins/things/test/invite-machines.stand-ins.test.tsx"],
-		fails: "This session's agent works on: Box, This device",
+		tests: ["plugins/things/test/invite-machines.component.test.tsx"],
+		fails: "This session's agent works on: Box and This device",
 	},
 	{
 		rule: "ERNDL-1503 step 3: the agents' machines are those they have a tick on",
@@ -2735,7 +2735,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "const editable = share !== undefined && !row.owner;",
 		replace: "const editable = share !== undefined;",
-		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-menu.component.test.tsx"],
 		fails: 'no [data-things-party-role="',
 	},
 	{
@@ -9999,7 +9999,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: "return <>{row.elevation === null ? line : `",
 		replace: "return <>{line}</>;",
-		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-menu.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1551: the dock shows no button while the agents hold no elevation",
@@ -10043,7 +10043,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/share-why.tsx",
 		find: '\tconst line = row.set === row.role ? said : t("whyLimited", said, t(RUNG_WORD[row.role]));\n\tconst words',
 		replace: "\tconst line = said;\n\tconst words",
-		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-menu.component.test.tsx"],
 		fails: "limited to the cap",
 	},
 	{
@@ -10051,7 +10051,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/share-rows.tsx",
 		find: 'const removal = !editable || elevated ? undefined : row.from === null ? "remove" : "notHere";',
 		replace: 'const removal = !editable ? undefined : row.from === null ? "remove" : "notHere";',
-		tests: ["plugins/things/test/share-menu.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/share-menu.component.test.tsx"],
 		fails: "no removal while it decides",
 	},
 	{

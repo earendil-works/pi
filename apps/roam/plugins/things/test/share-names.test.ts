@@ -2,7 +2,7 @@
 // both widths: a party no page of here admits has no Open in its sheet (a guest of one thing) and a link's newcomer to
 // one thing is a row that opens nothing, while a person the reader may see through a group opens from both; a party's
 // sheet offers a plugin role only once a kind here offers it, live. On page stand-ins
-// (`share-names.stand-ins.test.tsx`): the desktop's run of a party that opens nothing, and an agents' plugin role on an
+// (`share-names.component.test.tsx`): the desktop's run of a party that opens nothing, and an agents' plugin role on an
 // agents' row only. Adding people and invite targets: `share-adding.test.ts`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
@@ -28,7 +28,7 @@ for (const [form, viewport] of [
 	["phone", PHONE],
 ] as const) {
 	describe(`Share's parties (${form})`, { skip: BROWSER_SKIP }, () => {
-		// The desktop's run: `share-names.stand-ins.test.tsx`.
+		// The desktop's run: `share-names.component.test.tsx`.
 		if (viewport.phone)
 			it("opens nothing for a party no page of here admits: a guest of one thing, a link's newcomer to one thing (Astra 7)", async () => {
 				const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });

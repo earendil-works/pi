@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-people-role",
+	"version": "0.0.0",
+	"title": "People role",
+	"description": "A test plugin of Pi Roam's suite: people role."
+}

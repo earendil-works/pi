@@ -1,6 +1,8 @@
-// What the people pages' component tests do to a case's server beside its things: a person's sign-ins, and a group a
-// plugin's roster syncs.
+// What the people pages' component tests do to a case's server beside its things: a person's sign-ins, a group a
+// plugin's roster syncs, and a link of before secrets were kept.
 
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { BACKGROUND_CONTEXT as context, type GroupId, type PersonId } from "@earendil-works/pi-roam/v1";
 import { People } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -13,6 +15,20 @@ export async function signedIn(person: PersonId, name: string, label: string): P
 		const signIns = await ctx.get(SignIns, {});
 		await signIns.issue({ person, name, provider: "test", subject: person, label, kind: "browser" }, ctx);
 	}, context);
+}
+
+/** Clears the kept secret of invite link `invite`, as a link's made before secrets were kept is: no API leaves one so. */
+export async function forgetSecret(invite: string): Promise<void> {
+	const db = new DatabaseSync(join(caseServer().dataDir, "server", "store.sqlite"));
+	try {
+		db.exec("PRAGMA busy_timeout = 5000");
+		const { changes } = db
+			.prepare('UPDATE "pi.things.store:pi.things.invites" SET "secret" = \'\' WHERE "invite" = ?')
+			.run(invite);
+		if (changes !== 1) throw new Error(`forgetSecret: ${changes} links are ${invite}`);
+	} finally {
+		db.close();
+	}
 }
 
 /** The roster probe's roster (`test/plugins/roster-probe`). */
