@@ -62,6 +62,8 @@ async function authorizationServer(t: { after(fn: () => unknown): void }) {
 	const challenges = new Map<string, string>();
 	const accessTokens = new Set<string>();
 	const refreshTokens = new Set<string>();
+	/** The secret token requests must carry (`undefined`: any client). */
+	let clientSecret: string | undefined;
 	let issued = 0;
 	const issue = () => {
 		issued++;
@@ -85,7 +87,7 @@ async function authorizationServer(t: { after(fn: () => unknown): void }) {
 					registration_endpoint: `${origin}/register`,
 					response_types_supported: ["code"],
 					code_challenge_methods_supported: ["S256"],
-					token_endpoint_auth_methods_supported: ["none"],
+					token_endpoint_auth_methods_supported: [clientSecret === undefined ? "none" : "client_secret_post"],
 				});
 			case "/register": {
 				const metadata = JSON.parse(body) as Record<string, unknown>;
@@ -104,6 +106,8 @@ async function authorizationServer(t: { after(fn: () => unknown): void }) {
 			case "/token": {
 				const params = new URLSearchParams(body);
 				grants.push(params.get("grant_type") ?? "");
+				if (clientSecret !== undefined && params.get("client_secret") !== clientSecret)
+					return json(response, 401, { error: "invalid_client" });
 				if (params.get("grant_type") === "authorization_code") {
 					const code = params.get("code") ?? "";
 					const verifier = createHash("sha256")
@@ -155,6 +159,10 @@ async function authorizationServer(t: { after(fn: () => unknown): void }) {
 		grants,
 		/** Revokes every access token issued so far (refresh tokens stay valid). */
 		expireAccessTokens: () => accessTokens.clear(),
+		/** Token requests must carry `secret` from now, as a pre-registered confidential client's. */
+		requireSecret: (secret: string) => {
+			clientSecret = secret;
+		},
 	};
 }
 
@@ -179,11 +187,15 @@ async function redirectOf(url: string): Promise<URL> {
 async function signInHost(
 	t: { after(fn: () => unknown): void },
 	oauth: Awaited<ReturnType<typeof authorizationServer>>,
+	client?: { readonly clientId: string; readonly clientSecret: string },
 ) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "p2-mcp-sign-in-")));
 	const dataDir = join(root, "data");
 	mkdirSync(dataDir);
-	writeFileSync(join(dataDir, "mcp.json"), JSON.stringify({ mcpServers: { docs: { url: oauth.url } } }));
+	writeFileSync(
+		join(dataDir, "mcp.json"),
+		JSON.stringify({ mcpServers: { docs: { url: oauth.url, ...(client === undefined ? {} : { oauth: client }) } } }),
+	);
 	const fixture = await testHost({
 		facets: [mcpServerFacet(150, () => UNUSED)],
 		stubs: [
@@ -379,6 +391,30 @@ test("refused tokens refresh without a browser; signing out forgets them and wai
 	assert.notEqual(docs(owner.instances.value)?.status, "connected", "signed out instances reconnect at once");
 	await until(owner.instances, (list) => docs(list)?.status === "sign-in");
 	assert.doesNotMatch(readFileSync(join(host.dataDir, "mcp-auth.json"), "utf8"), /access-/);
+});
+
+test("a configured client the server rejects waits for a sign-in instead of retrying, and one connects again", async (t) => {
+	const oauth = await authorizationServer(t);
+	oauth.requireSecret("old");
+	const host = await signInHost(t, oauth, { clientId: "own", clientSecret: "old" });
+	const owner = await host.owner();
+	const waiting = docs(await until(owner.instances, (list) => docs(list)?.status === "sign-in"));
+	const start = await owner.signIn({ server: "docs" }, TEST);
+	await fetch(await redirectOf(start.kind === "redirect" ? start.url : ""));
+	await until(owner.instances, (list) => docs(list)?.status === "connected");
+	oauth.requireSecret("rotated");
+	oauth.expireAccessTokens();
+	await owner.restart({ instance: waiting!.id }, TEST);
+	const refused = docs(
+		await until(owner.instances, (list) => ["sign-in", "failed"].includes(docs(list)?.status ?? "")),
+	);
+	// `failed` would try again after the backoff; `sign-in` starts no timer.
+	assert.equal(refused?.status, "sign-in");
+	assert.match(refused?.error ?? "", /check its client ID and secret, or sign in again/);
+	assert.deepEqual(oauth.grants, ["authorization_code", "refresh_token"], "asked once");
+	oauth.requireSecret("old");
+	assert.deepEqual(await owner.signIn({ server: "docs" }, TEST), { kind: "authorized" }, "the tokens were kept");
+	await until(owner.instances, (list) => docs(list)?.status === "connected");
 });
 
 test("guests and anonymous visitors get no sign-in route; unknown servers fail", async (t) => {

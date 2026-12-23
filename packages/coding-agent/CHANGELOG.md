@@ -8,6 +8,8 @@
 
 ### Fixed
 
+- Fixed a wrong or replaced `oauth.clientSecret` (or `clientId`) of an MCP server deleting its sign-in: the connection now fails saying to check the client ID and secret or to sign in again, and connects again once they are right. `/mcp` offers Sign in for a failed OAuth server, also when the client is refused during a tool call
+- Fixed signing in to an MCP server failing when the authorization server refuses to refresh the stored tokens first, instead of opening the browser
 - Fixed the `bash` tool's timeout message for a shell that had already exited counting the shell's run time from after the setup that follows `spawn()` instead of from when `spawn()` returned, so slow setup made a shell that ran `sleep 0.2` report "exited with code 3 after 0 seconds" ([#11613](https://github.com/earendil-works/pi/issues/11613))
 
 ## [1.11.0] - 2026-12-21

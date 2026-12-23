@@ -15,7 +15,7 @@ import {
 	timedFetch,
 } from "./client-settings.ts";
 import { parseWwwAuthenticate } from "./discovery.ts";
-import { McpOAuthAuthorizationRequiredError } from "./errors.ts";
+import { McpOAuthAuthorizationRequiredError, OAuthError } from "./errors.ts";
 import { authorizeMcp, type OAuthFlowResult } from "./flow.ts";
 import type { McpOAuthState } from "./provider.ts";
 import type { OAuthChallenge } from "./types.ts";
@@ -26,13 +26,18 @@ export interface McpAuthProvider extends AuthProvider {
 	settled(): Promise<void>;
 }
 
+/** OAuth error codes of a server that may answer otherwise the next time. */
+const TRANSIENT: ReadonlySet<string> = new Set(["server_error", "temporarily_unavailable", "slow_down"]);
+
 /** Access tokens this close to expiry are refreshed before they are sent. */
 const REFRESH_SKEW_MS = 30_000;
 
 /**
  * Auth provider for MCP connections: sends the stored access token and refreshes it when it is about
  * to expire or after a 401. Throws `McpOAuthAuthorizationRequiredError` when the user has to sign in,
- * including when the server asks for more scope (`insufficient_scope`). `onChallenge` receives the
+ * including when the server asks for more scope (`insufficient_scope`). A server rejecting a pre-registered
+ * client (`settings.clientId`) fails the request with `OAuthClientRejectedError` instead, the tokens kept: once
+ * the settings are right, they refresh again. `onChallenge` receives the
  * server's `WWW-Authenticate` challenge so sign-in can use its resource metadata URL and scope.
  * `settings` is only called when a refresh is needed, so a secret that fails to resolve fails the
  * refresh instead of the whole connection setup.
@@ -90,8 +95,11 @@ export function createMcpAuthProvider(
 			const token = state?.tokens?.access_token;
 			const expired = state?.tokensExpireAt !== undefined && state.tokensExpireAt - REFRESH_SKEW_MS <= Date.now();
 			if (!expired || !state?.tokens?.refresh_token) return token;
-			// Failures fall through: the request goes out with the old token and a 401 decides what happens.
-			await refresh(token).catch(() => undefined);
+			// Failures fall through: the request goes out with the old token and a 401 decides what happens. Not a
+			// refusal by the authorization server: the 401 would only ask it the same again.
+			await refresh(token).catch((error: unknown) => {
+				if (error instanceof OAuthError && !TRANSIENT.has(error.code)) throw error;
+			});
 			return (await store.load())?.tokens?.access_token;
 		},
 		onUnauthorized: async (context) => {

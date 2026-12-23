@@ -56,6 +56,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 	readonly clientMetadataDocument?: (
 		metadata: AuthorizationServerMetadata | undefined,
 	) => OAuthClientMetadataDocument | undefined;
+	readonly preRegisteredClient: boolean;
 	private serverUrl: string;
 	private configuredClient: OAuthClientInformationMixed | undefined;
 	private store: McpOAuthStateStore;
@@ -77,6 +78,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
 		this.configuredClient = options.clientId
 			? { client_id: options.clientId, ...(options.clientSecret ? { client_secret: options.clientSecret } : {}) }
 			: undefined;
+		this.preRegisteredClient = this.configuredClient !== undefined;
 		this.store = options.store ?? new MemoryOAuthStateStore();
 		this.onRedirect = options.onRedirect;
 	}

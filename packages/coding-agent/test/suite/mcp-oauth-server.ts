@@ -17,11 +17,12 @@ function json(response: ServerResponse, status: number, body: unknown, headers: 
  * `iss` is sent as the `iss` parameter of authorization responses (RFC 9207). `issParameter` advertises
  * that parameter and sends the server's issuer. `cimd` advertises Client ID Metadata Documents.
  * `redirectPath` replaces the path of the redirect URI, like a mixed-up authorization server.
- * The MCP endpoint assigns a session, so closing a connection sends a DELETE. Paths added to `stall`
+ * `clientSecret` is the secret of a pre-registered client, required at every token request; `setClientSecret`
+ * replaces it. The MCP endpoint assigns a session, so closing a connection sends a DELETE. Paths added to `stall`
  * accept requests and never answer them, like an unresponsive server.
  */
 export async function startOAuthMcpServer(
-	options: { iss?: string; issParameter?: boolean; cimd?: boolean; redirectPath?: string } = {},
+	options: { iss?: string; issParameter?: boolean; cimd?: boolean; redirectPath?: string; clientSecret?: string } = {},
 ) {
 	const log: string[] = [];
 	const registrations: Record<string, unknown>[] = [];
@@ -33,6 +34,7 @@ export async function startOAuthMcpServer(
 	const validTokens = new Set<string>();
 	const refreshTokens = new Set<string>();
 	const challenges = new Map<string, string>();
+	let clientSecret = options.clientSecret;
 	let issued = 0;
 	let origin = "";
 
@@ -102,7 +104,7 @@ export async function startOAuthMcpServer(
 					registration_endpoint: `${origin}/register`,
 					response_types_supported: ["code"],
 					code_challenge_methods_supported: ["S256"],
-					token_endpoint_auth_methods_supported: ["none"],
+					token_endpoint_auth_methods_supported: [clientSecret === undefined ? "none" : "client_secret_post"],
 					...(options.cimd ? { client_id_metadata_document_supported: true } : {}),
 					...(options.issParameter ? { authorization_response_iss_parameter_supported: true } : {}),
 				});
@@ -128,6 +130,8 @@ export async function startOAuthMcpServer(
 			case "/token": {
 				const params = new URLSearchParams(await readBody(request));
 				tokenRequests.push(params);
+				if (clientSecret !== undefined && params.get("client_secret") !== clientSecret)
+					return json(response, 401, { error: "invalid_client", error_description: "wrong secret" });
 				if (params.get("grant_type") === "authorization_code") {
 					const challenge = challenges.get(params.get("code") ?? "");
 					const verifier = createHash("sha256")
@@ -166,6 +170,9 @@ export async function startOAuthMcpServer(
 		authorizations,
 		/** Parameters of token requests. */
 		tokenRequests,
+		setClientSecret: (secret: string) => {
+			clientSecret = secret;
+		},
 		/** Access tokens of session DELETE requests. */
 		deletes,
 		stall,

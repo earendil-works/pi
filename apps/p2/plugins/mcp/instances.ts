@@ -12,7 +12,7 @@ import {
 	StdioTransport,
 	type Tool,
 } from "@earendil-works/pi-mcp";
-import { McpOAuthAuthorizationRequiredError } from "@earendil-works/pi-mcp/oauth";
+import { McpOAuthAuthorizationRequiredError, OAuthClientRejectedError } from "@earendil-works/pi-mcp/oauth";
 import { PluginError } from "@p2/app/v1";
 import { type Instance, type McpTool, signInLink } from "./contract.ts";
 import { type ConnectEnv, EnvConnections } from "./environments.ts";
@@ -167,6 +167,11 @@ type Failure = { readonly message: string; readonly stderr?: string };
 /** The status message of an instance waiting for a sign-in. */
 const SIGN_IN_NEEDED: Failure = { message: "This server needs a sign-in" };
 
+/** Why an instance waits for a sign-in after `error`: the client rejected says so, in pi-mcp's own words. */
+function signInFailure(error: unknown): Failure {
+	return error instanceof OAuthClientRejectedError ? { message: error.message } : SIGN_IN_NEEDED;
+}
+
 /** One instance: its connection state, and its status, failure and tools as listed. */
 class Connection {
 	readonly #spec: InstanceSpec;
@@ -252,7 +257,7 @@ class Connection {
 			// A restart meanwhile (a sign-in that just finished) decides on its own.
 			if (!this.#needsSignIn(error) || this.#state !== state) throw error;
 			void this.#stop();
-			this.#show("sign-in", SIGN_IN_NEEDED);
+			this.#show("sign-in", signInFailure(error));
 			throw signInNeeded();
 		}
 	}
@@ -338,7 +343,7 @@ class Connection {
 	#failed(error: unknown, transport: McpTransport | undefined): void {
 		if (this.#needsSignIn(error)) {
 			this.#state = { kind: "idle" };
-			this.#show("sign-in", SIGN_IN_NEEDED);
+			this.#show("sign-in", signInFailure(error));
 			return;
 		}
 		if (error instanceof DaemonTooOldError) {
@@ -350,13 +355,18 @@ class Connection {
 		this.#wait();
 	}
 
-	/** Whether `error` means the user has to sign in: an OAuth server refusing the request with the tokens it has. */
+	/**
+	 * Whether `error` means the user has to act before a retry can work: an OAuth server refusing the request with the
+	 * tokens it has, or the configured client (`oauth.clientId`), which a corrected `mcp.json` or a new sign-in settles.
+	 */
 	#needsSignIn(error: unknown): boolean {
 		const { connect } = this.#spec;
 		return (
 			connect.kind === "http" &&
 			connect.oauth !== undefined &&
-			(error instanceof McpAuthRequiredError || error instanceof McpOAuthAuthorizationRequiredError)
+			(error instanceof McpAuthRequiredError ||
+				error instanceof McpOAuthAuthorizationRequiredError ||
+				error instanceof OAuthClientRejectedError)
 		);
 	}
 
