@@ -90,7 +90,8 @@ let t: TestServer;
 let h: TestHarness;
 
 before(async () => {
-	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
+	// The agent reads restartNeeded through the tool: compare the base files behind that answer.
+	t = await testServer({ plugins: [TEST_MODEL_PROVIDER], bases: "recorded" }, context);
 	h = await testHarness(t, { plugins: [CONTROL] }, context);
 });
 

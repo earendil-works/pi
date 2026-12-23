@@ -877,7 +877,7 @@ describe("the apply", () => {
 	// An apply first waits for the bases' records (the first one starts them); its caller leaving ends
 	// that wait, and the next apply records and answers.
 	it("waits for the bases' records first, a wait its caller's context ends; the next apply answers", async (t) => {
-		const running = await testServer({ leaveOut: onlyBuiltIns() }, context);
+		const running = await testServer({ leaveOut: onlyBuiltIns(), bases: "recorded" }, context);
 		t.after(() => running.close(context));
 		const leaving = new AbortController();
 		leaving.abort(new Error("the caller left"));

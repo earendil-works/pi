@@ -6,6 +6,9 @@
 
 import { HostExports } from "@earendil-works/chord/plugins";
 import { PLUGIN_HOSTS } from "../../../install.ts";
+import { SERVER_MODULES } from "../../../server.ts";
+import { WORKER_MODULES } from "../../../worker.ts";
 
-/** The host packages' names, read once in this test process. */
-export const HOST_EXPORTS = new HostExports(PLUGIN_HOSTS);
+// Like the server's NAMED_MODULES: Node already loaded these modules. Only the page needs a separate build to
+// read its names, since its packages resolve with browser conditions.
+export const HOST_EXPORTS = new HostExports(PLUGIN_HOSTS, { ...SERVER_MODULES, ...WORKER_MODULES });

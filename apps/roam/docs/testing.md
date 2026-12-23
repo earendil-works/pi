@@ -85,7 +85,9 @@ file except for slow cases and grouped stand-ins. What it does:
   file it read holds the bytes it read; a copy of a plugin builds every time, and so does a test plugin a test server
   loads (it finds them through a root of links it makes per server); `pluginFacet` and `testPlugin` take a test plugin
   from the cache. Its contract is the build memo's: a test never edits the checkout. A file run outside the runner builds its own
-  facets.
+  facets. As on a running Pi, the builds check Node imports against the names of the modules the server and worker
+  loaded (`SERVER_MODULES`, `WORKER_MODULES`), without bundling those modules to read their names. The page resolves
+  packages differently: Chord reads the page's names with browser conditions.
 - **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
   new folder under the user's cache folder (`~/.cache/pi-roam-tests/`, `~/Library/Caches/pi-roam-tests/`,
   `%LOCALAPPDATA%\pi-roam-tests\`), removed when the runner exits; a run killed hard leaves it for the next run's start
@@ -132,6 +134,10 @@ file except for slow cases and grouped stand-ins. What it does:
   cache in this run's temporary folder (`PI_ROAM_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
   tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
   stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
+- **Compiled server facets.** In a checkout, `testServer` without a `dataDir` shares Chord's `CodeCache` across
+  the run, including through `restart`. It keeps V8 code by plugin, facet and source digest, never the evaluated
+  plugin, its objects or its store. Every worker still uses its Pi's own `cacheDir/v8`. For tests of the cache itself
+  (misses, eviction, permissions), pass a fresh `dataDir` so the server keeps its own too (`test/server-code.test.ts`).
 - **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group with
   `--test --test-isolation=none`. Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
   folder). With Node's default process isolation, force exit can drop the last events on the pipe from the child
@@ -217,10 +223,15 @@ copy's would reach no importer, and the first apply would build every plugin aga
 list counts as changed). A plugin left out with `leaveOut` doesn't run or ask for discovery, but its contract is still
 a file of the root: editing it or changing its directory's listing marks its importers.
 
-**The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
-process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets use the run's facet cache. `starting` shares both caches.
-The contract: a test process never edits the checkout (a test edits a copy). The harness checks it at the process's
+**The page base kept per run**: the first `testServer` in a process keeps its page base for every later one
+(Chord's `BuildMemo`); plugin facets use the run's facet cache. `starting` shares both caches. For the checkout's
+browser entry without a custom tsconfig, the first build also serves other processes of the same run. The runner's
+private temporary folder (the parent of `PI_ROAM_TEST_JOB`) holds the bundle by Node and esbuild versions, working
+directory, entry, platform, prefix and ordered resolution conditions. A new process checks the bundle's checksum
+and the bytes of every recorded input before reuse. Simultaneous first builds can each publish a complete bundle;
+a missing, damaged or stale one means a fresh build. Never keep this folder across runs, including in CI.
+
+The contract: a run never edits the checkout (a test edits a copy). The harness checks it at each process's
 exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
@@ -397,12 +408,14 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
   ```
 
-- **Plugin-only apply:** `bases: "installed"` skips recording and comparing base files (first apply about 0.7 s
-  instead of 2.2 s). Watching, builds and rollout still run; a restart keeps the choice. Keep the checkout's default
-  `"recorded"` for a base comparison or "restart needed". With installed bases, `await pageHtml(t.port)` before
+- **Plugin-only apply:** `testServer` and `kindE2E` default to `bases: "installed"`. They skip recording and
+  comparing base files; watching plugins, builds and rollout still run. A restart keeps the choice. For a base
+  comparison or "restart needed", pass `bases: "recorded"` in a checkout (`test/server.test.ts`). Without it,
+  reading `comparison` or `restartNeeded` on `testServer.apply`'s answer or its `record` throws: the test would
+  pass on a comparison of no files. With installed bases, `await pageHtml(t.port)` before
   editing a web-only plugin: holding the owner's Plugins view won't build it, and only a built script can be marked
   changed (`plugins/control/test/plugins-e2e.test.ts`). For startup or extra core facets `starting` (`test/support.ts`)
-  takes the same options last: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
+  takes the same options last but records by default: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
 - **Wait on the effect** (rules 2 and 3). `await e.reload("radius")` writes the edit and applies it once. Apply
   checks the saved files even if the filesystem drops the notification. Only wait for a dirty mark when testing
   the watcher itself. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
