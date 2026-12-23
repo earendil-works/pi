@@ -303,6 +303,22 @@ it("green has none of the case before", async () => {
 	policy.release();
 });
 
+it("green turns the wheel over what scrolls under the mouse", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const list = document.body.appendChild(document.createElement("div"));
+	list.style.cssText = "position: relative; inset: 2000px 0; height: 100px; width: 100px; overflow: auto";
+	list.appendChild(document.createElement("p")).style.height = "1000px";
+	const trusted: boolean[] = [];
+	list.addEventListener("wheel", (event) => trusted.push(event.isTrusted), { passive: true });
+	await assert.rejects(page.user.mouse.move(list), /<div.* is not in view/);
+	list.style.position = "fixed";
+	list.style.inset = "0 auto auto 0";
+	await page.user.mouse.move(list);
+	await page.user.mouse.wheel(300);
+	await waitFor(() => assert.equal(list.scrollTop, 300));
+	assert.deepEqual(trusted, [true]);
+});
+
 it("green presses what slides in where it comes to rest", async () => {
 	const page = await componentPage({ builtIns: [] });
 	const button = document.body.appendChild(document.createElement("button"));

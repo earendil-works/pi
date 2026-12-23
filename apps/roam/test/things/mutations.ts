@@ -1647,7 +1647,7 @@ const OWNERS: readonly Mutation[] = [
 		file: "plugins/things/person-view.tsx",
 		find: "...(row.owner\n\t\t\t? [",
 		replace: "...(false\n\t\t\t? [",
-		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/person-view.component.test.tsx"],
 		fails: '[data-things-person-mark="owner"]',
 	},
 ];
@@ -3570,23 +3570,31 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/link-rows.tsx",
 		find: "{!remove || go.length === 0 ? null : (",
 		replace: "{true ? null : (",
-		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
 		fails: "[data-things-revoke-goes]",
 	},
 	{
 		rule: "ERNDL-1607 an owner's sheet offers no removal",
 		file: "plugins/things/person-manage.tsx",
+		find: "if (row.owner || (row.roster !== undefined && !row.roster.hasDirectGrants)) return null;",
+		replace: "if (row.roster !== undefined && !row.roster.hasDirectGrants) return null;",
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
+		fails: "an owner is not removed",
+	},
+	{
+		rule: "an owner's sheet offers no End sign-ins",
+		file: "plugins/things/person-manage.tsx",
 		find: "const manage = row.owner ? undefined : people;",
 		replace: "const manage = people;",
-		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
-		fails: "an owner is not removed",
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
+		fails: "an owner's sign-ins are not ended",
 	},
 	{
 		rule: "ERNDL-1607 an owner's roles on their sheet remove nothing (no question to ask)",
 		file: "plugins/things/person-manage.tsx",
 		find: "onChoose={removable ? () => setAsking(true) : undefined}",
 		replace: "onChoose={() => setAsking(true)}",
-		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
 		fails: "an owner's roles remove nothing",
 	},
 	{
@@ -7841,7 +7849,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// answer send a follow of their own.
 		find: "\t\t\t<GroupParts group={group} workspace={workspace} />\n",
 		replace: "\t\t\t{info === undefined ? null : <GroupParts group={group} workspace={workspace} />}\n",
-		tests: ["plugins/things/test/group-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/group-view.component.test.tsx"],
 		fails: "no follow of the group's members after their first answer",
 	},
 	{
@@ -7850,7 +7858,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// The person page holds the person once for its name and details, with the details' read set.
 		find: "const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo",
 		replace: 'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\tconst value = useMemo',
-		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/person-view.component.test.tsx"],
 		// On stand-ins the details read the groups the hold no longer names, before any follow could bring them.
 		fails: "Cannot read properties of undefined (reading 'rows')",
 	},
@@ -7861,7 +7869,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// their own (the details' data stays whole, unlike the rule above).
 		find: "return shared?.person === person ? shared.hold : undefined;",
 		replace: "return undefined;",
-		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/person-view.component.test.tsx"],
 		fails: "no follow of the person's groups after their first answer",
 	},
 	{

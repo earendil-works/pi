@@ -52,10 +52,11 @@ describe("a managed thing's Settings face (phone)", () => {
 		])
 			assert.ok(absent(none), `no ${none}`);
 		assert.equal(marksNoAccess(), false, "no 'no access'");
-		// Delete works: its confirm calls the delete, and closes.
+		// Delete works: its confirm calls the delete, and its drawer closes (a phone's question is one, with no frame).
 		await page.user.click(await present("[data-things-delete]"));
-		await page.user.click(await present("[data-things-confirm-go]"));
-		await gone("[data-things-confirm-go]");
+		await present("[data-things-confirm]");
+		await page.user.click(await present("[data-things-confirm] [data-things-confirm-go]"));
+		await gone("[data-things-confirm]");
 		assert.deepEqual(
 			called(page),
 			[{ method: "removeThing", params: { workspace: page.team }, args: [{ thing: plan }] }],
@@ -136,8 +137,10 @@ describe("moving a thing from its Settings (phone)", () => {
 			),
 		);
 		await page.user.click(await present(`[data-things-move-here="${lab}"]`));
-		await page.user.click(await present("[data-things-move-confirm]"));
-		await gone(`[data-things-move="${plan}"]`);
+		await page.user.click(
+			await present(`[data-sheet-frame] [data-things-move="${plan}"] [data-things-move-confirm]`),
+		);
+		await gone("[data-sheet-frame]");
 		assert.deepEqual(
 			called(page),
 			[{ method: "moveThing", params: { workspace: lab }, args: [{ thing: plan, from: page.team }] }],
