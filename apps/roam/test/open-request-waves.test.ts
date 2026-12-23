@@ -487,7 +487,9 @@ describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, (
 describe("request waves of a switch between sessions in the coding app", { skip: BROWSER_SKIP }, () => {
 	it("a rail row to a session whose worker runs: its conversation held on the press, drawn after 1 round trip (desktop)", async () => {
 		// Its worker idles longer than the case: a switch back finds it running.
-		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/held-flood"], [], [], 5 * 60_000);
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/held-flood"], [], [], {
+			idleMs: 5 * 60_000,
+		});
 		try {
 			const b = w.page.browser;
 			await b.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });

@@ -94,6 +94,9 @@ async function describeStopped(name: string, stopped: readonly Wait[]): Promise<
 	console.error(`${name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 }
 
+/** `renewed`'s part inside `Browser`, whose fields it reads. */
+let renew: (browser: Browser, origin: string) => Promise<Browser | undefined>;
+
 /**
  * One page in a browser context of its own (cookies, storage, cache and permissions its own, as a fresh profile's)
  * and a window of its own, in the test process's Chromium.
@@ -101,9 +104,15 @@ async function describeStopped(name: string, stopped: readonly Wait[]): Promise<
 export class Browser {
 	/** The page's browser context (DevTools' `browserContextId`): a browser-wide call made for this page names it. */
 	readonly context: string;
+	/** The page's DevTools target (`targetId`). */
+	readonly target: string;
 	readonly #chromium: Chromium;
 	readonly #devtools: DevTools;
 	readonly #loaded = new Set<string>();
+	/** The origins its frames showed ("null": `about:blank`, a sandboxed frame, which store nothing). */
+	readonly #origins = new Set<string>();
+	/** Set once `renewed` gave its context to another page: that page closes it. */
+	#handedOn = false;
 	#loads = 0;
 	#touch = false;
 	/** The window's own bars around the page, measured at the start: `size` adds them to the viewport. */
@@ -120,9 +129,10 @@ export class Browser {
 	/** Why this test lets the page warn (`allowWarnings`), if it does. */
 	#warningsAllowed: string | undefined;
 
-	private constructor(chromium: Chromium, context: string, devtools: DevTools) {
+	private constructor(chromium: Chromium, context: string, target: string, devtools: DevTools) {
 		this.#chromium = chromium;
 		this.context = context;
+		this.target = target;
 		this.#devtools = devtools;
 		devtools.onEvent((message) => this.#received(message));
 	}
@@ -144,32 +154,60 @@ export class Browser {
 		}
 	}
 
+	static {
+		renew = async (browser, origin) => {
+			await stopping;
+			const chromium = browser.#chromium;
+			const alone = (await chromium.targetsOf(browser.context)).filter(({ type }) => type === "page").length === 1;
+			if (!alone || [...browser.#origins].some((each) => each !== origin && each !== "null")) {
+				await browser.close();
+				return undefined;
+			}
+			// The next page first: a context whose last window closes might go with it.
+			const next = await Browser.#pageIn(chromium, browser.context);
+			try {
+				browser.#handedOn = true;
+				browser.#devtools.close();
+				await chromium.clear(browser.context, next, origin);
+				return next;
+			} catch (error) {
+				await next.close();
+				throw error;
+			}
+		};
+	}
+
 	/** A page in a new browser context of `chromium`; the context disposed again when the page fails to start. */
 	static async #startIn(chromium: Chromium): Promise<Browser> {
-		const browserContextId = await chromium.context();
+		const context = await chromium.context();
 		try {
-			const { targetId } = (await chromium.devtools.call("Target.createTarget", {
-				url: "about:blank",
-				browserContextId,
-				newWindow: true,
-			})) as { readonly targetId: string };
-			const page = `ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`;
-			const devtools = await DevTools.open(page, fileEnd.signal);
-			const browser = new Browser(chromium, browserContextId, devtools);
-			pageSockets.set(browser, page);
-			await browser.call("Page.enable");
-			await browser.call("Runtime.enable");
-			await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
-			await browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
-			browser.#bars = await browser.evaluate<{ width: number; height: number }>(
-				"({ width: outerWidth - innerWidth, height: outerHeight - innerHeight })",
-			);
-			return browser;
+			return await Browser.#pageIn(chromium, context);
 		} catch (error) {
 			// The start's own failure is what the caller hears; a context Chromium can't dispose went with Chromium.
-			await chromium.closed(browserContextId).catch(() => {});
+			await chromium.closed(context).catch(() => {});
 			throw error;
 		}
+	}
+
+	/** A page in a new window of `chromium`'s browser context `browserContextId`. */
+	static async #pageIn(chromium: Chromium, browserContextId: string): Promise<Browser> {
+		const { targetId } = (await chromium.devtools.call("Target.createTarget", {
+			url: "about:blank",
+			browserContextId,
+			newWindow: true,
+		})) as { readonly targetId: string };
+		const page = `ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`;
+		const devtools = await DevTools.open(page, fileEnd.signal);
+		const browser = new Browser(chromium, browserContextId, targetId, devtools);
+		pageSockets.set(browser, page);
+		await browser.call("Page.enable");
+		await browser.call("Runtime.enable");
+		await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
+		await browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
+		browser.#bars = await browser.evaluate<{ width: number; height: number }>(
+			"({ width: outerWidth - innerWidth, height: outerHeight - innerHeight })",
+		);
+		return browser;
 	}
 
 	/**
@@ -421,6 +459,7 @@ export class Browser {
 	 * for the next page.
 	 */
 	async close(): Promise<void> {
+		if (this.#handedOn) return;
 		await stopping;
 		this.#devtools.close();
 		await this.#chromium.closed(this.context);
@@ -446,6 +485,8 @@ export class Browser {
 
 	/** A DevTools event of the page. */
 	#received(message: Message): void {
+		if (message.method === "Page.frameNavigated" && message.params?.frame !== undefined)
+			this.#origins.add(new URL(message.params.frame.url).origin);
 		if (message.method === "Page.lifecycleEvent" && message.params?.name === "DOMContentLoaded") {
 			this.#loads += 1;
 			if (message.params.loaderId !== undefined) this.#loaded.add(message.params.loaderId);
@@ -465,6 +506,17 @@ export class Browser {
 			this.errors.push(text);
 		}
 	}
+}
+
+/**
+ * Closes `browser`'s page and answers a new one in its browser context: a window, a document and DevTools sessions of
+ * its own, the context cleared of everything a page of `origin` leaves but what the browser keeps of its files (the
+ * HTTP cache and V8's compiled code: the point of keeping it). `undefined`, the context disposed, once a page of it
+ * showed another origin or a second page of it opened (a tab, a popup): what those stored isn't known. Internal to
+ * `/v1/testing` (`kept-servers.ts`).
+ */
+export function renewed(browser: Browser, origin: string): Promise<Browser | undefined> {
+	return renew(browser, origin);
 }
 
 /** Each browser's page target's DevTools address, for a second session on the same page (`pageSession`). */
@@ -695,6 +747,39 @@ class Chromium {
 		return browserContextId;
 	}
 
+	/**
+	 * Clears browser context `context` for its page `next`: its other page closes, then the storage of `origin` (`localStorage`, databases, its service workers and their caches), every cookie and
+	 * every permission given go. Resolves once none of its other pages and workers is left.
+	 */
+	async clear(context: string, next: Browser, origin: string): Promise<void> {
+		const others = async () => (await this.targetsOf(context)).filter(({ targetId }) => targetId !== next.target);
+		for (const { targetId, type } of await others())
+			if (type === "page") await this.devtools.call("Target.closeTarget", { targetId });
+		await waiting(
+			async () => "the closed page of a kept browser context",
+			(signal) => poll(others, (left) => left.every(({ type }) => type !== "page"), signal),
+		);
+		// Stopped, not waited out: a worker with nothing to do runs on for half a minute, its registration gone or not.
+		await next.call("ServiceWorker.enable");
+		await next.call("ServiceWorker.stopAllWorkers");
+		await next.call("ServiceWorker.disable");
+		await next.call("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+		await this.devtools.call("Storage.clearCookies", { browserContextId: context });
+		await this.devtools.call("Browser.resetPermissions", { browserContextId: context });
+		await waiting(
+			async () => "the service workers of a kept browser context",
+			(signal) => poll(others, (left) => !left.some(({ url }) => url.startsWith(origin)), signal),
+		);
+	}
+
+	/** The targets (pages, workers, Chromium's own extensions' among them) of browser context `context`. */
+	async targetsOf(context: string): Promise<readonly Target[]> {
+		const { targetInfos } = (await this.devtools.call("Target.getTargets", {})) as {
+			readonly targetInfos: readonly Target[];
+		};
+		return targetInfos.filter((each) => each.browserContextId === context);
+	}
+
 	/** Whether a page can start in it: its socket answers and its close has not begun. */
 	get usable(): boolean {
 		return this.devtools.open && this.#closing === undefined;
@@ -778,6 +863,14 @@ if (underTest) {
 	});
 }
 
+/** A DevTools target: a page, a worker. */
+type Target = {
+	readonly targetId: string;
+	readonly type: string;
+	readonly url: string;
+	readonly browserContextId?: string;
+};
+
 /** How many moves a drag or a swipe makes on its way. */
 const STEPS = 10;
 
@@ -793,6 +886,7 @@ type Message = {
 		readonly name?: string;
 		readonly type?: string;
 		readonly loaderId?: string;
+		readonly frame?: { readonly url: string };
 		readonly args?: readonly ConsoleArg[];
 		readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
 	};

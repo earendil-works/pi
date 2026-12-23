@@ -542,7 +542,9 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("keeps the chrome's statuses at the title bar's end, expanded or collapsed (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
+		const w = await codingWorld(DESKTOP, "light", "owner", [], [], [], {
+			ownServer: "the plugin is broken before the server's first page is built",
+		});
 		try {
 			const { browser, server } = w.page;
 			// A plugin whose web facet fails to build: the owner's chip says so from the page's start.

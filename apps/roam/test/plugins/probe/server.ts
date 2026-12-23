@@ -7,6 +7,7 @@
 // worker fit an image (`Probe.collectsAfterImage`), `probe.script` has it run a code-mode script (`Probe.script`),
 // `probe.late-loads` checks pi-ai's late loads here and on that worker (`late-loads.ts`), `probe.commit` commits one
 // row.
+// roam-test: keeps state (what it holds; `src/api/v1/testing/kept-servers.ts`)
 
 import {
 	and,

@@ -4,6 +4,7 @@
 // changes what it names, keeping how it was opened), ids `f1`, `f2`, ..., addresses `https://fwd--box--<id>.example`
 // (and `pub--` while public), and every follower told each change, whole; an open's answer held back after its forward
 // is stored while a test asks.
+// roam-test: keeps state (the machines' forwards; `src/api/v1/testing/kept-servers.ts`)
 
 import {
 	BACKGROUND_CONTEXT,
