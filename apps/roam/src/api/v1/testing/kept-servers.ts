@@ -37,6 +37,8 @@ export type PageServerOptions = Pick<
 > & {
 	/** Why the case has a server of its own; without it, it may get a kept one. */
 	readonly ownServer?: string | undefined;
+	/** Contexts in which the page installs its worker are kept apart from those without it. */
+	readonly serviceWorker?: boolean;
 };
 
 /** A page test's server for one case. */
@@ -62,13 +64,13 @@ const idle: KeptServer[] = [];
 
 /** A server for a page test: a kept one whose plugins are the same, proved clean, else a new one. */
 export async function leaseServer(options: PageServerOptions, context: Context): Promise<LeasedServer> {
-	const { ownServer, ...serverOptions } = options;
+	const { ownServer, serviceWorker: _serviceWorker, ...serverOptions } = options;
 	const alone = KEEPS ? (ownServer ?? oneCaseOnly(serverOptions)) : "none is kept";
 	if (alone !== undefined) {
 		note(`a server of the case's own: ${alone}`);
 		return own(serverOptions, context);
 	}
-	const key = JSON.stringify(serverOptions, Object.keys(serverOptions).sort());
+	const key = JSON.stringify(options, Object.keys(options).sort());
 	for (;;) {
 		const next = idle.findLast((each) => each.key === key);
 		if (next === undefined) break;

@@ -4,6 +4,7 @@
 // it (cancelling it still works): the list places its rows at once and asks for none. The plugin is applied three more
 // times, the page remounting at each, and every generation up to the last but one is collected (testing.md "Hot swap":
 // at most the current and the previous). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (scroll position across a live update)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

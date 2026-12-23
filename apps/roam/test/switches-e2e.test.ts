@@ -9,6 +9,7 @@
 // the server nor the page reports what other plugins contribute to its registries. Each case a server of its own: each
 // switches or restarts.
 // roam-test: heavy (launches workers and applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: service worker (loading a page after switching off a plugin)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

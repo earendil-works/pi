@@ -4,6 +4,7 @@
 // sign-out that fails (the server erring or gone) or that the server refuses (another provider's sign-in) shows the
 // chrome's words under Sign out, the page stays signed in, and a second click signs out. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (signing out, also with the server gone)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

@@ -9,6 +9,7 @@
 // read once the check answered; a query holds two spaces (a name of words completes) and words matching nothing after an
 // `@` show no list; a space typed after a mention's text makes its chip, a text naming none stays words; a refused send
 // comes back with its chips.
+// roam-test: service worker (reloading the facet with the composer open)
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";

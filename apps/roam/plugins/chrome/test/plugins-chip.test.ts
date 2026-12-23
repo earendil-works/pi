@@ -4,6 +4,7 @@
 // `pi.control.plugins`: `plugins-chip.stand-ins.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
 // live when the flag is taken; under a framing host's link base the chip's `href` is under it.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (live updates and the offline chip)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

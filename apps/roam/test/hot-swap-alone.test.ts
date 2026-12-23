@@ -5,6 +5,7 @@
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 // roam-test: parts 8 (a case per built-in plugin, 10 to 25 s each)
 // roam-test: heavy (applies with builds, once per built-in plugin: a few at once, scripts/test-plan.ts)
+// roam-test: service worker (live updates to one plugin at a time)
 
 import { readdirSync } from "node:fs";
 import { describe, it } from "node:test";

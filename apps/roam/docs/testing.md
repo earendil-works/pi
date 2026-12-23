@@ -461,6 +461,13 @@ it("…", async () => {
 	page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
 ```
 
+**The service worker is off by default.** Each new document has no `navigator.serviceWorker`, as in a web view
+without it. The page skips registering and caching another copy of its scripts and styles on every test's first visit.
+For offline use, updates, serving and caching files, or signing out, put `// roam-test: service worker (<why>)` on its
+own line after the file's head comment (`test/installable-page.test.ts`). For one case, or outside this runner, pass
+`openPage({ …, serviceWorker: "<why>" }, context)`. These pages never share a kept server or browser context with
+pages without the worker. `Browser.start()` itself is unchanged: it has service workers.
+
 What a case may count on (`src/api/v1/testing/kept-servers.ts`, `baseline.ts`, `test/kept-servers.test.ts`):
 
 - **The server is as it was right after its start.** What the case made is removed as production removes it

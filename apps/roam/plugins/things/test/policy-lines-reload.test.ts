@@ -3,6 +3,7 @@
 // owner on their Settings sees the line; an edit of the line's component applied (its element marked), the new code
 // draws it with the same words, with no error on the page or the server. Desktop. Skipped without `PI_ROAM_BROWSER_TESTS=1`
 // and `CHROMIUM_BIN`.
+// roam-test: service worker (the updated Settings script)
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";

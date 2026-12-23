@@ -8,6 +8,7 @@
 // the failure as it was and asks nothing; once it attaches, Retry asks it. A generation that reports in a layout effect
 // keeps its report (the replaced component's end clears only its own): Retry asks it. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (retrying uploads after a live update)
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";

@@ -5,6 +5,7 @@
 // lands on it (it is the chrome's Plugins app's piece, not the coding app's). Shown, an edit of its lock row applied (a
 // copy of the plugin, the row marked), the new code draws the row with the same words. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the updated policy page script)
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";

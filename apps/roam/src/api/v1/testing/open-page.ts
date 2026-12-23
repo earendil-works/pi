@@ -4,10 +4,12 @@
 // signs in as Pi Roam's page does, by a sign-in token in its `localStorage` (no cookie), so the token is a real sign-in
 // of the sign-in plugin: the page's own check (`/_pi-roam/signed-in`) and its link accept it.
 
+import { readFileSync } from "node:fs";
 import type { Context } from "@earendil-works/chord/context";
 import { type PiRoamPrincipal, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { Browser, type Viewport } from "./browser.ts";
+import { Browser, type Viewport, withoutServiceWorker } from "./browser.ts";
+import { isTestFile } from "./case-waits.ts";
 import { leaseServer } from "./kept-servers.ts";
 import type { TestServer } from "./test-server.ts";
 
@@ -37,6 +39,8 @@ export type OpenPageOptions = {
 	readonly colorScheme?: "light" | "dark";
 	/** Why this test lets the page warn (`Browser.allowWarnings`): without it, each warning is one of its errors. */
 	readonly allowWarnings?: string;
+	/** Why the case needs the service worker. Without this or the file's `// roam-test: service worker (<why>)`, the page has none. */
+	readonly serviceWorker?: string;
 	/** How long a session's worker idles before it stops itself, as `testServer` takes it. */
 	readonly idleMs?: number;
 	/** Whether the server records its base files, as `testServer` takes it: a case about an edited one ("Restart needed"). */
@@ -63,13 +67,23 @@ export type OpenedPage = {
 	close(context: Context): Promise<void>;
 };
 
+/** One page test file per process, also when the mutation runner runs the file through node:test. */
+let fileWorker: boolean | undefined;
+
 /**
  * A test server with `plugins`, a browser signed in as `as`, one page at `viewport`. Its server and browser context may
  * have served a page test of this file before, everything that case made and changed gone (`kept-servers.ts`).
  */
 export async function openPage(options: OpenPageOptions, context: Context): Promise<OpenedPage> {
+	const entry = process.argv[1];
+	fileWorker ??=
+		isTestFile() &&
+		entry !== undefined &&
+		/^\/\/ roam-test: service worker \(.+\)$/m.test(readFileSync(entry, "utf8"));
+	const serviceWorker = fileWorker || options.serviceWorker !== undefined;
 	const lease = await leaseServer(
 		{
+			serviceWorker,
 			plugins: options.plugins,
 			shipped: options.shipped,
 			leaveOut: options.leaveOut,
@@ -111,6 +125,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 			browser = await Browser.start();
 			await browser.open(document);
 		}
+		if (!serviceWorker) await withoutServiceWorker(browser);
 		await browser.size(options.viewport);
 		if (options.colorScheme !== undefined) await browser.colorScheme(options.colorScheme);
 		if (options.allowWarnings !== undefined) browser.allowWarnings(options.allowWarnings);

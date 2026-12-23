@@ -7,6 +7,7 @@
 // self-read one both within the bar (at most the current and the previous generation), waits out a reload's hand-over
 // within its bound and reports one past it, and leaves nothing behind.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (failures during live updates)
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";

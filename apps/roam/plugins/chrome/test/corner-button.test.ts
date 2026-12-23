@@ -8,6 +8,7 @@
 // side navigation's foot on a wide viewport, below the sections' rows on a phone), the page staying signed in; a
 // second click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
 // at both widths. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (signing out after a failure)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

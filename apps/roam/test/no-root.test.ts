@@ -2,6 +2,7 @@
 // plugins loaded and none fills `PageRoot` (the chrome left out, a stand-in for it failing to build, another throwing
 // at its setup), the page shows Elanor's empty state with the command line's repair, naming no plugin and never saying
 // to turn one off, instead of a blank page. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (loading a page after applying broken plugins)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

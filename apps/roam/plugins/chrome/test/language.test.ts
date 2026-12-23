@@ -1,6 +1,7 @@
 // The real personal language row, the browser's language, and updates across sign-ins. The row is in the person's own
 // modal route's Preferences section (`LANGUAGE`, over home): a pick, its menu on a desktop, its sheet of choices on a
 // phone.
+// roam-test: service worker (the page's messages across live updates)
 
 import assert from "node:assert/strict";
 import { copyFile, mkdir, rm } from "node:fs/promises";
