@@ -3,8 +3,8 @@
 // rule), "Machines N" for This device and boxes of a test machine kind at Pi, folding open in place to all of them a
 // step in (each with its kind; no sheet), a pick's ⋯ opening the thing's sheet; one group across places, with the origin
 // only on each inherited item. An override kind shows the one in effect by the one rule (`overrideStateOf`), and the one
-// living here that a manager isn't let in on beside it, marked not in effect. The fold's rules on page stand-ins:
-// `workspace-settings.stand-ins.test.tsx`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// living here that a manager isn't let in on beside it, marked not in effect. The fold's rules in a component test:
+// `workspace-settings.component.test.tsx`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

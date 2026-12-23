@@ -4,7 +4,7 @@
 // question; a thing from above with its origin whose sheet (no Settings row: the row goes there) opens it and hides it
 // here, where it stays, and Hidden here showing it again; only the nearest override showing (the desktop's run). On page
 // stand-ins (ERNDL-1768): the override's phone run (`settings-rows.component.test.tsx`), and a kind's things past one as
-// one row folding open in place, a pick its Settings face (`workspace-settings.stand-ins.test.tsx`). Skipped without
+// one row folding open in place, a pick its Settings face (`workspace-settings.component.test.tsx`). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
