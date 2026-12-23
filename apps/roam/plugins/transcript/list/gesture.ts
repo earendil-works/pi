@@ -10,8 +10,8 @@
 // than a pixel per event: a tail whose list still moved since the last event stays open. A long task on the page (an
 // earlier page's rows drawn) holds back the input and the scroll events of the gesture going on meanwhile, and a timer
 // firing right after it would take a fling still going for one that ended: a timer or a frame held back that long
-// waits again, and a tail is over only once two frames passed after it with no scroll (a frame's scroll events are
-// dispatched before its frame callbacks).
+// waits again. On a slow device every frame can be that late: after a quiet second even slow frames count. Two frames
+// without a scroll must still pass (a frame's scroll events are dispatched before its frame callbacks).
 // A finger or the mouse lifted without a scroll since it went down (a tap: on a button, on the composer, its keyboard
 // coming up next) settles at once: no momentum follows it, and the end it would hold back moves with the keyboard.
 
@@ -20,6 +20,9 @@ export const SETTLE_MS = 150;
 
 /** A tail's timer or frame this many milliseconds late was held back by a long task: it waits again. */
 const HELD_BACK_MS = 50;
+
+/** After this long without input, a scroll or movement, late frames count too. */
+const QUIET_MS = 1000;
 
 /** The page's time: its next frame (a callback run then; its cancel), and the time now in milliseconds. */
 export type GestureClock = {
@@ -104,24 +107,29 @@ export class ScrollGesture {
 		this.#down = false;
 	}
 
-	#open(): void {
+	#open(quietSince?: number): void {
 		this.#close();
-		const due = this.#clock.now() + SETTLE_MS;
-		this.#tail = { kind: "timer", timer: setTimeout(() => this.#confirm(2, due), SETTLE_MS) };
+		const now = this.#clock.now();
+		const due = now + SETTLE_MS;
+		this.#tail = { kind: "timer", timer: setTimeout(() => this.#confirm(2, due, quietSince ?? now), SETTLE_MS) };
 	}
 
 	/**
-	 * No scroll came for a while (as of `due`): over once `frames` more frames passed without one, none of them held
-	 * back, and the list stands still.
+	 * No scroll came for a while (as of `due`): over once `frames` more frames passed without one and the list
+	 * stands still. Only a retry for lateness keeps the quiet time so far.
 	 */
-	#confirm(frames: number, due: number): void {
+	#confirm(frames: number, due: number, quietSince: number): void {
 		const now = this.#clock.now();
-		if (now - due > HELD_BACK_MS || this.#moving()) {
+		if (this.#moving()) {
 			this.#open();
 			return;
 		}
+		if (now - due > HELD_BACK_MS && now - quietSince < QUIET_MS) {
+			this.#open(quietSince);
+			return;
+		}
 		if (frames > 0) {
-			this.#tail = { kind: "frames", cancel: this.#clock.frame(() => this.#confirm(frames - 1, now)) };
+			this.#tail = { kind: "frames", cancel: this.#clock.frame(() => this.#confirm(frames - 1, now, quietSince)) };
 			return;
 		}
 		this.#tail = undefined;

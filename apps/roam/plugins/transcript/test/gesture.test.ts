@@ -135,6 +135,27 @@ describe("the reader's gesture on the list", () => {
 		g.gesture.dispose();
 	});
 
+	// At 15 fps every frame looks held back, even with no scroll: the list kept a long transcript drawn forever.
+	it("settles after a quiet second even when every frame takes 67 ms", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		const g = gesture();
+		const advance = (ms: number) => {
+			g.time += ms;
+			t.mock.timers.tick(ms);
+		};
+		g.gesture.wheel();
+		while (g.time < 1000) {
+			advance(SETTLE_MS);
+			advance(67);
+			g.frame();
+		}
+		assert.equal(g.settled(), 0, "even a slow page owes a second frame");
+		advance(67);
+		g.frame();
+		assert.equal(g.settled(), 1);
+		assert.equal(g.gesture.active, false);
+	});
+
 	it("leaves no frame asked for once disposed", async () => {
 		const g = gesture();
 		g.gesture.wheel();
