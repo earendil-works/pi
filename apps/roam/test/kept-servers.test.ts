@@ -2,20 +2,21 @@
 // a case makes or changes there is gone (workspaces, sessions, things, persons, groups, roles, invites, marks, the
 // default app, what Pi opens with, its name, This device's files), and everything its page leaves in the browser context
 // (storage, cookies, databases, caches, the service worker, permissions, history, what the page emulates). A server
-// that can't be proved so is closed instead: a row nothing takes back (a preference), an owner's plugin, a file, an
-// apply, a token given out, plugins of a case's own or keeping state, a case that asked for its own server, a case that
-// failed. A browser context that showed another origin or opened a tab is not used again. And every test plugin whose
+// that can't be proved so is closed instead: a row nothing takes back (a preference), an owner's plugin, a file, a
+// database, table or folder made since, an apply, a token given out, plugins of a case's own or keeping state, a case
+// that asked for its own server, a case that failed. A browser context that showed another origin or opened a tab is not used again. And every test plugin whose
 // server facet could keep a case's state in memory says whether it does. The browser cases are skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { globSync, readFileSync } from "node:fs";
-import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context, type ViewId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
@@ -148,6 +149,7 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			localStorage.setItem("leaked", "1");
 			sessionStorage.setItem("leaked", "1");
 			document.cookie = "leaked=1";
+			document.cookie = "leaked-below=1; path=/_pi-roam";
 			await new Promise((resolve, reject) => {
 				const opening = indexedDB.open("leaked");
 				opening.onsuccess = () => resolve(opening.result.close());
@@ -155,6 +157,14 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			});
 			await caches.open("leaked");
 		})()`);
+		/** Every cookie of the context, whatever its path: the page's scripts see those of theirs alone. */
+		const cookies = async (on: OpenedPage) => {
+			const all = (await on.browser.call("Network.getAllCookies")) as {
+				readonly cookies: readonly { readonly name: string }[];
+			};
+			return all.cookies.map(({ name }) => name).sort();
+		};
+		assert.deepEqual(await cookies(first), ["leaked", "leaked-below"]);
 		const permission = `navigator.permissions.query({ name: "geolocation" }).then(({ state }) => state)`;
 		const { context: browserContext } = browser;
 		await browser.call("Browser.grantPermissions", {
@@ -168,6 +178,7 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 		const second = await opened();
 		assert.equal(second.server.port, server.port, "the same server");
 		assert.equal(second.browser.context, browserContext, "the same browser context");
+		assert.deepEqual(await cookies(second), []);
 		assert.deepEqual(
 			await second.browser.evaluate(`(async () => ({
 				local: Object.keys(localStorage).length,
@@ -215,6 +226,19 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			),
 		"writes an owner's plugin": async ({ server }) =>
 			writeFile(await pluginFile(server.userRoot, "late", "server.ts"), "export default () => {};"),
+		"makes a database beside the Pi's": ({ server }) => {
+			const made = new DatabaseSync(join(server.dataDir, "server", "late.sqlite"));
+			made.exec("CREATE TABLE late (a)");
+			made.close();
+			return Promise.resolve();
+		},
+		"makes a table in the Pi's store": ({ server }) => {
+			const store = new DatabaseSync(join(server.dataDir, "server", "store.sqlite"));
+			store.exec("CREATE TABLE late (a)");
+			store.close();
+			return Promise.resolve();
+		},
+		"makes a folder in the Pi's data": ({ server }) => mkdir(join(server.dataDir, "late")),
 		"writes the Pi's config": ({ server }) => writeFile(join(server.dataDir, "pi.json"), "{}"),
 		applies: ({ server }) => server.apply(context),
 		"gives out a token": async ({ server, as }) => server.token(as),

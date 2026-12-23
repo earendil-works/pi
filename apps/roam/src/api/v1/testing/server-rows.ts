@@ -26,11 +26,23 @@ export class ServerRows {
 	readonly #tables: readonly Compared[];
 	/** The databases that are Chord stores: their jobs. */
 	readonly #stores: readonly Compared[];
+	/** Every database, by its two schemas. */
+	readonly #schemas: readonly Compared[];
 
-	private constructor(db: DatabaseSync, tables: readonly Compared[], stores: readonly Compared[]) {
+	/** The databases' files, by name: one made since is a file of the case's (`baseline.ts`). */
+	readonly files: readonly string[];
+
+	private constructor(
+		db: DatabaseSync,
+		files: readonly string[],
+		tables: readonly Compared[],
+		schemas: readonly Compared[],
+	) {
 		this.#db = db;
+		this.files = files;
 		this.#tables = tables;
-		this.#stores = stores;
+		this.#schemas = schemas;
+		this.#stores = schemas.filter(({ now }) => namesOf(db, now).includes("chord_documents"));
 	}
 
 	/** Copies the databases of the server on `dataDir` into `copies` (a new folder): the baseline. */
@@ -47,11 +59,11 @@ export class ServerRows {
 				db.prepare(`ATTACH DATABASE ? AS ${was}`).run(join(copies, name));
 				return { name, now, was };
 			});
-			const isStore = ({ now }: Compared) => namesOf(db, now).includes("chord_documents");
 			return new ServerRows(
 				db,
+				files,
 				schemas.flatMap(({ now, was }) => tablesOf(db, now, was)),
-				schemas.filter(isStore),
+				schemas,
 			);
 		} catch (error) {
 			db.close();
@@ -89,16 +101,27 @@ export class ServerRows {
 
 	/** Every table that isn't as it was, with how many rows it has over and how many it lacks; empty: all are. */
 	differing(): readonly string[] {
-		return this.#tables.flatMap(({ name, now, was }) => {
+		const made = this.#schemas.flatMap(({ now, was }) => {
+			const before = new Set(namesOf(this.#db, was));
+			return namesOf(this.#db, now)
+				.filter((name) => !before.has(name))
+				.map((name) => `a new table ${name}`);
+		});
+		const changed = this.#tables.flatMap(({ name, now, was }) => {
 			const count = (rows: string, without: string) =>
 				(
 					this.#db
 						.prepare(`SELECT count(*) AS rows FROM (SELECT * FROM ${rows} EXCEPT SELECT * FROM ${without})`)
 						.get() as { readonly rows: number }
 				).rows;
-			const [over, lacking] = [count(now, was), count(was, now)];
+			const total = (rows: string) =>
+				(this.#db.prepare(`SELECT count(*) AS rows FROM ${rows}`).get() as { readonly rows: number }).rows;
+			// The totals too: a row twice there is one to `EXCEPT`.
+			const lacking = count(was, now);
+			const over = Math.max(count(now, was), total(now) - total(was));
 			return over + lacking === 0 ? [] : [`${name} (+${over} -${lacking})`];
 		});
+		return [...made, ...changed];
 	}
 
 	close(): void {
