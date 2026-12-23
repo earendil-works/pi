@@ -91,8 +91,8 @@ file except for slow cases and grouped stand-ins. What it does:
 - **The page stand-ins grouped:** the other `*.test.tsx` files are packed into a few groups, each one process
   (`scripts/stand-in-group.ts`, a suite per file), so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
-- **Component tests grouped:** the `*.test.tsx` files that import `/v1/testing/component` ("Component tests in a
-  browser") are browser files: skipped without browser tests asked for, counted against the browser limit. Those with the
+- **Component tests grouped:** the `*.test.tsx` files that import `/v1/testing/component`, themselves or by a helper
+  ("Component tests in a browser") are browser files: skipped without browser tests asked for, counted against the browser limit. Those with the
   same test plugins share a process (`scripts/component-group.ts`), so the bundle, the Chromium and the server start
   once. A process costs about 20 CPU-seconds and 10 s before its first case, a case 0.25 and 0.4 s: 25 files with 175
   cases took 43 CPU-seconds and 74 s in one process, 83 and 33 in three, 131 and 25 in five. So a group runs for about
@@ -605,8 +605,9 @@ afterEach(() => n.close());
 
 ## Component tests in a browser
 
-A `.tsx` test file that imports `/v1/testing/component` runs in a page of a real Chromium on a real test server: its
-bodies, hooks and assertions run in the page itself, beside the component. From a plugin's folder:
+A `.tsx` test file that imports `/v1/testing/component`, or a helper under a `test` folder that does, runs in a page of a
+real Chromium on a real test server: its bodies, hooks and assertions run in the page itself, beside the component. From a
+plugin's folder:
 
 `node --import @earendil-works/pi-roam/v1/testing/register --test test/counter-view.tsx`
 

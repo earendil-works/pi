@@ -4,7 +4,7 @@
 // only (a plugin package is `type: module`); CommonJS TypeScript fails in Node's CJS loader whatever a hook answers, so
 // it is left to Node, as everything outside node_modules is.
 //
-// A component test file (a `.tsx` importing `/v1/testing/component`) runs in a page of a browser: loaded here, it is
+// A component test file (a `.tsx` importing `/v1/testing/component`, or a helper that does) runs in a page of a browser: loaded here, it is
 // the call that bundles it, opens the page and registers its cases with this process's `node:test`
 // (`testing/in-page/run-in-page.ts`). It exports no names.
 
@@ -18,7 +18,7 @@ registerHooks({
 	load: (url, context, next) => {
 		if (!url.startsWith("file:")) return next(url, context);
 		const path = fileURLToPath(url);
-		if (path.endsWith(".tsx") && isComponentTest(readFileSync(path, "utf8"))) {
+		if (isComponentTest(path)) {
 			const source = `import { runInPage } from ${JSON.stringify(RUN_IN_PAGE)};\nawait runInPage([${JSON.stringify(path)}]);\n`;
 			return { format: "module", source, shortCircuit: true };
 		}

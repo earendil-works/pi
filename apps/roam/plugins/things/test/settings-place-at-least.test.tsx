@@ -10,13 +10,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ids, Place } from "@earendil-works/pi-roam/v1/testing";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { waitFor } from "@testing-library/dom";
 import { GuardKind } from "../../../test/plugins/guard-probe/contract.ts";
-import probeWeb from "../../../test/plugins/things-probe/web.tsx";
-import { ProbeRoot } from "./things-page.tsx";
+import { absent, gone, present, thingsPage } from "./things-page.tsx";
 
 /** Which guard a case has: one from Pi (hidden at Team or not), or one of Team's own. */
 type One = "above" | "hidden" | "here";
@@ -24,51 +19,20 @@ type One = "above" | "hidden" | "here";
 /** The reader at Team: an Editor (lacking the guard's Admin there) or an Admin. */
 type Standing = "editor" | "admin";
 
-const BY = { kind: "plugin", plugin: ids.plugin("pi.testing") } as const;
-
 /**
- * The probe `probe` at Team, its thing the case's guard where `ofGuard`: one guard at a time, so Settings lists it as a
- * row of its own, not a group of two; the reader at Team at `standing`, Viewer at Pi, Editor at Other beside Team.
+ * The probe `probe` at Team, with one guard, so Settings lists it as a row of its own, not a group of two; the reader at
+ * Team at `standing`, Viewer at Pi, Editor at Other beside Team.
  */
-async function opened(probe: string, one: One, standing: Standing) {
-	let guard!: ThingId;
-	let other!: WorkspaceId;
-	const page = await componentPage({
-		as: standing,
-		builtIns: ["things"],
-		facets: [{ name: "things-probe", facet: probeWeb }],
-		address: async ({ pi, team, person }, things) => {
-			const reader = { kind: "person", person } as const;
-			const workspace = one === "here" ? team : pi;
-			const name = one === "here" ? "Here" : "Above";
-			guard = await things.make({ kind: GuardKind.name, workspace, name, input: {}, by: BY });
-			if (one === "hidden")
-				await things.setSwitch({ workspace: team, item: { kind: "thing", thing: guard }, shown: false });
-			other = await things.makeWorkspace({ kind: Place.name, workspace: pi, name: "Other", input: {}, by: BY });
-			await things.setRole({ workspace: pi, party: reader, role: "viewer", source: BY, by: BY });
-			await things.setRole({ workspace: other, party: reader, role: "editor", source: BY, by: BY });
-			return `/w/${team}?${new URLSearchParams({ probe, w: team, t: guard })}`;
-		},
+const opened = (probe: string, one: One, standing: Standing) =>
+	thingsPage({ as: standing }, async ({ pi, team, things, thing, place, role }) => {
+		const guard = await thing(GuardKind, one === "here" ? "Here" : "Above", one === "here" ? team : pi);
+		if (one === "hidden")
+			await things.setSwitch({ workspace: team, item: { kind: "thing", thing: guard }, shown: false });
+		const other = await place("Other", pi);
+		await role(pi, "viewer");
+		await role(other, "editor");
+		return { probe, params: { t: guard }, guard, other };
 	});
-	page.render(<ProbeRoot />);
-	await page.loaded();
-	return { page, guard, other };
-}
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
-}
-
-/** Whether `selector` finds nothing now. */
-const absent = (selector: string) => document.querySelector(selector) === null;
-
-/** Waits until `selector` finds nothing. */
-const gone = (selector: string) => waitFor(() => assert.ok(absent(selector), `${selector} gone`));
 
 describe("a kind asking Admin at a place, on its Settings (`placeAtLeast`)", () => {
 	it("offers an Editor no Delete on one living here, an Admin one", async () => {

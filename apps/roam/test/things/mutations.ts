@@ -1951,7 +1951,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: "onChoose={\n\t\t\t\t\t\t\t\t\trename === undefined\n\t\t\t\t\t\t\t\t\t\t? undefined\n\t\t\t\t\t\t\t\t\t\t: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))\n\t\t\t\t\t\t\t\t}",
 		replace: "onChoose={(next) => action.overlap((ctx) => rename!.setOpensWith({ opensWith: next }, ctx))}",
-		tests: ["plugins/things/test/settings-manage.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-manage.component.test.tsx"],
 		fails: "Opens with is words alone without Rename",
 	},
 	{
@@ -2245,14 +2245,14 @@ const REVIEW_1503: readonly Mutation[] = [
 		file: "plugins/things/thing-row-sheet.tsx",
 		find: 'text: overrides ? hiddenLine : t("hideNote", from)',
 		replace: 'text: t("hideNote", from)',
-		tests: ["plugins/things/test/thing-row-sheet.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/thing-row-sheet.component.test.tsx"],
 	},
 	{
 		rule: "things-decisions 235: a shown override thing's own face has the Hide switch beside Override here",
 		file: "plugins/things/thing-settings.tsx",
 		find: "{hide === undefined ? (",
 		replace: "{hide === undefined || overrideLine ? (",
-		tests: ["plugins/things/test/thing-row-sheet.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/thing-row-sheet.component.test.tsx"],
 	},
 	{
 		rule: "things-decisions 235: a Hide holder has a bare row with Hide of a shown override thing",
@@ -3593,7 +3593,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "src/things/thing-page.ts",
 		find: "useHeld<typeof Workspace, R>(Workspace, workspace === undefined ? undefined : { workspace }, read);",
 		replace: 'useHeld<typeof Workspace, R>(Workspace, { workspace: workspace ?? ("" as WorkspaceId) }, read);',
-		tests: ["plugins/things/test/settings-manage.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-manage.component.test.tsx"],
 		fails: '{"workspace":""}',
 	},
 	{
@@ -3616,7 +3616,7 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/row-actions.ts",
 		find: "remove: here && !row.fixed && row.kept === null && move && row.places,",
 		replace: "remove: here && row.kept === null && move && row.places,",
-		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-fixed.component.test.tsx"],
 		fails: "[data-things-row-delete]",
 	},
 ];
@@ -8026,14 +8026,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-row-sheet.tsx",
 		find: "const line = pages.get(info.kind)?.value.fixedLine;",
 		replace: "const line = undefined;",
-		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-fixed.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1249: workspacePage keeps the kind's fixed things' line",
 		file: "src/things/thing-page.ts",
 		find: "\t\t...(fixedLine === undefined ? {} : { fixedLine }),\n",
 		replace: "",
-		tests: ["plugins/things/test/settings-fixed.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-fixed.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1249 r1: every fixed kind's registration is read with its input's check, before the first `making`",

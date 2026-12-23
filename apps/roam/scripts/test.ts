@@ -313,7 +313,7 @@ function secondsOf(unit: string): number {
 	const recorded = timings[file]?.seconds;
 	if (recorded !== undefined) return recorded;
 	const source = readFileSync(join(ROAM, file), "utf8");
-	if (isComponentTest(source)) return estimated(source, "component");
+	if (isComponentTest(join(ROAM, file))) return estimated(source, "component");
 	return estimated(source, process.env.PI_ROAM_BROWSER_TESTS === "1" && isBrowserFile(source) ? "browser" : "plain");
 }
 
@@ -365,7 +365,7 @@ function selectFiles(): {
 	slowFiles: string[];
 	heavyFiles: string[];
 } {
-	const component = (file: string) => file.endsWith(".tsx") && isComponentTest(readFileSync(fullPath(file), "utf8"));
+	const component = (file: string) => isComponentTest(fullPath(file));
 	// A stand-in file is named with its `./`, in the timings too.
 	const nameOf = (file: string) => {
 		const path = relative(ROAM, fullPath(file));

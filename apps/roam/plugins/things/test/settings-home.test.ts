@@ -16,7 +16,7 @@ import { inPi } from "./share-page.ts";
 /** The link. */
 const LINK = "[data-things-where-it-lives]";
 
-// The desktop's runs; the phone's are on page stand-ins (`settings-home.stand-ins.test.tsx`, ERNDL-1768).
+// The desktop's runs; the phone's are on page stand-ins (`settings-home.component.test.tsx`, ERNDL-1768).
 for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 	describe(`Edit where it lives (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("opens a thing from above's Settings face where it lives in one push; Back returns", async () => {

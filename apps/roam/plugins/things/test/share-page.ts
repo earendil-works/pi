@@ -3,10 +3,14 @@
 // row's words, its Why line), a `PickRow`'s pick, a workspace's Settings face and a rename in place, and whether the
 // page fits a phone's width.
 
-import type { Party, PersonId, ThingOrWorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { Party, ThingOrWorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { PageWorld } from "@earendil-works/pi-roam/v1/testing";
 import type { Paged } from "../../../test/page-tools.ts";
 import { press } from "../../../test/page-tools.ts";
+import { sheetOf } from "./share-selectors.ts";
+
+export * from "./share-selectors.ts";
+
 /** `party`'s role rows, each as `<where> <role>` (`team`, `pi`, `thing`, else the id). */
 export async function rows(w: PageWorld, party: Party, names: Readonly<Record<string, string>> = {}): Promise<string> {
 	return w.store(async (store, ctx) => {
@@ -18,16 +22,6 @@ export async function rows(w: PageWorld, party: Party, names: Readonly<Record<st
 			.join(", ");
 	});
 }
-
-/** A person's party. */
-export const person = (id: PersonId) => ({ kind: "person", person: id }) as const;
-
-/** The selector of party `key`'s row in the Share of `target`. */
-export const rowOf = (target: string, key: string) =>
-	`[data-things-share="${target}"] [data-things-share-row="${key}"]`;
-
-/** The selector of party `key`'s sheet (`PartySheet`: a small modal on a desktop, a bottom sheet on a phone). */
-export const sheetOf = (key: string) => `[data-things-party-sheet="${key}"]`;
 
 /** Opens party `key`'s sheet from its row (Share's one list, scrolled to it) and waits until it has finished appearing. */
 export async function openParty(w: PageWorld, key: string): Promise<void> {
@@ -90,9 +84,6 @@ export async function makeLink(w: PageWorld): Promise<string> {
 	const url = await w.page.browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
 	return url.slice(url.indexOf("#") + 1);
 }
-
-/** A workspace's Settings face, drawn. */
-export const FACE = "[data-things-workspace-settings]";
 
 /** Gives the page's person Editor in Pi too (Team's parent). */
 export const inPi = (w: PageWorld) => w.role(w.party, "editor", { workspace: w.pi });

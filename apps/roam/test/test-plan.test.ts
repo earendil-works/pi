@@ -16,6 +16,7 @@ import {
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, it } from "node:test";
@@ -38,7 +39,7 @@ import {
 	TEST_FILES,
 	unitsOf,
 } from "../scripts/test-plan.ts";
-import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
+import { importsPage, isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { inParts, inThisPart } from "./test-part.ts";
 
 const GIB = 1024 ** 3;
@@ -143,8 +144,29 @@ describe("the component tests' jobs", () => {
 			`import { componentPage } from '${api}'`,
 			`import "${api}";`,
 		])
-			assert.equal(isComponentTest(line), true, line);
-		assert.equal(isComponentTest('import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";'), false);
+			assert.equal(importsPage(line), true, line);
+		assert.equal(importsPage('import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";'), false);
+	});
+
+	it("are of a file whose helper under a test folder opens the page, never of one whose subject would", async () => {
+		const folder = await mkdtemp(join(tmpdir(), "component-file-"));
+		try {
+			await mkdir(join(folder, "test"));
+			const write = (name: string, source: string) => writeFile(join(folder, name), source);
+			await write("test/page.tsx", 'import "@earendil-works/pi-roam/v1/testing/component";');
+			await write("test/again.ts", 'export * from "./page.tsx";\nimport "./by-helper.test.tsx";');
+			await write("test/by-helper.test.tsx", 'import { opened } from "./again.ts";');
+			await write("view.tsx", 'import "@earendil-works/pi-roam/v1/testing/component";');
+			await write("test/plain.test.tsx", 'import "../view.tsx";\nimport "./gone.ts";');
+			await write("test/server.test.ts", 'import "./page.tsx";');
+			const found = (name: string) => isComponentTest(join(folder, "test", name));
+			assert.deepEqual(
+				[found("by-helper.test.tsx"), found("plain.test.tsx"), found("server.test.ts")],
+				[true, false, false],
+			);
+		} finally {
+			await rm(folder, { recursive: true, force: true });
+		}
 	});
 
 	it("hold every file once, those of the same plugins side by side, each job about as long as another", () => {
