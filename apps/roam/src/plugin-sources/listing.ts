@@ -14,8 +14,8 @@ import { parseSource, sourceLabel, symlinkName } from "./source.ts";
  * failed (`failed`, in memory: a later attempt for the same inputs waits for Retry, changed inputs or the next start),
  * its copy's Pi Roam peer range not met by this Pi Roam (`needs_pi_roam`, with the Pi Roam that runs), or a folder
  * source whose dependencies changed (`deps_changed`: the author runs `npm install` in its folder, then Applies, which
- * accepts that install once npm's lockfile shows it; `next: "restart"` once an Apply found a `chord.external` package
- * there installed at another version than this server loaded, which only a restart loads anew).
+ * accepts that install once npm's lockfiles show it; `next: "restart"` where its install top lists `chord.external`
+ * packages, which only a restart of Pi loads anew).
  */
 export type ListedState =
 	| { readonly kind: "ready" }

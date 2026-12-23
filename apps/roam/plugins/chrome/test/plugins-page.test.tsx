@@ -21,10 +21,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type ApplyRecord,
 	allow,
 	constant,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	epochOf,
 	type PageError,
 	type PluginMarks,
 	type PluginOrigin,
@@ -193,6 +195,7 @@ describe("the owner's Plugins page", () => {
 	const marks = standInValue<PluginMarks>(MARKS);
 	const policy = standInValue<PluginsPolicy>(NO_POLICY);
 	const supervised = standInValue<boolean>(false);
+	const lastApply = standInValue<ApplyRecord | null>(null);
 	// What an Apply would take, as the server counts it (`toApplyOf`): MARKS' one change.
 	const toApply = standInValue<number>(1);
 	// What the view's reads answer, per case; each read recorded as `<method> <Chord name> <what>`.
@@ -221,6 +224,7 @@ describe("the owner's Plugins page", () => {
 		marks.set(MARKS);
 		policy.set(NO_POLICY);
 		supervised.set(false);
+		lastApply.set(null);
 		toApply.set(1);
 		reads = [];
 		details = async () => NO_DETAILS;
@@ -250,7 +254,7 @@ describe("the owner's Plugins page", () => {
 							pageErrors: pageErrors.list(self, "page-errors").value,
 							marks: marks.watch(self),
 							toApply: toApply.watch(self),
-							lastApply: constant(null),
+							lastApply: lastApply.watch(self),
 							supervised: supervised.watch(self),
 							policy: policy.watch(self),
 							apply: async () => ({ seq: 1 }),
@@ -828,6 +832,38 @@ describe("the owner's Plugins page", () => {
 		toApply.set(0);
 		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-apply]") === null, "no Apply"));
 	});
+	it("says in the last apply's sheet which installs it left: waiting for npm install, needing a restart of Pi", async () => {
+		const page = await open();
+		lastApply.set({
+			seq: 7,
+			appliedAt: epochOf(Date.UTC(2026, 11, 23)),
+			steps: [],
+			stopped: null,
+			restartNeeded: [],
+			comparison: { kind: "compared" },
+			installs: {
+				waiting: [ids.pluginPath("ana/one"), ids.pluginPath("ana/two")],
+				restart: [ids.pluginPath("native")],
+			},
+		});
+		const row = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-chrome-plugins-last-apply]");
+			assert.ok(found !== null);
+			return found;
+		});
+		await page.user.click(row);
+		await waitFor(() =>
+			assert.deepEqual(
+				[
+					document.querySelector("[data-chrome-plugins-installs-waiting]")?.textContent,
+					document.querySelector("[data-chrome-plugins-installs-restart]")?.textContent,
+				],
+				["Waiting for npm install: ana/one, ana/two", "Needs a restart of Pi: native"],
+			),
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("says the owner's folders aren't loaded, and the device policy's file that says so", async () => {
 		policy.set({ ownFolder: { on: false, origin: "/etc/pi/pi.json" }, change: { kind: "same" } });
 		const page = await open();

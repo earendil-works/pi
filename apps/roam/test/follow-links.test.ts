@@ -1,5 +1,5 @@
 // The page's one listener for links (`src/api/v1/web/links.ts`), in Chromium (only when asked: `PI_ROAM_BROWSER_TESTS=1`
-// with `CHROMIUM_BIN`), on the base probe's links (`test/plugins/base-probe/`, `?probe=links`) under the framing host
+// with `CHROMIUM_BIN`), on the navigation probe's links (`test/plugins/navigation-probe/`, `?probe=links`) under the framing host
 // stand-in's link base (`test/plugins/framing-host`). A plain click on a link to an address of the page's own moves the
 // page in place (no load): one on the page's origin, one under the link base (its address the base stripped), Enter on
 // a focused link, a click dispatched by script (never asked whether it is trusted), a link targeting `_SELF`, a menu's
@@ -80,7 +80,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 	beforeEach(async () => {
 		page = await openPage(
 			{
-				plugins: ["test/plugins/base-probe", "test/plugins/framing-host"],
+				plugins: ["test/plugins/navigation-probe", "test/plugins/framing-host"],
 				leaveOut: ["chrome"],
 				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
@@ -124,7 +124,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 			{ prevented: true, at: "/?plain=1", document: "first" },
 			"a plain click moves the page in place",
 		);
-		await page.browser.wait(`document.querySelector('[data-base-probe="home"]') !== null`);
+		await page.browser.wait(`document.querySelector('[data-navigation-probe="home"]') !== null`);
 		assertClean(page);
 	});
 
@@ -214,7 +214,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-link="modal-route"]`);
 			assert.deepEqual(
 				await clicked(),
-				{ prevented: true, at: `${at}&modal=roam-test-base-probe.probe`, document: "first" },
+				{ prevented: true, at: `${at}&modal=roam-test-navigation-probe.probe`, document: "first" },
 				at,
 			);
 			assert.deepEqual(await page.browser.evaluate("window.__navs"), ["push"], `${at}: a step`);

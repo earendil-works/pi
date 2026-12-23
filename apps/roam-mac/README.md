@@ -892,6 +892,14 @@ The tests never register a login item: PiKit's run the table and the model on st
 (`-askToKeepPiRunning NO`, the arguments domain), and the one UI test that answers it answers Stop (a Debug build stops
 no Pi) and puts back the user defaults it wrote.
 
+## This Mac's pi-env
+
+Radius reaches this Mac through `pi-env agent`, a LaunchAgent that `pi-env install` writes, starts and removes. With
+the app installed, launchd starts the app's executable with `--pi-env-agent` and the agent's command, which it execs
+before anything of the app runs (`PiEnvAgent.swift`): macOS then counts the agent as the app, with the app's
+permissions. Info.plist's `PiEnvAgent` tells pi-env that an app can do this. The app does nothing else about the agent
+(`packages/env/docs/agent.md`, "Services").
+
 ## History: Back, Forward and Home
 
 The bar's first item, after the window buttons and before Home and the switcher, is Back and Forward, as Finder's and

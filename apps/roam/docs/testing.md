@@ -45,7 +45,7 @@ file except for slow cases and grouped stand-ins. What it does:
   `npm run test:timings` records a run's into it.
 - **Shards:** `--shard <i>/<n>` runs the i-th of n parts of the files, each file in one part, the parts about as long:
   one run over n machines (GitHub's runners).
-- **On GitHub** (`.github/workflows/pi-roam-tests.yml`) the suite runs over 12 shards with browser tests, in the runners'
+- **On GitHub** (`.github/workflows/pi-roam-tests.yml`) the suite runs over 24 shards with browser tests, in the runners'
   own Chrome. `test/timings.github.json` spreads the shards evenly; `scripts/github-timings.ts` rewrites it from a run's
   logs when they drift apart (its head says how).
 - **The pi-env daemon** is put in place before the run where the checkout has none (a fresh worktree): a kept build of
@@ -248,6 +248,8 @@ private temporary folder (the parent of `PI_ROAM_TEST_JOB`) holds the bundle by 
 directory, entry, platform, prefix and ordered resolution conditions. A new process checks the bundle's checksum
 and the bytes of every recorded input before reuse. Simultaneous first builds can each publish a complete bundle;
 a missing, damaged or stale one means a fresh build. Never keep this folder across runs, including in CI.
+
+Guarded checkout servers also share successful browser host export lists in this folder by checkout path, Node and esbuild versions, platform, conditions and specifier. These lists have a checksum but no input hashes: keep the checkout and dependencies unchanged for the run. Copies, hot swaps and the host packages probe read their own names.
 
 The contract: a run never edits the checkout (a test edits a copy). For a fresh `testServer` with the checkout's
 own plugins and no recorded bases, Chord lists the built-in root once instead of watching it at every start.

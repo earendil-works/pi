@@ -66,8 +66,8 @@ const PLUGIN_STATES = [
 
 /**
  * A plugin's state on the owner's Plugins page, the first that applies: needs install (`next`: what takes it, Apply
- * once its author ran `npm install`, or a restart for a `chord.external` package installed at another version than
- * this server loaded, `PluginMarks.restart`); failed now on a running host
+ * once its author ran `npm install`, or a restart of Pi where its install top lists `chord.external` packages,
+ * `PluginMarks.restart`); failed now on a running host
  * (`changedSince` when it is also changed since: a failed build Chord keeps dirty is never shown as merely changed);
  * changed; loaded.
  */
@@ -275,8 +275,8 @@ export type SourceListing = Static<typeof SourceListing>;
  * but not on disk yet (`pending`: a link that failed to change, a change Windows makes at the next start); its last
  * attempt failed; its folder gone; refused by device policy; its copy asking for another Pi Roam version
  * (`needs_pi_roam`: the range it asks for, and the version that runs); a folder source whose dependencies changed (run
- * npm install there, then Apply, which accepts that install once npm's lockfile shows it; `next: "restart"` once an
- * Apply found a `chord.external` package there installed at another version than the server loaded).
+ * npm install there, then Apply, which accepts that install once npm's lockfiles show it; `next: "restart"` where its
+ * install top lists `chord.external` packages, which only a restart of Pi loads).
  */
 export const SourceState = union([
 	obj({ kind: lit("ready") }),

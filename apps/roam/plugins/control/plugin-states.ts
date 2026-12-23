@@ -6,8 +6,8 @@
 // change still owes its removal, off when that switch is off, on but not running everywhere yet while a change still
 // owes its start or a published repository it belongs to (by its Chord name's prefix) is still owed.
 // Otherwise a plugin fails now only while a running host reports it (a host that stopped reports nothing); failed wins
-// over changed. "Restart needed" means base files changed, or an install only a restart loads (a `chord.external`
-// package installed at another version than this server loaded: the marks' `restart`), which an Apply doesn't take.
+// over changed. "Restart needed" means base files changed, or an install only a restart loads (its install top lists
+// `chord.external` packages: the marks' `restart`), which an Apply doesn't take.
 
 import {
 	type HostFailures,

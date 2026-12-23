@@ -32,7 +32,14 @@ import {
 	withContextValue,
 	withoutAbortSignal,
 } from "@earendil-works/chord/context";
-import type { AppliedChanges, Built, BuiltFacet, RolloutHost, RolloutStep } from "@earendil-works/chord/plugins";
+import {
+	type AppliedChanges,
+	type Built,
+	buildFailure,
+	type PluginScript,
+	type RolloutHost,
+	type RolloutStep,
+} from "@earendil-works/chord/plugins";
 import {
 	type AppliedHost,
 	type ApplyRecord,
@@ -44,6 +51,7 @@ import {
 	type PluginPath,
 } from "@earendil-works/pi-roam/v1";
 import type { ApplyResult } from "@earendil-works/pi-roam/v1/server";
+import type { InstallsLeft } from "./accepted-installs.ts";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
 import { type Delivery, deliveryOf } from "./delivery.ts";
@@ -55,7 +63,7 @@ import { TARGETED_APPLY } from "./selection-hook.ts";
 
 /** What the apply path works with. */
 export type ApplyingOptions = {
-	readonly plugins: Pick<ObservedPlugins, "apply" | "applyOnly" | "changedBaseNow">;
+	readonly plugins: Pick<ObservedPlugins, "apply" | "applyOnly" | "changedBaseNow" | "current">;
 	readonly bases: Bases;
 	/**
 	 * The rollout's steps, in order: the server's, the runner's (the running workers), the page's publish; made for each
@@ -73,10 +81,10 @@ export type ApplyingOptions = {
 	prepare(context: Context): Promise<void>;
 	/**
 	 * What runs before Apply builds, after `prepare`, never before a targeted apply (it would publish what is outside its
-	 * scope): the installs the folder plugins' authors ran accepted (`AcceptedInstalls.accept`); a rejection stops the
-	 * apply with its reason.
+	 * scope): the installs the folder plugins' authors ran accepted (`acceptInstalls`), answering those it left, which
+	 * the record keeps; a rejection stops the apply with its reason.
 	 */
-	acceptInstalls(context: Context): Promise<void>;
+	acceptInstalls(context: Context): Promise<InstallsLeft>;
 	/**
 	 * Told once per rollout what it delivered, each step read from what it shipped, the one reading of its outcome: the
 	 * applied record takes it.
@@ -180,11 +188,12 @@ export class Applying {
 			this.#waiting = undefined;
 		};
 		waits("reading the config files");
+		let installs: InstallsLeft | undefined;
 		try {
 			await this.#options.prepare(requester);
 			if (scope === undefined) {
 				waits("accepting installs");
-				await this.#options.acceptInstalls(requester);
+				installs = await this.#options.acceptInstalls(requester);
 			}
 		} catch (error) {
 			done();
@@ -253,8 +262,19 @@ export class Applying {
 		const recorded = (async () => {
 			try {
 				waits("building");
+				// A kind without a set yet gets its first one in its step (Chord makes it from the discovery): its failed
+				// builds were never in the build shipped.
+				const unset = [server, workers, web].flatMap(({ kinds }) =>
+					kinds.filter((kind) => plugins.current(kind) === undefined),
+				);
 				const rolled = await roll([server, workers, web], run.context);
 				const kinds = new Map([server, workers, web].map(({ name, kinds }) => [name, kinds] as const));
+				const made = new Map(
+					unset.flatMap((kind) => {
+						const set = plugins.current(kind);
+						return set === undefined ? [] : [[kind, set] as const];
+					}),
+				);
 				const delivery = deliveryOf(rolled, shipped, kinds);
 				this.#options.delivered(delivery);
 				const first = shipped.get(steps.server.name);
@@ -265,9 +285,10 @@ export class Applying {
 				await before;
 				const record = this.#record(
 					applied,
-					recordedSteps(rolled, { shipped, kinds, web: web.name, loads }),
+					recordedSteps(rolled, { shipped, made, kinds, web: web.name, loads }),
 					comparison,
 					scope,
+					installs,
 				);
 				return { ...applied, comparison, record, evidence };
 			} finally {
@@ -306,14 +327,15 @@ export class Applying {
 	}
 
 	/**
-	 * Records `applied` with its `steps` as the record keeps them, `comparison` (and `scope`, a targeted apply's) as the
-	 * next apply: its number, then the record and its file.
+	 * Records `applied` with its `steps` as the record keeps them, `comparison` (and `scope`, a targeted apply's, or the
+	 * `installs` Apply left) as the next apply: its number, then the record and its file.
 	 */
 	#record(
 		applied: AppliedChanges,
 		steps: ApplyRecord["steps"],
 		comparison: BaseComparison,
 		scope: ApplyScope | undefined,
+		installs: InstallsLeft | undefined,
 	): ApplyRecord {
 		const { records } = this.#options;
 		const record: ApplyRecord = {
@@ -327,6 +349,7 @@ export class Applying {
 			restartNeeded: [...applied.restartNeeded],
 			comparison,
 			...(scope === undefined ? {} : { scope }),
+			...(installs === undefined ? {} : { installs }),
 		};
 		records.record(record);
 		return record;
@@ -334,11 +357,13 @@ export class Applying {
 }
 
 /**
- * What a rollout's steps shipped (`shipped`, by step name), their facet kinds (`kinds`), the page's step's name (`web`)
- * and the load failures the owner's pages reported (`loads`, which that step lists beside its build failures).
+ * What a rollout's steps shipped (`shipped`, by step name), the first sets of kinds its steps made (`made`, by kind),
+ * their facet kinds (`kinds`), the page's step's name (`web`) and the load failures the owner's pages reported
+ * (`loads`, which that step lists beside its build failures).
  */
 type StepsShipped = {
 	readonly shipped: ReadonlyMap<string, Built>;
+	readonly made: ReadonlyMap<string, readonly PluginScript[]>;
 	readonly kinds: ReadonlyMap<string, readonly string[]>;
 	readonly web: string;
 	readonly loads: readonly FailedPlugin[];
@@ -346,32 +371,32 @@ type StepsShipped = {
 
 /**
  * `rolled`'s steps as the record keeps them: each host's outcome, and the builds of the step's kinds that failed but no
- * host of it reported (no host ran: a failed worker build while no session's worker runs), so each failure shows once.
- * A failed host stands for every plugin of its step's kinds: its step lists none beside it.
+ * host of it reported (no host ran: a failed worker build while no session's worker runs; those shipped, and those of
+ * a kind's first set the step made), so each failure shows once. A failed host stands for every plugin of its step's
+ * kinds: its step lists none beside it.
  */
-function recordedSteps(rolled: AppliedChanges, { shipped, kinds, web, loads }: StepsShipped): ApplyRecord["steps"] {
+function recordedSteps(rolled: AppliedChanges, steps: StepsShipped): ApplyRecord["steps"] {
+	const { shipped, made, kinds, web, loads } = steps;
 	return rolled.steps.map(({ name, hosts }) => {
 		const recorded = hosts.map((host) => appliedHost(host, name === web ? loads : []));
 		if (recorded.some((host) => host.kind === "failed")) return { name, hosts: recorded };
-		const reported = new Set<string>();
+		const listed = new Set<string>();
 		for (const host of recorded)
-			if (host.kind === "reloaded") for (const { plugin } of host.failed) reported.add(plugin);
+			if (host.kind === "reloaded") for (const { plugin } of host.failed) listed.add(plugin);
 		const stepKinds = kinds.get(name) ?? [];
-		const unreported = (shipped.get(name)?.facets ?? []).flatMap((facet): FailedPlugin[] =>
-			facet.kind === "failed" && stepKinds.includes(facet.facet) && !reported.has(facet.plugin)
-				? [{ plugin: facet.plugin as PluginPath, lines: buildFailureLines(facet) }]
-				: [],
-		);
+		const facets = [
+			...(shipped.get(name)?.facets ?? []),
+			...stepKinds.flatMap((kind) => (made.get(kind) ?? []).map(({ built }) => built)),
+		];
+		const unreported: FailedPlugin[] = [];
+		for (const facet of facets) {
+			if (facet.kind !== "failed" || !stepKinds.includes(facet.facet) || listed.has(facet.plugin)) continue;
+			listed.add(facet.plugin);
+			// A build names the plugin it was built of: a plugin's name enters Pi Roam here.
+			unreported.push({ plugin: facet.plugin as PluginPath, lines: failureLines(buildFailure(facet)) });
+		}
 		return unreported.length === 0 ? { name, hosts: recorded } : { name, hosts: recorded, unreported };
 	});
-}
-
-/** A failed build's lines as a host's load reports them (Chord's words: the plugin, its facet, each error). */
-function buildFailureLines(facet: Extract<BuiltFacet, { kind: "failed" }>): string[] {
-	return [
-		`plugin "${facet.plugin}": its ${facet.facet} facet failed to build:`,
-		...facet.errors.flatMap((error) => error.split("\n")),
-	];
 }
 
 /** One host's outcome as the record keeps it: plain data, errors as their lines, `more` failures after its report's. */

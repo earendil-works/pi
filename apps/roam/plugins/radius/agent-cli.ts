@@ -31,7 +31,7 @@ const StatusAnswer = open(
 		principalId: union([str(), nul()]),
 		gateway: union([str(), nul()]),
 		name: union([str(), nul()]),
-		service: union([open(obj({ state: str() })), nul()]),
+		service: union([open(obj({ kind: str(), state: str() })), nul()]),
 		relay: union([open(obj({ relay: str() })), nul()]),
 		managedBy: union([str(), nul()]),
 		version: union([str(), nul()]),

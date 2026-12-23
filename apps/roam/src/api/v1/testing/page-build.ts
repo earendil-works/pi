@@ -2,15 +2,14 @@
 // including the check for edits at exit. Only its first build looks on disk. A run never edits the checkout, its
 // resolution metadata or its dependencies: the hashes catch changed inputs, not changes to esbuild's resolution.
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { deserialize, serialize } from "node:v8";
 import type { Context } from "@earendil-works/chord/context";
 import { type BaseBundle, BuildMemo } from "@earendil-works/chord/surfaces";
 import { version as esbuildVersion } from "esbuild";
 import { ROOT, WEB_ENTRY } from "../../../install.ts";
+import { keep, readKept } from "./run-cache.ts";
 
 type Request = Parameters<BuildMemo["base"]>[0];
 
@@ -61,27 +60,15 @@ async function shared(
 	context.abortSignal?.throwIfAborted();
 	if (cached !== undefined) return cached;
 	const bundle = await build();
-	try {
-		// As in the base child's IPC: preserve the maps and byte arrays without converting the scripts to text.
-		const data = serialize(bundle);
-		const checksum = createHash("sha256").update(key).update(data).digest();
-		const temporary = `${path}.${randomUUID()}`;
-		await writeFile(temporary, Buffer.concat([checksum, data]));
-		await rename(temporary, path);
-	} catch {
-		// Nothing kept. The runner removes incomplete writes with its folder.
-	}
+	await keep(path, key, bundle);
 	return bundle;
 }
 
 /** A build of this request, intact and still current by every file it read, or a miss. */
 async function readBundle(path: string, key: string): Promise<BaseBundle | undefined> {
+	const bundle = await readKept<BaseBundle>(path, key);
+	if (bundle === undefined) return undefined;
 	try {
-		const bytes = await readFile(path);
-		const data = bytes.subarray(32);
-		if (!createHash("sha256").update(key).update(data).digest().equals(bytes.subarray(0, 32))) return undefined;
-		// Only this run's jobs write here, from the same checkout and Node version.
-		const bundle = deserialize(data) as BaseBundle;
 		for (const [file, hash] of bundle.inputs) {
 			if (realpathSync.native(file) !== file || !statSync(file).isFile()) return undefined;
 			if (createHash("sha256").update(readFileSync(file)).digest("hex") !== hash) return undefined;

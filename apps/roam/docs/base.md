@@ -255,7 +255,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
-| a folder plugin's `package.json` (its author ran `npm install` there) | **Apply accepts the install:** the plugin is marked for install until an Apply (never a targeted one) finds npm's lockfile listing that `package.json`'s dependencies (none there: taken as done), counts it as installed and rebuilds it from `node_modules` ("Plugin sources" below); a restart only for a `chord.external` package installed at another version than the server loaded |
+| a folder plugin's `package.json` (its author ran `npm install` there) | **Apply accepts the install:** the plugin is marked for install until an Apply (never a targeted one) finds npm installed that `package.json` (its lockfiles; none there: taken as done), counts it as installed and rebuilds it from `node_modules`; one whose install top lists `chord.external` packages only a restart of Pi loads ("Plugin sources" below holds the whole rule) |
 | the base | **Restart needed:** the apply changes nothing of it and names the files; while a file the page's base read changed, it publishes no page scripts either (its `web` host fails `base code changed: restart first`, then those files; the page plugins stay changed): scripts built against the new `/v1` would fail on the page's old base. `pi-roam restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
 | a base's recording that hangs | **Base not compared** past its deadline (3 minutes); the rollout goes on |
@@ -480,19 +480,31 @@ followed: each generation makes the list again, republished and reported (`pi.pl
 not applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now
 reported again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
 dependencies Chord marks for install (its `package.json` changed) is listed `deps_changed` without a change of the
-source, until an Apply accepts the install its author ran (`src/accepted-installs.ts`, `AcceptedInstalls`; Pi Roam
+source, until an Apply accepts the install its author ran (`src/accepted-installs.ts`, `acceptInstalls`; Pi Roam
 never runs npm in the folder). Before its build, Apply (never a targeted apply: a switch's, a publication's or Check
 again's, which would publish what is outside its scope) calls Chord's `acceptInstall` once: one discovery, each install
 top a plugin asks an install for judged once with all its sharers as that discovery read them, excluded ones too, an
 accepted top credited (its plugins dirty, so the build bundles from `node_modules` as it is), then one verify (an edit
-made since asks again, never credited by a later sharer). A top is accepted when npm saw its `package.json` files: the
-top's `package-lock.json` lists, in its entry for each (`packages[""]`, a workspace by its own path), the same
-`dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies` (no lockfile: accepted; one that can't
-be parsed: refused), and no `chord.external` package of a sharer is installed at another version than this server
-first saw (each discovery's candidates are noted, `seen`: Node keeps the version it loaded, so a top whose external
-package changed version stays marked, its plugins `PluginMarks.restart`, listed `deps_changed` with `next:
-"restart"`, the Plugins page's Restart needed; a restart, whose discovery counts what it finds as installed, runs the
-new one; an external package at the same version, or one listed only since, which was bundled so far, needs none). Every change of a record
+made since asks again, never credited by a later sharer). **The rule:**
+- A top any sharer (a switched-off one too) lists `chord.external` packages at is never accepted: those load through
+  Node's module cache, which lives in the server process, so only a restart of the whole server loads them anew. It
+  keeps its mark, its plugins `PluginMarks.restart` (judged on the installed discovery each time the marks are given:
+  `restartOnly`, so the verdict never outlives the mark or the package it judged), listed `deps_changed` with `next:
+  "restart"`, the Plugins page's Restart needed; a restart's discovery counts what it finds as installed.
+- Every other top is accepted when npm installed it: the `package.json` bytes the discovery read are still on disk
+  (`packageHashOf` of them is each package's hash; else refused: the judgement is of what was read), each one's
+  `dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies` are those its `package-lock.json`
+  entry lists (`packages[""]` for the top, a workspace by its own path; a name in both `dependencies` and
+  `optionalDependencies` counts as optional alone, as npm locks it), and `package-lock.json` is what npm installed
+  (start-check's comparison, `notInstalled`, with `node_modules/.package-lock.json`, which npm writes at the end of
+  every install; missing while the lockfile lists packages: refused). So an Apply before `npm install`, also after a
+  pull that brought `package.json` and `package-lock.json` together, keeps the mark, and the Apply after it ships it.
+  No `package-lock.json` (another package manager): accepted. A lockfile without packages is accepted only as npm 6's
+  (`lockfileVersion` 1); one that can't be read or parsed (npm writing it) is refused until the next Apply.
+- The Apply's record names what it left (`ApplyRecord.installs`: `waiting` for `npm install`, `restart` for a restart
+  of Pi), and its answer says each in a line ("waiting for npm install: …", "needs a restart of Pi: …").
+
+Every change of a record
 goes through `submit` (one change per source in a batch: a second is refused before anything installs, and never takes a
 copy the first keeps; stopped before its turn, it discards every copy of its batch once, those it didn't reach too): a
 staged copy's dependencies installed first (never a folder source's), then at its turn of `ServerRuntime.plugins.change`

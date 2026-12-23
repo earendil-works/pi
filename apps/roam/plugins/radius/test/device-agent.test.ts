@@ -37,7 +37,7 @@ const ON: AgentStatus = {
 	principalId: "p-1",
 	gateway: "https://radius.example/",
 	name: "studio",
-	service: { state: "running" },
+	service: { kind: "launchd", state: "running" },
 	relay: { relay: "connected" },
 	managedBy: "pi-roam",
 	version: "1.9.0",
@@ -327,6 +327,20 @@ describe("the update after the start", () => {
 		const cli = scripted(ON);
 		await control(cli, ACCESS).agent.upgradeOnce(context);
 		assert.deepEqual(cli.ran, ["status", "version"]);
+	});
+
+	it("installs again when launchd can't start the agent, as after the Mac app was moved", async () => {
+		const cli = scripted({ ...ON, service: { kind: "launchd", state: "stopped" } });
+		await control(cli, ACCESS).agent.upgradeOnce(context);
+		assert.deepEqual(cli.ran, ["status", "upgrade", "status"]);
+	});
+
+	it("leaves an agent stopped that a person may have stopped", async () => {
+		for (const kind of ["none", "systemd-user"]) {
+			const cli = scripted({ ...ON, service: { kind, state: "stopped" } });
+			await control(cli, ACCESS).agent.upgradeOnce(context);
+			assert.deepEqual(cli.ran, ["status", "version"]);
+		}
 	});
 });
 
