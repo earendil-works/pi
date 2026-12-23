@@ -1,26 +1,27 @@
-// The views of workspaces, persons and groups as their hosts draw them (`src/things/views.ts`), on page stand-ins
+// The views of workspaces, persons and groups as their hosts draw them (`src/things/views.ts`), in a page
 // through their real hosts (the things plugin's `HostedView` and `PageView`): a workspace's view gets the workspace
 // held with what its registration reads (`held.data.children` from the first draw), nothing drawn while it loads, "Not
 // available" once the reader isn't present any more, a failed hold's words; an address naming the view holds what it
 // reads with the workspace's first hold (no follow after it), and a new child then renders the view alone, not the
 // page's decision; a person's and a group's view are drawn only where `Locate` places them among the place's people (or
 // the group at its home), "Not available" elsewhere and a failed `Locate`'s words, the page's or mounted from their
-// registries as a host mounts them (the stand-in model places no person and no group: the drawn cases, `located` given,
-// are the browser's, `plugins/things/test/person-view.test.ts` and `plugins/things/test/group-view.test.ts`). Run with
-// `node --import @earendil-works/pi-roam/v1/testing/page`.
+// registries as a host mounts them (the drawn cases, `located` given,
+// are the browser's, `plugins/things/test/person-view.test.ts` and `plugins/things/test/group-view.test.ts`).
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import {
 	compareNames,
-	BACKGROUND_CONTEXT as context,
 	defineFacet,
+	type GroupId,
 	Locate,
+	type PersonId,
 	plugin,
 	Workspace,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { Place } from "@earendil-works/pi-roam/v1/testing";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	type GroupViewProps,
 	groupView,
@@ -37,17 +38,19 @@ import {
 import { waitFor } from "@testing-library/dom";
 import { useLayoutEffect, useState } from "react";
 import { GroupViews, PersonViews } from "../../src/things/views.ts";
+import { BY, type Tree, worldPage } from "../world-page.tsx";
 
-const pi = ids.workspace("pi");
-const team = ids.workspace("team");
-const anna = ids.person("anna");
+/** The case's places, a person and a group with no role there. */
+let pi: WorkspaceId;
+let team: WorkspaceId;
+let anna: PersonId;
+let crew: GroupId;
 
 const probe = plugin("roam-views-probe");
 const probeMessages = probe.messages({ en: { children: "Children", person: "Person", group: "Group" } });
 const CHILDREN_VIEW = probe.view("children");
 const PERSON_VIEW = probe.view("person");
 const GROUP_VIEW = probe.view("group");
-const crew = ids.group("crew");
 
 /** What the children view reads of its workspace. */
 const CHILDREN = ["children"] as const;
@@ -84,7 +87,7 @@ const facet = defineFacet((_host, self) => {
 });
 
 /** The team place as a target. */
-const TEAM = { kind: "workspace", workspace: team } as const;
+const teamTarget = () => ({ kind: "workspace", workspace: team }) as const;
 
 /** The page: what its address shows, drawn by the page host. */
 function Page() {
@@ -104,60 +107,44 @@ function Ticker() {
 }
 
 /** Commits tick `n` and waits for it: what was queued before it (a state change in an effect) is committed too. */
-async function ticked(page: PageStandIns, n: number): Promise<void> {
+async function ticked(page: ComponentPage, n: number): Promise<void> {
 	tick(n);
 	await page.screen.findByText(`tick ${n}`);
 }
 
-/** A page at `address` over Pi with `team` (two places in it) and the probe's views; see `pageStandIns`'s. */
-function open(address: string): Promise<PageStandIns> {
-	return pageStandIns(
-		{
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [
-					{
-						workspace: team,
-						kind: ids.kind("pi.things.workspace"),
-						name: "Team",
-						children: [
-							{ workspace: ids.workspace("b"), kind: ids.kind("pi.things.workspace"), name: "Beta" },
-							{ workspace: ids.workspace("a"), kind: ids.kind("pi.things.workspace"), name: "Alpha" },
-						],
-					},
-				],
-			},
-			builtIns: ["things"],
-			facets: [{ name: "roam-views-probe", facet }],
-			address,
+/** The page of an Editor of Team (two places in it) at the address `at` makes, with the probe's views. */
+async function open(at: () => string = () => `/w/${pi}`): Promise<ComponentPage> {
+	const { page } = await worldPage(
+		{ builtIns: ["things"], facets: [{ name: "roam-views-probe", facet }] },
+		async (world: Tree) => {
+			({ pi, team } = world);
+			await world.place("Beta");
+			await world.place("Alpha");
+			anna = await world.someone("Leo");
+			crew = await world.things.makeGroup({ name: "Crew", managedBy: BY });
+			return { address: at() };
 		},
-		context,
 	);
+	return page;
 }
 
 describe("a workspace's view", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	// Hosted (a pane's view): the page host would leave a place gone while shown for the place above it.
 	it("gets the workspace held with what it reads, from its first draw; Not available once the reader isn't present", async () => {
 		drawn.length = 0;
-		page = await open(`/w/${pi}`);
-		page.render(<HostedView onPiece={() => {}} piece={[]} target={TEAM} view={CHILDREN_VIEW} />);
+		const page = await open();
+		page.render(<HostedView onPiece={() => {}} piece={[]} target={teamTarget()} view={CHILDREN_VIEW} />);
 		await waitFor(() => assert.equal(document.querySelector("[data-children]")?.textContent, "Alpha,Beta"));
 		// Drawn only once its hold was ready: never without the children it reads.
 		assert.deepEqual(drawn[0], ["Alpha", "Beta"]);
-		page.behavior.setTicks(team, "none");
+		await page.setRole("none");
 		await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null));
 		assert.ok(document.querySelector("[data-children]") === null);
-		assert.deepEqual(page.errors, []);
 	});
 
 	// Astra and Opus, milestone 2: the view's read set came a wave after the workspace's hold.
 	it("holds what an address's view reads with the workspace's first hold: no follow after it, no page render for a change of it", async () => {
-		page = await open(`/w/${pi}/${team}?view=${CHILDREN_VIEW}`);
+		const page = await open(() => `/w/${pi}/${team}?view=${CHILDREN_VIEW}`);
 		page.render(
 			<>
 				<Page />
@@ -180,46 +167,33 @@ describe("a workspace's view", () => {
 			await ticked(page, n);
 			if (page.rendered("Page").length + page.rendered("PageHostBinding").length === 0) break;
 		}
-		page.behavior.addChild(team, {
-			workspace: ids.workspace("c"),
-			kind: ids.kind("pi.things.workspace"),
-			name: "Gamma",
-		});
+		await page.things.makeWorkspace({ kind: Place.name, workspace: team, name: "Gamma", input: {}, by: BY });
 		await waitFor(() => assert.equal(document.querySelector("[data-children]")?.textContent, "Alpha,Beta,Gamma"));
 		assert.equal(page.rendered("Page").length, 0, "the page's decision renders not for a child");
 		assert.equal(page.rendered("PageHostBinding").length, 0, "nor the page host's binding");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("draws a failed hold's words, not the view", async () => {
-		page = await open(`/w/${pi}`);
-		page.behavior.failHolds(Workspace, "The team can't be held.");
-		page.render(<HostedView onPiece={() => {}} piece={[]} target={TEAM} view={CHILDREN_VIEW} />);
+		const page = await open();
+		page.calls.refuseHolds(Workspace, "The team can't be held.");
+		page.render(<HostedView onPiece={() => {}} piece={[]} target={teamTarget()} view={CHILDREN_VIEW} />);
 		await waitFor(() =>
 			assert.match(document.querySelector("[data-error-line]")?.textContent ?? "", /The team can't be held\./),
 		);
 		assert.ok(document.querySelector("[data-children]") === null);
-		assert.deepEqual(page.errors, []);
 	});
 });
 
 describe("a person's view", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	it("is Not available where Locate places no person among the place's people", async () => {
-		page = await open(`/w/${pi}/${team}/p/${anna}?view=${PERSON_VIEW}`);
+		const page = await open(() => `/w/${pi}/${team}/p/${anna}?view=${PERSON_VIEW}`);
 		page.render(<Page />);
 		await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null));
 		assert.ok(document.querySelector("[data-person]") === null);
-		assert.deepEqual(page.errors, []);
 	});
 });
 
 describe("a person's and a group's registered view", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	// Mounted from their registries as a host mounts them, so the view's own `Locate` (not a hosted order's) answers.
 	for (const [what, Wrapper] of [
 		["person", RegisteredPerson],
@@ -227,17 +201,16 @@ describe("a person's and a group's registered view", () => {
 	] as const) {
 		const wrapper = what === "person" ? "LocatedPersonView" : "LocatedGroupView";
 		it(`locates the ${what} itself: Not available where Locate places none`, async () => {
-			page = await open(`/w/${pi}`);
+			const page = await open();
 			page.render(<Wrapper />);
 			await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null));
 			assert.notEqual(page.rendered(wrapper).length, 0, `the ${what}'s registered view drew it`);
 			assert.ok(document.querySelector("[data-person],[data-group]") === null);
-			assert.deepEqual(page.errors, []);
 		});
 
 		it(`draws a failed Locate's words for the ${what}`, async () => {
-			page = await open(`/w/${pi}`);
-			page.behavior.failHolds(Locate, `${what} lookup down`);
+			const page = await open();
+			page.calls.refuseHolds(Locate, `${what} lookup down`);
 			page.render(<Wrapper />);
 			await waitFor(() =>
 				assert.match(

@@ -99,3 +99,25 @@ export async function collected(page: ComponentPage, refs: readonly WeakRef<obje
 	for (let round = 0; round < 5 && refs.some((ref) => ref.deref() !== undefined); round++) await page.collectGarbage();
 	return refs.every((ref) => ref.deref() === undefined);
 }
+
+/** The person's Back; answers once it landed. */
+export const back = () => landed(() => history.back());
+
+/** The person's Forward; answers once it landed. */
+export const forward = () => landed(() => history.forward());
+
+async function landed(go: () => void): Promise<void> {
+	const popped = new Promise((resolve) => window.addEventListener("popstate", resolve, { once: true }));
+	go();
+	await popped;
+}
+
+/** Where the page is: its path and query. */
+export const here = () => location.pathname + location.search;
+
+/** The page's history entries, the first one first, each its path and query. */
+export const entries = () =>
+	navigation.entries().map(({ url }) => {
+		const { pathname, search } = new URL(url!);
+		return pathname + search;
+	});
