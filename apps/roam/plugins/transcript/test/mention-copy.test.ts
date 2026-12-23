@@ -66,9 +66,12 @@ describe("a copy with sent chips, on a desktop", { skip: BROWSER_SKIP }, () => {
 			);
 			await w.world.page.open(`/probe?session=${w.session}`);
 			await w.world.shows(FINAL);
-			await w.world.page.browser.wait(
-				`document.querySelectorAll('${FINAL} [data-mention-copy]').length === ${chips}`,
-			);
+			// A path's chip is drawn anew once its path was looked up (it has its type then): a selection made before is lost.
+			await w.world.page.browser.wait(`(() => {
+				const chips = [...document.querySelectorAll('${FINAL} [data-mention-copy]')];
+				const typed = (chip) => chip.closest("[data-mention-type]") ?? chip.querySelector("[data-mention-type]");
+				return chips.length === ${chips} && chips.every((chip) => typed(chip) !== null);
+			})()`);
 			return w.world.page;
 		}
 
