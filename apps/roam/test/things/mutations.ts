@@ -176,8 +176,9 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		rule: "a thing's row on a place's Settings face opens the thing's Settings face",
 		file: "plugins/things/workspace-settings.tsx",
 		find: ': links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);',
-		replace: ': row.letIn ? links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS) : setChosen(row);',
-		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
+		replace:
+			': row.letIn ? links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS) : setChosen(row.thing);',
+		tests: ["plugins/things/test/workspace-settings.component.test.tsx"],
 		fails: "to the lamp's Settings face",
 	},
 	{
@@ -185,8 +186,8 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: '(!anchoredMenu && (tap === "open" || row.letIn)) || Object.values(actionsOf(row)).includes(true)',
 		replace: '(!anchoredMenu && (tap === "open" || row.letIn)) || row.fixed === false || actionsOf(row).hide',
-		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
-		fails: "no Move, no Hide: no action, no ⋯",
+		tests: ["plugins/things/test/settings-kept.test.tsx"],
+		fails: "something is still [data-things-workspace-settings] [data-things-row-more",
 	},
 	{
 		rule: "a thing's Rename row shows only while a renamable title of it shows in the scope around the face",
@@ -6116,7 +6117,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: "archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
 		replace: "action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
-		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/workspace-settings.component.test.tsx"],
 		fails: "the parent kept, the child let go",
 	},
 	{

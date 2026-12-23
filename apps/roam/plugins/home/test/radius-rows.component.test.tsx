@@ -11,7 +11,7 @@ import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useThing, useThings } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { signInToRadius } from "../../../test/radius-service.node.ts";
+import { radiusSignedIn } from "../../../test/radius-case.node.ts";
 import { RadiusRows, RemoteOffer } from "../radius-rows.tsx";
 
 /** The remote access switch. */
@@ -22,7 +22,7 @@ const checked = () => document.querySelector(SWITCH)?.getAttribute("aria-checked
 /** The owner's page, the Pi signed in to Radius. */
 async function radiusPage() {
 	const page = await componentPage({ builtIns: ["things"], as: "owner" });
-	await signInToRadius();
+	await radiusSignedIn();
 	return page;
 }
 

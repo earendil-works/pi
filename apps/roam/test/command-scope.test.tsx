@@ -14,7 +14,7 @@
 // remembered focus beneath the caller's own overlay; and the page-level switch, off while any switch is mounted. The
 // built-ins' scopes: `PaneLayout`'s panes (`plugins/layout/test/pane-scopes.test.tsx`), `SheetFrame`'s and the small
 // sheets' (`plugins/things/test/sheet-frame.test.tsx`), a title bar item's
-// (`plugins/chrome/test/title-bar-items.stand-ins.test.tsx`).
+// (`plugins/chrome/test/title-bar-items.component.test.tsx`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

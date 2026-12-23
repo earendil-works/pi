@@ -606,7 +606,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))",
 		replace: "false",
-		tests: [`${T}/test/mention-chip.stand-ins.test.tsx`],
+		tests: [`${T}/test/mention-chip.component.test.tsx`],
 		fails: "[data-transcript-quoted] [data-mention-type",
 	},
 	{
@@ -639,7 +639,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const slots = props.slots ?? ALL_SLOTS;",
 		replace:
 			'const slots = props.slots ?? (props.where.session === undefined ? ["footer", "suggestions"] : ALL_SLOTS);',
-		tests: [`${T}/test/composer-buttons.stand-ins.test.tsx`],
+		tests: [`${T}/test/composer-buttons.component.test.tsx`],
 		fails: '[data-composer-field] [data-probe-button="voice"]',
 	},
 	{
@@ -842,7 +842,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/session-view.tsx`,
 		find: "\tuseHeld(SessionPresence, { session }, NO_READ);\n",
 		replace: "",
-		tests: [`${T}/test/session-view.stand-ins.test.tsx`],
+		tests: [`${T}/test/session-view.component.test.tsx`],
 		fails: "the session's presence held by the view",
 	},
 	{

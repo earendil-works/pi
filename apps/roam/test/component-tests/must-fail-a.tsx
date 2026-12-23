@@ -6,9 +6,13 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
 import { late } from "./late.node.ts";
+
+/** A member of a workspace read and never used: its page warns of that. */
+const INFO = ["info"] as const;
 
 it("red first", () => assert.fail("first"));
 
@@ -198,6 +202,14 @@ describe("what a case leaves under way", () => {
 	it("red by an error of its page", async () => {
 		await componentPage({ builtIns: [] });
 		console.error("the view said no");
+	});
+	it("red by what its page warns of", async () => {
+		const page = await componentPage({ builtIns: [] });
+		function Unused() {
+			return <p>{useWorkspace(page.team, INFO).kind}</p>;
+		}
+		page.render(<Unused />);
+		await page.screen.findByText("ready");
 	});
 	it("red by an error after its page closed", async () => {
 		await componentPage({ builtIns: [] });
