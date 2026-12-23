@@ -520,6 +520,11 @@ export function mayTakeFocus(): boolean {
 	return !pressedSinceArrival.has(window) && getSelection()?.isCollapsed !== false;
 }
 
+/** At a plugin apply's end the page mounts anew: no control the person pressed survives the remount. */
+export function resetFocusOnRemount(): void {
+	pressedSinceArrival.delete(window);
+}
+
 /** A press inside a control counts too. The page and pane bodies take focus for scrolling, not as controls. */
 const CONTROLS = [
 	"a[href]",
