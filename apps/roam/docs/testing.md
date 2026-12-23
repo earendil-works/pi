@@ -45,7 +45,7 @@ file except for slow cases and grouped stand-ins. What it does:
   `npm run test:timings` records a run's into it.
 - **Shards:** `--shard <i>/<n>` runs the i-th of n parts of the files, each file in one part, the parts about as long:
   one run over n machines (GitHub's runners).
-- **On GitHub** (`.github/workflows/pi-roam-tests.yml`) the suite runs over 12 shards with browser tests, in the runners'
+- **On GitHub** (`.github/workflows/pi-roam-tests.yml`) the suite runs over 24 shards with browser tests, in the runners'
   own Chrome. `test/timings.github.json` spreads the shards evenly; `scripts/github-timings.ts` rewrites it from a run's
   logs when they drift apart (its head says how).
 - **The pi-env daemon** is put in place before the run where the checkout has none (a fresh worktree): a kept build of
