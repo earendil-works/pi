@@ -19,6 +19,7 @@ const ASKPASS = [`${S}/test/askpass.test.ts`];
 const AGENT = [`${S}/test/agent.test.ts`];
 const CONNECTIONS = [`${S}/test/host-connections.test.ts`];
 const ROUTE = [`${S}/test/route.test.ts`];
+const SETTINGS = [`${S}/test/ssh-host-settings.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -53,6 +54,22 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\treturn staged;",
 		tests: SERVER,
 		fails: "a handle used already",
+	},
+	{
+		rule: "Settings' test of a moved host never asks for its saved sign-in",
+		file: `${S}/ssh-host-settings.tsx`,
+		find: "const savedHere = !moved && !(keys.length > 0 && secret);",
+		replace: "const savedHere = !(keys.length > 0 && secret);",
+		tests: SETTINGS,
+		fails: "no saved sign-in for a moved host",
+	},
+	{
+		rule: "Settings' Check again asks for the host's key alone, never its saved sign-in",
+		file: `${S}/ssh-host-settings.tsx`,
+		find: 'const choice = scope === "hostKey" ? undefined : (prepared',
+		replace: "const choice = (prepared",
+		tests: SETTINGS,
+		fails: "the key alone is checked",
 	},
 	{
 		rule: "a new host needs newly trusted keys",
