@@ -39,9 +39,52 @@ const NAMED: Readonly<Record<string, Key>> = Object.fromEntries(
 
 function keyOf(character: string): Key {
 	const upper = character.toUpperCase();
-	const code = /[A-Z]/.test(upper) ? `Key${upper}` : /[0-9]/.test(character) ? `Digit${character}` : "";
-	return { key: character, code, windowsVirtualKeyCode: upper.charCodeAt(0), text: character };
+	const code = /[A-Z]/.test(upper)
+		? `Key${upper}`
+		: /[0-9]/.test(character)
+			? `Digit${character}`
+			: (Object.keys(CHARACTERS).find((name) => CHARACTERS[name] === character) ?? "");
+	return { key: character, code, windowsVirtualKeyCode: VIRTUAL[character] ?? upper.charCodeAt(0), text: character };
 }
+
+/** `[Period]`, a key by its code in user-event's notation, as the character it writes (a US keyboard's). */
+function byCharacter(keys: string): string {
+	return keys.replace(/\[(\w+)\]/g, (_whole, code: string) => {
+		const character = /^(?:Key|Digit)(.)$/.exec(code)?.[1]?.toLowerCase() ?? CHARACTERS[code];
+		if (character === undefined) throw new Error(`keyboard: no key [${code}]`);
+		return character;
+	});
+}
+/** Those characters' key numbers, which are none of their own (`.` is Delete's). */
+const VIRTUAL: Readonly<Record<string, number>> = {
+	"`": 192,
+	"\\": 220,
+	"[": 219,
+	"]": 221,
+	",": 188,
+	"=": 187,
+	"-": 189,
+	".": 190,
+	"'": 222,
+	";": 186,
+	"/": 191,
+};
+
+/** The keys' codes that name no character of theirs, with it. */
+const CHARACTERS: Readonly<Record<string, string>> = {
+	Backquote: "`",
+	Backslash: "\\",
+	BracketLeft: "[",
+	BracketRight: "]",
+	Comma: ",",
+	Equal: "=",
+	Minus: "-",
+	Period: ".",
+	Quote: "'",
+	Semicolon: ";",
+	Slash: "/",
+	Space: " ",
+};
 
 export type Point = { readonly x: number; readonly y: number };
 export type MouseButton = "left" | "middle" | "right";
@@ -73,7 +116,7 @@ export function input(browser: Browser) {
 		},
 		keys: async (keys: string): Promise<void> => {
 			let modifiers = 0;
-			for (const [part, name] of keys.matchAll(/\{([^}]+)\}|[\s\S]/g)) {
+			for (const [part, name] of byCharacter(keys).matchAll(/\{([^}]+)\}|[\s\S]/g)) {
 				if (name === undefined) {
 					const key = keyOf(part);
 					const { text, ...rest } = key;

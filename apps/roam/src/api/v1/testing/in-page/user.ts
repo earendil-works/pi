@@ -14,7 +14,8 @@ export type User = {
 	hover(element: Element): Promise<void>;
 	/** Clicks `element`, then types `text` a key at a time. */
 	type(element: Element, text: string): Promise<void>;
-	/** Presses keys: characters, and named ones in braces (`{Escape}`, `{Control>}k{/Control}`). */
+	/** Presses keys: characters, and named ones in braces (`{Escape}`, `{Control>}k{/Control}`), or by code in brackets
+	 * (`[Period]`), as user-event writes them. */
 	keyboard(keys: string): Promise<void>;
 	/** Empties a field. */
 	clear(element: Element): Promise<void>;

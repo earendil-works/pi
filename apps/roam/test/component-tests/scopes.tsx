@@ -143,6 +143,27 @@ it("green has its own timers in a wait's callback", async () => {
 	assert.equal(answered, "yes");
 });
 
+it("green presses keys by their code, and says a code it doesn't know", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const pressed: string[] = [];
+	const heard = (event: KeyboardEvent) =>
+		pressed.push(`${event.ctrlKey ? "ctrl+" : ""}${event.key} ${event.code} ${event.keyCode}`);
+	addEventListener("keydown", heard);
+	const field = document.body.appendChild(document.createElement("input"));
+	await page.user.click(field);
+	await page.user.keyboard("[KeyA][Digit1][Period]{Control>}[Semicolon]{/Control}");
+	removeEventListener("keydown", heard);
+	assert.deepEqual(pressed, [
+		"a KeyA 65",
+		"1 Digit1 49",
+		". Period 190",
+		"ctrl+Control ControlLeft 17",
+		"ctrl+; Semicolon 186",
+	]);
+	assert.equal(field.value, "a1.");
+	await assert.rejects(page.user.keyboard("[Nowhere]"), /no key \[Nowhere\]/);
+});
+
 it("green presses what slides in where it comes to rest", async () => {
 	const page = await componentPage({ builtIns: [] });
 	const button = document.body.appendChild(document.createElement("button"));

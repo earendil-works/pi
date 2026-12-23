@@ -300,10 +300,10 @@ export async function stuck(): Promise<{
 
 /** What `error` says, an assertion's operands with it, without the document Testing Library prints behind a message. */
 export function saidBy(error: unknown): string {
-	const { message, operands } = failureOf(error);
-	const said = message.split("\n\nIgnored nodes:")[0]!;
-	if (operands === undefined) return said;
-	return `${said}\nactual: ${described(operands.actual)}\nexpected: ${described(operands.expected)}`;
+	if (!(error instanceof Error)) return lineOf(error);
+	const said = error.message.split("\n\nIgnored nodes:")[0]!;
+	if (!("operator" in error && "actual" in error && "expected" in error)) return said;
+	return `${said}\nactual: ${described(error.actual)}\nexpected: ${described(error.expected)}`;
 }
 
 /** A reported error as text. */

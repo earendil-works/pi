@@ -73,6 +73,8 @@ export type ComponentPageOptions = {
 	readonly address?: string | ((world: CaseWorld, things: Remote<TestThings>) => string | Promise<string>);
 	readonly viewport?: Viewport;
 	readonly colorScheme?: "light" | "dark";
+	/** The device's language, English by default. */
+	readonly language?: string;
 	/** The built-in plugins whose page facets load; every one by default, as on a Pi's page. */
 	readonly builtIns?: readonly string[];
 	/** The test's own page facets. */
@@ -100,6 +102,8 @@ export type ComponentPage = CaseWorld & {
 	readonly errors: readonly unknown[];
 	rendered(name: string): readonly (string | null)[];
 	setViewport(viewport: Viewport): Promise<void>;
+	/** Changes the device's language, live. */
+	setLanguage(language: string): void;
 	/** Gives the page's person role `role` in Team, live: what they may do there from then on. */
 	setRole(role: Rung | "none"): Promise<void>;
 };
@@ -225,7 +229,7 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 		throw new Error(`plugins failed to load: ${failed.map(({ plugin }) => plugin).join(", ")}`, {
 			cause: failed[0]!.error,
 		});
-	const language = await followActiveLanguage(host, ["en"], () => {}, report, BACKGROUND_CONTEXT);
+	const language = await followActiveLanguage(host, [options.language ?? "en"], () => {}, report, BACKGROUND_CONTEXT);
 	closers.add(() => language.stop());
 	const container = document.createElement("div");
 	container.id = "root";
@@ -269,6 +273,7 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 			return keys;
 		},
 		setViewport: (viewport) => callNode("viewport", viewport),
+		setLanguage: (preferred) => language.setDevice([preferred]),
 		setRole: async (role) => {
 			const party = { kind: "person", person: world.person } as const;
 			await things.setRole({ workspace: world.team, party, role, source: BY, by: BY });
