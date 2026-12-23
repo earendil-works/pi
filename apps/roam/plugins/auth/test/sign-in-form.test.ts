@@ -4,7 +4,7 @@
 // admitted that link from, the page's own; the browser's return there finishes the form. The person's attempt by a
 // method the form doesn't offer is not handed on: the form's own start replaces it. Nothing started before the press,
 // the start by the default way with no choice shown, and a choice without a default asked and answered:
-// `sign-in-form.stand-ins.test.tsx` (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `sign-in-form.component.test.tsx` (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-scripted-sign-in",
+	"version": "0.0.0",
+	"title": "Scripted sign-in",
+	"description": "A test plugin of Pi Roam's suite: scripted sign-in."
+}
