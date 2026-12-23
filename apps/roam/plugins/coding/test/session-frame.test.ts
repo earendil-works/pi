@@ -6,7 +6,7 @@
 // run's step after it (a message with a tool call) never making it unread, a closed one's answer unread; a reader who
 // may not write gets no Quote and no composer of any kind (a swapped one included). Header items in plugin order, a
 // swapped transcript, the composer's own model state and an answer's Quote into the frame's composer are page
-// stand-ins' (`session-frame.stand-ins.test.tsx`, ERNDL-1768).
+// stand-ins' (`session-frame.component.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

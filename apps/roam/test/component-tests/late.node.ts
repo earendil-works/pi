@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/pi-roam/v1";
-import { caseServer } from "../../src/api/v1/testing/in-page/case-server.ts";
+import { caseServer, policyFolder } from "../../src/api/v1/testing/in-page/case-server.ts";
 import type { TestServer } from "../../src/api/v1/testing/test-server.ts";
 
 let going = Promise.withResolvers<void>();
@@ -102,4 +102,11 @@ export async function leaveFiles(): Promise<number> {
 
 export async function port(): Promise<number> {
 	return caseServer().port;
+}
+
+/** Writes the machine's administrator's `pi.json`: a kind's value, locked. */
+export async function lockKind(kind: string, value: object): Promise<void> {
+	await writeFile(join(policyFolder(), "pi.json"), JSON.stringify({ kinds: { [kind]: { value, lock: true } } }), {
+		mode: 0o600,
+	});
 }
