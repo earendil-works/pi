@@ -52,7 +52,7 @@ const HOOKS = {
 	page: "test/things/thing-page.test.ts",
 	names: "plugins/things/test/names.test.ts",
 	texts: "test/things/texts.test.ts",
-	action: "plugins/things/test/contract.web.stand-ins.test.tsx",
+	action: "plugins/things/test/contract.web.test.tsx",
 	events: "test/web.test.ts",
 	signedOut: "test/page-storage.test.ts",
 };
@@ -444,7 +444,7 @@ const APPS: readonly Mutation[] = [
 		file: "plugins/things/app-cannot-show.tsx",
 		find: "if (fallback !== LOADING) links.replace(target, fallback);",
 		replace: "if (fallback !== LOADING) links.open(target, fallback);",
-		tests: ["plugins/things/test/app-cannot-show.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/app-cannot-show.component.test.tsx"],
 		fails: "one replace: no Back step",
 	},
 	{
@@ -452,7 +452,7 @@ const APPS: readonly Mutation[] = [
 		file: "plugins/things/app-cannot-show.tsx",
 		find: 'const place = located.placement === "workspace" ? names.place(last.kind, last.name) : located.row.name;',
 		replace: "const place = names.place(last.kind, last.name);",
-		tests: ["plugins/things/test/app-cannot-show.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/app-cannot-show.component.test.tsx"],
 		fails: "App can't show Plans.",
 	},
 	{
@@ -1836,7 +1836,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/hosted-route.ts",
 		find: "if (last?.piece === malformed && (last.current || !current)) return;",
 		replace: "if (last?.piece === malformed) return;",
-		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/page-view.component.test.tsx"],
 		fails: "the start, in place, once current",
 	},
 	{
@@ -1845,7 +1845,7 @@ const MAKING_4A: readonly Mutation[] = [
 		find: 'asked.current = { piece: malformed, current };\n\t\tlatest.current(malformed, "replace");',
 		replace:
 			'asked.current = { piece: malformed, current };\n\t\tlatest.current(malformed, "replace");\n\t\tif (last?.piece !== malformed && current) latest.current(malformed, "replace");',
-		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/hosted-view.test.tsx"],
 		fails: "one correction in the commit",
 	},
 	{
@@ -1853,7 +1853,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/hosted-route.ts",
 		find: "asked.current = { piece: malformed, current };",
 		replace: "asked.current = { piece: malformed, current: true };",
-		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/page-view.component.test.tsx"],
 		fails: "the start, in place, once current",
 	},
 	{
@@ -1861,7 +1861,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "plugins/things/page-view.tsx",
 		find: "[name, View, focus, path, root, route],",
 		replace: "[name, View, focus, path, root, route, Math.random()],",
-		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/page-view.component.test.tsx"],
 		fails: "the frame's renders draw the app not",
 	},
 	{
@@ -1869,7 +1869,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/apps.ts",
 		find: "createElement(DrawingApp.Provider, { value: id }, createElement(View, props))",
 		replace: "createElement(DrawingApp.Provider, { value: undefined }, createElement(View, props))",
-		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/page-view.component.test.tsx"],
 		fails: "every render read the app's own id",
 	},
 	{
@@ -1877,7 +1877,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "src/things/page-view.ts",
 		find: "else if (current) redirect(path);",
 		replace: "else redirect(path);",
-		tests: ["plugins/things/test/page-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/page-view.component.test.tsx"],
 		fails: "no replace of the next address's entry",
 	},
 	{
@@ -2063,7 +2063,7 @@ const MAKING_4A: readonly Mutation[] = [
 		file: "plugins/things/add-thing.tsx",
 		find: "const blocked = make === undefined || action.pending || madeAlready;",
 		replace: "const blocked = make === undefined || madeAlready;",
-		tests: ["plugins/things/test/make-sheet.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/make-sheet.component.test.tsx"],
 	},
 	// No rule for Make held after a make that succeeded (`madeAlready`): what it made opens in the same moment, the sheet
 	// going with it, so no test sees the gap.

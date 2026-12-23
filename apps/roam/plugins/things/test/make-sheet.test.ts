@@ -5,7 +5,7 @@
 // stays, with its draft, while another page's Defaults made there become the nearest, and Make shows the refusal, at
 // both widths; at the desktop's width a make that succeeded holds Make while what it made opens, the last override kind
 // leaving `makes` keeps the form, its draft and the make's refusal, and makes emptying keeps the open sheet and its
-// draft (Make waits for the make tick). On page stand-ins (`make-sheet.stand-ins.test.tsx`): one make per sheet
+// draft (Make waits for the make tick). In a component test (`make-sheet.component.test.tsx`): one make per sheet
 // whatever step shows, the phone's held makes, a sheet narrowed to a kind, the titles read once, a direct start's
 // default name. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -194,7 +194,7 @@ describe("an override kind's offer", { skip: BROWSER_SKIP }, () => {
 	}
 });
 
-// Their phone runs: `make-sheet.stand-ins.test.tsx`.
+// Their phone runs: `make-sheet.component.test.tsx`.
 describe("the add sheet's held makes (desktop)", { skip: BROWSER_SKIP }, () => {
 	it("a make that succeeded holds Make while what it made opens (desktop)", async () => {
 		const w = await pageWorld({ plugins: [THINGS_PROBE] });
