@@ -297,10 +297,10 @@ describe("the pickers over a machine's tree", () => {
 		await enter("link-to-notes");
 		await waitFor(() => assert.ok(page.frames.held().length > 0, "the link's info held back"));
 		page.render(null);
+		await waitFor(() => assert.ok(document.querySelector("[data-files-picker]") === null, "the picker closed"));
 		page.frames.release();
-		// A listing asked after it is answered after it: once it shows, the late answer has come.
-		page.render(picker("file", R()));
-		await at(R());
+		// The late answer among what the page asked.
+		await page.loaded();
 		assert.deepEqual(picked, [], "a late answer picks nothing");
 	});
 
@@ -313,14 +313,12 @@ describe("the pickers over a machine's tree", () => {
 		await enter("link-to-webshop");
 		await waitFor(() => assert.ok(page.frames.held().length > 0, "the link's info held back"));
 		await page.user.click(document.querySelector<HTMLElement>(`[data-files-crumb="${home}"]`)!);
+		await waitFor(() => assert.equal(crumbs(), home, "the link's place left"));
 		page.frames.release();
-		// The home's listing, asked after the link's info, is answered after it: once a place shows, the late answer has come.
-		await waitFor(() => assert.ok(document.querySelector("[data-files-picker-at] [data-files-rows]") !== null));
-		assert.equal(
-			document.querySelector<HTMLElement>("[data-files-picker-at]")?.dataset.filesPickerAt,
-			home,
-			"a late link answer goes nowhere",
-		);
+		// The late answer among what the page asked.
+		await page.loaded();
+		assert.equal(crumbs(), home, "a late link answer goes nowhere");
+		await at(home);
 	});
 
 	it("the path line goes to the folders above", async () => {
