@@ -1,13 +1,14 @@
 // The runner on component test files (`scripts/test.ts`, `scripts/component-group.ts`), each case a run of its own over
 // the two of `test/component-tests/run/`: they share a process, count as component files and are timed each; a failure
-// names its file and the command that runs that case alone, which does; `--name` picks among all of them; without browser
-// tests asked for they are skipped, and the run says so.
+// names its file and the command that runs that case alone, which does; `--name` picks among all of them; they run without
+// browser tests asked for, and where the machine has no Chromium they are skipped, and the run ends saying what did not
+// run and how to get it.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
 
@@ -36,13 +37,46 @@ function run(command: string, env: NodeJS.ProcessEnv, signal: AbortSignal) {
 	);
 }
 
+/** Where `name` is on this process's PATH. */
+async function found(name: string): Promise<string> {
+	for (const path of process.env.PATH!.split(delimiter).map((each) => join(each, name)))
+		if (
+			await access(path).then(
+				() => true,
+				() => false,
+			)
+		)
+			return path;
+	throw new Error(`no ${name} on the PATH`);
+}
+
 describe("the runner on component tests", () => {
-	it("skips them without browser tests asked for, and says so", async (t) => {
-		const { code, output } = await run(`npm test -- ${ONE} ${TWO}`, { PI_ROAM_BROWSER_TESTS: undefined }, t.signal);
+	it("says what a machine without a Chromium did not run, and how to get one", async (t) => {
+		const bin = join(folder, "bin");
+		await mkdir(bin);
+		// All a run needs, and no browser: neither here nor in this home.
+		for (const name of ["node", "npm", "sh", "git"]) await symlink(await found(name), join(bin, name));
+		const env = { PATH: bin, HOME: folder, CHROMIUM_BIN: undefined, PI_ROAM_BROWSER_TESTS: "1" };
+		const { code, output } = await run(`npm test -- ${ONE} ${TWO} test/viewport.test.ts`, env, t.signal);
 		assert.equal(code, 0, output);
-		assert.match(output, /0 files .*, 2 component files \(skipped without browser tests\), 0 stand-in files/);
 		assert.match(output, /ℹ pass 0\nℹ fail 0/);
+		assert.match(
+			output,
+			/NOT RUN: 2 component test files and the browser cases of 1 files: this machine has no Chrome or Chromium\. Install one \(`npx playwright install chromium`\)/,
+		);
 	});
+
+	it(
+		"runs them without browser tests asked for, and says which cases wait for that",
+		{ skip: BROWSER_SKIP },
+		async (t) => {
+			const env = { PI_ROAM_BROWSER_TESTS: undefined };
+			const { code, output } = await run(`npm test -- ${ONE} test/viewport.test.ts`, env, t.signal);
+			assert.equal(code, 0, output);
+			assert.match(output, /^✔ components-/m);
+			assert.match(output, /NOT RUN: the browser cases of 1 files: ask for them with PI_ROAM_BROWSER_TESTS=1\./);
+		},
+	);
 
 	it("refuses a group's seconds that are none, running nothing", async (t) => {
 		for (const bad of ["bad", "-1", "Infinity", "''"]) {
@@ -50,6 +84,14 @@ describe("the runner on component tests", () => {
 			assert.equal(code, 1, output);
 			assert.match(output, /--component-seconds takes seconds/);
 		}
+	});
+
+	it("refuses a slowdown that is none, and runs under one", { skip: BROWSER_SKIP }, async (t) => {
+		const refused = await run(`npm test -- ${ONE} --slow-pages fast`, {}, t.signal);
+		assert.equal(refused.code, 1, refused.output);
+		assert.match(refused.output, /--slow-pages takes how many times slower \(6\), not fast/);
+		const { code, output } = await run(`npm test -- ${ONE} --slow-pages 2`, {}, t.signal);
+		assert.equal(code, 0, output);
 	});
 
 	it("runs them in one process and records each one's seconds", { skip: BROWSER_SKIP }, async (t) => {
