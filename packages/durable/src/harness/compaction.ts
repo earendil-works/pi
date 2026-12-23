@@ -49,7 +49,6 @@ export type SummaryRequest = {
 	model: ModelRef;
 	thinkingLevel: ModelThinkingLevel;
 	streamOptions: ConversationStreamOptions;
-	maxTokens: number;
 	/** Newest entry of the context the range was selected from. */
 	tail: EntryId;
 	/** First entry kept verbatim; the summary's `head`. */
@@ -153,10 +152,6 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				model: ref,
 				thinkingLevel: agent.thinkingLevel,
 				streamOptions: settings.stream,
-				maxTokens: Math.min(
-					Math.floor(0.8 * policy.reserveTokens),
-					model.maxTokens > 0 ? model.maxTokens : Number.POSITIVE_INFINITY,
-				),
 				tail: view.entries.reduce((tail, entry) => (entry.id > tail ? entry.id : tail), firstKept),
 				firstKept,
 			};
@@ -165,7 +160,7 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 		summarize: async (task, runtime, context) => {
 			if (cutOffTooOften(task, runtime)) return failCutOff(runtime, task, context);
 			const { phase: _, ...request } = task.state.checkpoint;
-			const { model: ref, thinkingLevel, streamOptions, maxTokens, tail, firstKept, attempt } = request;
+			const { model: ref, thinkingLevel, streamOptions, tail, firstKept, attempt } = request;
 			const model = runtime.models.getModel(ref.provider, ref.modelId);
 			if (model === undefined) return failNoModel(runtime, ref, context);
 			// The context at `tail` is immutable, so this is the range `select` chose.
@@ -181,10 +176,11 @@ export const CompactionTask = defineTask<CompactionInput, CompactionCheckpoint, 
 				},
 			];
 			const { deferred: _deferred, ...forwarded } = streamOptions;
+			// No maxTokens: the provider sizes the output from the model's limit and this request's context, as for a
+			// turn. A cap at a share of reserveTokens left too little room for thinking at high levels (#13546).
 			const options: SimpleStreamOptions = {
 				...forwarded,
 				cacheRetention: "none",
-				maxTokens,
 				signal: runtime.signal,
 				telemetry: context.telemetry,
 				sessionId: await ensureProviderSessionId(runtime, context),

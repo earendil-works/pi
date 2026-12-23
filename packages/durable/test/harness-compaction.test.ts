@@ -426,7 +426,6 @@ describe("manual compaction", () => {
 		expect(prompt.endsWith("\n\nAdditional focus: focus on files")).toBe(true);
 		expect(request.options).toMatchObject({
 			cacheRetention: "none",
-			maxTokens: 800,
 			sessionId: (await chat.harness.snapshot(ProviderDoc, chat.root.id, context))!.sessionId,
 		});
 		expect(request.options?.deferred).toBeUndefined();
@@ -892,7 +891,8 @@ describe("compaction outcomes", () => {
 		}
 	});
 
-	it("caps maxTokens at the model's output limit and sends no tools", async () => {
+	// #13546: a cap at 0.8 * reserveTokens left too little room for thinking at high levels.
+	it("sets no maxTokens and sends no tools", async () => {
 		const chat = await open();
 		addTool(
 			chat.setup.registry,
@@ -909,8 +909,7 @@ describe("compaction outcomes", () => {
 		chat.faux.summaries.push(summary());
 		await result(chat, await chat.root.compact(undefined, context));
 		const request = chat.faux.summaryRequests[0]!;
-		// 0.8 * 2000 = 1600, above the model's 900.
-		expect(request.options?.maxTokens).toBe(900);
+		expect(request.options?.maxTokens).toBeUndefined();
 		expect(request.messages).toHaveLength(2);
 		expect(request.messages.some((message) => message.role === "system" && message.toolsAdded !== undefined)).toBe(
 			false,
@@ -2465,18 +2464,16 @@ describe("per-model compaction overrides", () => {
 		await chat.harness.close(context);
 	});
 
-	it("applies the model's override when a compaction selects and sizes its summary", async () => {
+	it("applies the model's override when a compaction selects its range", async () => {
 		const chat = await open();
 		await history(chat);
 		chat.setup.settings.compaction = {
 			...MANUAL,
 			keepRecentTokens: 100_000,
-			modelOverrides: { "faux/faux-1": { keepRecentTokens: 150, reserveTokens: 500 } },
+			modelOverrides: { "faux/faux-1": { keepRecentTokens: 150 } },
 		};
 		chat.faux.summaries.push(summary());
 		expect((await result(chat, await chat.root.compact(undefined, context))).status).toBe("completed");
-		// 0.8 * 500 from the override, below the model's 900.
-		expect(chat.faux.summaryRequests[0]!.options?.maxTokens).toBe(400);
 		const messages = (await chat.root.context(context)).messages;
 		expect(messages.slice(1).map(userText)).toEqual([text("u3", 100), text("a3", 100)]);
 		await chat.harness.close(context);
@@ -2486,37 +2483,37 @@ describe("per-model compaction overrides", () => {
 // #11771: per-conversation compaction settings.
 describe("per-conversation compaction settings", () => {
 	it("resolves model-specific over general, and the conversation over the harness at the same level", async () => {
-		// The summary's maxTokens is 0.8 * the resolved reserveTokens, below the model's 900.
+		// The resolved keepRecentTokens decides how many of the six 100-token messages stay verbatim.
 		const cases: {
 			readonly harness: CompactionSettings;
 			readonly conversation: CompactionSettings;
-			readonly maxTokens: number;
+			readonly kept: number;
 		}[] = [
-			{ harness: {}, conversation: { reserveTokens: 500 }, maxTokens: 400 },
+			{ harness: {}, conversation: { keepRecentTokens: 350 }, kept: 4 },
 			{
-				harness: { modelOverrides: { "faux/faux-1": { reserveTokens: 250 } } },
-				conversation: { reserveTokens: 500 },
-				maxTokens: 200,
+				harness: { modelOverrides: { "faux/faux-1": { keepRecentTokens: 250 } } },
+				conversation: { keepRecentTokens: 350 },
+				kept: 3,
 			},
 			{
-				harness: { modelOverrides: { "faux/faux-1": { reserveTokens: 250 } } },
-				conversation: { reserveTokens: 500, modelOverrides: { "faux/faux-1": { reserveTokens: 125 } } },
-				maxTokens: 100,
+				harness: { modelOverrides: { "faux/faux-1": { keepRecentTokens: 250 } } },
+				conversation: { keepRecentTokens: 350, modelOverrides: { "faux/faux-1": { keepRecentTokens: 150 } } },
+				kept: 2,
 			},
 			{
 				harness: {},
-				conversation: { reserveTokens: 500, modelOverrides: { "faux/other": { reserveTokens: 125 } } },
-				maxTokens: 400,
+				conversation: { keepRecentTokens: 350, modelOverrides: { "faux/other": { keepRecentTokens: 150 } } },
+				kept: 4,
 			},
 		];
-		for (const { harness, conversation, maxTokens } of cases) {
+		for (const { harness, conversation, kept } of cases) {
 			const chat = await open();
 			await history(chat);
 			chat.setup.settings.compaction = { ...MANUAL, ...harness };
 			await chat.root.configure({ compaction: conversation }, context);
 			chat.faux.summaries.push(summary());
 			expect((await result(chat, await chat.root.compact(undefined, context))).status).toBe("completed");
-			expect(chat.faux.summaryRequests[0]!.options?.maxTokens).toBe(maxTokens);
+			expect((await chat.root.context(context)).messages.slice(1)).toHaveLength(kept);
 			await chat.harness.close(context);
 		}
 	});

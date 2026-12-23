@@ -6213,7 +6213,6 @@ type SummaryRequest = {
   model: ModelRef;
   thinkingLevel: ModelThinkingLevel;
   streamOptions: ConversationStreamOptions;
-  maxTokens: number;
   /** Newest entry of the context the range was selected from. */
   tail: EntryId;
   /** First entry kept verbatim; the summary's `head`. */
@@ -6306,9 +6305,8 @@ Phases:
   summarized entries and messages; the first decision wins. `{ kind: "decline" }` completes
   with `{}`, and `{ kind: "summary", summary }` is placed as below in the same commit. Without a
   decision, one commit moves to `summarize` with attempt 1, the agent's model
-  and thinking level, the settings' stream options, `maxTokens` = `min(floor(0.8 *
-  reserveTokens), model.maxTokens)` (the model's value only when positive), the
-  captured tail, and the cut as `firstKept`.
+  and thinking level, the settings' stream options, the captured tail, and the
+  cut as `firstKept`.
 - `summarize` derives the summarized messages again from the context at `tail`,
   which is immutable, and serializes them to text: `[User]: ...`,
   `[Assistant]: ...`, `[Assistant tool calls]: name(key=json, ...)`, and
@@ -6322,7 +6320,10 @@ Phases:
   `Additional focus: <instructions>` when the input has instructions. It uses the
   pinned thinking level as `reasoning`, the conversation's persisted provider
   `sessionId`, and the pinned stream options without `deferred`, with
-  `cacheRetention: "none"` and the pinned `maxTokens`. Providers such as Codex
+  `cacheRetention: "none"` and no `maxTokens`: the provider sizes the output
+  from the model's output limit and the request's context, as for a turn (a
+  share of `reserveTokens` left too little room for thinking at high levels;
+  a checkpoint stored with a `maxTokens` field is read without it). Providers such as Codex
   may suppress that identity when caching is disabled. Recovery resends the same
   request, until the task was cut off `restartLimit` times in a row (section 5.4). The response is classified in one commit
   that adds its usage to `pi.usage` (section 8.6):
