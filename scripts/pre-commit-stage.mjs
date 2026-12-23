@@ -6,14 +6,24 @@
 //   restage: exits 1, staging nothing, when the check changed a partly staged file; else stages the files staged whole.
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import {
+	closeSync,
+	copyFileSync,
+	lstatSync,
+	mkdirSync,
+	mkdtempSync,
+	openSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // The folders `scripts/check.mjs` runs Biome in, the deepest first: a file is checked with the first one it is under.
 const BIOME_FOLDERS = ["apps/roam/", ""];
-// Same platform table as @biomejs/biome/bin/biome; without a native binary (Android) the staged text goes unchecked.
-const hasNativeBiome =
-	["win32", "darwin", "linux"].includes(process.platform) && ["x64", "arm64"].includes(process.arch);
+const BIOME_CHECK = fileURLToPath(new URL("./biome-check.mjs", import.meta.url));
 
 const command = process.argv[2];
 if (command === "record") record();
@@ -38,7 +48,7 @@ function record() {
 			if (entry.mode === "100644" || entry.mode === "100755") notWhole.push(entry);
 		}
 	}
-	const unformatted = notWhole.filter((entry) => !stagedTextIsClean(entry));
+	const unformatted = unformattedEntries(notWhole);
 	for (const { path } of unformatted) {
 		console.error(
 			`❌ The staged text of ${path} is not formatted (Biome would change it): stage its formatting (git add -p -- '${path}') and commit again.`,
@@ -86,7 +96,8 @@ function stagedEntries() {
 }
 
 function gitNames(args) {
-	return execFileSync("git", args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] })
+	// No output limit: a commit of many files lists more names than execFileSync's default 1 MB buffer.
+	return execFileSync("git", args, { encoding: "utf8", maxBuffer: Infinity, stdio: ["ignore", "pipe", "inherit"] })
 		.split("\0")
 		.filter((field) => field !== "");
 }
@@ -105,20 +116,45 @@ function statePath() {
 }
 
 /**
- * Whether Biome leaves the staged text of a file as it is (`check --write` on stdin prints the text it would leave, the
- * text unchanged for a file outside its includes). Lint errors that need no fix are the check's to report, in the
- * working copy.
+ * The staged files whose staged text Biome would change. Each is written, its blob streamed by git (a file may exceed
+ * any pipe buffer), at its path in a temporary copy of the folder it is checked in, beside that folder's biome.json,
+ * and `biome-check.mjs --write` runs there: the check's own code path, on files, since Biome's stdin output passes
+ * through its console's ASCII fallback (a staged "✖" comes back "×"). A file outside the includes stays as it
+ * is. Lint errors that need no fix are the check's to report, in the working copy, so the run's status counts only
+ * when it crashed.
  */
-function stagedTextIsClean({ path, blob }) {
-	if (!hasNativeBiome) return true;
-	const folder = BIOME_FOLDERS.find((prefix) => path.startsWith(prefix));
-	const text = execFileSync("git", ["cat-file", "blob", blob], { stdio: ["ignore", "pipe", "inherit"] });
-	const biome = createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome");
-	const result = spawnSync(
-		process.execPath,
-		[biome, "check", "--write", `--stdin-file-path=${path.slice(folder.length)}`],
-		{ cwd: folder === "" ? "." : folder, input: text, stdio: ["pipe", "pipe", "inherit"] },
-	);
-	if (result.error) throw result.error;
-	return result.status === 0 && text.equals(result.stdout);
+function unformattedEntries(entries) {
+	const unformatted = [];
+	for (const folder of BIOME_FOLDERS) {
+		const inFolder = entries.filter((entry) => BIOME_FOLDERS.find((prefix) => entry.path.startsWith(prefix)) === folder);
+		if (inFolder.length === 0) continue;
+		const root = mkdtempSync(join(tmpdir(), "pi-pre-commit-biome-"));
+		try {
+			copyFileSync(join(folder, "biome.json"), join(root, "biome.json"));
+			const files = inFolder.map((entry) => {
+				const relative = entry.path.slice(folder.length);
+				const file = join(root, relative);
+				mkdirSync(dirname(file), { recursive: true });
+				const fd = openSync(file, "w");
+				try {
+					execFileSync("git", ["cat-file", "blob", entry.blob], { stdio: ["ignore", fd, "inherit"] });
+				} finally {
+					closeSync(fd);
+				}
+				return { entry, relative, file, text: readFileSync(file) };
+			});
+			const result = spawnSync(
+				process.execPath,
+				[BIOME_CHECK, "--write", "--", ...files.map(({ relative }) => relative)],
+				// Its diagnostics name the temporary copies, and the check reports them for the working copy.
+				{ cwd: root, stdio: "ignore" },
+			);
+			if (result.error) throw result.error;
+			if (result.signal !== null) throw new Error(`biome-check.mjs ended by ${result.signal}`);
+			for (const { entry, file, text } of files) if (!readFileSync(file).equals(text)) unformatted.push(entry);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	}
+	return unformatted;
 }

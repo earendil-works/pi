@@ -23,7 +23,7 @@ function repo(t) {
 	const dir = mkdtempSync(join(tmpdir(), "pi-pre-commit-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const env = { PATH: process.env.PATH, HOME: dir, GIT_CONFIG_GLOBAL: devNull, GIT_CONFIG_NOSYSTEM: "1" };
-	const git = (...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8" });
+	const git = (...args) => execFileSync("git", args, { cwd: dir, env, encoding: "utf8", maxBuffer: Infinity });
 	const write = (path, text) => writeFileSync(join(dir, path), text);
 	git("init", "--quiet");
 	git("config", "user.name", "Test");
@@ -166,4 +166,25 @@ test("the staged text of a staged file missing from the working copy is checked"
 	const result = commit();
 	assert.notEqual(result.status, 0);
 	assert.match(result.stderr, /The staged text of gone\.ts is not formatted/);
+});
+
+test("the staged text of a partly staged file over 1 MB is checked", (t) => {
+	const { git, write, committed, head } = repo(t);
+	// One line past execFileSync's default 1 MB output buffer, formatted as Biome leaves it.
+	const big = `export const a = "${"x".repeat(1024 * 1024)}";\n`;
+	write("big.ts", big);
+	git("add", "big.ts");
+	write("big.ts", `${big}export const b = 2;\n`);
+	committed();
+	assert.equal(head("big.ts"), big);
+});
+
+test("the staged text of a partly staged file is formatted as the check formats it: a ✖ stays a ✖", (t) => {
+	const { git, write, committed, head } = repo(t);
+	const signs = 'export const signs = "✖ ⚠ ℹ ✔";\n';
+	write("signs.ts", signs);
+	git("add", "signs.ts");
+	write("signs.ts", `${signs}export const b = 2;\n`);
+	committed();
+	assert.equal(head("signs.ts"), signs);
 });
