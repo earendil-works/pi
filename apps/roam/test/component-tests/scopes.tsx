@@ -138,8 +138,18 @@ const clock = { now: () => 1 };
 it("green mocks a method as node:test does", (t) => {
 	const mocked = t.mock.method(clock, "now", () => 2);
 	assert.deepEqual([clock.now(), mocked.mock.calls.length], [2, 1]);
+	assert.equal(mocked(), 2, "the mock itself is answered");
 	t.mock.restoreAll();
 	assert.equal(clock.now(), 1);
+	const spied = t.mock.method(clock, "now");
+	assert.deepEqual([clock.now(), spied.mock.callCount()], [1, 1]);
+	spied.mock.restore();
+	class Fake {
+		readonly made = "by the fake";
+	}
+	t.mock.method(window, "ResizeObserver", Fake);
+	const made: unknown = new ResizeObserver(() => {});
+	assert.ok(made instanceof Fake && made.made === "by the fake");
 	t.mock.method(clock, "now", () => 3);
 	t.after(() => assert.equal(clock.now(), 3, "until the case ends"));
 });

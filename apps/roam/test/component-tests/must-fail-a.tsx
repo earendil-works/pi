@@ -8,15 +8,9 @@ import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
-import { late, port } from "./late.node.ts";
+import { late } from "./late.node.ts";
 
-it("red first", async () => {
-	console.log(`failed on ${await port()}`);
-	assert.fail("first");
-});
-it("green on the same server", async () => {
-	console.log(`next on ${await port()}`);
-});
+it("red first", () => assert.fail("first"));
 
 it("red twin", () => assert.fail("the first of two of one title"));
 it("green twin", () => {});
@@ -46,22 +40,9 @@ describe("a suite", () => {
 		await theme.set({ version: Theme.version, value: "dark" }, context);
 		theme.release();
 	});
-	it("green has its hooks after it", () => assert.deepEqual([cases, around], [1, 1]));
-	it("red after it", () => assert.fail("on a new server"));
+	it("green has its hooks on a new server", () => assert.deepEqual([cases, around], [1, 1]));
+	it("red on a new server", () => assert.fail("on a new server"));
 
-	it("red leaves a row nothing takes back", async () => {
-		const page = await componentPage({ as: "owner" });
-		const theme = await page.host.get(MyPreferences, { key: Theme.name }, context);
-		await theme.set({ version: Theme.version, value: "light" }, context);
-		theme.release();
-		assert.fail("and fails");
-	});
-	it("green finds no such row", async () => {
-		const page = await componentPage({ as: "owner" });
-		const theme = await page.host.get(MyPreferences, { key: Theme.name }, context);
-		assert.notDeepEqual(theme.current.value.value, "light");
-		theme.release();
-	});
 	it("red hangs", { timeout: 300 }, () => new Promise(() => {}));
 	it("red after one that hung", () => assert.fail("after a hang"));
 	it("green after one that hung", () => assert.deepEqual([cases, around], [1, 1]));
@@ -147,6 +128,37 @@ describe("what a case leaves under way", () => {
 		field.focus();
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		assert.equal(field.value, "");
+	});
+	it("red hangs with keys going out", { timeout: 1300 }, async () => {
+		const page = await componentPage({ builtIns: [] });
+		await page.user.keyboard("x".repeat(24_000));
+	});
+	it("green after a hang gets none of them", async () => {
+		const field = document.body.appendChild(document.createElement("input"));
+		field.focus();
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.equal(field.value, "");
+	});
+	it("green leaves a tab open", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const open = document.body.appendChild(document.createElement("button"));
+		open.textContent = "Open";
+		let tab: Window | null = null;
+		open.onclick = () => {
+			tab = window.open("about:blank", "tab");
+		};
+		await page.user.click(open);
+		(tab as unknown as { eval(code: string): void }).eval(
+			"window.addEventListener('storage', ({ key }) => { if (key === 'said') localStorage.setItem('heard', '') })",
+		);
+	});
+	it("green hears nothing of that tab", async () => {
+		localStorage.setItem("said", "");
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		assert.equal(localStorage.getItem("heard"), null);
+	});
+	it("red by a call made as it ends", () => {
+		void scheduler.postTask(() => late("after its end"), { priority: "user-blocking" });
 	});
 	it("green with a timer cleared", () => {
 		clearTimeout(setTimeout(() => {}, 1000));

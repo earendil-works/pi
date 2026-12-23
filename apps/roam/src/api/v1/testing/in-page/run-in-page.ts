@@ -100,7 +100,7 @@ async function bundledApart(
 	files: readonly string[],
 ): Promise<{ readonly bundle: Bundle; readonly unbundled: ReadonlyMap<string, Error> }> {
 	const bundled = (some: readonly string[]) => bundleOf(new Map(some.map((file) => [file, pluginOf(file)])));
-	const whole = async (file: string) => {
+	const alone = async (file: string) => {
 		try {
 			await (await bundled([file])).close();
 			return undefined;
@@ -110,8 +110,10 @@ async function bundledApart(
 	};
 	const unbundled = new Map<string, Error>();
 	const rest = () => files.filter((file) => !unbundled.has(file));
-	// The cheap look at each file first; what one takes of a package shows only with its packages.
-	for (const fault of [faultOf, whole])
+	// The cheap look says which files to build alone: that build has the say. What a file takes of a package shows only
+	// with its packages, so each is built then.
+	const looked = async (file: string) => ((await faultOf(file)) === undefined ? undefined : alone(file));
+	for (const fault of [looked, alone])
 		try {
 			return { bundle: await bundled(rest()), unbundled };
 		} catch {
@@ -143,8 +145,7 @@ function register(tests: ListedTest, on: Run): void {
 
 /**
  * Runs the case at `place`, its failure thrown. Its limit counts its own code: from its page being open to its report. The
- * server serves another case after one that ended by itself, passed or failed, once it is proved clean (`endCase`); one
- * that hung, or whose page answered for no case, may have code running on.
+ * server serves another case only after one that ended by itself and passed.
  */
 async function run(
 	place: CasePlace,
@@ -164,21 +165,11 @@ async function run(
 			timer = setTimeout(() => resolve("late"), timeout);
 		});
 		const report = await Promise.race([stage.run(place), late]);
-		if (report === "late") {
-			stage.spent ??= "its case hung";
-			throw sources.hung(timeout, await stage.stuck());
-		}
-		let failure: Error | undefined;
-		try {
-			failure = failed(report, place, sources);
-			// Its document goes and its lease is over: the server is proved clean after a failure as after a pass.
-			await stage.endCase();
-		} catch (error) {
-			stage.spent ??= "its case's end failed";
-			failure ??= error as Error;
-		}
-		if (failure !== undefined) throw failure;
+		if (report === "late") throw sources.hung(timeout, await stage.stuck());
+		settle(report, place, sources);
+		await stage.endCase();
 	} catch (error) {
+		stage.spent ??= "its case failed";
 		throw alone(error as Error, file, place);
 	} finally {
 		clearTimeout(timer);
@@ -204,23 +195,23 @@ function alone(error: Error, file: string, { titles }: CasePlace): Error {
 }
 
 /**
- * What the case at `place` failed with, by its `report`; `undefined` where its own code, and no other's, ran to its end with
- * nothing failed and no timer of the test's own left. Throws where the page answered for no case, or another.
+ * Passes only a report that the code at `place`, and no other, ran to its end with nothing failed and no timer of the
+ * test's own left; throws the failure, or what is missing.
  */
-function failed(report: RunReport | undefined, place: CasePlace, sources: Sources): Error | undefined {
+function settle(report: RunReport | undefined, place: CasePlace, sources: Sources): void {
 	if (report === undefined || report === null) throw new Error("the page answered no report of the case");
 	const { file, titles, nth } = report.place;
 	if (file !== place.file || nth !== place.nth || titles.join("\0") !== place.titles.join("\0"))
 		throw new Error(`the page ran ${JSON.stringify(report.place)} for ${JSON.stringify(place)}`);
-	if (report.failure !== null) return sources.error(report.failure);
+	if (report.failure !== null) throw sources.error(report.failure);
 	if (report.ended !== true) throw new Error("the case's code never ran to its end");
 	const timer = report.timers.find((stack) => sources.isTests(stack));
-	if (timer === undefined) return undefined;
-	return sources.error({
-		name: "Error",
-		message: "the case ended with a timer or a frame of its own still to come: await it, or clear it",
-		stack: timer,
-	});
+	if (timer !== undefined)
+		throw sources.error({
+			name: "Error",
+			message: "the case ended with a timer or a frame of its own still to come: await it, or clear it",
+			stack: timer,
+		});
 }
 
 /** The folder of the plugin test file `file` is in, by its `plugin.json`; none for a built-in's (every server has it). */

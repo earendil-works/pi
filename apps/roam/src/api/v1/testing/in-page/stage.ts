@@ -2,8 +2,8 @@
 // gets a new document of the bundle there (`openCase`), so nothing of another case's code is left in it; the browser
 // keeps the bundle's files and their compiled code (`bundle.ts`), also for the next server where its page still answers
 // (`replaced`). The server serves case after case while each leaves it as it was
-// (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something or hangs is its last,
-// and the next gets a new stage.
+// (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something, fails or hangs is its
+// last, and the next gets a new stage.
 
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
@@ -57,7 +57,7 @@ export class Stage {
 	#scheme: "light" | "dark" = "light";
 	/**
 	 * The case running now, or the last one: whether it runs, how many calls of its page this process still answers, and
-	 * its lease of the server; `over` once it ended with nothing of it left at work.
+	 * its lease of the server; `over` once it passed and nothing of it is left at work.
 	 */
 	#case: { running: boolean; answering: number; over: boolean; readonly lease: ServerLease } | undefined;
 	#cases = 0;
@@ -167,9 +167,6 @@ export class Stage {
 		this.#case = running;
 		try {
 			return await this.#browser.evaluate<RunReport>(`__piTests.runCase(${JSON.stringify(place)})`);
-		} catch (error) {
-			this.spent ??= "its page went";
-			throw error;
 		} finally {
 			running.running = false;
 			running.lease.end();
@@ -190,17 +187,17 @@ export class Stage {
 	}
 
 	/**
-	 * Ends a case that ran to its end, passed or failed: its document goes, then what it left on the server and what its
-	 * page's origin stores; where something stays, or is still at work, the stage is spent. Rejects with what the server
-	 * reported meanwhile: the case's failure.
+	 * Ends a case that ran to its end and passed so far: its document goes, then what it left on the server and what its
+	 * page's origin stores; where something stays, the stage is spent. Rejects, the case's failure, where one of its calls
+	 * still goes on, or with what the server reported meanwhile.
 	 */
 	async endCase(): Promise<void> {
 		// Keys and presses still going out would reach the next document of the tab.
-		if ((this.#case?.answering ?? 0) > 0) {
-			this.spent ??= "its case's calls were still going out";
-			return;
-		}
+		if ((this.#case?.answering ?? 0) > 0)
+			throw new Error("the case ended with a call to its page or to the test process still going on: await it");
 		await this.empty();
+		const others = await this.#browser.others();
+		if (others.length > 0) this.spent ??= `its browser still has ${others.join(", ")}`;
 		await this.#case?.lease.closeClients(context);
 		this.spent ??= this.#alone ?? this.#case?.lease.spent;
 		if (this.spent === undefined)
@@ -212,13 +209,12 @@ export class Stage {
 				this.spent ??= `taking back what the case left failed: ${String(error)}`;
 			}
 		const { errors, pageErrors } = this.#server;
-		if (errors.length + pageErrors.length > 0) {
-			this.spent ??= "it reported errors";
+		if (errors.length + pageErrors.length > 0)
 			throw new Error(
 				`the server reported while the case ran:\n${[...errors.map((error) => inspect(error)), ...pageErrors].join("\n")}`,
 			);
-		}
-		if (this.#case !== undefined) this.#case.over = true;
+		// A tab it left could still write to the origin's storage: the whole browser context goes with it.
+		if (this.#case !== undefined) this.#case.over = others.length === 0;
 	}
 
 	/** Closes the server and its browser page. */

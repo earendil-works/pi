@@ -7,15 +7,25 @@
 import { WARNING_LINE } from "../warning-line.ts";
 import { described, isJson } from "./described.ts";
 
-/** `node:test`'s mocks of a method, for a case: put back as it ends, or by `restoreAll`. */
+/**
+ * What a page has of `node:test`'s mocks: `method`, over a function or a class, its calls recorded; put back as the case
+ * ends, or by `restore`, `restoreAll`.
+ */
 export type Mocks = {
-	method<K extends string>(
-		object: { [P in K]: unknown },
-		name: K,
-		implementation: (...args: never[]) => unknown,
-	): { readonly mock: { readonly calls: readonly { readonly arguments: readonly unknown[] }[] } };
+	/** `object`'s `name` replaced by `implementation`, a class where it is made with `new`; without one, itself recorded. */
+	method(object: object, name: string, implementation?: Implementation): Mocked;
 	restoreAll(): void;
 };
+/** A method, or a class, whose arguments the caller types. */
+type Implementation = ((...args: never[]) => unknown) | (new (...args: never[]) => unknown);
+type Mocked = ((...args: unknown[]) => unknown) & {
+	readonly mock: {
+		readonly calls: readonly MockedCall[];
+		callCount(): number;
+		restore(): void;
+	};
+};
+type MockedCall = { readonly arguments: readonly unknown[]; readonly this: unknown };
 export type CaseContext = {
 	readonly mock: Mocks;
 	readonly name: string;
@@ -176,17 +186,31 @@ function mocking(): Mocks {
 	return {
 		method: (object, name, implementation) => {
 			const own = Object.getOwnPropertyDescriptor(object, name);
-			const calls: { readonly arguments: readonly unknown[] }[] = [];
-			const mocked = function (this: unknown, ...args: unknown[]) {
-				calls.push({ arguments: args });
-				return Reflect.apply(implementation, this, args);
-			};
-			Object.defineProperty(object, name, { value: mocked, configurable: true, writable: true });
-			restores.push(() => {
+			const original: unknown = Reflect.get(object, name);
+			if (typeof original !== "function") throw new TypeError(`${name} is no method, so it can't be mocked`);
+			const runs = implementation ?? original;
+			const calls: MockedCall[] = [];
+			// As Node's: the original's name, length and own properties, what it does replaced.
+			const mocked = new Proxy(original, {
+				apply: (_original, self, args: unknown[]) => {
+					calls.push({ arguments: args, this: self });
+					return Reflect.apply(runs, self, args);
+				},
+				construct: (_original, args: unknown[], target) => {
+					calls.push({ arguments: args, this: undefined });
+					return Reflect.construct(runs, args, target === mocked ? runs : target) as object;
+				},
+				get: (target, property, receiver) =>
+					property === "mock" ? mock : (Reflect.get(target, property, receiver) as unknown),
+			}) as Mocked;
+			const restore = () => {
 				if (own === undefined) Reflect.deleteProperty(object, name);
 				else Object.defineProperty(object, name, own);
-			});
-			return { mock: { calls } };
+			};
+			const mock = { calls, callCount: () => calls.length, restore };
+			Object.defineProperty(object, name, { value: mocked, configurable: true, writable: true });
+			restores.push(restore);
+			return mocked;
 		},
 		restoreAll: () => {
 			for (const restore of restores.splice(0).reverse()) restore();

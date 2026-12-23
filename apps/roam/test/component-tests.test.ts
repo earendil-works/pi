@@ -95,6 +95,7 @@ const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly R
 		"is of a server of its own where its file asks for one",
 		[/own server (\d+)[\s\S]*a new server: what a first start does[\s\S]*own server (?!\1)\d+/],
 	],
+	"asset.tsx": ["runs beside a file that can't be bundled, a picture imported", [/✔ green has the picture's address/]],
 	"assert-in-page.tsx": [
 		"is Node's assert's, in the page itself too",
 		[/actual: Map \{"a" => undefined\}\s+expected: Map \{"a" => -0\}/],
@@ -142,8 +143,8 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(missing, [], output);
 			assert.doesNotMatch(output, /runs though skipped/);
 			assert.match(output, /in beforeEach of "before": no set-up/);
-			// A failure costs no server where nothing of its case is left.
-			assert.match(output, /failed on (\d+)[\s\S]*next on \1\b/);
+			// The tab a case left open went with its browser page: no later case found it.
+			assert.equal(output.match(/its browser still has page/g)?.length, 1, output);
 		},
 	);
 
@@ -151,8 +152,7 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 		"is so in another order and for the cases picked by name, each kind of leftover before a case it would reach",
 		BUILDS,
 		async () => {
-			const names =
-				"red first|same server|twin|row nothing|no such row|hangs|that hung|keys still|none of them|last";
+			const names = "red first|twin|row nothing|new server|hangs|that hung|keys still|none of them|tab|last";
 			const args = ["--test-randomize", "--test-random-seed=3", `--test-name-pattern=${names}`];
 			const output = await run([...EVERY_PLACE, "refused-before.tsx", "unexported.tsx"], args);
 			assert.ok(asTitled(output).length >= 16, output);
@@ -205,7 +205,7 @@ describe("a component test's failures", { skip: BROWSER_SKIP }, () => {
 		assert.match(hung, /the case took over 2000 ms: it hangs in\s+at .*failures\.tsx:61:/);
 		assert.match(hung, /found last: the other greeting\s+actual: \["Hello"\]\s+expected: \["Goodbye"\]/);
 		assert.match(hung, /and shows: Hello/);
-		assert.match(report, /a new server: its case hung/);
+		assert.match(report, /a new server: its case failed/);
 		assert.match(report, /a new server: it still has pi\.preferences\.store/);
 		assert.match(report, /printed by the page/);
 	});

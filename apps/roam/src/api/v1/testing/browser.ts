@@ -139,6 +139,12 @@ export async function withoutServiceWorker(browser: Browser): Promise<void> {
 /** `renewed`'s part inside `Browser`, whose fields it reads. */
 let renew: (browser: Browser, origin: string) => Promise<Browser | undefined>;
 
+/** Where Chromium's own extensions run, in every browser context. */
+const EXTENSION = "chrome-extension:";
+
+/** The kinds of target that run on without the page that started them. */
+const RUNS_ON: ReadonlySet<string> = new Set(["page", "shared_worker", "service_worker"]);
+
 /**
  * One page in a browser context of its own (cookies, storage, cache and permissions its own, as a fresh profile's)
  * and a window of its own, in the test process's Chromium.
@@ -258,6 +264,16 @@ export class Browser {
 	 */
 	call(method: string, params: object = {}): Promise<unknown> {
 		return this.#devtools.call(method, params);
+	}
+
+	/** What else its browser context holds that can run code: pages it opened, shared and service workers. */
+	async others(): Promise<readonly string[]> {
+		const targets = await this.#chromium.targetsOf(this.context);
+		return targets
+			.filter(
+				({ type, targetId, url }) => RUNS_ON.has(type) && targetId !== this.target && !url.startsWith(EXTENSION),
+			)
+			.map(({ type, url }) => `${type} ${url}`);
 	}
 
 	/**
