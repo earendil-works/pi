@@ -764,5 +764,5 @@ Under `apps/roam/`:
 | the harness | `src/api/v1/testing.ts` and `src/api/v1/testing/`, `test/{topology,support,until,copied,mutate,mutations}.ts` |
 | page stand-ins | `src/api/v1/testing-page.ts`, `src/api/v1/testing/page/` (`page-stand-ins.ts`, then `model.ts`, `objects.ts`), `test/page-stand-ins.test.tsx` |
 | the page base | [page.md](page.md); `src/web/page.tsx`, `page-facet.ts`; `src/api/v1/web/{route,links,page-history,sheet,popup,viewport,held}.ts` |
-| commands and keys | target-api §21 "Commands and keys"; `src/api/v1/web/{commands,scope-walk,command-scope,key-bindings,key-dispatch,key-events,pending-key,popup,overlay-wrappers}.ts`, `src/api/v1/shared/key-names.ts`; `test/key-dispatch.stand-ins.test.tsx` on `test/plugins/commands-probe/` |
+| commands and keys | target-api §21 "Commands and keys"; `src/api/v1/web/{commands,scope-walk,command-scope,key-bindings,key-dispatch,key-events,pending-key,popup,overlay-wrappers}.ts`, `src/api/v1/shared/key-names.ts`; `test/key-dispatch.component.test.tsx` on `test/plugins/commands-probe/` |
 | Chord's routes, workers, reload | Chord `docs/design.md` §23 and §21, `docs/http-workers/book.md` |

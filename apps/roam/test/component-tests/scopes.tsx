@@ -343,3 +343,13 @@ it("red by a press that lands elsewhere", async () => {
 		button.remove();
 	}
 });
+it("green says a release that lands elsewhere, the button gone from under the mouse; not one its press took away", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const button = document.body.appendChild(document.createElement("button"));
+	button.style.cssText = "position: fixed; inset: 0 auto auto 0";
+	const slides = () => button.style.setProperty("translate", "500px 300px");
+	window.addEventListener("pointerdown", slides, { once: true });
+	await assert.rejects(page.user.click(button), /the release meant for <button.* landed on/);
+	window.addEventListener("pointerdown", () => button.remove(), { once: true });
+	await page.user.click(button);
+});
