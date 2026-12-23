@@ -1,5 +1,5 @@
-// Share and its invite sheet for every page person (`share-rows.tsx`, `invite-dialog.tsx`; testing.md "UI tests", "One
-// run per look that matters"): every reader present sees every party, the owner's row marked; a Share holder makes a
+// Share and its invite sheet for every page person (`share-rows.tsx`, `invite-dialog.tsx`; testing.md "A fast test": a
+// run for each role where its assertions differ): every reader present sees every party, the owner's row marked; a Share holder makes a
 // link with no note (the newcomer names themself); as the owner, an Editor and a guest, one run each. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
