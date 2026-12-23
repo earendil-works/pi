@@ -9381,7 +9381,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/row-actions.ts",
 		find: "remove: here && !row.fixed && row.kept === null && move && row.places,",
 		replace: "remove: here && !row.fixed && row.kept === null && move,",
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 		fails: "no Delete for an Editor",
 	},
 	{
@@ -9389,7 +9389,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/row-actions.ts",
 		find: "hide: !here && hide && row.places && locked",
 		replace: "hide: !here && hide && locked",
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 		fails: "no Disable here for an Editor",
 	},
 	{
@@ -9397,7 +9397,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: 'const hideable = locked !== "loading" && !locked.has(row.thing) && row.places;',
 		replace: 'const hideable = locked !== "loading" && !locked.has(row.thing);',
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 		fails: "no switch for an Editor",
 	},
 	{
@@ -9405,7 +9405,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: "hide === undefined || !row.places ? undefined : (",
 		replace: "hide === undefined ? undefined : (",
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 		fails: "no Enable for an Editor",
 	},
 	{
@@ -9413,7 +9413,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: "move !== undefined && row.kept === null && row.places && face.manage",
 		replace: "move !== undefined && row.kept === null && face.manage",
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 		fails: "no Delete for an Editor",
 	},
 	{
@@ -9476,7 +9476,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/move-dialog.tsx",
 		find: 'needs.kind === "ready" && lacking === null;',
 		replace: 'needs.kind === "ready";',
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 		fails: "Move disabled",
 	},
 	{
@@ -9484,21 +9484,21 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-row-sheet.tsx",
 		find: '\tif (!(dialog === "delete" ? shows.remove : shows[dialog])) return null;\n',
 		replace: "",
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 	},
 	{
 		rule: "a thing face's Move dialog is drawn only while Move is offered",
 		file: "plugins/things/thing-settings.tsx",
 		find: '{open === "move" && moves ? (',
 		replace: '{open === "move" ? (',
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 	},
 	{
 		rule: "a thing face's Delete confirmation is drawn only while Delete is offered",
 		file: "plugins/things/thing-settings.tsx",
 		find: '{open === "delete" && deletes && move !== undefined ? (',
 		replace: '{open === "delete" && move !== undefined ? (',
-		tests: ["plugins/things/test/settings-place-at-least.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-place-at-least.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1551: a make by a session's agents writes no maker row",
