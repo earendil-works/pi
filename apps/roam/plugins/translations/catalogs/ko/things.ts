@@ -15,6 +15,7 @@ export const catalog = {
 		catchingUp: "방금 업데이트되었습니다. 잠시 후 다시 시도하세요.",
 		restoreInProgress: "복원이 진행 중입니다. 완료될 때까지 Pi는 변경 사항을 받지 않습니다.",
 		restoreUnderway: "이미 복원이 진행 중입니다.",
+		restartToContinue: "Pi가 실행되는 동안 업데이트되었습니다. 이 세션을 사용하려면 Pi를 다시 시작하세요.",
 		unknownError: "문제가 발생했습니다.",
 		notReachable: "여기서는 이 항목에 접근할 수 없습니다.",
 		tickPresent: "참여",

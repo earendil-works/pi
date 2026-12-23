@@ -451,6 +451,7 @@ describe("the entry points", () => {
 			"ThingRecords",
 			"Things",
 			"WebSocket",
+			"WorkerRefusals",
 			"WorkerRunnerWraps",
 			"WorkerRunners",
 			"WorkspaceKindOf",

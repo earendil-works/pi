@@ -16,6 +16,7 @@ export const catalog = {
 		catchingUp: "此項目剛剛更新過。請稍後再試。",
 		restoreInProgress: "正在進行還原：完成前 Pi 不接受任何變更。",
 		restoreUnderway: "已有還原正在進行中。",
+		restartToContinue: "Pi 在執行期間已更新。請重新啟動 Pi 以使用此工作階段。",
 		unknownError: "發生錯誤。",
 		notReachable: "無法從此處存取。",
 		tickPresent: "進入此處",

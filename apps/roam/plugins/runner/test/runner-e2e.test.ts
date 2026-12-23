@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, thingsMessages, until } from "@earendil-works/pi-roam/v1";
 import { type PluginScript, processLock, ServerRuntime, WorkerRunners } from "@earendil-works/pi-roam/v1/server";
 import { ids, type TestServer, type TestServerOptions, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { Probe } from "../../../test/plugins/probe/contract.ts";
@@ -416,6 +416,34 @@ describe("a crash", () => {
 		await held.crash(context);
 		await until(held.state, (state) => state.kind === "failed", within("the crash seen", context));
 		await until(held.pid, (now) => now !== pid, within("the new worker's pid", context));
+		await held.busy(0, context);
+	});
+});
+
+describe("Pi's code changed on disk under the running server", () => {
+	it("a session opened then says Pi needs a restart, one whose worker runs goes on; an apply tries again", async () => {
+		const t = await runnerServer();
+		const runtime = (await t.host.registry(ServerRuntime, context)).value;
+		const { client, session } = await oneSession(t);
+		const running = await client.get(Probe, { session }, context);
+		// The server's contracts, as if the workers' code had moved on from them since it started.
+		const { contracts } = runtime.worker;
+		assert.ok(contracts);
+		Object.assign(runtime.worker, { contracts: `${contracts} before` });
+		const later = await oneSession(t);
+		const held = later.client.hold(Probe, { session: later.session }, context);
+		const refused = await until(
+			held.state,
+			(state) => state.kind === "failed" && state.cause.kind === "denied",
+			within("the session refused", context),
+		);
+		assert.ok(refused.kind === "failed");
+		const { error } = refused.cause;
+		assert.deepEqual(error.details, { message: thingsMessages.message("restartToContinue") });
+		await running.busy(0, context);
+		Object.assign(runtime.worker, { contracts });
+		await t.apply(context);
+		await until(held.state, (state) => state.kind === "live", within("the session's worker", context));
 		await held.busy(0, context);
 	});
 });

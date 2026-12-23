@@ -25,7 +25,7 @@ import type { PageErrorsView } from "../../page-errors-store.ts";
 import type { NameScope, PluginRows } from "../../plugin-rows.ts";
 import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
-import type { Session } from "./index.ts";
+import type { MessageData, Session } from "./index.ts";
 import type { FolderPath, PluginName, SessionId, SignInId } from "./shared/ids.ts";
 import type { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 import type { PluginOrigin } from "./shared/plugin-manifest.ts";
@@ -414,8 +414,11 @@ export type ServerRuntime = {
 	 * live open link drops it.
 	 */
 	readonly sessions: RouteHandle<typeof Session>;
-	/** How a session's worker process starts: its entry module and Node flags. */
-	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
+	/**
+	 * How a session's worker process starts: its entry module and Node flags, and the server's contracts a session needs,
+	 * for its start message (`contracts`; none: the worker doesn't compare).
+	 */
+	readonly worker: { readonly entry: string; readonly execArgv: readonly string[]; readonly contracts?: string };
 	/** How long a worker idles before it stops itself. */
 	readonly workerIdleMs: number;
 	/** The worker plugins' current scripts: what a worker starts with, and what a reload ships. */
@@ -743,6 +746,18 @@ export const WorkerRunnerWraps = defineRegistry<WorkerRunnerWrap, readonly Worke
 	"pi.worker-runner-wraps",
 	{ version: 1 },
 );
+
+/** Why sessions' workers can't run, by session: what the runner tells people instead of starting them. */
+export type WorkerRefusalTable = Readonly<Record<SessionId, MessageData>>;
+
+/**
+ * The sessions whose workers can't run until something outside them changes (the server's restart), each with what to
+ * tell people: a runner contributes a writable of its table. The route denies people's holds of such a session with that
+ * message, so its page says it, and nothing starts its worker again for them meanwhile.
+ */
+export const WorkerRefusals = defineRegistry<WorkerRefusalTable, WorkerRefusalTable>("pi.worker-refusals", {
+	version: 1,
+});
 
 /**
  * A hook on each `/chord` link the HTTP component accepts, and on each plugin socket whose handler calls it (the

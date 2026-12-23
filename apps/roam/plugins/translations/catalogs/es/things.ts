@@ -15,6 +15,7 @@ export const catalog = {
 		catchingUp: "Esto se acaba de actualizar. Vuelve a intentarlo en un momento.",
 		restoreInProgress: "Hay una restauración en curso: Pi no acepta cambios hasta que termine.",
 		restoreUnderway: "Ya hay una restauración en curso.",
+		restartToContinue: "Pi se actualizó mientras estaba en ejecución. Reinicia Pi para usar esta sesión.",
 		unknownError: "Algo salió mal.",
 		notReachable: "No se puede acceder a esto desde aquí.",
 		tickPresent: "Presente",

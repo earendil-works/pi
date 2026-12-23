@@ -33,6 +33,7 @@ import type { PluginName, SessionId } from "./api/v1/shared/ids.ts";
 import { callerKey, type PiRoamPrincipal, SERVER, workerPrincipal } from "./app.ts";
 import { aboutExcluded } from "./excluded-names.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
+import { workerContracts } from "./worker-contracts.ts";
 
 /** How long a shutdown's closes get before the worker exits anyway. */
 export const FORCED_EXIT_MS = 3000;
@@ -110,6 +111,11 @@ function runWorker(): void {
 		await exit();
 	};
 	const start = async (message: Start): Promise<void> => {
+		// Before it takes or opens anything of the session: nothing here could run it.
+		if (message.contracts !== undefined && message.contracts !== workerContracts()) {
+			await sent({ kind: "outdated" });
+			process.exit(0);
+		}
 		await privateDirectory(message.dir);
 		// Held until this process exits. The wait is bounded by the runner's start timeout, which kills a worker not ready
 		// and names the lock when it never said `locked`.
