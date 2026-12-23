@@ -23,7 +23,8 @@ const MODIFIERS: Readonly<Record<string, number>> = { Alt: 1, Control: 2, Meta: 
 export async function typeKeys(browser: Browser, keys: string): Promise<void> {
 	let modifiers = 0;
 	for (const { key, times, release } of strokesOf(keys)) {
-		const { text, ...bare } = key;
+		// Shift held: what a US keyboard makes of the key.
+		const { text, ...bare } = modifiers & 8 ? shiftedOf(key) : key;
 		const modifier = MODIFIERS[key.key] ?? 0;
 		for (let press = 0; press < times; press++) {
 			modifiers |= modifier;
@@ -75,6 +76,13 @@ function keyOf(character: string): Key {
 			: (Object.keys(CHARACTERS).find((name) => CHARACTERS[name] === unshifted) ?? "");
 	const windowsVirtualKeyCode = VIRTUAL[unshifted] ?? unshifted.toUpperCase().charCodeAt(0);
 	return { key: character, code, windowsVirtualKeyCode, text: character };
+}
+
+/** `key` with Shift held: its other character, where it writes one. */
+function shiftedOf(key: Key): Key {
+	if (key.text === undefined || key.text === "\r" || key.isKeypad) return key;
+	const other = Object.keys(SHIFTED).find((shifted) => SHIFTED[shifted] === key.key) ?? key.key.toUpperCase();
+	return { ...key, key: other, text: other };
 }
 
 function byCode(code: string): Key {
