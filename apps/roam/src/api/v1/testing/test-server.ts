@@ -69,7 +69,7 @@ import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
 import { fixedBuiltIns } from "./checkout.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
-import { HOST_EXPORTS } from "./host-exports.ts";
+import { CHECKOUT_EXPORTS, HOST_EXPORTS } from "./host-exports.ts";
 import { testSignIns } from "./identities.ts";
 import { PageBuildMemo } from "./page-build.ts";
 import { testAdmin } from "./test-config.ts";
@@ -582,8 +582,16 @@ async function startTestServer(
 	const recorder = options.recording === "recorded" ? new InMemoryTelemetryContext() : undefined;
 	try {
 		const ours = new Set(await Promise.all(BASE_TEST_PLUGINS.map((dir) => realpath(dir))));
+		let shareNames = options.sharedRoot === undefined;
 		for (const plugin of options.plugins ?? []) {
 			const dir = await pluginDirectory(plugin);
+			// Always exercise resolution for a linked copy, a hot swap or the host packages probe itself.
+			if (
+				dir !== resolve(plugin) ||
+				dir === join(ROOT, "src/api/v1/testing/hot-swap/plugin") ||
+				dir === join(ROOT, "test/plugins/packages-probe")
+			)
+				shareNames = false;
 			if (ours.has(await realpath(dir))) await linkShipped(dir, shippedLinks);
 			else await symlink(dir, join(tested, basename(dir)), "dir");
 		}
@@ -636,7 +644,7 @@ async function startTestServer(
 				...(codeCache === undefined ? {} : { codeCache }),
 				...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 				...(api === undefined ? {} : { api }),
-				hostExports: HOST_EXPORTS,
+				hostExports: fixed !== undefined && shareNames ? CHECKOUT_EXPORTS : HOST_EXPORTS,
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
 					...(options.facets ?? []),
