@@ -127,6 +127,8 @@ export async function gitRepository(
 	head(): string;
 	/** Maps the address to a repository that isn't there from now: the remote unreachable. */
 	unreachable(): void;
+	/** Maps the address to `url` from now (a server of the test's own). */
+	servedAt(url: string): void;
 }> {
 	const work = await temp();
 	const git = (...args: string[]) =>
@@ -145,6 +147,9 @@ export async function gitRepository(
 	process.env[`GIT_CONFIG_KEY_${index}`] = `url.file://${join(served, name)}.insteadOf`;
 	process.env[`GIT_CONFIG_VALUE_${index}`] = `https://git.test/acme/${name}`;
 	process.env.GIT_CONFIG_COUNT = String(index + 1);
+	const servedAt = (url: string) => {
+		process.env[`GIT_CONFIG_KEY_${index}`] = `url.${url}.insteadOf`;
+	};
 	return {
 		source: `git:git.test/acme/${name}`,
 		commit: async (more) => {
@@ -154,8 +159,7 @@ export async function gitRepository(
 			git("push", "--quiet", "--force", join(served, name), "refs/heads/main");
 		},
 		head: () => git("rev-parse", "HEAD"),
-		unreachable: () => {
-			process.env[`GIT_CONFIG_KEY_${index}`] = `url.file://${join(served, `${name}-gone`)}.insteadOf`;
-		},
+		unreachable: () => servedAt(`file://${join(served, `${name}-gone`)}`),
+		servedAt,
 	};
 }
