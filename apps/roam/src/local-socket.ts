@@ -29,9 +29,8 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
-// A type only, its two values checked by name below: the config's modules import this one.
-import type { ListenHost } from "./config/pi-config.ts";
 import { type FailedStart, isFailedStarts } from "./files.ts";
+import { isListenHost, type ListenHost } from "./listen-hosts.ts";
 import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
@@ -696,7 +695,7 @@ function isServerAnswer(value: unknown): value is AnsweredServer {
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
 				typeof answer.startedAt === "number" &&
-				(answer.host === undefined || answer.host === "127.0.0.1" || answer.host === "0.0.0.0") &&
+				(answer.host === undefined || isListenHost(answer.host)) &&
 				(answer.publicHosts === undefined ||
 					(Array.isArray(answer.publicHosts) &&
 						answer.publicHosts.every((name: unknown) => typeof name === "string"))) &&

@@ -30,7 +30,7 @@ import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
-import { LISTEN_HOSTS, type ListenHost, type PiConfig, shownPiPointer } from "./config/pi-config.ts";
+import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
 import { configPlaces, NO_ADMIN } from "./config/places.ts";
 import { NODE_IO } from "./config/walk.ts";
 import {
@@ -55,6 +55,7 @@ import {
 	undeclaredPort,
 } from "./files.ts";
 import { CHECKOUT, COMMAND, INSTALLED, PLUGINS, ROOT, SUPERVISOR, version, WORKER } from "./install.ts";
+import { isListenHost, type ListenHost } from "./listen-hosts.ts";
 import {
 	ASK_MS,
 	applyNotDone,
@@ -321,11 +322,6 @@ function commandLine() {
 	} catch {
 		return usage();
 	}
-}
-
-/** Whether `text` is one of the addresses a server may listen on (`--host`). */
-function isListenHost(text: string): text is ListenHost {
-	return (LISTEN_HOSTS as readonly string[]).includes(text);
 }
 
 /**

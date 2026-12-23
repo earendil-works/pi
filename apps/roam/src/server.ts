@@ -107,7 +107,7 @@ import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { baseRoutes } from "./base-routes.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
-import { type ListenHost, type Listening, PiConfigFile } from "./config/pi-config.ts";
+import { type Listening, PiConfigFile } from "./config/pi-config.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { aboutExcluded, excludedNames } from "./excluded-names.ts";
 import {
@@ -125,6 +125,7 @@ import { HOST_PACKAGES } from "./host-packages.ts";
 import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
+import type { ListenHost } from "./listen-hosts.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
 import { refusePreResetData } from "./migrate/pre-reset-check.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";

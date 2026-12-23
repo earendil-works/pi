@@ -9,6 +9,7 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import { obj } from "@earendil-works/pi-schema";
 import { type ConfigSource, configSourceText } from "../api/v1/shared/config-layer.ts";
 import { pathOf, pathParts } from "../api/v1/shared/full-paths.ts";
+import { LISTEN_HOSTS, type ListenHost } from "../listen-hosts.ts";
 import {
 	type ConfigEntryReport,
 	type ConfigFileDef,
@@ -27,12 +28,6 @@ export const FileMatcher = union([
 
 /** A device policy matcher (see the schema); its meaning checked by `adminProblems` on every observation. */
 export type FileMatcher = Static<typeof FileMatcher>;
-
-/** The addresses a Pi's server may listen on: loopback alone (the default), or every IPv4 interface. */
-export const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
-
-/** One of `LISTEN_HOSTS`. */
-export type ListenHost = (typeof LISTEN_HOSTS)[number];
 
 /** Where a running server listens: `pi.config` reports `/host` and `/port` against it. */
 export type Listening = { readonly host: ListenHost; readonly port: number };

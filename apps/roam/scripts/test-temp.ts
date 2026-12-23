@@ -39,6 +39,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
+import { isListenHost } from "../src/listen-hosts.ts";
 
 const A_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -405,11 +406,11 @@ function launchedBy(seen: Seen, folder: string): boolean {
 	return isCopyOf(seen.args, under);
 }
 
-/** The flags `startedOn` hands a launched server, in its order, each with the values it may have. */
-const SERVER_FLAGS: readonly (readonly [string, RegExp])[] = [
-	["--port", /^\d+$/],
-	["--host", /^(127\.0\.0\.1|0\.0\.0\.0)$/],
-	["--public-host", /^[a-z0-9.-]+(:\d+)?$/],
+/** The flags `startedOn` hands a launched server, in its order, each with whether a value is one it may have. */
+const SERVER_FLAGS: readonly (readonly [string, (value: string) => boolean])[] = [
+	["--port", (value) => /^\d+$/.test(value)],
+	["--host", isListenHost],
+	["--public-host", (value) => /^[a-z0-9.-]+(:\d+)?$/.test(value)],
 ];
 
 /**
@@ -434,7 +435,7 @@ function isCopyOf(args: readonly string[], under: (path: string) => boolean): bo
 	const flags = args.slice(at + 2);
 	let next = 0;
 	for (const [flag, value] of SERVER_FLAGS) {
-		if (flags[next] === flag && value.test(flags[next + 1] ?? "")) next += 2;
+		if (flags[next] === flag && value(flags[next + 1] ?? "")) next += 2;
 	}
 	return next === flags.length;
 }
