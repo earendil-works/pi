@@ -28,6 +28,7 @@ import {
 	type AppliedChanges,
 	type Built,
 	createPlugins,
+	type PluginScript,
 	type RolloutHost,
 	type RolloutStep,
 } from "@earendil-works/chord/plugins";
@@ -114,6 +115,8 @@ function chordApply(
 		compares: 0,
 		/** How many times installs were accepted (the apply path's `acceptInstalls`). */
 		accepts: 0,
+		/** Every kind has its set: no step makes a first one. */
+		current: (_kind: string): readonly PluginScript[] | undefined => [],
 		changedBaseNow: async () => {
 			const call = chord.compares++;
 			await more.compared?.(call);

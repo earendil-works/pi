@@ -353,6 +353,23 @@ describe("the Apply's record", () => {
 		);
 	});
 
+	it("reports a new worker's failed build even with no worker set yet: Chord makes the first set in the rollout", async () => {
+		const data = await temp();
+		const { server } = await serveSources(data);
+		t = server;
+		await write(join(data, "plugins", "worker"), {
+			"plugin.json": plugin("ana.worker")["plugin.json"]!,
+			"worker.ts": "export default (;",
+		});
+		const { record } = await server.apply(context);
+		const workers = record.steps.find(({ name }) => name === "workers");
+		assert.deepEqual(
+			{ hosts: workers?.hosts, unreported: workers?.unreported?.map(({ plugin }) => plugin) },
+			{ hosts: [], unreported: ["worker"] },
+		);
+		assert.match(workers?.unreported?.[0]?.lines[0] ?? "", /^plugin "worker": its worker facet failed to build:$/);
+	});
+
 	it("A missing worker dependency is visible on the Apply result, even without a session", async () => {
 		const folder = await temp();
 		await write(folder, {
