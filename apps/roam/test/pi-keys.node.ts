@@ -1,4 +1,4 @@
-// What the keys editor's component tests do in the test process: the Pi's own `keybindings.json`, written as its owner
+// What the keys editor's and commands' component tests do in the test process: the Pi's own `keybindings.json`, written as its owner
 // edits it. The device policy's is `devicePolicy`'s (`test/component-world.node.ts`), written first: the server is that
 // case's alone then.
 

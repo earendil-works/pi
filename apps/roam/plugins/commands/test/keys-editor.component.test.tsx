@@ -22,12 +22,12 @@ import { useCommand } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { devicePolicy } from "../../../test/component-world.node.ts";
+import { piKeys, piKeysUnreadable } from "../../../test/pi-keys.node.ts";
 import { onPlatform } from "../../../test/platform.ts";
 import keysTools, { Clear, Find, NewTerminal, Save, Slot } from "../../../test/plugins/keys-tools/web.tsx";
 import { present } from "../../../test/world-page.tsx";
 import { KeysEditor } from "../keys-editor.tsx";
 import { Keys, type StoredChanges } from "../own.ts";
-import { piKeys, piKeysUnreadable } from "./keys-editor.node.ts";
 
 /** What New terminal's handler ran. */
 const ran: string[] = [];

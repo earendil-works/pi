@@ -1,4 +1,4 @@
-// `ConfirmPopover` (`confirm-popover.tsx`) on page stand-ins: a row's act asked in place. It opens from its trigger,
+// `ConfirmPopover` (`confirm-popover.tsx`) in a component test: a row's act asked in place. It opens from its trigger,
 // Cancel focused; with nothing out, Cancel, Escape, a press outside and Back close it, the act never run, the focus back
 // on the trigger without opening its tooltip. A skipped focus return leaves the next Tab alone.
 // While its act is out it stays open (Cancel waits, Escape and a press outside are refused); Back still

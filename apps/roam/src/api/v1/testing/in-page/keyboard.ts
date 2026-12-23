@@ -121,6 +121,8 @@ const NAMED: Readonly<Record<string, Key>> = Object.fromEntries(
 			["End", "End", 35],
 			["PageUp", "PageUp", 33],
 			["PageDown", "PageDown", 34],
+			["ContextMenu", "ContextMenu", 93],
+			["F10", "F10", 121],
 			[" ", "Space", 32, " "],
 			["Control", "ControlLeft", 17],
 			["Shift", "ShiftLeft", 16],

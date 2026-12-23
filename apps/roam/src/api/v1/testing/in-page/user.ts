@@ -11,6 +11,8 @@ export type User = {
 	 * press landed on something else after all: the page moved it in between. The left button, unless `button` says other.
 	 */
 	click(element: Element, button?: MouseButton): Promise<void>;
+	/** Clicks `element` twice in one place, as a double click: both presses have to land on it. */
+	dblClick(element: Element): Promise<void>;
 	hover(element: Element): Promise<void>;
 	/** Clicks `element`, then types `text` a key at a time. */
 	type(element: Element, text: string): Promise<void>;
@@ -35,7 +37,11 @@ export type User = {
 
 /** The person at the page. */
 export const user: User = {
-	click,
+	click: (element, button) => click(element, button),
+	dblClick: async (element) => {
+		await click(element);
+		await pressed(element, "left", 2);
+	},
 	hover: async (element) => mouse.move(await aimed(element)),
 	type: async (element, text) => {
 		await click(element);
@@ -56,7 +62,9 @@ export const user: User = {
 /** Where the mouse is, and its button held. */
 let at: Point = { x: -1, y: -1 };
 let held: MouseButton | undefined;
-const send = (type: MouseEventType, button: MouseButton | "none") => callNode<void>("mouse", type, at, button);
+/** `count`: which press of a click, a double click's second one 2. */
+const send = (type: MouseEventType, button: MouseButton | "none", count = 1) =>
+	callNode<void>("mouse", type, at, button, count);
 
 const mouse: User["mouse"] = {
 	move: async (to) => {
@@ -94,23 +102,30 @@ function middleOf(element: Element): Point {
 
 async function click(element: Element, button: MouseButton = "left"): Promise<void> {
 	await mouse.move(await aimed(element));
+	await pressed(element, button, 1);
+}
+
+/** Presses and releases `button` where the mouse is, which has to be on `element`. */
+async function pressed(element: Element, button: MouseButton, count: number): Promise<void> {
 	// First of all listeners: where the press goes, before anything it does draws another in the element's place.
-	const pressed = landing("pointerdown", element);
-	const released = landing("pointerup", element);
+	const press = landing("pointerdown", element);
+	const release = landing("pointerup", element);
 	let before: Point;
 	try {
 		before = middleOf(element);
-		await mouse.down(button);
-		await mouse.up();
+		held = button;
+		await send("mousePressed", button, count);
+		held = undefined;
+		await send("mouseReleased", button, count);
 	} finally {
-		pressed.end();
-		released.end();
+		press.end();
+		release.end();
 	}
-	pressed.check("press");
+	press.check("press");
 	// One that slid away under the button gets no click. A press that takes its element away (a menu closing, a drag)
 	// is released elsewhere rightly.
 	const now = middleOf(element);
-	if (element.isConnected && (now.x !== before.x || now.y !== before.y)) released.check("release");
+	if (element.isConnected && (now.x !== before.x || now.y !== before.y)) release.check("release");
 }
 
 /** Where the next `type` lands, noted before the page hears of it; `check` throws unless `element` got it. */

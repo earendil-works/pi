@@ -1,6 +1,8 @@
 // What the MCP component tests do in the test process: how the fake MCP server answers (`mcp-service.ts`), a sign-in
 // there finished as a person's browser finishes one, a reconnect, and what a session's worker reports of its file
-// servers.
+// servers. The report comes through the worker's own contract (`McpFileReport`) over a link of a worker's, on the real
+// server, but from no real worker: the cases need reports no `mcp.json` brings about at will (20 servers, one changed at
+// a time; a server stopping while its sheet is open). A real worker's report on a page: `files-page.test.ts`.
 
 import {
 	BACKGROUND_CONTEXT as context,
@@ -125,6 +127,13 @@ async function finished(person: PersonId): Promise<AttemptId> {
 	}
 }
 
+/** The attempt of `person`'s sign-in that finished and is not handed on yet. */
+export async function finishedAttempt(person: PersonId): Promise<AttemptId> {
+	const { attempt } = await caseServer().host.get(CredentialSignIns, { person }, context);
+	if (attempt.value?.status !== "done") throw new Error(`mcp: the sign-in is ${attempt.value?.status ?? "none"}`);
+	return attempt.value.attempt;
+}
+
 const workers = new Map<SessionId, Promise<Reference<typeof McpFileReport>>>();
 
 /** Reports `status` as session `session`'s worker, which runs from its first report until the case ends. */
@@ -140,12 +149,16 @@ export async function workerReports(session: SessionId, status: FileStatus): Pro
 /** Session `session`'s worker, as the server sees one: a link of its own, holding what it reports on. */
 async function started(session: SessionId): Promise<Reference<typeof McpFileReport>> {
 	const [toServer, fromWorker] = memoryLinkPair();
-	const host = createHost<PiRoamPrincipal>({ onError: () => {} });
+	const errors: unknown[] = [];
+	const host = createHost<PiRoamPrincipal>({ onError: (error) => void errors.push(error) });
 	caseServer().host.accept(fromWorker, { principal: { kind: "worker", session } }, context);
 	host.connect(toServer, { principal: { kind: "server" } }, context);
 	atCaseEnd(async () => {
 		workers.delete(session);
+		// What closing its link says is not the case's.
+		const failed = errors.splice(0);
 		await host.close(context);
+		if (failed.length > 0) throw new AggregateError(failed, "the session's worker's link failed");
 	});
 	await host.load([], context);
 	return host.get(McpFileReport, { session }, context);

@@ -342,7 +342,7 @@ describe("a server by URL in the MCP files' part", () => {
 		page.render(<Part files={files} readOnly={false} workspace={session} />);
 		await openWeb(page);
 		assert.equal((await present("[data-mcp-file-url]")).textContent, WEB);
-		await present('[data-mcp-sign-in="ask"]');
+		await present('[data-mcp-sign-in="ask"] [data-providers-start]');
 		await page.loaded();
 		assert.ok(document.querySelector("[data-mcp-sign-out]") === null, "nothing to sign out of");
 	});
@@ -368,7 +368,7 @@ describe("a server by URL in the MCP files' part", () => {
 		await world.reports(byUrl(world, "connected", url));
 		page.render(<Part files={files} readOnly={false} workspace={session} />);
 		await openWeb(page);
-		await present('[data-mcp-sign-in="again"]');
+		await present('[data-mcp-sign-in="again"] [data-providers-start]');
 		await page.user.click(await present("[data-mcp-sign-out]"));
 		await waitFor(() =>
 			assert.deepEqual(

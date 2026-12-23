@@ -16,7 +16,7 @@ import { type McpServerId, McpServerKind, type McpTransport } from "../contract.
 import { messages } from "../messages.ts";
 import { McpSignInDescription, McpSignInForm } from "../sign-in-form.tsx";
 import type { McpSignInRequest } from "../sign-in-request.ts";
-import { mcpAnswers, mcpUrl, mcpWaits, reconnected, signedIn } from "./mcp-case.node.ts";
+import { finishedAttempt, mcpAnswers, mcpUrl, mcpWaits, reconnected, signedIn } from "./mcp-case.node.ts";
 
 /** An MCP server of the page's, reached at `workspace`. */
 type At = { readonly workspace: WorkspaceId; readonly thing: McpServerId };
@@ -81,11 +81,18 @@ async function opened({
 	return { page, at };
 }
 
-/** Presses the row's Sign in: the browser's tab signs in at the server, and the page hands the sign-in on. */
-async function signsIn({ page }: Awaited<ReturnType<typeof opened>>): Promise<void> {
+/**
+ * Presses the row's Sign in: the browser's tab signs in at the server, and the page hands the sign-in on that finished,
+ * whose attempt is answered.
+ */
+async function signsIn({ page }: Awaited<ReturnType<typeof opened>>): Promise<{ readonly attempt: string }> {
+	const handed = page.calls.hold(McpServerKind.contract, "signIn");
 	await page.user.click(await present('[data-mcp-sign-in="ask"] [data-providers-start]'));
-	await waitFor(() => assert.equal(signIns(page).length, 1));
-	assert.equal(typeof (signIns(page)[0] as { attempt: unknown }).attempt, "string", "the attempt that finished");
+	const { args } = await handed.made;
+	const attempt = await finishedAttempt(page.person);
+	assert.deepEqual(args[0], { attempt });
+	handed.release();
+	return { attempt };
 }
 
 /** What the page's `signIn` calls handed the server. */
@@ -100,12 +107,14 @@ describe("the sign-in ask's form", () => {
 		page.render(<McpSignInForm {...props(at, replies)} />);
 		// Once signed in, the server takes its time to answer.
 		await mcpWaits(true);
-		await signsIn(world);
+		const signIn = await signsIn(world);
 		await page.screen.findByText(words("connecting"));
 		assert.ok(document.querySelector("[data-mcp-sign-in-finish]") === null);
 		assert.deepEqual(replies, []);
 		await mcpWaits(false);
 		await waitFor(() => assert.deepEqual(replies, [{ kind: "answer", value: {} }]));
+		await page.loaded();
+		assert.deepEqual(signIns(page), [signIn], "handed on once");
 	});
 
 	it("leaves a failed reconnect unanswered and offers Done only after recovery", async () => {

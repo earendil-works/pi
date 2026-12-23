@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -691,6 +692,21 @@ describe("which processes a run's end takes", () => {
 			rmSync(run, { recursive: true, force: true });
 		}
 	});
+
+	it(
+		"a folder a killed test left read-only goes too",
+		{ skip: process.getuid?.() === 0 && "root writes anywhere" },
+		() => {
+			const run = folder();
+			const kept = join(run, "data", "plugin-sources");
+			mkdirSync(join(kept, "quiz"), { recursive: true });
+			writeFileSync(join(kept, "quiz", "plugin.json"), "{}");
+			chmodSync(join(kept, "quiz"), 0o500);
+			chmodSync(kept, 0o500);
+			assert.deepEqual(endRun(run, { table: table(new Map()), graceMs: 0 }), []);
+			assert.equal(existsSync(run), false);
+		},
+	);
 
 	it("a folder whose processes can't be told stays", () => {
 		const run = folder();

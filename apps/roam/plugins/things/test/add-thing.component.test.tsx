@@ -23,7 +23,7 @@ import { Components, componentOf, SheetFrame } from "@earendil-works/pi-roam/v1/
 import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { press } from "./share-steps.tsx";
-import { absent, gone, present, thingsPage } from "./things-page.tsx";
+import { absent, gone, Makes, present, thingsPage } from "./things-page.tsx";
 
 /** A session made where the coding app starts one; the session defaults' title and form; the registries they feed. */
 const BUILT_INS = ["coding", "sessions", "transcript", "mentions", "preferences"];
@@ -34,9 +34,10 @@ async function opened(
 	params: Readonly<Record<string, string>> = {},
 	options: Omit<ComponentPageOptions, "address"> = {},
 ): Promise<ComponentPage> {
-	const { page } = await thingsPage({ facets: [PLACES_PAGE], builtIns: BUILT_INS, ...options }, async () => ({
+	const { page } = await thingsPage({ facets: [PLACES_PAGE], builtIns: BUILT_INS, ...options }, async ({ team }) => ({
 		probe,
 		params,
+		beside: <Makes workspace={team} />,
 	}));
 	return page;
 }
@@ -137,6 +138,11 @@ describe("the add sheet's steps", () => {
 		await present("[data-things-add-thing] [data-things-make-go]:not([disabled])");
 		// Another page makes Team's Defaults first: Defaults leaves `makes`.
 		await page.make(SessionDefaultsKind, { name: "Defaults", input: { defaults: FIRST_DEFAULTS } });
+		await waitFor(() => {
+			const makes = document.querySelector<HTMLElement>("[data-makes]")?.dataset.makes?.split(" ") ?? [];
+			assert.ok(makes.includes(DocumentKind.name) && !makes.includes(SessionDefaultsKind.name), "left makes");
+		});
+		assert.ok(!absent(`[data-things-make-step="${SessionDefaultsKind.name}"]`), "the open form kept");
 		await press(page, "[data-things-add-thing] [data-things-make-go]:not([disabled])");
 		await present(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
 	});
