@@ -1,16 +1,16 @@
 // The relay's address on the server: `PublicAddresses`' contribution while it is on. Whether it is on is stored, so a
 // test server a case left it on serves no other case.
 
-import { bool, defineFacet, method, nul, obj } from "@earendil-works/pi-roam/v1";
+import { bool, defineFacet, method, nul, obj, opt, str } from "@earendil-works/pi-roam/v1";
 import { PublicAddresses } from "@earendil-works/pi-roam/v1/server";
 import { RELAY_BASE, RelayAddress } from "./contract.ts";
 import { relayAddressPlugin } from "./plugin.ts";
 
-/** Whether the relay reaches this Pi. */
+/** Whether the relay reaches this Pi, and where. */
 const Stored = relayAddressPlugin.document("stored", {
 	version: 1,
-	schema: obj({ on: bool() }),
-	initial: () => ({ on: false }),
+	schema: obj({ on: bool(), base: str() }),
+	initial: () => ({ on: false, base: RELAY_BASE }),
 	persist: true,
 	checkpointWhen: () => true,
 });
@@ -19,7 +19,7 @@ const Stored = relayAddressPlugin.document("stored", {
 const Relay = relayAddressPlugin.local("relay", {
 	version: 1,
 	params: {},
-	members: { turn: method(obj({ on: bool() }), nul()) },
+	members: { turn: method(obj({ on: bool(), base: opt(str()) }), nul()) },
 });
 
 export default defineFacet((host) => {
@@ -27,14 +27,13 @@ export default defineFacet((host) => {
 		const stored = self.document(Stored);
 		self.contribute(
 			PublicAddresses,
-			self.derive([stored], ([{ on }]) =>
-				on ? { kind: "relay", base: RELAY_BASE, joinUrl: `${RELAY_BASE}/join` } : null,
-			),
+			self.derive([stored], ([{ on, base }]) => (on ? { kind: "relay", base, joinUrl: `${base}/join` } : null)),
 		);
 		return {
-			turn: async ({ on }, ctx) => {
+			turn: async ({ on, base = RELAY_BASE }, ctx) => {
 				await stored.change((draft) => {
 					draft.on = on;
+					draft.base = base;
 				}, ctx);
 				return null;
 			},

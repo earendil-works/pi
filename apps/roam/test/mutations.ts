@@ -3621,7 +3621,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/web/quiet-reports.ts",
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",
 		replace: "else this.#report(error);",
-		tests: ["test/quiet-reports.test.tsx"],
+		tests: ["test/quiet-reports.test.ts"],
 		// The held report reaches the page: the case's wait for the names' judgement never ends (it prints the wait).
 		fails: 'assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"])',
 	},
