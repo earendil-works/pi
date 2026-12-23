@@ -659,6 +659,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const [source, selector] of [
+		["tree's link", '[data-files-entry="alias.txt"]'],
 		["command's link", '[data-tools-path="src/app.ts"]'],
 		["answer's chip", '[data-transcript-markdown] [data-mention-open="pi.files.file"]'],
 	] as const)
@@ -668,16 +669,24 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 				const { page } = w;
 				const { browser } = page;
 				const file = join(w.dir, "src", "app.ts");
-				await page.server.host.root(async (ctx) => {
-					const writer = await ctx.get(TranscriptAnswer, { session: w.session });
-					await writer.call({ tool: "bash", what: "tsc", result: "src/app.ts:1:3 - error" }, ctx);
-					await writer.answer({ text: `See \`${file}\`.` }, ctx);
-				}, context);
 				await recordFrames(page);
-				await page.open(address(w.path));
-				await showSteps(page, 1);
-				await openStep(page, 0);
-				await gateFrames(page, file);
+				if (source === "tree's link") {
+					await symlink(file, join(w.dir, "alias.txt"));
+					await page.open(address(w.path));
+					await addView(page, PANE);
+					await showing(w, w.dir);
+					await gateFrames(page, "alias.txt");
+				} else {
+					await page.server.host.root(async (ctx) => {
+						const writer = await ctx.get(TranscriptAnswer, { session: w.session });
+						await writer.call({ tool: "bash", what: "tsc", result: "src/app.ts:1:3 - error" }, ctx);
+						await writer.answer({ text: `See \`${file}\`.` }, ctx);
+					}, context);
+					await page.open(address(w.path));
+					await showSteps(page, 1);
+					await openStep(page, 0);
+					await gateFrames(page, file);
+				}
 				await press({ page }, selector);
 				await gatedFrames(page);
 				await browser.back();
