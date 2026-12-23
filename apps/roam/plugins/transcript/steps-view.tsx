@@ -195,7 +195,7 @@ function Run(props: {
 /**
  * The run's committed steps (from the rows built as the transcript builds them) and, while it is the run going on, the
  * streaming answer's; a run the loaded entries don't hold is further back (`FurtherBack`), or not there once the
- * conversation's start is loaded. Exported for its stand-in test, which renders it inside a transcript's shared parts.
+ * conversation's start is loaded. Exported for its component test, which renders it inside a transcript's shared parts.
  */
 export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const { t } = useMessages(messages);

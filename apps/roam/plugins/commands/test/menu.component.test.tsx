@@ -260,8 +260,7 @@ function DocSource({ query, purpose, scope, report }: SourceProps<{ readonly nam
 }
 
 /**
- * The test plugin's commands, and the doc mention type served with its registry (the mentions plugin's own types hold
- * lists the stand-ins don't serve).
+ * The test plugin's commands, and a doc mention type of the case's own in its registry.
  */
 const acmeWeb = defineFacet((host, self) => {
 	command(self, Act);

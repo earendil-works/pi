@@ -56,7 +56,7 @@ export type Place = {
 
 /**
  * The workspaces matching the query; one list of places, in the composer's own place only (`base`). Exported for its
- * stand-in test.
+ * component test.
  */
 export function WorkspaceSource(props: SourceProps<WorkspaceSubject>) {
 	return props.base ? createElement(Places, props) : createElement(NothingFound, props);

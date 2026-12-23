@@ -7850,7 +7850,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo",
 		replace: 'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\tconst value = useMemo',
 		tests: ["plugins/things/test/person-view.component.test.tsx"],
-		// On stand-ins the details read the groups the hold no longer names, before any follow could bring them.
+		// The details read the groups the hold no longer names, before any follow could bring them.
 		fails: "Cannot read properties of undefined (reading 'rows')",
 	},
 	{

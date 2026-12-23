@@ -40,7 +40,7 @@ export function partyPage(self: FacetSelf): void {
 
 /**
  * The people and agents matching the query; only in the composer's own place (`base`): a place a chip added adds none.
- * Exported for its stand-in test.
+ * Exported for its component test.
  */
 export function PartySource(props: SourceProps<PartySubject>) {
 	return props.base ? createElement(People, props) : createElement(NothingFound, props);

@@ -97,11 +97,6 @@ it("ends the waits that end with their case at its end, whatever it was: none go
 	assert.match(output, /✔ the case after them finds that none goes on/, output);
 });
 
-/** `text` matched as it is in a regular expression. */
-function _escaped(text: string): string {
-	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 describe("cases side by side", () => {
 	it("each names and ends its own waits only: a teardown that failed and a timeout leave the others' alone", async (t) => {
 		const { passed, output } = await run("siblings.ts", t.signal);

@@ -231,13 +231,6 @@ export function componentSeconds(log: string): ReadonlyMap<string, number> {
 	return new Map(each.map(([file, seconds]) => [file, seconds + start]));
 }
 
-/** `items` packed into `count` bins, each item into the lightest bin, the longest items first. */
-function _pack<T>(items: readonly { item: T; seconds: number }[], count: number): { items: T[]; seconds: number }[] {
-	const bins = Array.from({ length: count }, () => ({ items: [] as T[], seconds: 0 }));
-	packInto(bins, items);
-	return bins.filter((bin) => bin.items.length > 0);
-}
-
 /** Adds `items` to `bins`, the longest first, each into the lightest bin (of equal ones the first). */
 function packInto<T>(bins: { items: T[]; seconds: number }[], items: readonly { item: T; seconds: number }[]): void {
 	for (const { item, seconds } of [...items].sort((a, b) => b.seconds - a.seconds)) {

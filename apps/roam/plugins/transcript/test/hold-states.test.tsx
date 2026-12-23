@@ -85,7 +85,7 @@ describe("a conversation's hold that failed", () => {
 });
 
 // fix2-transcript (transcript-b P4, A2): an unavailable hold dropped the host's words for "You can't read this
-// conversation."; untested then, as a stand-in page served no session's object.
+// conversation.".
 describe("a conversation's hold refused with words", () => {
 	it("the transcript says the host's words", async () => {
 		const { page, session } = await sessionPage();
@@ -119,8 +119,7 @@ const NO_READ = [] as const;
 /** The probe follows the agent thing's settings, model and main conversation. */
 const AGENT_READ = ["settings", "model", "main"] as const;
 
-// fix2-transcript (transcript-b P3): the session's agent thing refused or failed left no composer and no word; untested
-// then, as a stand-in page served no session's feed for the composer to get past.
+// fix2-transcript (transcript-b P3): the session's agent thing refused or failed left no composer and no word.
 describe("the session's composer: Send on the feed, the agent thing held", () => {
 	it("says the agent thing's failure where it would go", async () => {
 		const { page, session } = await sessionPage();

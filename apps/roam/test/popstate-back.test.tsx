@@ -91,8 +91,8 @@ describe("Back told by popstate alone (page audit round 2, host bridge P1)", () 
 		}
 	});
 
-	// Astra, base59 M1 review: the stand-ins told a popstate-only Back a microtask late, when a Forward had already put
-	// the page back on the stack's entry, which then kept its stack.
+	// Astra, base59 M1 review: told a microtask late, a Forward has already put the page back on the stack's entry, which
+	// then keeps its stack.
 	it("closes the stack at once, so a Forward right after it finds no stack open", async () => {
 		const { got } = await probe();
 		got.sheet!.open("s");
