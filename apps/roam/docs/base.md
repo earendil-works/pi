@@ -249,6 +249,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
 | Changed | What happens |
 | --- | --- |
 | a plugin's files | **Live reload:** server, running workers (the runner's `reload` step), page. Running calls finish on the old code; tables stay; a plugin whose new code fails keeps its old code. Each apply also finds plugins added to or removed from a root. |
+| a folder plugin's `package.json` (its author ran `npm install` there) | **Apply accepts the install:** the plugin is marked for install until an Apply, which counts it as installed and rebuilds it from `node_modules` ("Plugin sources" below); a `chord.external` package needs a restart |
 | the base | **Restart needed:** the apply changes nothing of it and names the files; while a file the page's base read changed, it publishes no page scripts either (its `web` host fails `base code changed: restart first`, then those files; the page plugins stay changed): scripts built against the new `/v1` would fail on the page's old base. `pi-roam restart`, or the Plugins page's Restart on a supervised server (the agents' `pi__control__plugins__restart`), applies them: workers resume through Durable, pages reload if the page base changed. The loop around it: [developing.md](developing.md). |
 | a base file that won't resolve | **Base not compared**, with why; compared again next apply |
 | a base's recording that hangs | **Base not compared** past its deadline (3 minutes); the rollout goes on |
@@ -472,7 +473,12 @@ followed: each generation makes the list again, republished and reported (`pi.pl
 `PiConfigFile` declares, so `pi-roam config check` waits for it: each `/plugins/sources/<i>` applied, held, waiting or
 not applied, value-free; one the device policy's entry shadows not applied; a failure of what the entry asks now
 reported again under the generation then, an older one ignored). Chord's marks are followed too: a folder source whose
-dependencies Chord marks for install is listed `deps_changed` without a change of the source. Every change of a record
+dependencies Chord marks for install (its `package.json` changed) is listed `deps_changed` without a change of the
+source, until an Apply accepts the install its author ran (`src/accepted-installs.ts`: before the build, each marked
+plugin the apply takes counts as installed through Chord's `installed`, which dirties it, so the build bundles from
+`node_modules` as it is; Pi Roam never runs npm in the folder). A plugin whose install top lists `chord.external`
+packages stays marked, `deps_changed` with `next: "restart"`: Node keeps the version it loaded, and only a restart,
+whose discovery counts what it finds as installed, runs the new one. Every change of a record
 goes through `submit` (one change per source in a batch: a second is refused before anything installs, and never takes a
 copy the first keeps; stopped before its turn, it discards every copy of its batch once, those it didn't reach too): a
 staged copy's dependencies installed first (never a folder source's), then at its turn of `ServerRuntime.plugins.change`

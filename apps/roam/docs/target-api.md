@@ -9350,7 +9350,8 @@ docs-only edit leaves the row as it was) or `refused` with why (`moved`, `ambigu
 delivers them; `shadowed`, `gone`). Above the
 list (the page's top is theirs), Apply while there is something to apply, with "What changed" opening a sheet that
 reads `changes()` then (each change `toApply` counts: a plugin folder, a plugin owed by name, a published repository
-with no folder yet, each with why: files changed, dependencies to install, turning on or off, a new version installed;
+with no folder yet, each with why: files changed, dependencies to install (Apply takes the author's own `npm install`
+in the folder as done, but for `chord.external` packages, which a restart loads), turning on or off, a new version installed;
 read again while open as the count, marks or rows change), and "Restart needed" with the files while base code changed
 (the same sheet, its restart part; section 2;
 the marks show what the last apply compared, so a code edit after a comment-only edit of a file shows there once
