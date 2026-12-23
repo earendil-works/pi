@@ -127,7 +127,12 @@ const none = (selector: string, message = selector) =>
 	assert.ok(document.querySelector(selector) === null, `no ${message}`);
 
 /** Opens the page's part at `selector`. */
-const press = async (page: ComponentPage, selector: string) => page.user.click(await shown(selector));
+async function press(page: ComponentPage, selector: string): Promise<void> {
+	await shown(selector);
+	// What still arrives moves what is there.
+	await page.loaded();
+	await page.user.click(await shown(selector));
+}
 
 /** Types `text` in place of what the field at `selector` holds. */
 async function fill(page: ComponentPage, selector: string, text: string): Promise<HTMLInputElement> {

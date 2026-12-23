@@ -17,9 +17,14 @@ import { manifest, SERVER } from "./plugins-root-files.ts";
 /** Polls' page facet, which names what a case's page errors are found by (`pageErrors`). */
 const WEB = [
 	'import { defineFacet } from "@earendil-works/pi-roam/v1";',
+	"function List(words) {",
+	'	return [words, "polls first place"];',
+	"}",
+	"function Row(words) {",
+	'	return [words, "polls second place"];',
+	"}",
 	"export default defineFacet(() => {",
-	'	Object.assign(globalThis, { pollsFirst: "polls first place" });',
-	'	Object.assign(globalThis, { pollsSecond: "polls second place" });',
+	"	Object.assign(globalThis, { pollsParts: [List, Row] });",
 	"});",
 ].join("\n");
 
@@ -48,6 +53,14 @@ const FILES: Readonly<Record<string, string>> = {
 
 let latest: string | undefined;
 
+/** What a case did to this process, undone as its server closes, however the case ended. */
+const undoing = new Set<() => Promise<void> | void>();
+
+/** Has `undo` run as the case's server closes. */
+export function undoneAtClose(undo: () => Promise<void> | void): void {
+	undoing.add(undo);
+}
+
 /** The root of the server that started last: the case's. */
 export function pluginsRoot(): string {
 	if (latest === undefined) throw new Error("pluginsRoot: no server of this file starts with plugins-root.ts");
@@ -62,7 +75,12 @@ export async function overRoot(options: ComponentServer["options"] = {}): Promis
 		await writeFile(join(root, path), text);
 	}
 	latest = root;
-	return { options: { ...options, sharedRoot: root }, close: () => rm(root, { recursive: true, force: true }) };
+	const close = async () => {
+		for (const undo of undoing) await undo();
+		undoing.clear();
+		await rm(root, { recursive: true, force: true });
+	};
+	return { options: { ...options, sharedRoot: root }, close };
 }
 
 export const server = (): Promise<ComponentServer> => overRoot();

@@ -12,7 +12,7 @@
 // roam-test: server plugins/chrome/test/plugins-root.ts
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
@@ -24,7 +24,6 @@ import {
 	commitOf,
 	folderOfFiles,
 	folderTakenAway,
-	linksChange,
 	linksStuck,
 	repository,
 	repositoryGone,
@@ -33,7 +32,7 @@ import {
 	rootFiles,
 	serverAnswers,
 	sourceAdded,
-	sourcesFailedOnPurpose,
+	sourceFailed,
 } from "./plugins-case.node.ts";
 import { manifest, SERVER } from "./plugins-root-files.ts";
 import { piJson } from "./policy-page.component.node.ts";
@@ -95,11 +94,6 @@ async function opened({
 }
 
 describe("the Plugins page's plugin sources", () => {
-	afterEach(async () => {
-		await linksChange();
-		await serverAnswers();
-	});
-
 	it("says a plugin's update on its row, and its source, version, listing and other plugins in its section", async () => {
 		const { page, source, next } = await opened({ moves: quiz("1.3.0"), address: LIST });
 		await says('li:has([data-chrome-plugin$="/quiz"])', `Update available: ${next}`);
@@ -188,7 +182,7 @@ describe("the Plugins page's plugin sources", () => {
 		await piJson(JSON.stringify({ plugins: { sources: [away] } }));
 		const page = await pluginsApp();
 		const failed = `[data-chrome-source-row="${away}"][data-chrome-source-row-state="failed"]`;
-		await says(failed, "Couldn't install: ");
+		await says(failed, `Couldn't install: ${away}: git ls-remote https://${away.slice("git:".length)} failed`);
 		// Git and an owner's folder alike in Yours: the group their plugins will have.
 		const groupOf = async (selector: string) =>
 			(await present(selector)).closest<HTMLElement>("[data-chrome-plugins-group]")?.dataset.chromePluginsGroup;
@@ -207,7 +201,7 @@ describe("the Plugins page's plugin sources", () => {
 		await back();
 		await gone("[data-chrome-source]");
 		assert.equal(navigation.currentEntry!.index, at);
-		await sourcesFailedOnPurpose();
+		await sourceFailed(away, "git ls-remote");
 	});
 
 	for (const [what, changelog, shows] of [
@@ -249,7 +243,6 @@ describe("the Plugins page's plugin sources", () => {
 		assert.equal(said, `Requested ${next}, running ${running}`);
 		assert.ok(running.length === 7 && added.endsWith(running), `${running} runs: ${added}`);
 		await page.loaded();
-		await sourcesFailedOnPurpose();
 	});
 
 	it("offers Update all while updates exist, and says what it couldn't do", async () => {
@@ -266,7 +259,7 @@ describe("the Plugins page's plugin sources", () => {
 		await page.user.click(await present("[data-chrome-plugins-check] button"));
 		await gone(all);
 		await page.loaded();
-		await sourcesFailedOnPurpose();
+		await sourceFailed(source, "git clone of", "git ls-remote");
 	});
 
 	it("keeps a failed check above the automatic switch and clears it on retry", async () => {
@@ -309,6 +302,6 @@ describe("the Plugins page's plugin sources", () => {
 		await says("[data-chrome-plugins-sources]", `Set in ${file}`);
 		await present("[data-chrome-plugins-automatic][data-disabled]");
 		await page.loaded();
-		await sourcesFailedOnPurpose();
+		await sourceFailed(source, "git ls-remote");
 	});
 });
