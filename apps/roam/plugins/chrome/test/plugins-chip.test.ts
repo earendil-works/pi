@@ -67,8 +67,13 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			);
 			await mkdir(page.server.userRoot, { recursive: true });
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), WEB_OK);
-			// A new plugin is a change of the set, which the next apply loads: no plugin changed yet.
+			// A new plugin is a change of the set, which the next apply loads: no plugin changed yet. The apply answers before
+			// the page has it, which then draws everything anew, the chip too.
+			await page.browser.evaluate('void (window.before = document.querySelector("[data-account]"))');
 			await page.server.apply(context);
+			await page.browser.wait(
+				'document.querySelector("[data-account]") !== null && document.querySelector("[data-account]") !== window.before',
+			);
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), `${WEB_OK}// edited\n`);
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
 			const { browser } = page;

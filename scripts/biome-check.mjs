@@ -3,7 +3,8 @@
 // Node WASM bindings, which check one file at a time.
 // With --changed, only the files changed against origin/main (their merge base, uncommitted and untracked files
 // included) under the current directory: a run over every file costs ~20 CPU-seconds, a changed file milliseconds.
-// Usage: node scripts/biome-check.mjs [--write] [--changed]
+// With files after --, only those (relative to the current directory; the pre-commit hook checks staged text so).
+// Usage: node scripts/biome-check.mjs [--write] [--changed | -- <file>...]
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,7 +14,13 @@ import { MemoryFileSystem, main, Workspace } from "@biomejs/wasm-nodejs";
 // Past this many changed files one run over everything is as cheap, and the command line stays short.
 const MAX_CHANGED = 500;
 const write = process.argv.includes("--write");
-const changed = process.argv.includes("--changed") ? changedFiles() : undefined;
+const separator = process.argv.indexOf("--");
+const changed =
+	separator !== -1
+		? process.argv.slice(separator + 1)
+		: process.argv.includes("--changed")
+			? changedFiles()
+			: undefined;
 if (changed?.length === 0) process.exit(0);
 
 /**
@@ -40,7 +47,8 @@ const hasNativeBinary = ["win32", "darwin", "linux"].includes(process.platform) 
 
 if (hasNativeBinary) {
 	const biomeBin = createRequire(import.meta.url).resolve("@biomejs/biome/bin/biome");
-	const paths = changed === undefined ? ["."] : ["--no-errors-on-unmatched", "--files-ignore-unknown=true", ...changed];
+	const paths =
+		changed === undefined ? ["."] : ["--no-errors-on-unmatched", "--files-ignore-unknown=true", "--", ...changed];
 	const args = ["check", "--error-on-warnings", ...(write ? ["--write"] : []), ...paths];
 	const result = spawnSync(process.execPath, [biomeBin, ...args], { stdio: "inherit" });
 	if (result.error) throw result.error;
@@ -52,11 +60,13 @@ if (hasNativeBinary) {
 // A negated pattern also excludes everything below a matching directory.
 const configuration = JSON.parse(readFileSync("biome.json", "utf8"));
 const patterns = configuration.files?.includes ?? ["**"];
-const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], {
-	encoding: "utf8",
-})
-	.split("\0")
-	.filter(Boolean)
+const files = (
+	separator !== -1
+		? changed
+		: execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { encoding: "utf8" })
+				.split("\0")
+				.filter(Boolean)
+)
 	.filter((path) => {
 		let included = false;
 		for (const pattern of patterns) {
