@@ -7,6 +7,7 @@ import { CommandMenu, Commands, KeyLog, KeyRules, PageRoot } from "@earendil-wor
 import { composeCommands } from "../api/v1/web/commands.ts";
 import { dispatchKeys } from "../api/v1/web/key-dispatch.ts";
 import { followLinks } from "../api/v1/web/links.ts";
+import { followFocus } from "../api/v1/web/route.ts";
 import { composedComponents } from "./components.ts";
 
 /**
@@ -66,6 +67,10 @@ export function pageFacet(connection: ConnectionFeed) {
 			);
 		});
 		contribute(host, "pi.follow-links", (self) => {
+			self.open(
+				async () => followFocus(),
+				(stop) => stop(),
+			);
 			const base = self.registry(LinkBase);
 			self.open(
 				async () => followLinks(() => base.value),

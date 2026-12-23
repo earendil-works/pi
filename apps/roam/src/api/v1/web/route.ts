@@ -13,6 +13,7 @@
 // writes both parts as given.
 
 import { useMemo, useSyncExternalStore } from "react";
+import { sameTarget } from "../../../things/target-key.ts";
 import { VIEW_ID_PATTERN } from "../index.ts";
 import type { GroupId, ModalRouteId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
@@ -505,6 +506,48 @@ export function startHistoryOf(window: HistoryWindow): void {
  */
 export function useScreenId(): string {
 	return useSyncExternalStore(subscribe, currentEntry);
+}
+
+const pressedSinceArrival = new WeakSet<Window>();
+
+/**
+ * Whether a view arriving late may take the focus, asked at the handoff itself. The first pointer or key down
+ * after navigation gives the focus to the person. A click or key up finishing the press that navigated doesn't,
+ * nor does the page moving the focus itself. A selection (also one made without a press) always stays the reader's.
+ */
+export function mayTakeFocus(): boolean {
+	return !pressedSinceArrival.has(window) && getSelection()?.isCollapsed !== false;
+}
+
+/** For the page facet: follow the presses since the last move to a new screen or another target in place. */
+export function followFocus(): () => void {
+	const page = window;
+	const pressed = () => pressedSinceArrival.add(page);
+	page.addEventListener("pointerdown", pressed, true);
+	page.addEventListener("keydown", pressed, true);
+	let screen = currentEntry();
+	let target = currentTarget();
+	const stop = subscribe(() => {
+		const next = currentEntry();
+		const to = currentTarget();
+		// Archive replaces the session with its parent, keeping the screen id. Resolving a link to the same
+		// target, a sheet opening or a modal route closing is not a new arrival.
+		if (next !== screen || (target && to ? !sameTarget(target, to) : target !== to)) pressedSinceArrival.delete(page);
+		screen = next;
+		target = to;
+	});
+	return () => {
+		stop();
+		page.removeEventListener("pointerdown", pressed, true);
+		page.removeEventListener("keydown", pressed, true);
+		pressedSinceArrival.delete(page);
+	};
+}
+
+/** The target before or after resolving an arrival address; none at home. */
+function currentTarget(): Target | undefined {
+	const route = routeOf(currentPage());
+	return route.kind === "target" || route.kind === "at" ? route.target : undefined;
 }
 
 const UNKNOWN = { kind: "unknown" } as const;
