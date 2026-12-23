@@ -339,8 +339,11 @@ function CheckedChip(props: {
 	const { onOpenChange } = popup;
 	const press = (event: MouseEvent<HTMLButtonElement>) => {
 		const origin = event.currentTarget;
+		// The chip can stay mounted after Back. A late answer belongs only on the entry that asked.
+		const entry = window.navigation.currentEntry?.key;
 		void check().then(
 			(answer) => {
+				if (window.navigation.currentEntry?.key !== entry) return;
 				if (answer.kind === "open") {
 					opened(answer.subject, answer.label, origin);
 					return;

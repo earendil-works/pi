@@ -180,8 +180,10 @@ class Links implements FileLinking {
 	readonly follow = (_path: string, _changed: () => void): (() => void) => NOT_FOLLOWED;
 
 	readonly open = (path: string, line: number | undefined, origin?: Element): void => {
+		// The link can stay mounted after Back. A late answer belongs only on the entry that asked.
+		const entry = window.navigation.currentEntry?.key;
 		void this.#check(path).then((answer) => {
-			if (answer === undefined) return;
+			if (answer === undefined || window.navigation.currentEntry?.key !== entry) return;
 			if (answer.kind === "file") {
 				this.openFile(answer.path, line);
 				return;
