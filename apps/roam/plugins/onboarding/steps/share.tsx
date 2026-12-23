@@ -5,10 +5,11 @@
 // (`onDone`) once its sheet closes, Not now at once. A press outside leaves the tip open: it waits for one of the two.
 // Once the sheet opened the tip fades out (Elanor's popup closing) and stays closed.
 //
-// A link opens only where the Pi can be reached, and Pi Roam serves on this computer alone (127.0.0.1) unless started
-// behind a proxy (`--host`, a Public address host name): Radius reaches it from elsewhere. So with Radius not signed in
-// (or its plugin off) the tip has no sharing at all: Next alone, going on at once, and the chip opens nothing more than
-// its own sheet.
+// A link opens only where the Pi can be reached: Pi Roam serves on this computer alone (127.0.0.1) unless started behind
+// a proxy (`--host`, a Public address host name), and Radius reaches it from elsewhere. The tip offers sharing through
+// Radius alone, on purpose, also on a Pi behind a proxy: the tour can't tell whether a proxy's host name reaches anyone
+// else, Radius it knows does. So with Radius not signed in (or its plugin off) the tip has no sharing at all: Next alone,
+// going on at once, and the chip opens nothing more than its own sheet.
 
 import { Button } from "@earendil-works/elanor-react";
 import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
