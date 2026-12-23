@@ -16,6 +16,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { sameTarget } from "../../../things/target-key.ts";
 import { VIEW_ID_PATTERN } from "../index.ts";
 import type { GroupId, ModalRouteId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
+import { isTextField } from "./key-dispatch.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
 import { sheetsOf } from "./sheet.ts";
 
@@ -514,10 +515,16 @@ const pressedSinceArrival = new WeakSet<Window>();
  * Whether a view arriving late may take the focus, asked at the handoff itself. A pointer or key down reaching
  * a control gives the focus to the person. Not typing into empty space before the field arrived, but Tab from
  * there to a control counts. A click or key up finishing the press that navigated doesn't count, nor does the
- * page moving the focus itself. A selection (also one made without a press) always stays the reader's.
+ * page moving the focus to a row. A selection, a focused field or a focused frame always stays the reader's.
  */
 export function mayTakeFocus(): boolean {
-	return !pressedSinceArrival.has(window) && getSelection()?.isCollapsed !== false;
+	if (pressedSinceArrival.has(window) || getSelection()?.isCollapsed === false) return false;
+	// The terminal focuses its field from a click on plain text, the editor is inside a shadow root, and a
+	// widget's presses never reach the page. None needs a press on a control the page saw.
+	for (let focused = document.activeElement; focused !== null; focused = focused.shadowRoot?.activeElement ?? null) {
+		if (focused.tagName === "IFRAME" || isTextField(focused)) return false;
+	}
+	return true;
 }
 
 /** At a plugin apply's end the page mounts anew: no control the person pressed survives the remount. */
