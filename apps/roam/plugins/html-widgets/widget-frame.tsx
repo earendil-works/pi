@@ -16,7 +16,7 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { reportError } from "@earendil-works/pi-roam/v1";
 import { type Access, ErrorLine, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { bridgeMessage, withinSend } from "./bridge-message.ts";
 import {
 	ERRORS_MAX,
@@ -209,8 +209,9 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 			postState(value);
 		});
 	});
-	// The bridge: messages from this frame's window only, reported for the version it loaded.
-	useEffect(() => {
+	// The bridge: messages from this frame's window only, reported for the version it loaded. A layout effect: the frame
+	// says `ready` once, as it loads, which on a slow page may be before the effects after the commit run.
+	useLayoutEffect(() => {
 		if (url === undefined) return;
 		const sent = new Set<string>();
 		let queued: ErrorReport[] = [];
@@ -265,7 +266,8 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	// Its loads: the first is the address's; a second (a moved pane, the widget reloading itself) finds the address
 	// used, so a new one is asked.
 	const loads = useRef(0);
-	useEffect(() => {
+	// A layout effect, as the bridge's: run after the first load, it would take the second for the first.
+	useLayoutEffect(() => {
 		if (url !== undefined) loads.current = 0;
 	}, [url]);
 	const framed = () => {
