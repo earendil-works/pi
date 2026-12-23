@@ -8,7 +8,7 @@
 // mounted, so a root that stops rendering while open leaves no overlay behind. A popup no wrapper draws (Elanor's own
 // menu) is an overlay while open. Browser only.
 
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { type Overlay, openOverlay, scopesOf } from "./scope-walk.ts";
 
 /** The key of a popup's link to its overlay on its answer. */
@@ -40,7 +40,8 @@ export type PopupLink = {
 export function usePopup(): Popup {
 	const [open, setOpen] = useState(false);
 	const [link] = useState(newLink);
-	useEffect(() => {
+	// With the commit that draws it, not in an effect after it: a Back in between would leave the popup open.
+	useLayoutEffect(() => {
 		if (!open) return;
 		// Every traversal fires `popstate` (WebKit's Back in a cross-origin frame fires nothing else).
 		const popped = () => setOpen(false);
