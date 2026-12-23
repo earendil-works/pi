@@ -226,7 +226,8 @@ describe("a restart of the server", () => {
 		const [before] = await keptOf(w.pi);
 		w.server = await w.server.restart(context);
 		const [after] = await keptOf(w.pi);
-		assert.equal(after?.pid, before?.pid, "the same program");
+		assert.ok(before?.pid, "the program ran before the restart");
+		assert.equal(after?.pid, before.pid, "the same program");
 		await rowsWhen((rows) => rows[0]?.run.kind === "running", "the row");
 		// Refused ("the terminals restart; try again") until the new host has reattached its programs, as after a reload.
 		const page = await eventually(() => attach(terminal));
@@ -337,7 +338,8 @@ describe("a reload of the plugin", () => {
 		assert.ok(server?.kind === "reloaded" && server.report.plugins.changed.includes("terminals"), "reloaded");
 		assert.deepEqual(server.report.failed, []);
 		const [after] = await keptOf(w.pi);
-		assert.equal(after?.pid, before?.pid, "the same program");
+		assert.ok(before?.pid, "the program ran before the reload");
+		assert.equal(after?.pid, before.pid, "the same program");
 		const page = await eventually(() => attach(terminal));
 		try {
 			await eventually(

@@ -361,6 +361,7 @@ describe("where backups go", () => {
 			async (world) => {
 				await setTarget(world, folderChoice(world));
 				const first = (await targetOf(world))?.target;
+				assert.ok(first, "the first target has an id");
 				await setTarget(world, folderChoice(world));
 				assert.equal((await targetOf(world))?.target, first);
 				// Another folder is another target, even of the same type: its sessions are uploaded to it whole.
@@ -376,7 +377,8 @@ describe("where backups go", () => {
 				// Cleared and chosen again: a target of its own.
 				await setTarget(world, null);
 				await setTarget(world, folderChoice(world));
-				assert.notEqual((await targetOf(world))?.target, first);
+				const chosen = (await targetOf(world))?.target;
+				assert.ok(chosen && chosen !== first);
 			},
 			[otherTargetType],
 		);

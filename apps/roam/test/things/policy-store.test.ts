@@ -221,6 +221,7 @@ describe("the keepers' declarations", () => {
 		declarations = [declaration("docs", "admin", { url: "https://a/" })];
 		policy.config(state(1));
 		const before = policy.now?.declared;
+		assert.ok(before, "the declarations were read");
 		assert.deepEqual([...policy.resolveAgain()!.things], [], "an unchanged declaration judges nothing again");
 		assert.equal(policy.now?.declared, before);
 		declarations = [declaration("docs", "pi", { url: "https://a/" })];

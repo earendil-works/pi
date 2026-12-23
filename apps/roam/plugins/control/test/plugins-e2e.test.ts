@@ -889,6 +889,7 @@ export default defineFacet(() => {
 			const observer = recording<unknown>();
 			const attached = await runtime.plugins.failures(observer, context);
 			try {
+				assert.ok(attached?.value, "observing failures before the worker restarts");
 				holding = true;
 				await runner.stop(ids.session("s1"));
 				runner.retry(ids.session("s1"));
@@ -901,7 +902,7 @@ export default defineFacet(() => {
 				attached?.detach();
 			}
 			const now = await runtime.plugins.failures(recording(), context);
-			assert.equal(now?.value, attached?.value);
+			assert.equal(now?.value, attached.value);
 			now?.detach();
 		},
 	);

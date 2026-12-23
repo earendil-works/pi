@@ -362,6 +362,7 @@ describe("a sign-in", () => {
 			context,
 		);
 		const token = storedProvider(s.w, provider)?.token;
+		assert.ok(token, "the sign-in stored a token");
 		shell.held.set("TOKEN", "t1");
 		for (const value of ["$TOKEN", "$TOKEN-2", null]) {
 			await setHeaderValue(provider, "X-Token", value);

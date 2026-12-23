@@ -575,7 +575,8 @@ describe("who has a widget open", () => {
 			assert.deepEqual(set?.value, { cursor: [3, 4] });
 			await frame.seen({ width: 400, height: 300, visible: true }, ctx);
 			const [front] = await until(ref.present!, (rows) => rows[0]?.visible === true, within("in front", ctx));
-			assert.deepEqual([front?.since, front?.value], [row?.since, { cursor: [3, 4] }], "since and value kept");
+			assert.ok(row?.since !== undefined, "the frame has a start time");
+			assert.deepEqual([front?.since, front?.value], [row.since, { cursor: [3, 4] }], "since and value kept");
 		});
 	});
 

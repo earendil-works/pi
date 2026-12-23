@@ -39,7 +39,9 @@ it("names the search and read steps without adding transcript rows or results", 
 			status: "done",
 			session: ids.session("s"),
 		};
-		assert.deepEqual(handoff?.describe?.(call), HANDOFF_CARD.describe?.(call));
+		const expected = HANDOFF_CARD.describe?.(call);
+		assert.ok(expected, "the handoff card describes the step");
+		assert.deepEqual(handoff?.describe?.(call), expected);
 	} finally {
 		await page.close(context);
 	}

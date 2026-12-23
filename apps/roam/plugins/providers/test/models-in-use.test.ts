@@ -875,6 +875,7 @@ describe("a request whose configuration moves while its key resolves", () => {
 					context,
 				);
 				const before = await account.bound({ model }, context);
+				assert.ok(before?.revision !== undefined, "the model is bound before the key changes");
 				const code = recordingCode();
 				const inUse = new ModelsInUse(
 					() => choosing(held.thing, model),
@@ -901,7 +902,7 @@ describe("a request whose configuration moves while its key resolves", () => {
 					context,
 				);
 				await writeFile(join(dir, "ready"), "ready");
-				assert.equal((await account.bound({ model }, context))?.revision, before?.revision, "the same definition");
+				assert.equal((await account.bound({ model }, context))?.revision, before.revision, "the same definition");
 				const answer = await pending;
 				assert.equal(answer.stopReason, "stop", answer.errorMessage);
 				assert.equal(code.seen[0]?.apiKey, "test-two");

@@ -358,7 +358,8 @@ describe("the private file migration", () => {
 			const switched = await stores.migration.switchVault({}, context);
 			assertMoving(switched);
 			await stores.migration.finish({}, context);
-			assert.equal((await stores.values.read(binding, context))?.vault, switched.primaryVault?.vault);
+			assert.ok(switched.primaryVault?.vault, "the migration selected its destination");
+			assert.equal((await stores.values.read(binding, context))?.vault, switched.primaryVault.vault);
 			await readSaved(stores, thing, binding.token);
 		} finally {
 			await server.close();
