@@ -20,8 +20,20 @@ it("keeps a script thread's code in the worker's compile cache, which its enviro
 		if (before !== undefined) process.env.NODE_COMPILE_CACHE = before;
 		await rm(cache, { recursive: true, force: true });
 	});
-	const result = await new CodemodeSandbox({ workerUrl: codemodeWorker(cache) }).execute("return 1 + 1");
+	const exited = { thread: false };
+	const sandbox = new CodemodeSandbox({
+		workerUrl: codemodeWorker(cache),
+		onWorkerStarted: (exit) => {
+			void exit.then(() => {
+				exited.thread = true;
+			});
+		},
+	});
+	const result = await sandbox.execute("return 1 + 1");
 	assert.deepEqual(result.ok && result.value, 2);
-	// Written as the thread ends, after its script's answer.
-	await eventually(async () => assert.notDeepEqual(await readdir(cache, { recursive: true }), [], "nothing was kept"));
+	// The thread writes its code as it ends, after its script's answer: nothing writes in the folder once it has.
+	await eventually(() => exited.thread, Boolean);
+	// Files: the folder of its version Node makes as soon as the cache is on.
+	const kept = (await readdir(cache, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
+	assert.notEqual(kept.length, 0, "nothing was kept");
 });
