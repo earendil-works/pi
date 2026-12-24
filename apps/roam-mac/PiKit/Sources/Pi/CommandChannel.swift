@@ -53,6 +53,15 @@ struct CommandChannel: Hashable {
 		return URL(string: "http://127.0.0.1:\(port)")!
 	}
 
+	/// Asks for the pid of the Pi's running server.
+	@concurrent func serverPid() async throws -> pid_t {
+		let status = try await ask(#"{"kind":"status"}"#)
+		guard status["kind"] as? String == "running",
+			let pid = HostBridgeWire.number(status["pid"]).flatMap({ pid_t(exactly: $0) }), pid > 1
+		else { throw CommandChannelError.unexpected("no running server's pid") }
+		return pid
+	}
+
 	/// Asks for a fresh owner link of the Pi at `origin` (as `origin()` gave it), which uses up the one before: the
 	/// link's page on that origin, with its token in the fragment.
 	///

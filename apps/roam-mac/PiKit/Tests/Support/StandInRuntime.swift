@@ -85,7 +85,7 @@ struct StandInRuntime {
 	) -> LocalPi {
 		LocalPi(
 			dataDirectory: dataDirectory ?? data, payload: payload ? self.payload : nil,
-			copies: RuntimeCopies(root: root),
+			copies: stoodInCopies(),
 			startDeadline: startDeadline, environment: { environment })
 	}
 
@@ -96,7 +96,7 @@ struct StandInRuntime {
 		_ dataDirectory: URL? = nil, payload: Bool = true,
 		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
 	) -> LocalPis {
-		let copies = RuntimeCopies(root: root)
+		let copies = stoodInCopies()
 		let payload = payload ? self.payload : nil
 		let data = dataDirectory ?? data
 		let folder = folder
@@ -106,6 +106,14 @@ struct StandInRuntime {
 				dataDirectory: name == Pi.defaultName
 					? data : folder.appending(path: "pis/\(name)", directoryHint: .isDirectory),
 				payload: payload, copies: copies, environment: { environment })
+		}
+	}
+
+	/// The copies in this fixture's root, each process the Node of the copy `OlderServer` made for its pid.
+	@MainActor func stoodInCopies() -> RuntimeCopies {
+		let root = root
+		return RuntimeCopies(root: root) {
+			root.appending(path: "older-\($0)/node/bin/node", directoryHint: .notDirectory)
 		}
 	}
 

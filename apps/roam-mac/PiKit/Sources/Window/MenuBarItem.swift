@@ -15,8 +15,8 @@
 //   <the Pis shared with the account>           (each "<name> · <its organization>")
 //   Sign Out of Radius
 //   ─────
-//   Check for Updates…, Restart to Update (while an update waits), Allow Pi Roam to Open at Login… (while macOS waits
-//     for the person's approval)
+//   Check for Updates…, Restart to Update (while an update waits), Restart Pi to Update (while a Pi runs an older build
+//     than the app's), Allow Pi Roam to Open at Login… (while macOS waits for the person's approval)
 //   ─────
 //   Quit Pi Roam ⌘Q
 //
@@ -179,6 +179,12 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 				updates.append(
 					ActionItem(String(localized: "Restart to Update", bundle: .module)) { updater.restartToUpdate() })
 			}
+		}
+		if !models.localPis.outdated.isEmpty {
+			updates.append(
+				ActionItem(String(localized: "Restart Pi to Update", bundle: .module)) { [models] in
+					models.localPis.restartOutdated()
+				})
 		}
 		if models.background.loginItemNeedsApproval {
 			updates.append(

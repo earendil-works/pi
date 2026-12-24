@@ -432,6 +432,22 @@
     "Stopping": {
       "comment": "A Pi's state while the app stops it: what VoiceOver and the help say of its row in the menu bar item's menu",
       "extractionState": "manual"
+    },
+    "Restart Pi to finish updating?": {
+      "comment": "The question, an alert, after an update of the app that left a Pi server running the version before",
+      "extractionState": "manual"
+    },
+    "Pi still runs the previous version. Commands your agents are running may be interrupted.": {
+      "comment": "The alert that asks whether to restart Pi to finish updating: what a restart does",
+      "extractionState": "manual"
+    },
+    "Restart Now": {
+      "comment": "Button of the alert that asks whether to restart Pi to finish updating",
+      "extractionState": "manual"
+    },
+    "Restart Pi to Update": {
+      "comment": "App menu and menu bar item, while a Pi server runs an older version than the app: restarts it",
+      "extractionState": "manual"
     }
   },
   "version": "1.0"

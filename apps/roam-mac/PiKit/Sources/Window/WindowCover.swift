@@ -104,7 +104,7 @@ private struct LocalPiLine: View {
 		case .warming, .starting:
 			ProgressView().controlSize(.small)
 			Text("Starting Pi…", bundle: .module)
-		case .attached, .started:
+		case .attached, .outdated, .started:
 			Text("Pi isn't answering.", bundle: .module)
 			if let start { Button(String(localized: "Start Pi", bundle: .module), action: start) }
 		case .stopping:
@@ -151,7 +151,7 @@ extension LocalPiState {
 	var saysWhereTheStartIs: Bool {
 		switch self {
 		case .idle, .unavailable, .stopped: false
-		case .checking, .attached, .copying, .warming, .starting, .started, .failed, .stopping: true
+		case .checking, .attached, .outdated, .copying, .warming, .starting, .started, .failed, .stopping: true
 		}
 	}
 }

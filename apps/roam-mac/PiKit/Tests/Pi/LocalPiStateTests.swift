@@ -4,7 +4,8 @@
 // nothing; a start runs in the states listed, is asked for anew from every settled state, and is the same start while
 // one runs; every other event in every state changes nothing. A stop runs `pi-roam stop` from every settled state of a
 // bundle with a payload and ends stopped whatever it said; neither a start nor a stop is asked anew while one runs; a
-// Pi left switched off is stopped from the launch.
+// Pi left switched off is stopped from the launch. A running Pi is compared with the bundle's build; an older one is
+// outdated and restarted, by `pi-roam restart` through the start's steps, only when asked.
 
 import Foundation
 import Testing
@@ -41,6 +42,7 @@ import Testing
 			(.idle, [], payload, false),
 			(.checking, [.startAsked], payload, true),
 			(.attached, [.startAsked, .asked(answered: true)], payload, false),
+			(.outdated, [.startAsked, .asked(answered: true), .olderBuild], payload, false),
 			(.unavailable, [.startAsked, .asked(answered: false)], nil, false),
 			(.copying, [.startAsked, .asked(answered: false)], payload, true),
 			(
@@ -66,6 +68,7 @@ import Testing
 		("startAsked", .startAsked), ("answered", .asked(answered: true)), ("unanswered", .asked(answered: false)),
 		("copied", .copied(copy, environment: environment)), ("warmed", .warmed), ("startEnded", .startEnded),
 		("failed", .failed(.timedOut)), ("stopAsked", .stopAsked), ("stopEnded", .stopEnded), ("leftOff", .leftOff),
+		("olderBuild", .olderBuild), ("restartAsked", .restartAsked), ("seenStopped", .seen(running: false)),
 	]
 
 	@Test func everyStateIsReachedAsListed() {
@@ -94,10 +97,53 @@ import Testing
 		}
 	}
 
-	@Test func aRunningPiIsUsedAsItIs() {
+	@Test func aRunningPiIsUsedAsItIsAndComparedWithTheBundlesBuild() {
 		let (machine, effects) = Self.taking([.startAsked, .asked(answered: true)])
 		#expect(machine.state == .attached)
+		#expect(effects == [.compare(payload: Self.payload)])
+	}
+
+	@Test func aRunningPiIsComparedWithNothingInABundleWithoutAPayload() {
+		let (machine, effects) = Self.taking([.startAsked, .asked(answered: true)], payload: nil)
+		#expect(machine.state == .attached)
 		#expect(effects == [])
+	}
+
+	@Test func anOutdatedPiIsRestartedOnlyWhenAskedOnceTheNewRuntimeIsReady() {
+		var (machine, effects) = Self.taking([.startAsked, .asked(answered: true), .olderBuild])
+		#expect(machine.state == .outdated)
+		#expect(effects == [], "it waits for the person")
+		effects = machine.take(.restartAsked)
+		#expect(machine.state == .copying)
+		#expect(effects == [.copy(payload: Self.payload)])
+		effects = machine.take(.copied(Self.copy, environment: Self.environment))
+		#expect(effects == [.warm(Self.copy)])
+		effects = machine.take(.warmed)
+		#expect(machine.state == .starting)
+		#expect(effects == [.restart(Self.copy, environment: Self.environment)])
+		_ = machine.take(.startEnded)
+		#expect(machine.state == .started)
+	}
+
+	@Test func aPiNoStartWasAskedForIsComparedAsItIsSeenRunning() {
+		var (machine, effects) = Self.taking([.seen(running: true)])
+		#expect(machine.state == .idle, "nothing says where a start is")
+		#expect(effects == [.compare(payload: Self.payload)])
+		_ = machine.take(.olderBuild)
+		#expect(machine.state == .outdated)
+		for (state, events, payload, _) in Self.states where state != .idle {
+			var (machine, _) = Self.taking(events, payload: payload)
+			#expect(machine.take(.seen(running: true)) == [], "from \(state)")
+			#expect(machine.state == state)
+		}
+	}
+
+	@Test func aStartAfterARestartIsAStartAgain() {
+		let (_, effects) = Self.taking([
+			.startAsked, .asked(answered: true), .olderBuild, .restartAsked, .failed(.copy), .startAsked,
+			.asked(answered: false), .copied(Self.copy, environment: Self.environment), .warmed,
+		])
+		#expect(effects == [.start(Self.copy, environment: Self.environment)])
 	}
 
 	@Test func withNoPiTheRuntimeIsCopiedItsNodeRunOnceThenPiRoamStartedInTheLoginEnvironment() {
@@ -195,6 +241,8 @@ import Testing
 			"idle stopAsked", "attached stopAsked", "started stopAsked", "failed: copy stopAsked", "stopped stopAsked",
 			"stopping stopEnded", "idle leftOff",
 			"checking answered", "checking unanswered",
+			"idle olderBuild", "attached olderBuild", "outdated seenStopped", "outdated restartAsked",
+			"outdated startAsked", "outdated stopAsked",
 			"copying copied", "warming \(Self.copy.key) warmed", "starting startEnded",
 			"copying failed", "warming \(Self.copy.key) failed", "starting failed",
 		]

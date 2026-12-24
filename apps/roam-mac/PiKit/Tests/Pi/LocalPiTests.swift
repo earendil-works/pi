@@ -48,6 +48,23 @@ import Testing
 		#expect(fixture.runs == [])
 	}
 
+	@Test func aRunningPiOfAnOlderCopyIsOutdatedAndRestartsFromTheAppsBuildWhenAsked() async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		let older = try OlderServer(fixture, committedAt: "2026-11-30T15:04:05Z")
+		defer { older.socket.close() }
+		let pi = fixture.localPi(older.socket.directory)
+		pi.startAsked()
+		try await until("the older build found") { pi.state == .outdated }
+		#expect(fixture.runs == [], "nothing runs unasked")
+		pi.restartAsked()
+		try await settled(pi)
+		#expect(pi.state == .started)
+		let run = try #require(fixture.runs.last)
+		#expect(run.contains("\(StandInRuntime.roam) restart|"), "\(run)")
+		#expect(run.contains("|mark=login|"), "in the login environment, as a start")
+	}
+
 	@Test func withNoPiTheCopysNodeRunsOnceThenPiRoamStartsTheDefaultPiWithoutDir() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }

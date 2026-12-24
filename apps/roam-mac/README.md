@@ -253,7 +253,8 @@ start one with `pi-roam`).
   and shows the start's progress, its switch turned on, or the cover's Start Pi or Try Again. Never by itself later
   (owner, 2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop): a window restored on a
   stopped Pi offers Start Pi. One at a time per Pi.
-- **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
+- **How.** A running Pi is used as it is, also one an update of the app left on an older build, which the app then
+  offers to restart ("Updates"). Otherwise the app copies its own payload (`copyRuntime` into
   `~/Library/Application Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
   are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
   and runs the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it.
@@ -497,6 +498,15 @@ read-only disk image, where Sparkle cannot replace the app, yet a failed check c
   checks no more until then.
 - **Quit** installs a waiting update too, but does not open Pi Roam again: the Pi server moves to the new version at the
   app's next launch (ERNDL-1218).
+- **The Pi server after an update:** Sparkle replaces the app and leaves the Pi running from the runtime copy before it,
+  so a session is never cut off unasked. When the relaunched app finds a running Pi, the default one or any other the
+  directory of Pis lists, it compares builds: the program of the server's process (`proc_pidpath`; so a server of any
+  earlier version is told) lies in one of the app's copies, whose `build.json` says when its commit was made. Older than the bundle's, the Pi is `outdated`: the app asks
+  once per launch, "Restart Pi to finish updating?", **Restart Now** or **Later** (`ServerUpdate.swift`), and both menus
+  have **Restart Pi to Update** while a Pi is. A restart is the new copy's `pi-roam restart`, once the copy is made and
+  its Node ran: a failure before that leaves the old one running. Never offered for a Pi Roam the app did not start (the
+  command-line install, a checkout), nor to an older build. Waiting for running commands, the backup and the rollback
+  are ERNDL-1385's.
 - **The reminder:** an update that has waited a week (Sparkle's impatient interval, counted from the moment it became
   ready) brings an alert, "An update is ready. Restart Pi Roam to update?", with **Restart to Update** (Return) and
   **Later** (Escape), only while Pi Roam is the active app, never over another app's windows and with no Dock bounce;
@@ -796,6 +806,7 @@ Shared with you                          (while others share Pis with the accoun
 Sign Out of Radius
 ─────
 Check for Updates…                       (with an updater; Restart to Update while an update waits)
+                                         (Restart Pi to Update while a Pi runs an older build than the app's)
 ─────
 Quit Pi Roam                    ⌘Q
 ```

@@ -11,7 +11,8 @@
 // no more; the Dock's menu as it opens, `dockMenuOpened`), and the end of any of its own starts or stops of this Mac's
 // Pis (LocalPis.swift). The menu bar item's menu is a menu like any other: it posts the same notification as it begins
 // tracking (measured, 2026-12-17: `NSMenu.didBeginTrackingNotification` with the status item's own menu as its
-// object). Each effect is a source's refresh, run in a task whose end tells the table.
+// object). Each effect is a source's refresh, run in a task whose end tells the table, and this Mac's starts what it
+// listed (LocalPis.swift's `seen`): so an update of the app finds every Pi it left on an older build.
 
 import Foundation
 import Observation
@@ -39,7 +40,9 @@ public final class PiDirectory {
 		localFollower = localPis?.follow { [weak self] _, state in
 			switch state {
 			case .started, .stopped: self?.apply(.settled)
-			case .idle, .checking, .attached, .copying, .warming, .starting, .failed, .unavailable, .stopping: break
+			case .idle, .checking, .attached, .outdated, .copying, .warming, .starting, .failed, .unavailable,
+				.stopping:
+				break
 			}
 		}
 		let observers = Observers(self)
@@ -169,6 +172,7 @@ public final class PiDirectory {
 				let source = sources[index]
 				Task {
 					await source.refresh()
+					if case .loaded(let pis) = source.listing { localPis?.seen(pis) }
 					apply(.refreshed(source: index))
 				}
 			}

@@ -22,8 +22,7 @@ import Foundation
 
 /// The app's starts of this Mac's Pis, one per Pi.
 ///
-/// Observable only so the windows read it from the environment, as the app's other models: nothing of it changes that a
-/// view shows (each start is observable itself).
+/// Each start is observable itself; of these, only which are outdated changes what a view shows.
 @MainActor
 @Observable
 public final class LocalPis {
@@ -31,6 +30,8 @@ public final class LocalPis {
 	@ObservationIgnored let defaultPi: LocalPi
 	/// Each Pi's start made so far, the default Pi's among them.
 	@ObservationIgnored private var starts: [Pi.ID: LocalPi]
+	/// The Pis that run an older build than the app's (`LocalPiState.outdated`), in the order found.
+	private(set) var outdated: [Pi.ID] = []
 	/// Who follows every start's state, in the order they began.
 	@ObservationIgnored private var followers: [(id: UUID, handler: @MainActor (Pi.ID, LocalPiState) -> Void)] = []
 
@@ -120,6 +121,23 @@ public final class LocalPis {
 		}
 	}
 
+	/// The directory of Pis listed `pis`: each of this Mac that runs is compared with the app's build, unless its start
+	/// did so, and an outdated one that stopped is outdated no more.
+	func seen(_ pis: [Pi]) {
+		for pi in pis {
+			switch pi.state {
+			case .running: start(of: pi.id)?.seen(running: true)
+			case .stopped: start(of: pi.id)?.seen(running: false)
+			case .starting, .notAnswering, .unknown: break
+			}
+		}
+	}
+
+	/// Restarts every outdated Pi from the app's own build: the person's Restart Now.
+	func restartOutdated() {
+		for id in outdated { start(of: id)?.restartAsked() }
+	}
+
 	/// Stops each of `pis` that is a Pi of this Mac, all at once, its choice kept: the person's Stop answer; returns
 	/// once each stop ended.
 	func stop(_ pis: [Pi]) async {
@@ -159,6 +177,11 @@ public final class LocalPis {
 	private func followStart(of id: Pi.ID, _ start: LocalPi) {
 		_ = start.follow { [weak self] state in
 			guard let self else { return }
+			if state == .outdated {
+				outdated.append(id)
+			} else if outdated.contains(id) {
+				outdated.removeAll { $0 == id }
+			}
 			for follower in followers { follower.handler(id, state) }
 		}
 	}

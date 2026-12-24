@@ -142,7 +142,7 @@ private func stagingFolder(in root: URL) -> URL {
 }
 
 /// The build in the `build.json` of `directory`.
-private func runtimeBuild(in directory: URL) throws -> RuntimeBuild {
+func runtimeBuild(in directory: URL) throws -> RuntimeBuild {
 	guard let data = try? Data(contentsOf: directory.appending(path: "build.json", directoryHint: .notDirectory)),
 		let build = try? runtimeBuildDecoder.decode(RuntimeBuild.self, from: data)
 	else { throw RuntimeCopyError.noBuild }

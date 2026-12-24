@@ -59,7 +59,7 @@ struct PiApp: App {
 		.commands {
 			AppCommands(background: delegate.background)
 			PiCommands(windows: delegate.windows)
-			UpdateCommands(updater: delegate.updater)
+			UpdateCommands(updater: delegate.updater, localPis: delegate.localPis)
 			ReloadCommands()
 			DownloadsCommands(downloads: delegate.downloads)
 			HistoryCommands()

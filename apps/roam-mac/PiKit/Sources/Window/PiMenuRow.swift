@@ -120,7 +120,7 @@ struct PiMenuRow: View {
 		switch start {
 		case .stopping: return String(localized: "Stopping", bundle: .module)
 		case .checking, .copying, .warming, .starting: return Pi.State.starting.words
-		case .idle, .attached, .started, .failed, .unavailable, .stopped, nil: break
+		case .idle, .attached, .outdated, .started, .failed, .unavailable, .stopped, nil: break
 		}
 		guard !switched, state == .stopped else { return state.words }
 		return String(localized: "Offline", bundle: .module)
@@ -167,7 +167,7 @@ struct PiSwitch: View {
 		switch start {
 		case .checking, .copying, .warming, .starting: true
 		case .stopping: false
-		case .idle, .attached, .started, .failed, .unavailable, .stopped: state.isOn
+		case .idle, .attached, .outdated, .started, .failed, .unavailable, .stopped: state.isOn
 		}
 	}
 

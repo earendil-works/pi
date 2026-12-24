@@ -81,6 +81,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 				channel: localPis.defaultPi.channel, confirmSignOut: SignOutAlert.confirm),
 			windowOpener: opener, windows: windows, linkOpener: linkOpener)
 		accountSource = radius
+		// Followed for the app's life, before the launch's first start.
+		_ = ServerUpdate(localPis: localPis)
 	}
 
 	/// The delegate running the launch with `localPis`, `directory`, `appMove`, `updater`, `background`,
@@ -104,7 +106,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 			guard pi == .defaultPi else { return }
 			switch state {
 			case .attached, .started: radiusAccount.defaultPiCameUp()
-			case .idle, .checking, .copying, .warming, .starting, .failed, .unavailable, .stopping, .stopped: break
+			case .idle, .checking, .outdated, .copying, .warming, .starting, .failed, .unavailable, .stopping, .stopped:
+				break
 			}
 		}
 	}
