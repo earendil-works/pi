@@ -186,6 +186,48 @@
 	overflow-wrap: anywhere;
 }
 
+/* The address a step opens, under its words: muted, for typing on another device. */
+.address {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* A device code's QR code, under its steps where a row's words start, its line beside it. */
+.scan {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	align-items: center;
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: calc(
+			var(--semantic-dimension-space-padding-small) +
+			var(--semantic-dimension-size-icon) +
+			var(--semantic-dimension-space-gap-medium)
+		)
+		var(--semantic-dimension-space-padding-small);
+	list-style: none;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+/* Smaller than the token's own size: scanned off the screen beside the dialog's steps. */
+.scanCode {
+	display: block;
+	inline-size: 8rem;
+	block-size: 8rem;
+}
+
+/* Two classes: the token's own size is one class, in a stylesheet that may load after this one. */
+.scan .scanCode > * {
+	inline-size: 100%;
+	block-size: 100%;
+}
+
+.scanText {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* A failure's detail under its line: the flow's own words, muted, wrapping (an address or a server's answer). */
 .detail {
 	margin: 0;

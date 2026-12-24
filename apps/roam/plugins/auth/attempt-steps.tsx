@@ -1,7 +1,8 @@
 // A sign-in attempt's steps as the sign-in form draws them, numbered as they come.
 // The provider's address opens in a new tab, never navigating the page. Every text comes said by the server (`Said`):
 // one of Auth's messages, rendered with the provider's name, or the flow's own words. No instructions: the default view
-// holds the steps only.
+// holds the steps only. A device code is for typing on any device, so its address shows as text under its link, and on
+// a desktop a QR code of it follows for a phone (the address with the code filled in, where the provider names one).
 
 import { Button, CopyButton, Input, Text } from "@earendil-works/elanor-react";
 import type { MessagesOf, Translator } from "@earendil-works/pi-roam/v1";
@@ -14,6 +15,7 @@ import {
 	useNarrowViewport,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { QrCode } from "@earendil-works/pi-roam/v1/web/things";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Attempt, Failure, Notice, Prompt, PromptId, Said } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -219,7 +221,9 @@ function NoticeRows({
 }
 
 /**
- * A device code as steps from number `first`: its row with Copy, then the step opening the address it is entered at.
+ * A device code as steps from number `first`: its row with Copy, then the step opening the address it is entered at
+ * (the address with the code filled in where the provider names one), that address under its words to type elsewhere;
+ * on a desktop a QR code of it after them, for a phone.
  */
 function DeviceCodeRows({
 	notice,
@@ -231,8 +235,10 @@ function DeviceCodeRows({
 	readonly first: number;
 }) {
 	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
 	// A row's icon is a component: the code's number as one, made again only for another number.
 	const Icon = useMemo(() => () => <StepNumber n={first} />, [first]);
+	const opens = notice.verificationUriComplete ?? notice.verificationUri;
 	return (
 		<>
 			<ValueRow
@@ -245,29 +251,51 @@ function DeviceCodeRows({
 				}
 			/>
 			<StepLink
+				address={shownAddress(notice.verificationUri)}
 				data={{ "data-providers-verify": "" }}
 				label={t("openProvider", providerName)}
 				n={first + 1}
-				url={notice.verificationUri}
+				url={opens}
 			/>
+			{narrow ? null : (
+				<li className={styles.scan} data-providers-scan="">
+					<span className={styles.scanCode}>
+						<QrCode label={t("scanLabel", providerName)} text={opens} />
+					</span>
+					<span className={styles.scanText}>{t("scanOther")}</span>
+				</li>
+			)}
 		</>
 	);
 }
 
 /**
+ * `url` as a person types it: without its scheme or a lone `/` path (`auth.openai.com/codex/device`). Any plugin's flow
+ * names it, so one that isn't an address shows as it came.
+ */
+function shownAddress(url: string): string {
+	const parsed = URL.parse(url);
+	if (parsed === null) return url;
+	return `${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}${parsed.search}`;
+}
+
+/**
  * A step opening `url` in a new tab (never navigating the page): its number, its words in the link colour wrapping as
- * long as they are, an arrow after them. A link, not a script's `window.open`: it can be copied and opened as the
- * person likes, and opens in the browser in every host (docs/page.md, "Back and history").
+ * long as they are, an arrow after them, and `address` under them where the person may type it elsewhere. A link, not a
+ * script's `window.open`: it can be copied and opened as the person likes, and opens in the browser in every host
+ * (docs/page.md, "Back and history").
  */
 function StepLink({
 	n,
 	label,
 	url,
+	address,
 	data,
 }: {
 	readonly n: number;
 	readonly label: string;
 	readonly url: string;
+	readonly address?: string;
 	readonly data: Readonly<Record<`data-${string}`, string>>;
 }) {
 	return (
@@ -279,6 +307,11 @@ function StepLink({
 					<span aria-hidden className={styles.out}>
 						↗
 					</span>
+					{address === undefined ? null : (
+						<span className={styles.address} data-providers-address="">
+							{address}
+						</span>
+					)}
 				</span>
 			</a>
 		</li>

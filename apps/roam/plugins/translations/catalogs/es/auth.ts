@@ -11,6 +11,8 @@ export const catalog = {
 		openProvider: (provider: string) => `Abrir ${provider} para iniciar sesión`,
 		copy: "Copiar",
 		copied: "Copiado",
+		scanOther: "O escanéalo con tu teléfono para iniciar sesión allí",
+		scanLabel: (provider: string) => `Código QR para iniciar sesión en ${provider}`,
 		submit: "Continuar",
 		show: "Mostrar",
 		hide: "Ocultar",

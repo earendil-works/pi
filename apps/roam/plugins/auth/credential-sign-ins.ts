@@ -555,6 +555,9 @@ function noticeOf(event: AuthEvent): Notice | undefined {
 				type: "device_code",
 				userCode: event.userCode,
 				verificationUri: event.verificationUri,
+				...(event.verificationUriComplete === undefined
+					? {}
+					: { verificationUriComplete: event.verificationUriComplete }),
 				...(event.intervalSeconds === undefined ? {} : { intervalSeconds: event.intervalSeconds }),
 				...(event.expiresInSeconds === undefined ? {} : { expiresInSeconds: event.expiresInSeconds }),
 			};

@@ -11,6 +11,8 @@ export const catalog = {
 		openProvider: (provider: string) => `${provider} zur Anmeldung öffnen`,
 		copy: "Kopieren",
 		copied: "Kopiert",
+		scanOther: "Oder scanne den Code mit deinem Handy, um dich dort anzumelden",
+		scanLabel: (provider: string) => `QR-Code zur Anmeldung bei ${provider}`,
 		submit: "Weiter",
 		show: "Anzeigen",
 		hide: "Ausblenden",

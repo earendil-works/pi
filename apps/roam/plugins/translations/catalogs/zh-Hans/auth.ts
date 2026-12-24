@@ -11,6 +11,8 @@ export const catalog = {
 		openProvider: (provider: string) => `打开 ${provider} 进行登录`,
 		copy: "复制",
 		copied: "已复制",
+		scanOther: "或用手机扫描此码，在手机上登录",
+		scanLabel: (provider: string) => `用于登录 ${provider} 的二维码`,
 		submit: "继续",
 		show: "显示",
 		hide: "隐藏",

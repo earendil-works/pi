@@ -10,6 +10,8 @@ export const messages = authPlugin.messages({
 		openProvider: (provider: string) => `Open ${provider} to sign in`,
 		copy: "Copy",
 		copied: "Copied",
+		scanOther: "Or scan this with your phone to sign in there",
+		scanLabel: (provider: string) => `QR code to sign in to ${provider}`,
 		submit: "Continue",
 		show: "Show",
 		hide: "Hide",

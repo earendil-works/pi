@@ -3,6 +3,7 @@
 // and the steps of a login in the browser. A file on it names the plugin (`// roam-test: plugins`).
 
 import { afterEach, beforeEach } from "node:test";
+import type { Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import type { ScriptedStep, SignInScript } from "../../../test/plugins/scripted-sign-in/contract.ts";
@@ -53,9 +54,9 @@ export function noTab(): void {
 	});
 }
 
-/** The person's page, nothing drawn yet, whose sign-ins do `script`. */
-export async function signInPage(script: SignInScript): Promise<ComponentPage> {
-	const page = await componentPage({ builtIns: ["things", "auth"] });
+/** The person's page, nothing drawn yet, whose sign-ins do `script`, at `viewport` (the desktop's unless said). */
+export async function signInPage(script: SignInScript, viewport?: Viewport): Promise<ComponentPage> {
+	const page = await componentPage({ builtIns: ["things", "auth"], ...(viewport === undefined ? {} : { viewport }) });
 	await signInDoes(script);
 	return page;
 }

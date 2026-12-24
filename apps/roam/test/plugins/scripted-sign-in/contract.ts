@@ -29,17 +29,25 @@ const ScriptedQuestion = union([
 ]);
 export type ScriptedQuestion = Static<typeof ScriptedQuestion>;
 
-/** What the flow tells the person: the provider's address, or a note. */
-const ScriptedNotice = union([obj({ does: lit("opens"), url: str() }), obj({ does: lit("notes"), message: str() })]);
+/** A device code the flow shows: the code, the address it is entered at, that address with the code filled in. */
+const ScriptedCode = obj({ does: lit("shows-code"), code: str(), uri: str(), complete: opt(str()) });
+
+/** What the flow tells the person: the provider's address, a note, or a device code. */
+const ScriptedNotice = union([
+	obj({ does: lit("opens"), url: str() }),
+	obj({ does: lit("notes"), message: str() }),
+	ScriptedCode,
+]);
 export type ScriptedNotice = Static<typeof ScriptedNotice>;
 
 /**
- * What the flow does next: tells a notice, asks (and goes on once answered), waits (for good unless it is told to
+ * What the flow does next: tells a notice (a device code among them), asks (and goes on once answered), waits (for good unless it is told to
  * finish), or fails. After its last step it finishes, its credential made up.
  */
 const ScriptedStep = union([
 	obj({ does: lit("opens"), url: str() }),
 	obj({ does: lit("notes"), message: str() }),
+	ScriptedCode,
 	obj({ does: lit("asks"), question: ScriptedQuestion }),
 	obj({ does: lit("waits") }),
 	obj({ does: lit("fails"), message: str() }),

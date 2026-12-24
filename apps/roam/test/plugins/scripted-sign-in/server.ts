@@ -63,6 +63,7 @@ async function run(step: ScriptedStep, interaction: CredentialInteraction, finis
 	switch (step.does) {
 		case "opens":
 		case "notes":
+		case "shows-code":
 			tell(step, interaction);
 			return;
 		case "asks":
@@ -88,6 +89,14 @@ function tell(notice: ScriptedNotice, interaction: CredentialInteraction): void 
 			return;
 		case "notes":
 			interaction.notify({ type: "info", message: notice.message });
+			return;
+		case "shows-code":
+			interaction.notify({
+				type: "device_code",
+				userCode: notice.code,
+				verificationUri: notice.uri,
+				...(notice.complete === undefined ? {} : { verificationUriComplete: notice.complete }),
+			});
 			return;
 	}
 }
