@@ -9,15 +9,11 @@
 //   `changedInputs` names the edited file (a gone one too; nothing under node_modules; nothing when nothing changed);
 // - builds under way: one build for concurrent lookups, one for the joiners of a rejected build (each joining it in
 //   the turn it asks), failures never kept, a joiner's wait ended by its own context while the owner's build is kept;
-// - worker bases: kept for their entry and conditions (each set apart), an entry outside its directories built every
-//   time, also one reached through a link out of them (a directory link, a file link), and any entry that names no file
-//   (a directory, a package specifier, a path missing its extension), and a relative entry (esbuild resolves it against
-//   the working directory it saved when it loaded, also after a `chdir`; a relative page entry's build starts at once,
-//   in the caller's working directory), and an entry not normalized (a `..` after a link, a `.`, a doubled separator);
-//   failures never kept, concurrent lookups one
-//   build, the kept bundle served after an input's edit and `changedInputs` naming it;
-// - retention: a dropped memo is collected with its kept bases and worker bases, a real worker base with its files and
-//   the handles written from it.
+// - spelling: an entry that names no file (a directory, a package specifier, a path missing its extension), a relative
+//   one (esbuild resolves it against the working directory it saved when it loaded; its build starts at once, in the
+//   caller's working directory) and one not normalized (a `..` after a link, a `.`, a doubled separator) built every
+//   time;
+// - retention: a dropped memo is collected with its kept bases.
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -31,12 +27,6 @@ import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { BuildMemo, type BundleRequest } from "../../../src/node/surfaces/build-memo.ts";
 import { type BaseBundle, buildBase } from "../../../src/node/surfaces/bundle.ts";
 import { WEB_PREFIX } from "../../../src/node/surfaces/index.ts";
-import {
-	bundleWorkerBase,
-	type WorkerBaseRequest,
-	type WorkerBundle,
-	workerBaseOf,
-} from "../../../src/node/workers/base.ts";
 import { expectCollected } from "../../support.ts";
 import { tempRoot, writeFiles } from "../plugins/support.ts";
 
@@ -311,104 +301,24 @@ describe("builds under way", () => {
 	});
 });
 
-describe("worker bases", () => {
-	/** A memo over a new root holding a worker entry importing `v.ts`, and a lookup counting its esbuild builds. */
-	async function workerMemo() {
-		const root = await tempRoot();
-		await writeFiles(root, {
-			"worker.ts": 'import { v } from "./v.ts";\nconsole.log(v);\n',
-			"v.ts": 'export const v = "one";\n',
-		});
-		const memo = new BuildMemo({ under: [root] });
-		const request: WorkerBaseRequest = { entry: join(root, "worker.ts"), conditions: [] };
-		let builds = 0;
-		const build = (asked: WorkerBaseRequest) => () => {
-			builds++;
-			return bundleWorkerBase(asked);
-		};
-		const base = (asked: WorkerBaseRequest = request) => memo.workerBase(asked, build(asked), context);
-		return { root, memo, request, base, builds: () => builds };
-	}
-
-	it("keeps a worker base for its entry and conditions: repeated and concurrent lookups build once", async () => {
-		const t = await workerMemo();
-		const results = await Promise.all([t.base(), t.base()]);
-		expect(results[1]).toBe(results[0]);
-		expect(await t.base()).toBe(results[0]);
-		expect(t.builds()).toBe(1);
-		const special = { ...t.request, conditions: ["special"] };
-		expect(await t.base(special)).not.toBe(results[0]);
-		expect(await t.base(special)).toBe(await t.base(special));
-		expect(t.builds()).toBe(2);
-	});
-
-	it("builds a worker entry outside its directories every time", async () => {
-		const t = await workerMemo();
-		const other = new BuildMemo({ under: [await tempRoot()] });
-		const build = () => bundleWorkerBase(t.request);
-		const first = await other.workerBase(t.request, build, context);
-		expect(await other.workerBase(t.request, build, context)).not.toBe(first);
-		expect(other.changedInputs()).toEqual([]);
-	});
-
-	it("keeps no worker base whose build rejected", async () => {
-		const t = await workerMemo();
-		const failing = async (): Promise<WorkerBundle> => {
-			throw new Error("broken");
-		};
-		await expect(t.memo.workerBase(t.request, failing, context)).rejects.toThrow("broken");
-		await t.base();
-		expect(t.builds()).toBe(1);
-	});
-
-	it("builds an entry reached through a link out of its directories every time: a directory link, a file link", async () => {
-		const t = await workerMemo();
-		const outside = await tempRoot();
-		await writeFiles(outside, { "copy.ts": 'console.log("outside");\n' });
-		await symlink(outside, join(t.root, "linked"), "dir");
-		await symlink(join(outside, "copy.ts"), join(t.root, "file.ts"), "file");
-		for (const entry of [join(t.root, "linked", "copy.ts"), join(t.root, "file.ts")]) {
-			const first = await t.base({ entry, conditions: [] });
-			expect(first.inputs.has(join(outside, "copy.ts"))).toBe(true);
-			expect(await t.base({ entry, conditions: [] })).not.toBe(first);
-		}
-		expect(t.builds()).toBe(4);
-		expect(t.memo.changedInputs()).toEqual([]);
-	});
-
+describe("entries whose spelling is not kept", () => {
 	it("builds an entry that names no file every time: a directory, a package specifier, a path missing its extension", async () => {
-		const t = await workerMemo();
-		await mkdir(join(t.root, "dir"));
-		await writeFiles(t.root, { "dir/index.ts": 'console.log("index");\n' });
-		const entries = [join(t.root, "dir"), `${join(t.root, "dir")}${sep}`, join(t.root, "worker")];
+		const t = await memoOver({ "page.ts": "x", "dir/index.ts": "y" });
+		const build = () => readingBuild(t.request.entry);
+		const entries = [join(t.root, "dir"), `${join(t.root, "dir")}${sep}`, join(t.root, "page"), "@test/app/page"];
 		for (const entry of entries) {
-			const first = await t.base({ entry, conditions: [] });
-			expect(await t.base({ entry, conditions: [] })).not.toBe(first);
+			const first = await t.memo.base(requestOf(entry), build, context);
+			expect(await t.memo.base(requestOf(entry), build, context)).not.toBe(first);
 		}
-		const specifier = { entry: "@earendil-works/chord/workers/child", conditions: ["source"] };
-		const first = await t.base(specifier);
-		expect(await t.base(specifier)).not.toBe(first);
-		expect(t.builds()).toBe(entries.length * 2 + 2);
 		expect(t.memo.changedInputs()).toEqual([]);
 	});
 
-	// Astra, round 2: esbuild resolves a relative entry against the working directory it saved when it loaded, which a
-	// `chdir` since makes another file than the one this process's working directory names.
 	it("builds a relative entry every time", async () => {
-		const t = await workerMemo();
-		const spelled = { ...t.request, entry: relative(process.cwd(), t.request.entry) };
+		const t = await memoOver({ "page.ts": "x" });
+		const spelled = requestOf(relative(process.cwd(), t.request.entry));
 		const first = await t.base(spelled);
 		expect(await t.base(spelled)).not.toBe(first);
 		expect(t.builds()).toBe(2);
-	});
-
-	it("builds a relative entry every time, also after a chdir since esbuild loaded (another file than cwd names)", async () => {
-		const outside = await tempRoot();
-		const child = fileURLToPath(new URL("../fixtures/memo/relative-entry.ts", import.meta.url));
-		const { stdout } = await execFileAsync(process.execPath, ["--conditions=source", "--no-warnings", child], {
-			cwd: outside,
-		});
-		expect(JSON.parse(stdout)).toEqual({ same: true, kept: [] });
 	});
 
 	// Astra, round 3: the memo's admission is synchronous, so a bypassed build starts in the turn it was asked, in the
@@ -440,38 +350,23 @@ describe("worker bases", () => {
 				() => buildBase(entry, "browser", WEB_PREFIX, { conditions: [] }, context),
 				context,
 			);
-		const worker = (entry: string) =>
-			memo.workerBase({ entry, conditions: [] }, () => bundleWorkerBase({ entry, conditions: [] }), context);
 		const firstPage = await page(linked);
-		const firstWorker = await worker(linked);
 		expect(firstPage.inputs.has(join(outside, "main.ts"))).toBe(true);
-		expect(firstWorker.inputs.has(join(outside, "main.ts"))).toBe(true);
 		await writeFile(join(outside, "main.ts"), 'console.log("outside, edited");\n');
 		const edited = contentHash(Buffer.from('console.log("outside, edited");\n'));
 		expect((await page(linked)).inputs.get(join(outside, "main.ts"))).toBe(edited);
-		expect((await worker(linked)).inputs.get(join(outside, "main.ts"))).toBe(edited);
 		for (const entry of [`${root}${sep}.${sep}main.ts`, `${root}${sep}${sep}main.ts`]) {
-			expect(await worker(entry)).not.toBe(await worker(entry));
+			expect(await page(entry)).not.toBe(await page(entry));
 		}
 		expect(memo.changedInputs()).toEqual([]);
-	});
-
-	it("serves the kept worker base after an input's edit, by design; changedInputs names the file", async () => {
-		const t = await workerMemo();
-		const kept = await t.base();
-		expect(t.memo.changedInputs()).toEqual([]);
-		await writeFile(join(t.root, "v.ts"), 'export const v = "two";\n');
-		expect(await t.base()).toBe(kept);
-		expect(t.builds()).toBe(1);
-		expect(t.memo.changedInputs()).toEqual([join(t.root, "v.ts")]);
 	});
 });
 
 describe("retention", () => {
-	it("collects a dropped memo with its kept bases and worker bases", async () => {
+	it("collects a dropped memo with its kept bases", async () => {
 		const root = await tempRoot();
 		await writeFile(join(root, "page.ts"), "x");
-		/** A memo holding one kept base and one kept worker base, known only by weak references. */
+		/** A memo holding one kept base, known only by weak references. */
 		const kept = async () => {
 			const memo = new BuildMemo({ under: [root] });
 			const built = await memo.base(
@@ -479,30 +374,7 @@ describe("retention", () => {
 				() => readingBuild(join(root, "page.ts")),
 				context,
 			);
-			const worker = await memo.workerBase(
-				{ entry: join(root, "page.ts"), conditions: [] },
-				async () => ({ files: [], inputs: new Map() }),
-				context,
-			);
-			return [new WeakRef(memo), new WeakRef(built), new WeakRef(worker)];
-		};
-		await expectCollected(...(await kept()));
-	});
-
-	it("collects a real worker base, its files and the handles written from it, with the memo", async () => {
-		const root = await tempRoot();
-		await writeFile(join(root, "worker.ts"), 'console.log("worker");\n');
-		const request: WorkerBaseRequest = { entry: join(root, "worker.ts"), conditions: [] };
-		/** A memo, its kept worker base and a handle that wrote and removed its files, known only by weak references. */
-		const kept = async () => {
-			const memo = new BuildMemo({ under: [root] });
-			const bundle = await memo.workerBase(request, () => bundleWorkerBase(request), context);
-			const handle = workerBaseOf(bundle);
-			handle.file();
-			handle.remove();
-			return [memo, bundle, bundle.files, bundle.inputs, bundle.files[0]!.contents, handle].map(
-				(x) => new WeakRef(x),
-			);
+			return [new WeakRef(memo), new WeakRef(built)];
 		};
 		await expectCollected(...(await kept()));
 	});

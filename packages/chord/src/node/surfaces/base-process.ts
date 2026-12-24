@@ -1,4 +1,4 @@
-// The base child (slice 11 §1; design §23, the app kit's "Restart needed"): a base bundle's build (`buildBase`) and a
+// The base child (slice 11 §1; design §21): a base bundle's build (`buildBase`) and a
 // Node entry's scan (`nodeBaseInputs`) run in a child process of their own, which answers one request over IPC and
 // exits: esbuild's JS API and the reads of every input file leave tens of MiB of garbage the server's heap and
 // allocator would keep for good. The caller's context bounds the child: its abort kills it (a read stalled on a pipe, a

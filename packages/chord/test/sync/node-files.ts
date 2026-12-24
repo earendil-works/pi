@@ -3,7 +3,7 @@
 
 import { appendFile, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { flushDir } from "../../src/node/app/sync-directory.ts";
+import { flushDir } from "../../src/node/files/flush-dir.ts";
 import type { FileResult, SyncFileInfo, SyncFileReader, SyncFileSystem } from "../../src/sync/index.ts";
 
 /** An error with a `code`: `not_found` for a missing file or directory, as `SyncFileSystem` reports it. */

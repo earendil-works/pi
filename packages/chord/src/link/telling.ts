@@ -1,7 +1,6 @@
 // A link that tells who closed it: this side (`close`: a heartbeat, a protocol error, a shutdown) or the peer's (the
 // inner link's close: the peer exited, or dropped its channel and may live on), and closes without telling (`end`) when
-// something else tells already (a child process's exit). The workers component's processes use it, and so does an
-// app's own runner (ERNDL-1309).
+// something else tells already (a child process's exit). An app's worker runner uses it (ERNDL-1309).
 
 import type { Link } from "./link.ts";
 

@@ -29,7 +29,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/chord/context";
-import { processLock } from "@earendil-works/chord/workers/child";
+import { processLock } from "@earendil-works/chord/workers";
 import { pipeOf } from "../src/local-pipe.ts";
 import {
 	askServer,

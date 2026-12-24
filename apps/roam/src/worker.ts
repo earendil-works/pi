@@ -22,7 +22,7 @@ import {
 	type PluginRuntime,
 	type PluginScript,
 } from "@earendil-works/chord/plugins/runtime";
-import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
+import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import * as v1 from "@earendil-works/pi-roam/v1";
 import { reportError, Session } from "@earendil-works/pi-roam/v1";
@@ -145,7 +145,7 @@ function runWorker(): void {
 		// Node writes its compile cache only at exit otherwise: the next workers start from this one's, warm.
 		flushCompileCache();
 		const runs = plugins.runs(started.host);
-		// The load as a reload report, as Chord's workers send it: every plugin that loaded is added. The runner reads its
+		// The load as a reload report, as a reload's: every plugin that loaded is added. The runner reads its
 		// failures; the rest keeps `ready` in Chord's shape, so a runner that knows Chord's reads it as it is.
 		const loaded = {
 			plugins: { added: [...runs.keys()], changed: [], removed: [] },

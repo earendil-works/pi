@@ -1,9 +1,9 @@
 // The control messages between the server and a session worker, beside the link's frames on one IPC channel.
 // `{ piRoam: message }` in V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames. Reports,
-// errors and what a worker runs follow Chord's workers (`sameStart`, `runsAll`).
+// errors and what a worker runs are Chord's (`crossed`, `sameStart`, `runsAll`).
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
-import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers/child";
+import type { CrossedError, CrossedReport, Runs } from "@earendil-works/chord/workers";
 import type { PluginName, SessionId } from "./ids.ts";
 
 export {
@@ -18,7 +18,7 @@ export {
 	startSetOf,
 	uncrossed,
 	uncrossedReport,
-} from "@earendil-works/chord/workers/child";
+} from "@earendil-works/chord/workers";
 
 /** What the server sends a worker. */
 export type ToWorker =
@@ -49,7 +49,7 @@ export type ToWorker =
  * server (it exits; only the server's restart helps); `locked` once it holds its session's lock (a previous worker of
  * the session exited);
  * `ready`, `reloaded` and `reload_failed` with what it runs then (`PluginRuntime.runs`) and its report or error crossed
- * as Chord's workers cross them; `ending`: the answer to a reload while it ends (it takes none: its session's next
+ * as Chord crosses them (`crossedReport`); `ending`: the answer to a reload while it ends (it takes none: its session's next
  * worker runs the new code); `closed`: it stops itself (it was idle for its idle time) and exits now, 0 once its host
  * and store closed (a clean exit).
  */

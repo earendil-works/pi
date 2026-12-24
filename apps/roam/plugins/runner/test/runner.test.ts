@@ -445,7 +445,7 @@ describe("the local runner's rollouts", () => {
 		assert.deepEqual(await worker.next(), { event: "reload", scripts: "1,1" });
 	});
 
-	// As Chord's workers decide it: a rollout decides a starting worker from the set it was
+	// A rollout decides a starting worker from the set it was
 	// started with, so an apply waits for no `ready`; a plugin that then fails at the start is shipped by the next apply.
 	it("an apply of the start's set while the worker starts ships nothing at once; a plugin failing at the start ships next", async () => {
 		t.scripts = async () => scriptsWith({ p: "1", q: "1" });
@@ -905,7 +905,7 @@ describe("the local runner and a lost link", () => {
 		});
 	});
 
-	// Chord's workers' rule: a worker that loses every link fails its session instead of restarting in a loop. The minute
+	// A worker that loses every link fails its session instead of restarting in a loop. The minute
 	// is measured on the monotonic clock: on a stalled server the timer that clears a recovery runs late.
 	it("a second lost link within a minute of the recovery fails the session, the reason named; one a minute later recovers, its clearing timer run or not", async () => {
 		// Whole milliseconds: a fraction would make a minute's difference a hair short of it.

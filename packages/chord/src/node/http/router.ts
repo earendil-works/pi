@@ -55,7 +55,7 @@ export type HttpSocketOptions = { readonly handler: HttpSocket; readonly public?
 export type WebSocketHandle = WebSocket;
 
 /**
- * A relay (p2's Radius): a forwarder on loopback that sends forwarded headers. `verify` recognizes its requests (a
+ * A relay (Radius): a forwarder on loopback that sends forwarded headers. `verify` recognizes its requests (a
  * secret header, a signature) and names the origin the request came from and the origin allowed to frame it.
  */
 export type HttpRelay = {

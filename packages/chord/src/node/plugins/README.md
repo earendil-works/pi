@@ -335,7 +335,7 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   base bundle's record names), in order, each once: one array, kept until a file enters or leaves it (a change of plugin
   marks only keeps it, and a change that leaves the marks as they were publishes nothing); following the marks reads
   nothing. `changedBase(ctx)` verifies first; a file a base read and a plugin uses marks both; a file two records read
-  with different bytes stays named, as does one whose record holds a hash no bytes have (the kit's latched
+  with different bytes stays named, as does one whose record holds a hash no bytes have (an app's latched
   post-start-edit rule, `src/node/app/README.md`). The marks are a JSON watchable, published at most once per microtask
   turn when they changed. A watcher that cannot watch reports `watch_failed` once; its watches stop, its sweeps and
   verifies go on.

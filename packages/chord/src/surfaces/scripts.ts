@@ -6,7 +6,7 @@
 
 import { arr, hostKind, lit, obj, opt, remote, type Static, str, union } from "../contracts/index.ts";
 
-/** The server's host kind as the surfaces place their objects: the app kit's server is `Server()`. */
+/** The server's host kind as the surfaces place their objects: an app's server is `Server()`. */
 const Server = hostKind("server");
 
 /** One plugin's script of the set: its name, its script's digest and URL, its stylesheet's URL when it has one. */

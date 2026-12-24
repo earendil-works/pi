@@ -1,5 +1,5 @@
 // A client surface's build (owner decision "A" on startup cost): its base bundle and its kind's first published set,
-// made off the server's start: the kit starts it right after the server listens, and every request for the page or a
+// made off the server's start: an app starts it once the server listens, and every request for the page or a
 // surface file waits for it (and starts it when nothing did). A base that does not build fails only what needs it:
 // those requests answer 503, the server runs on. Built from the real files at every start; a change of a file it read
 // asks for a restart (decision "A base change answers restart needed": the app records `inputs` with

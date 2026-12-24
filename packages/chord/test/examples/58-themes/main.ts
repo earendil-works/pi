@@ -1,4 +1,4 @@
-// Themes (slice 11 §4b, decision "Looks and themes"): a theme is data in the kit's `Themes` registry, contributed by a
+// Themes (slice 11 §4b, decision "Looks and themes"): a theme is data in Chord's `Themes` registry, contributed by a
 // plugin (`plugins/solarized/`: the same theme for pages and terminals). The user picks one dark and one light theme
 // (`ThemeChoice`, kept per principal on the server); a page writes the active one as CSS variables on `:root`, a
 // terminal looks colours up by role. Editing the theme plugin restyles both live: no reload.
@@ -25,7 +25,7 @@ await cp(fileURLToPath(new URL("./plugins/", import.meta.url)), root, { recursiv
 const app = await startBoard(dataDir, root, context);
 const token = (await readFile(app.ownerTokenFile, "utf8")).trim();
 
-// 2. A page (headless here; `startPage` does the same with the kit's themes facet) and the theme it would write.
+// 2. A page (headless here; `startPage` does the same with Chord's themes facet) and the theme it would write.
 const core = [
 	{ name: "chord.themes", facet: themesFacet<BoardPrincipal>() },
 	{
@@ -50,6 +50,9 @@ await followActiveTheme(
 	},
 	context,
 );
+const becomes = async (id: string): Promise<void> => {
+	while (active?.id !== id) await new Promise((resolve) => setTimeout(resolve, 10));
+};
 const show = (step: string): void => {
 	const variables = themeVariables(active!);
 	console.log(
@@ -60,19 +63,14 @@ const show = (step: string): void => {
 		`   terminal (256 colours): ${JSON.stringify(terminal.fg("accent", "Board"))} ${JSON.stringify(terminal.fg("muted", "muted"))}`,
 	);
 };
-while (active?.id !== "solarized-dark") await new Promise((resolve) => setTimeout(resolve, 10));
+await becomes("midnight");
 show("1. active (the first dark theme by plugin name):");
 
-// 3. The user picks Midnight, then Solarized again: every page and terminal of theirs follows.
+// 3. The user picks Solarized: every page and terminal of theirs follows.
 const choice = await page.host.get(ThemeChoice, {}, context);
-const becomes = async (id: string): Promise<void> => {
-	while (active?.id !== id) await new Promise((resolve) => setTimeout(resolve, 10));
-};
-await choice.choose({ dark: "midnight", light: null }, context);
-await becomes("midnight");
-show("2. picked:");
 await choice.choose({ dark: "solarized-dark", light: null }, context);
 await becomes("solarized-dark");
+show("2. picked:");
 
 // 4. A terminal client, when this Node can sandbox it: its frames are drawn in the same theme (true colour here).
 const frames: string[] = [];
@@ -96,8 +94,7 @@ if (sandboxAvailable()) {
 // 5. Edit the theme plugin and apply: the page's variables change in place, and the terminal redraws.
 const file = join(root, "solarized", "theme.ts");
 await writeFile(file, (await readFile(file, "utf8")).replace("#b58900", "#d33682"));
-while (!app.plugins.state.value.dirty.includes("@board/solarized"))
-	await new Promise((resolve) => setTimeout(resolve, 10));
+while (!app.plugins.state.value.dirty.includes("solarized")) await new Promise((resolve) => setTimeout(resolve, 10));
 await app.applyChanges(context);
 while (active?.colors.accent !== "#d33682") await new Promise((resolve) => setTimeout(resolve, 10));
 show("4. after the edit:");

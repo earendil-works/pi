@@ -29,7 +29,7 @@ import { Binding } from "../../src/host/reference.ts";
 import { UnboundClock } from "../../src/host/unbound-clock.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
 import { jsonPart } from "../../src/link/internal.ts";
-import { crossedReport, uncrossedReport } from "../../src/node/workers/control.ts";
+import { crossedReport, uncrossedReport } from "../../src/node/workers/index.ts";
 import { defineRegistry } from "../../src/registries/index.ts";
 import { RegistryRecord } from "../../src/registries/record.ts";
 import { Hold } from "../../src/remote/hold.ts";

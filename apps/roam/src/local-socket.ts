@@ -27,7 +27,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { promisify } from "node:util";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { processLock } from "@earendil-works/chord/workers/child";
+import { processLock } from "@earendil-works/chord/workers";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
 import { type FailedStart, isFailedStarts } from "./files.ts";
 import { isListenHost, type ListenHost } from "./listen-hosts.ts";

@@ -9,7 +9,7 @@
 //   node --conditions=source --experimental-strip-types test/examples/80-process-locks.ts
 import { fork } from "node:child_process";
 import { BACKGROUND_CONTEXT } from "../../src/context/index.ts";
-import { processLock, processLockState } from "../../src/node/workers/child.ts";
+import { processLock, processLockState } from "../../src/node/workers/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 const name = `example-process-locks-${process.argv[3] ?? process.pid}`;

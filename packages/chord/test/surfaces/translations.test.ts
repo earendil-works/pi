@@ -1,7 +1,7 @@
 // Tests of the `Translations` registry (decision "Messages and languages in the app kit" (2)): one catalog per
 // namespace and locale, the first by plugin name winning and the other reported, `override: true` winning over a
 // catalog without it; locales canonical, invalid ones reported and left out; every locale offered listed; served on a
-// host by the kit's facet.
+// host by `translationsFacet`.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -132,7 +132,7 @@ describe("each namespace's declaration (ERNDL-1320)", () => {
 	});
 });
 
-describe("the kit's facet", () => {
+describe("translationsFacet", () => {
 	it("serves the registry on a host, composing its plugins' contributions", async () => {
 		const host = createHost({ onError: () => {} });
 		await host.load(

@@ -1,5 +1,5 @@
 // Languages as contributions (decision "Messages and languages in the app kit" (2), refined in the build): the
-// `Translations` registry, served on the server, pages and terminals by the kit. A contribution is a list of catalogs,
+// `Translations` registry, served on the server, pages and terminals (`translationsFacet`). A contribution is a list of catalogs,
 // `{ namespace, locale, messages, override?, declaration? }`: a plugin contributes its own catalogs (`t.translations`)
 // from each facet that renders, a translation plugin its catalogs for other plugins. The composed index has one catalog
 // per namespace and locale: the first by plugin name wins and the other is reported, except that `override: true` wins
@@ -47,7 +47,7 @@ export type TranslationIndex = {
 	readonly locales: readonly string[];
 };
 
-/** The catalogs plugins contribute, a list per contributor; served on the server, pages and terminals by the kit. */
+/** The catalogs plugins contribute, a list per contributor; served on the server, pages and terminals. */
 export const Translations: Registry<readonly Translation[], TranslationIndex> = defineRegistry<
 	readonly Translation[],
 	TranslationIndex
@@ -56,7 +56,7 @@ export const Translations: Registry<readonly Translation[], TranslationIndex> = 
 /** No catalogs: what a host's language has before its `Translations` value arrives. */
 export const NO_TRANSLATIONS: TranslationIndex = { catalogs: new Map(), own: new Map(), locales: [] };
 
-/** The kit's facet serving `Translations` on a host. */
+/** The facet serving `Translations` on a host. */
 export function translationsFacet<P extends Principal>(): Facet<P> {
 	return defineFacet<P>((host) => host.serve(Translations, { compose: composeTranslations }));
 }

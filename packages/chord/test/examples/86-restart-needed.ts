@@ -3,7 +3,7 @@
 // rebuilds it. The app records the files the base read (`plugins.watchBase`); an edit of one is named in `base`, the
 // plugins component's marks (a page that follows them shows the files live, and following reads nothing: the list is
 // what the watcher's comparisons found), and `plugins.changedBase` names the changed files after a sweep of its own,
-// which an app answers as "restart needed" (the app kit's `applyChanges` does). A restart builds the new base, and
+// which an app answers as "restart needed". A restart builds the new base, and
 // pages start over on it. Meanwhile the scripts object every page holds shows where the surface stands: `building`
 // until its first set, then `built` with the set.
 // Run from packages/chord (the base builds in a child process that loads Chord's built files: `npm run build` first):

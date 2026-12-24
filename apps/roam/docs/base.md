@@ -231,7 +231,7 @@ contribute(host, controlPlugin.id("stop"), (self) => {
   runs on what the old worker's close or crash left). A second lost link within a minute of that recovery
   (`RECOVERY_MS`, measured on the monotonic clock: on a stalled server a timer runs late) fails the session, "lost its
   link (closed by the server) again within 60 s of the last", which recovers after the backoff above, so a worker that loses every link does not restart in a tight
-  loop (Chord's workers follow the same rule). A reload the loss interrupts is listed `failed` with that reason: the
+  loop. A reload the loss interrupts is listed `failed` with that reason: the
   next worker runs the new code, but the apply did not reach this one. A link lost before `ready` is a failed start; a
   non-zero exit after the worker's own close is a crash. A server's close stops every worker, starting or running: it
   ends the route's context, each start's, before it closes the workers' links, so that close is a stop (a clean exit,

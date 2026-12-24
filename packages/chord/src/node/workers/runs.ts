@@ -1,12 +1,16 @@
 // What a worker runs compared with a rollout's set: a starting worker by its start message's set (decided without
 // waiting for `ready`, which nothing bounds once it connected), a ready one by what it said it runs
-// (`PluginRuntime.runs`). The workers component's rollouts decide with these, and so does an app's own runner
-// (ERNDL-1309).
+// (`PluginRuntime.runs`). An app's worker runner decides its rollouts with these.
 
 import type { LoadedScript } from "../../surfaces/loaded.ts";
 import type { BuiltFacet } from "../plugins/build.ts";
 import type { PluginScript } from "../plugins/runtime.ts";
-import type { Runs } from "./control.ts";
+
+/**
+ * What a worker runs (`PluginRuntime.runs`): each loaded plugin's name and its script's digest with the plugin
+ * directory its evaluation bound. A `Map` crosses the IPC channel as it is (V8 serialization).
+ */
+export type Runs = ReadonlyMap<string, LoadedScript>;
 
 /**
  * A start message's set as a decision reads it: each script's digest and plugin directory by plugin and each failed

@@ -1,4 +1,4 @@
-// React bindings (slice 11 §3, decision "Slice 11, P7"; p2's `useObject`, `useReadable`, `useRegistry`): a host in
+// React bindings (slice 11 §3, decision "Slice 11, P7"): a host in
 // context, references held for a component's life, watchables read with `useSyncExternalStore`, a reference read
 // while it is live (`useLive`), event members subscribed while mounted, page state kept for the host's life, and a plugin's messages
 // in the host's language. A component unmounted by a reload has not left (design §21): its releases are plain

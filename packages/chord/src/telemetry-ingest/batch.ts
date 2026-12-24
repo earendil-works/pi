@@ -113,7 +113,7 @@ export const WorkerBatch = obj({
 	metrics: arr(METRIC, { max: WORKER_BATCH_ROWS }),
 });
 
-/** The server's host kind as the app kit names it. */
+/** The server's host kind. */
 const Server = hostKind("server");
 
 /** The server's telemetry object for pages: any principal's page sends its batches to it, untrusted. */

@@ -1,4 +1,4 @@
-// Test support for the terminal surface (slice 11 §4): a kit app with the terminal surface and the fixture's entry, a
+// Test support for the terminal surface (slice 11 §4): a test app with the terminal surface and the fixture's entry, a
 // Node new enough for the sandbox (26.5.1 or later: `CHORD_TUI_NODE`, else `node26` on the `PATH`; the tests that need
 // it are skipped without), and launchers run under it with their terminal on pipes or a pseudo-terminal.
 
@@ -6,7 +6,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { pendingWait } from "../../pending.ts";
-import { testApp } from "../app/support.ts";
+import { testApp } from "../test-app.ts";
 
 /** The fixture's terminal entry and the launcher driver. */
 const MAIN = fileURLToPath(new URL("../fixtures/tui/main.ts", import.meta.url));
@@ -48,13 +48,9 @@ export function linesPlugin(text: string): Record<string, string> {
 	};
 }
 
-/** A kit app with the terminal surface and the lines plugin saying `text`. */
+/** A test app with the terminal surface and the lines plugin saying `text`. */
 export function tuiApp(text = "plugin v1") {
-	return testApp({
-		kinds: { server: { platform: "node" }, worker: { platform: "node" }, tui: { platform: "node" } },
-		plugins: { lines: linesPlugin(text) },
-		tui: { entry: MAIN },
-	});
+	return testApp({ plugins: { lines: linesPlugin(text) }, tui: { entry: MAIN } });
 }
 
 /**

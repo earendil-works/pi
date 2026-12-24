@@ -1,5 +1,5 @@
 // Tests of the locale choice (decision "Messages and languages in the app kit" (3)): a language tag or `null` per
-// principal, kept by the kit's server facet; anything else refused.
+// principal, kept by the server's facet; anything else refused.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";

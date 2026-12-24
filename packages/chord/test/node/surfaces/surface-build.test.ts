@@ -19,9 +19,9 @@ import { scriptsFacet } from "../../../src/node/surfaces/current.ts";
 import { WEB_PREFIX, webSurface } from "../../../src/node/surfaces/index.ts";
 import { SurfaceBuild } from "../../../src/node/surfaces/surface-build.ts";
 import { waitFor } from "../../wait-for.ts";
-import { tempDir } from "../app/support.ts";
 import { feedPipe, holdPipe, makePipe, readerHolds, untilHeld } from "../pipes.ts";
 import { writePlugin } from "../plugins/support.ts";
+import { tempDir } from "../test-app.ts";
 
 type Principal = { readonly kind: "server" };
 

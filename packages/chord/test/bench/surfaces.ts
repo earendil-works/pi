@@ -7,7 +7,7 @@
 // and hashes each, and `changedBase` alone sweeps them); an apply with nothing changed while a plugin's 10 MiB asset is
 // tracked, and the longest event-loop turn during it (this side hashes in 64 KiB steps); the heap the watcher keeps per
 // file a build used (10,000 files, and after the facet is forgotten); and the scan of a Node entry's static graph (`nodeBaseInputs` of example
-// 53's start script, the app kit's record of the server's own code, once per start): its time and the server's
+// 56's start script, a server's record of its own code): its time and the server's
 // resident memory after one scan and after five (this side scans in the base child, killable at the close; the other
 // in the server's process). The page base is example 56's page entry (React, react-dom, Chord's page), kept by using
 // its `start`.
@@ -31,7 +31,6 @@ import { NO_DISCOVERY } from "../../src/node/plugins/discover.ts";
 import { type BuiltFacet, createPlugins, type Plugin, type Plugins } from "../../src/node/plugins/index.ts";
 import { PluginWatcher } from "../../src/node/plugins/watcher.ts";
 import * as surfaces from "../../src/node/surfaces/index.ts";
-import * as workers from "../../src/node/workers/index.ts";
 import { Batch } from "../../src/state/internal.ts";
 import * as clientSurfaces from "../../src/surfaces/index.ts";
 
@@ -74,7 +73,7 @@ const SWEEPS = 20;
 const ASSET_BYTES = 10 * 2 ** 20;
 const HELD = 10_000;
 const PAGE = fileURLToPath(new URL("../examples/56-web/web/main.ts", import.meta.url));
-const START = fileURLToPath(new URL("../examples/53-app/start.ts", import.meta.url));
+const START = fileURLToPath(new URL("../examples/56-web/start.ts", import.meta.url));
 const args = process.argv.slice(2);
 const compare = args.includes("--compare") ? args[args.indexOf("--compare") + 1] : undefined;
 
@@ -120,7 +119,7 @@ async function measure(): Promise<Side> {
 	await plugins.watchBase(built.inputs);
 	const apply = async (): Promise<number> => {
 		const at = performance.now();
-		// This side's apply sweeps first and answers the restart-needed files, as the kit's `applyChanges` gives them.
+		// This side's apply sweeps first and answers the restart-needed files, as an app's apply gives them.
 		const result = (await plugins.apply([web.step("web")], context)) as {
 			restartNeeded?: readonly string[];
 		} & Awaited<ReturnType<Plugins["rollout"]>>;
@@ -331,7 +330,7 @@ async function largeAsset(): Promise<Side["asset"]> {
 }
 
 /**
- * `SCANS` scans of example 53's start script (`nodeBaseInputs`): their times, the files found, and how much the
+ * `SCANS` scans of example 56's start script (`nodeBaseInputs`): their times, the files found, and how much the
  * server's resident memory and heap (after a GC) grew.
  */
 async function scans(): Promise<Side["scan"]> {
@@ -341,18 +340,9 @@ async function scans(): Promise<Side["scan"]> {
 	const times: number[] = [];
 	let files = 0;
 	let rssFirst = 0;
-	// Exported from `chord/surfaces` on this side, from `chord/workers` on the other (which takes no context: an extra
-	// argument it ignores).
-	const scan = ("nodeBaseInputs" in surfaces ? surfaces : workers) as unknown as {
-		nodeBaseInputs(
-			entry: string,
-			conditions: readonly string[],
-			context: unknown,
-		): Promise<ReadonlyMap<string, string>>;
-	};
 	for (let index = 0; index < SCANS; index++) {
 		const at = performance.now();
-		const inputs = await scan.nodeBaseInputs(START, ["source"], context);
+		const inputs = await surfaces.nodeBaseInputs(START, ["source"], context);
 		times.push(performance.now() - at);
 		files = inputs.size;
 		if (index === 0) {
@@ -452,7 +442,7 @@ function compareSides(other: string, rounds: number): void {
 		row(`heap after a GC, after ${after} plugin edits`, (side) => at(side).heap, mib);
 		row(`arrayBuffers, after ${after} plugin edits`, (side) => at(side).arrayBuffers, mib);
 	}
-	row("scan of example 53's start script, cold (the first)", (side) => side.scan.cold, ms);
+	row("scan of example 56's start script, cold (the first)", (side) => side.scan.cold, ms);
 	row("scan, warm median", (side) => warm(side.scan.warm), ms);
 	for (const [index, files] of SWEPT.entries()) {
 		row(`apply, nothing changed, ${files} base files recorded`, (side) => warm(side.sweeps[index]!.apply), ms);
@@ -467,7 +457,7 @@ function compareSides(other: string, rounds: number): void {
 	row(`heap kept per file of a facet's build (${HELD} files)`, (side) => side.held.perFile, bytes);
 	row("heap kept per file once the facet is forgotten", (side) => side.held.afterForget, bytes);
 	row("files the scan records", (side) => side.scan.files, count);
-	row("server RSS growth after 1 scan (the kit's one per start)", (side) => side.scan.rssFirst, mib);
+	row("server RSS growth after 1 scan", (side) => side.scan.rssFirst, mib);
 	row(`server RSS growth after ${SCANS} scans`, (side) => side.scan.rss, mib);
 	row(`server heap growth after ${SCANS} scans (after a GC)`, (side) => side.scan.heap, mib);
 }

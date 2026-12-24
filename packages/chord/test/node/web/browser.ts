@@ -1,6 +1,6 @@
 // A real browser for the web surface's tests (slice 11 §6): headless Chromium driven over the DevTools protocol (`ws`).
 // The binary is `CHROMIUM_BIN`, else `chromium-docker` on the `PATH` (a wrapper running the Playwright image's
-// Chromium); without either the browser tests are skipped. Adapted from p2's `test/p2/browser.ts`.
+// Chromium); without either the browser tests are skipped.
 
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";

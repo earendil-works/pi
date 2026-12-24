@@ -1,5 +1,5 @@
 // A user's preference kept by the server (slice 11 §4b; decision "Messages and languages in the app kit" (3)): one pick
-// per principal, kept by the kit's server and held by every page and terminal of that principal, so choosing restyles
+// per principal, kept by the server and held by every page and terminal of that principal, so choosing restyles
 // or re-renders them all at once. The theme choice and the locale choice are two of them. Bounded (fix round 1: Opus
 // M4, Fable L7): the store keeps the picks of the `MAX_PICKS` principals who chose last (a public app's guests choose
 // too). Picks are keyed by the host's principal key (ERNDL-1320), so an app whose key leaves a principal's sign-in out
@@ -30,7 +30,7 @@ export function preferenceContract<const N extends string, T>(name: N, pick: Sch
 const MAX_PICKS = 10_000;
 
 /**
- * The kit's server facet of the preference `Choice`: every principal's pick in one persisted document of the store
+ * The server's facet of the preference `Choice`: every principal's pick in one persisted document of the store
  * `store` by the host's principal key, and each principal's `Choice` (`none` before a choice).
  */
 export function preferenceFacet<P extends Principal>(

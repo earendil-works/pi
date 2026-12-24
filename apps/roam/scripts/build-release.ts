@@ -53,7 +53,7 @@ export async function buildRelease(dist: string = join(ROAM, "dist")): Promise<B
 	await mkdir(dist, { recursive: true });
 	const options = bundleOptions(dist);
 	// One build per process, no chunk shared between them: a chunk the worker shared with the server would bring it
-	// esbuild's JS API, `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
+	// esbuild's JS API, `ws` and HTTP (about 1.5 MiB per worker, and its start).
 	const bundle = async (name: string, entry: string) =>
 		(await build({ ...options, entryPoints: { [name]: join(ROAM, entry) } })).metafile;
 	const [main, worker, codemode, supervisor, minimum] = await Promise.all([

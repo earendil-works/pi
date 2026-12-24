@@ -5,7 +5,7 @@ to "P9", "Looks and themes", "Messages and languages in the app kit"). What a pa
 from `@earendil-works/chord`.
 
 - **Scripts objects** (`scripts.ts`): `WebScripts` and `TuiScripts`, remote objects on the server (`hostKind("server")()`,
-  the kit's server address), params `{}`, served to any principal; their state `set` is the kind's `ScriptSet`: `base`
+  the server's address), params `{}`, served to any principal; their state `set` is the kind's `ScriptSet`: `base`
   (the base bundle's hash), `combined` (the URL of one file with every plugin script), `plugins` (`{ name, digest, url,
   css? }` in name order).
 - **Registered scripts** (`registered.ts`): a facet's build served as `chordFacet("<plugin>", "<digest>", function
@@ -17,7 +17,7 @@ from `@earendil-works/chord`.
   as the same facets, removed ones leave, a plugin whose script fails keeps its loaded facet (left out at the first
   load) and is named to the host's closure rule; reloads run one after another; an `aborted` reload after its commit
   adopts the commit.
-- **The connection loop** (`connection.ts`, p2's `keepConnected`): reconnects after 250 ms doubling to 5 s (reset by a
+- **The connection loop** (`connection.ts`): reconnects after 250 ms doubling to 5 s (reset by a
   connection open 10 s; the longest while offline), at once on a wake; gives up a socket not open in 20 s; replaces an
   open socket silent past the server's pings (25 s) on a wake, once its next ping is overdue, and retries at once a drop
   soon after a wake; after a close it asks `canRetry` alongside the next attempt, never holding it up (a page's base

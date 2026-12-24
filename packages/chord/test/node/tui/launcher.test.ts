@@ -1,4 +1,4 @@
-// Tests of the terminal launcher (slice 11 §4, decision "Slice 11, P8") with a kit app's terminal surface: it signs in
+// Tests of the terminal launcher (slice 11 §4, decision "Slice 11, P8") with a test app's terminal surface: it signs in
 // with the owner token file or by pairing, runs the app's terminal code in the sandbox with the plugins' scripts, relays
 // its Chord link, confirms its actions on its own prompt, applies a plugin edit in place, and ends with its exit code.
 // Run under Node 26.5.1 or later (`TUI_NODE`); skipped without one.
@@ -7,10 +7,10 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
-import { SignIns } from "../../../src/node/app/index.ts";
 import { requireSandboxNode, terminalFile } from "../../../src/node/tui/index.ts";
+import { waitFor } from "../../wait-for.ts";
 import { send } from "../http/support.ts";
-import { until } from "../workers/support.ts";
+import { OWNER_HEADERS } from "../test-app.ts";
 import { HoldingProxy } from "./proxy.ts";
 import { Launched, linesPlugin, TUI_NODE, tuiApp } from "./support.ts";
 
@@ -174,7 +174,7 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 				proxy.hold();
 				launched.type("f");
 				await launched.waitFor(/request 1011: [^\r]*\r\n/, mark);
-				await until(() => proxy.held === 8);
+				await waitFor(() => expect(proxy.held).toBe(8));
 				const outcomes = launched.output.slice(mark).matchAll(/request (\d+): ([^\r]*)\r\n/g);
 				expect([...outcomes].map(([, id, said]) => `${id} ${said}`)).toEqual(
 					[1008, 1009, 1010, 1011].map((id) => `${id} terminal: too many requests at once`),
@@ -224,11 +224,11 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 			// all three within the launcher's second, and it ended).
 			const interrupts = () => launched.output.split("ctrl-c\r\n").length - 1;
 			launched.type("\x03");
-			await until(() => interrupts() === 1);
+			await waitFor(() => expect(interrupts()).toBe(1));
 			await new Promise((resolve) => setTimeout(resolve, 1_100));
 			launched.type("\x03");
 			launched.type("\x03");
-			await until(() => interrupts() === 3);
+			await waitFor(() => expect(interrupts()).toBe(3));
 			// Still running: a prompt opens and is answered.
 			launched.type("o");
 			await launched.waitFor(/Open example\.com in the browser\?/);
@@ -249,19 +249,8 @@ describe.skipIf(TUI_NODE === undefined)("a terminal client", () => {
 		const launched = new Launched([`http://127.0.0.1:${port}`, "pair", "test terminal"]);
 		try {
 			const [, code] = await launched.waitFor(/Pairing code ([A-Z0-9]{4}-[A-Z0-9]{4}): approve it at /);
-			const { token } = await app.host.root(
-				async (ctx) =>
-					(await ctx.get(SignIns, {})).issue({ principal: { kind: "owner" }, label: "o", kind: "device" }, ctx),
-				context,
-			);
-			expect(
-				(await send(port, "POST", `/_chord/pair/${code}`, { headers: { authorization: `Bearer ${token}` } }))
-					.status,
-			).toBe(200);
+			expect((await send(port, "POST", `/_chord/pair/${code}`, { headers: OWNER_HEADERS })).status).toBe(200);
 			await launched.waitFor(/lines: \["plugin v1 tried=\d+ escaped=none"\]/);
-			const signIns = await app.host.get(SignIns, {}, context);
-			expect(signIns.list.value.map(({ label }) => label)).toContain("test terminal");
-			signIns.release();
 			launched.type("q");
 			expect(await launched.exited).toBe(3);
 		} finally {

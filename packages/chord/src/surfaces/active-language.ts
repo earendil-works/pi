@@ -1,5 +1,5 @@
 // The active language of a client (decision "Messages and languages in the app kit" (3)): the `Translations` registry
-// on the client's host (served there by the kit), the user's `LocaleChoice` (held on the server; until it binds, or
+// on the client's host (served there by `translationsFacet`), the user's `LocaleChoice` (held on the server; until it binds, or
 // when the app serves none, no pick) and the device's languages, combined. The host keeps it as page state
 // (`hostLanguage`), where `useMessages` and `TuiScope.messages` read and follow it; each change also calls the client's
 // writer (`lang` and `dir` on a page). Reports are passed on once each. The registry is followed keeping no value of

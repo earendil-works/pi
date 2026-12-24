@@ -47,7 +47,7 @@ const failed = (): string[] => {
 const digestOf = ({ built }: PluginScript): string => (built.kind === "script" ? built.digest : "failed");
 /** What a worker that loaded `script` runs: its digest and its plugin's directory. */
 const ranOf = (script: PluginScript) => ({ digest: digestOf(script), dir: script.plugin.dir });
-/** Loads `scripts` with `failing` failing: what it runs after, and its report as Chord's workers cross one. */
+/** Loads `scripts` with `failing` failing: what it runs after, and its report as a worker crosses one. */
 const load = (scripts: Scripts, failing: readonly string[]) => {
 	const after: Runs = new Map(
 		scripts.flatMap((script) => {

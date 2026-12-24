@@ -1,7 +1,7 @@
 // Light benchmarks of remote objects over one memory link (slices 3a, 3b), per codec side by side: wire bytes per
 // message; compute (encode and decode time per message, commit-to-frame end to end); memory (heap allocated per message
 // while encoding and decoding, retained per hold); drops (3b: reconnects re-holding 1 and 100 references, 1,000 calls
-// parked while the link is down). Payloads are modelled on p2: a notes list, a 500 KB conversation document, a reply
+// parked while the link is down). Payloads are modelled on a chat app: a notes list, a 500 KB conversation document, a reply
 // streamed token by token, calls with and without bytes.
 // Run by hand from packages/chord (not in CI):
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/links.ts

@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { buildBase, processConditions } from "../../../src/node/surfaces/bundle.ts";
-import { tempDir } from "../app/support.ts";
+import { tempDir } from "../test-app.ts";
 
 /** A directory with `files` and the workspace packages under `workspace/` linked into its `node_modules`. */
 async function project(files: Readonly<Record<string, string>>, linked: readonly string[] = []): Promise<string> {

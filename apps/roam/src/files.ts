@@ -14,8 +14,8 @@ import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, sta
 import { homedir } from "node:os";
 import { dirname, join, parse, posix, resolve, win32 } from "node:path";
 import { type ChordStore, openStore, type StoreOptions, sqliteBackend } from "@earendil-works/chord";
-import { flushDir } from "@earendil-works/chord/app/files";
 import type { Context } from "@earendil-works/chord/context";
+import { flushDir } from "@earendil-works/chord/files";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { piFoldersOn } from "@earendil-works/pi-env";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
