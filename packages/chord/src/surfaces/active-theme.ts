@@ -1,4 +1,4 @@
-// The active theme of a client (slice 11 §4b): the `Themes` registry on the client's host (served there by the kit),
+// The active theme of a client (slice 11 §4b): the `Themes` registry on the client's host (served there by `themesFacet`),
 // the user's `ThemeChoice` (held on the server; until it binds, or when the app serves none, the first theme of each
 // mode) and the client's mode, combined; each change calls the client's writer (CSS variables on a page, the colour
 // lookup in a terminal).

@@ -427,13 +427,13 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
 - **The objects an admission reads `accept` their previous version.** A reader whose version is refused is sealed
   until its own code follows (a rollout's gap). While such an object only restarts, the last decision is kept.
 - The principal is identity only. Plugins never branch on principal kinds beyond "a person"; they read the value.
-- A route's `admit` (the app's base code, `createWorkers`' `admit`) decides who reaches a worker at all; it reads
+- A route's `admit` (the app's base code) decides who reaches a worker at all; it reads
   only contracts the app's API owns.
 
 ## Reports from a worker
 
 A server object a worker reports to needs no check against a worker that is gone. When a worker exits, the app's
-workers component closes its link first (a report not handled yet is dropped, a running one is aborted: its
+worker runner closes its link first (a report not handled yet is dropped, a running one is aborted: its
 transaction under `ctx` does not commit), waits for the commits already queued, and only then shows the exit in its
 state and starts a successor. Write the report inside the call, under its `ctx`. For data you keep across runs of a
 worker (the last report of each), store `ctx.incarnation` with it and compare with the incarnation in the workers'
@@ -555,7 +555,7 @@ or keeps its old code (at a reload), reported with the error.
   prefixed with the plugin's name: `usePageState("stats.draft", "")` instead of `useState("")` (from the app's web
   API); in a terminal facet `scope.pageState("stats.draft", "")` on the `TuiScope` it was given. Any value, never sent
   anywhere, gone with the page.
-- A theme is data: contribute a `Theme` (`{ id, name, mode, colors, web?, tui? }`) to the kit's `Themes` registry,
+- A theme is data: contribute a `Theme` (`{ id, name, mode, colors, web?, tui? }`) to Chord's `Themes` registry,
   from a web facet and a terminal facet to reach both. Users pick one dark and one light theme.
 
 ## Messages

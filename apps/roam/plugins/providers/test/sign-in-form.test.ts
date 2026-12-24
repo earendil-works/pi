@@ -9,7 +9,7 @@
 // with the way the person picked and Sign in another way asking again); Try again asking again after a way the provider
 // doesn't offer, and after an attempt this page made no choice in; Anthropic's browser login on this loopback page
 // (pi-ai listening on the server's loopback): the browser's return finishes it by itself, and the address pasted under
-// "Doesn't work?", whole or as `code#state`, does too (the page that can't come back: `auth/test/sign-in-form.stand-ins.test.tsx`).
+// "Doesn't work?", whole or as `code#state`, does too (the page that can't come back: `auth/test/sign-in-form.component.test.tsx`).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

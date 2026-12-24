@@ -27,10 +27,9 @@
 // note atop its Share together in one wave, Back and opening it again none.
 // Pi's owner, present in Pi with its seeded session defaults: the page-wide defaults commands list them through
 // `PI_WORKSPACE` in the first wave, the defaults thing its row names a wave later (a thing's id comes from its list).
-// A switch to another session in the coding app's rail, its worker running and nothing of it held by the page: how many
-// round trips of the link pass before the page holds the conversation's `AgentConversation` and before the transcript
-// is drawn, by times after the press in round trips (answers arriving one by one split a round trip into waves, so
-// waves would count the same round twice). The row's press holds ahead (`preHold`) the address's `Locate`, the
+// A switch to another session in the coding app's rail, its worker running and nothing of it held by the page: the
+// transcript must draw with every send after the first answer held back. Elapsed time can't tell: a busy page can take
+// another round trip's time just to draw. The row's press holds ahead (`preHold`) the address's `Locate`, the
 // session's workspace with its row facts (its summary names its main conversation), that conversation and what the
 // composer reads first (its choice, the models offered), so the transcript is drawn after one round trip, its
 // composer's footer with it; it was four (`Locate`, the agent thing's list, the agent thing for `main`, then the
@@ -56,7 +55,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { codingWorld } from "./coding-world.ts";
 import { homeFolder } from "./home-folder.ts";
-import { floodHeld } from "./page-tools.ts";
+import { floodHeld, gatedFrames, recordFrames, releaseFrames } from "./page-tools.ts";
 import { starterOpensWith } from "./starter-coding.ts";
 
 /**
@@ -69,7 +68,7 @@ const DELAY = 80;
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 /**
- * What the page runs before its own scripts: every link frame (but pings) logged with its kind and a time, each
+ * What the page runs before its own scripts: every link frame (but pings) logged with its kind, each
  * delayed `DELAY` ms each way; `window.__last` is the time of the last frame or DOM change, so a test can wait until
  * the page is quiet.
  */
@@ -88,7 +87,7 @@ WebSocket.prototype.send = function (data) {
 	const kind = kindOf(data);
 	if (kind !== "ping" && kind !== "pong") {
 		// A hold's frame names its contract in plain text: kept, so a test can say which holds made a wave.
-		log.push({ dir: "out", kind, text: kind === "hold" ? new TextDecoder().decode(bytesOf(data)) : "", at: performance.now() });
+		log.push({ dir: "out", kind, text: kind === "hold" ? new TextDecoder().decode(bytesOf(data)) : "" });
 		act();
 	}
 	const socket = this;
@@ -101,6 +100,7 @@ WebSocket.prototype.addEventListener = function (type, listener, options) {
 	return add.call(this, type, (event) => setTimeout(() => {
 		const kind = event.data instanceof ArrayBuffer ? kindOf(event.data) : "?";
 		if (kind !== "ping" && kind !== "pong") log.push({ dir: "in", kind });
+		window.__beforeRead?.(kind);
 		listener.call(socket, event);
 		if (kind !== "ping" && kind !== "pong") act();
 	}, D), options);
@@ -234,8 +234,8 @@ async function waves(page: OpenedPage, action: string, shown: string): Promise<n
 	return heldPerWave(await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`)).length;
 }
 
-/** A frame logged by `INSTRUMENT`: only a hold carries its text; a sent one its time (`at`, the page's clock). */
-type Frame = { readonly dir: string; readonly kind: string; readonly text?: string; readonly at?: number };
+/** A frame logged by `INSTRUMENT`: only a hold carries its text. */
+type Frame = { readonly dir: string; readonly kind: string; readonly text?: string };
 
 /** The frames until `shown` and quiet after a reload (`path` none) or a load at `path`. */
 async function loaded(page: OpenedPage, shown: string, path?: string): Promise<Frame[]> {
@@ -487,10 +487,14 @@ describe("request waves of Global's session defaults", { skip: BROWSER_SKIP }, (
 describe("request waves of a switch between sessions in the coding app", { skip: BROWSER_SKIP }, () => {
 	it("a rail row to a session whose worker runs: its conversation held on the press, drawn after 1 round trip (desktop)", async () => {
 		// Its worker idles longer than the case: a switch back finds it running.
-		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/held-flood"], [], [], 5 * 60_000);
+		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/held-flood"], [], [], {
+			idleMs: 5 * 60_000,
+		});
 		try {
 			const b = w.page.browser;
 			await b.call("Page.addScriptToEvaluateOnNewDocument", { source: INSTRUMENT });
+			// Outside the delayed send: a first-wave frame already in flight must still reach the server.
+			await recordFrames(w.page);
 			const transcriptOf = (session: string) => present(`[data-coding-session="${session}"] [data-transcript]`);
 			// A press, then its click, as a person's: the rail holds ahead on the press.
 			const row = (session: string) =>
@@ -507,38 +511,38 @@ describe("request waves of a switch between sessions in the coding app", { skip:
 			await floodHeld(w.page);
 			await b.wait(`document.documentElement.dataset.heldFlood === "1"`);
 			await b.wait(QUIET);
-			const [mark, clicked] = await b.evaluate<[number, number]>(
-				`(() => { const at = window.__frames.length; const t = performance.now(); ${row(w.loose)}; return [at, t]; })()`,
-			);
+			// Close recordFrames' gate before the page can send anything in response, even synchronously.
+			const mark = await b.evaluate<number>(`(() => {
+				const at = window.__frames.length;
+				const answers = new Set(${JSON.stringify([...ANSWERS])});
+				window.__beforeRead = (kind) => {
+					if (!answers.has(kind)) return;
+					window.__beforeRead = undefined;
+					window.__drawnBeforeAnswer = ${transcriptOf(w.loose)};
+					window.gate.match = "";
+				};
+				${row(w.loose)};
+				return at;
+			})()`);
+			await gatedFrames(w.page);
+			assert.equal(await b.evaluate("window.__drawnBeforeAnswer"), false, "not drawn before the first answer");
 			await b.wait(transcriptOf(w.loose));
-			const drawn = await b.evaluate<number>("performance.now()");
-			await b.wait(QUIET);
+			// Nothing but the press's holds reached the server, including what the composer reads first.
 			const frames = await b.evaluate<Frame[]>(`window.__frames.slice(${mark})`);
-			const hold = frames.find((frame) => frame.kind === "hold" && frame.text?.includes(CONVERSATION));
-			assert.ok(hold?.at !== undefined, "the conversation held anew");
-			// What the composer reads first is held on the press too: its footer comes with the transcript.
-			const heldAt = (contract: string) => {
-				const at = frames.find((frame) => frame.kind === "hold" && frame.text?.includes(contract))?.at;
-				return at === undefined ? undefined : Math.round((at - clicked) / (2 * DELAY));
-			};
-			assert.deepEqual(
-				{ choice: heldAt("pi.sessions.conversation-choice"), models: heldAt("pi.providers.session-models") },
-				{ choice: 0, models: 0 },
-			);
-			// Times in round trips of the link (its two delays): the hold's rounded, the drawing's whole round trips
-			// passed (the server's and the page's own work, well under one, after the last).
-			const roundTrip = 2 * DELAY;
-			assert.deepEqual(
-				{ held: Math.round((hold.at - clicked) / roundTrip), drawn: Math.floor((drawn - clicked) / roundTrip) },
-				{ held: 0, drawn: 1 },
-				JSON.stringify(heldPerWave(frames)),
-			);
+			assert.deepEqual(heldPerWave(frames), [
+				[
+					"pi.things.locate",
+					"pi.things.workspace",
+					"pi.sessions.agent-conversation",
+					"pi.sessions.conversation-choice",
+					"pi.providers.session-models",
+				],
+			]);
+			await releaseFrames(w.page);
+			await b.wait(QUIET);
 			assert.deepEqual(b.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 });
-
-/** The contract of a session's conversation, its transcript's. */
-const CONVERSATION = "pi.sessions.agent-conversation";

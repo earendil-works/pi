@@ -1,11 +1,10 @@
-// A running script's calls as rows of their own (`rows/nested-row.tsx`, `LiveNestedRow`) on page stand-ins: each row
+// A running script's calls as rows of their own (`rows/nested-row.tsx`, `LiveNestedRow`) in a page: each row
 // reads its own nested slot, so one of 20 calls publishing output renders its row alone, never its 19 siblings.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { LiveStore } from "../live-store.ts";
 import { LiveNestedRow } from "../rows/nested-row.tsx";
@@ -53,29 +52,25 @@ describe("a running script's calls as rows", () => {
 		flush();
 		// The rows read only the shared parts' live store and session.
 		const shared = { model: { live }, session: ids.session("session") } as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
-		try {
-			page.render(
-				<TranscriptContext value={shared}>
-					{SLOTS.map((slot) => (
-						<LiveNestedRow key={slot.callId} parent="script" toolCall={slot.callId} />
-					))}
-					<FirstOutput />
-				</TranscriptContext>,
-			);
-			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-shown]").length, 20));
-			page.rendered("LiveNestedRow");
-			page.rendered("NestedCard");
-			live.set({
-				"pi.live": { nestedTools: SLOTS.map((slot, at) => (at === 0 ? { ...slot, output: "new output" } : slot)) },
-			});
-			flush();
-			await waitFor(() => assert.equal(document.querySelector("[data-first]")?.textContent, "new output"));
-			assert.deepEqual(page.rendered("LiveNestedRow"), ["script/c0"], "its own row alone");
-			assert.ok(page.rendered("NestedCard").length <= 1, "its own card at most");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<TranscriptContext value={shared}>
+				{SLOTS.map((slot) => (
+					<LiveNestedRow key={slot.callId} parent="script" toolCall={slot.callId} />
+				))}
+				<FirstOutput />
+			</TranscriptContext>,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-shown]").length, 20));
+		page.rendered("LiveNestedRow");
+		page.rendered("NestedCard");
+		live.set({
+			"pi.live": { nestedTools: SLOTS.map((slot, at) => (at === 0 ? { ...slot, output: "new output" } : slot)) },
+		});
+		flush();
+		await waitFor(() => assert.equal(document.querySelector("[data-first]")?.textContent, "new output"));
+		assert.deepEqual(page.rendered("LiveNestedRow"), ["script/c0"], "its own row alone");
+		assert.ok(page.rendered("NestedCard").length <= 1, "its own card at most");
+		assert.deepEqual(page.errors, []);
 	});
 });

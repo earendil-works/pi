@@ -1,9 +1,10 @@
 // The account (`account.tsx`) in a browser, a link to the person's own modal route, and Sign out there
 // (`me-modal-route.tsx`, at the side navigation's foot), which ends the page's sign-in and shows the page signed out,
-// no error shown on the way (who is signed in and where the link goes: `title-bar-view.stand-ins.test.tsx`, ERNDL-1768); a
+// no error shown on the way (who is signed in and where the link goes: `title-bar-view.component.test.tsx`, ERNDL-1768); a
 // sign-out that fails (the server erring or gone) or that the server refuses (another provider's sign-in) shows the
 // chrome's words under Sign out, the page stays signed in, and a second click signs out. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (signing out, also with the server gone)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

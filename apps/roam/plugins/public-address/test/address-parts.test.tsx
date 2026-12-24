@@ -1,57 +1,36 @@
-// The public address's part where a link works only on this device (`address-parts.tsx`) on page stand-ins: for a
-// holder with Edit on the public address, what a host name does and a link to its Settings; for a reader, nothing.
+// The public address's part where a link works only on this device (`address-parts.tsx`) in a page of its own on the
+// real server: for a holder with Edit on the public address, what a host name does and a link to its Settings; for a reader, nothing.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, PI_WORKSPACE } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { PI_WORKSPACE, type Rung, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useThing, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { present, worldPage } from "../../../test/world-page.tsx";
 import { HostNameOffer } from "../address-parts.tsx";
-import { PublicAddressKind } from "../contract.ts";
+import { type PublicAddressId, PublicAddressKind } from "../contract.ts";
 import { messages } from "../messages.ts";
 
-const pi = ids.workspace("pi");
-const address = ids.thing("address", PublicAddressKind);
-
-let page: PageStandIns | undefined;
-afterEach(() => page?.close(context));
-
-/** The offer on a page whose person holds the public address with `ticks`. */
-async function opened(ticks: readonly string[]): Promise<PageStandIns> {
-	page = await pageStandIns(
-		{
-			builtIns: ["things"],
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Pi",
-				things: [{ thing: address, kind: PublicAddressKind.name, name: "Public address", ticks }],
-			},
-			serve: [
-				standIn(PublicAddressKind, ({ self }) => ({
-					hosts: () => standInValue<string[]>([]).watch(self),
-					others: () => standInValue<string[]>([]).watch(self),
-					change: async () => [],
-				})),
-			],
-		},
-		context,
-	);
+/** The offer on a page whose person has `role` in Pi, everything it holds held. */
+async function opened(role: Rung) {
+	const { page, address } = await worldPage({ as: "outsider", builtIns: ["things"] }, async (at) => {
+		await at.role(at.pi, role);
+		const row = (await at.things.placesIn(at.pi)).find(({ kind }) => kind === PublicAddressKind.name);
+		// The seeded thing of the kind.
+		return { address: row!.thing as PublicAddressId };
+	});
 	page.render(
 		<>
 			<HostNameOffer />
-			<Held />
+			<Held address={address} pi={page.pi} />
 		</>,
 	);
-	return page;
+	await present("[data-test-held]");
+	await page.loaded();
+	return { page, address };
 }
 
-/**
- * What the offer holds (Pi, its things of the kind, the public address), held alike and marked once all are ready: the
- * offer has drawn what it draws by then.
- */
-function Held() {
+/** What the offer holds (Pi, its things of the kind, the public address), held alike and marked once all are ready. */
+function Held({ pi, address }: { readonly pi: WorkspaceId; readonly address: PublicAddressId }) {
 	const workspace = useWorkspace(PI_WORKSPACE, ["info"]);
 	const listed = useThings(pi, { kind: PublicAddressKind });
 	const hold = useThing(PublicAddressKind, pi, address, []);
@@ -65,17 +44,14 @@ function Held() {
 
 describe("the offer of a host name", () => {
 	it("says what a host name does and links to the public address's Settings, for a holder with Edit", async () => {
-		const on = await opened(["read", "edit"]);
-		await on.screen.findByText(messages("offerHost"));
-		const link = await on.screen.findByRole("link", { name: messages("offerOpen") });
+		const { page, address } = await opened("admin");
+		await page.screen.findByText(messages("offerHost"));
+		const link = await page.screen.findByRole("link", { name: messages("offerOpen") });
 		assert.ok(link.getAttribute("href")?.includes(address), link.getAttribute("href") ?? "");
-		assert.deepEqual(on.errors, []);
 	});
 
 	it("is nothing for a reader", async () => {
-		const on = await opened(["read"]);
-		await on.screen.findByText((_text, element) => element?.hasAttribute("data-test-held") === true);
+		await opened("viewer");
 		assert.ok(document.querySelector("[data-public-address-offer]") === null);
-		assert.deepEqual(on.errors, []);
 	});
 });

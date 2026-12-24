@@ -1,23 +1,22 @@
-// The view's drop zone (`attach-drop.tsx`) on page stand-ins: files dragged over it while its composer can attach
+// The view's drop zone (`attach-drop.tsx`) in a page: files dragged over it while its composer can attach
 // show the scrim; the composer ceasing to attach mid-drag takes the scrim away at the next drag event. Mentions
 // dragged from this page's origin (`dragMentions`) show the mentions' scrim and go to the composer as chips, also when
 // dropped on what the zone covers (the field, whose own capturing drop never sees them); mentions it can't read (from
 // another origin) insert nothing and are left to the field. What a drag's data reads as is `mention-drag.test.tsx`'s.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
 import type { MentionPart, MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { dragMentions } from "@earendil-works/pi-roam/v1/web/mentions";
-import { fireEvent, waitFor } from "@testing-library/dom";
-import { type DragData, dragData } from "../../../test/drag-data.ts";
+import { waitFor } from "@testing-library/dom";
+import { type DragData, drag, dragData } from "../../../test/drag-data.ts";
 import { AttachDropZone } from "../attach-drop.tsx";
 import type { ComposerHandle, ComposerSegment } from "../contract.web.ts";
 
 /** A drag of files over `element`. */
-const dragFiles = (element: Element) => fireEvent.dragOver(element, { dataTransfer: { types: ["Files"] } });
+const dragFiles = (element: Element) => drag(element, "dragover", dragData([new File(["a"], "a.txt")]));
 
 /** A file's mention as the Files pane's rows drag it. */
 const FILE: MentionPart = {
@@ -34,7 +33,7 @@ const FOLDER: MentionPart = { ...FILE, subject: { machine: "m1", path: "/w/src" 
 const NOTHING = () => {};
 
 describe("the view's drop zone", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 	/** What the composer was given to insert, in order. */
 	let inserted: (string | readonly ComposerSegment[])[];
 	let handle: { current: ComposerHandle | null };
@@ -44,10 +43,8 @@ describe("the view's drop zone", () => {
 		handle = {
 			current: { quote: NOTHING, attach: NOTHING, insert: (value) => void inserted.push(value), fill: NOTHING },
 		};
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 	});
-
-	afterEach(() => page.close(context));
 
 	/** The zone drawn around a stand-in of the composer's field, which takes every drop it sees, as Elanor's does. */
 	const drawn = async (): Promise<{
@@ -109,20 +106,20 @@ describe("the view's drop zone", () => {
 	it("shows the mentions' scrim while mentions are dragged over, also where the composer can't attach", async () => {
 		const { zone } = await drawn();
 		handle.current = { quote: NOTHING, attach: undefined, insert: NOTHING, fill: NOTHING };
-		fireEvent.dragOver(zone, { dataTransfer: carrying(FILE) });
+		drag(zone, "dragover", carrying(FILE));
 		await waitFor(() => assert.equal(scrim(), "mentions"));
 		assert.match(zone.textContent ?? "", /Drop to mention/);
 		handle.current = null;
-		fireEvent.dragOver(zone, { dataTransfer: carrying(FILE) });
+		drag(zone, "dragover", carrying(FILE));
 		await waitFor(() => assert.equal(scrim(), undefined));
 	});
 
 	it("inserts dropped mentions as chips, a space between them, before the field sees the drop", async () => {
 		const { field, fieldDrops } = await drawn();
 		const data = carrying(FILE, FOLDER);
-		fireEvent.dragOver(field, { dataTransfer: data });
+		drag(field, "dragover", data);
 		await waitFor(() => assert.equal(scrim(), "mentions"));
-		fireEvent.drop(field, { dataTransfer: data });
+		drag(field, "drop", data);
 		await waitFor(() => assert.equal(scrim(), undefined));
 		assert.equal(fieldDrops(), 0, "the field never saw the drop");
 		assert.equal(inserted.length, 1);
@@ -148,7 +145,7 @@ describe("the view's drop zone", () => {
 			"application/x-pi-mentions+json",
 			JSON.stringify({ origin: "https://other.example", from: ids.workspace("s1"), mentions: [FILE] }),
 		);
-		fireEvent.drop(field, { dataTransfer: data });
+		drag(field, "drop", data);
 		assert.equal(fieldDrops(), 1);
 		assert.deepEqual(inserted, []);
 	});

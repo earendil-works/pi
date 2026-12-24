@@ -1,9 +1,10 @@
 // The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on Pi Roam's real `pi.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
 // a failed build shows "1 plugin failed", its accessible name (a person who isn't an owner sees no chip and never holds
-// `pi.control.plugins`: `plugins-chip.stand-ins.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
+// `pi.control.plugins`: `plugins-chip.component.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
 // live when the flag is taken; under a framing host's link base the chip's `href` is under it.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (live updates and the offline chip)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -66,8 +67,13 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			);
 			await mkdir(page.server.userRoot, { recursive: true });
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), WEB_OK);
-			// A new plugin is a change of the set, which the next apply loads: no plugin changed yet.
+			// A new plugin is a change of the set, which the next apply loads: no plugin changed yet. The apply answers before
+			// the page has it, which then draws everything anew, the chip too.
+			await page.browser.evaluate('void (window.before = document.querySelector("[data-account]"))');
 			await page.server.apply(context);
+			await page.browser.wait(
+				'document.querySelector("[data-account]") !== null && document.querySelector("[data-account]") !== window.before',
+			);
 			await writeFile(await pluginFile(page.server.userRoot, "probe", "web.tsx"), `${WEB_OK}// edited\n`);
 			await page.browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);
 			const { browser } = page;

@@ -24,6 +24,30 @@ class LostEnv extends NodeExecutionEnv {
 	}
 }
 
+/** An environment that lists the folder `last` only once it has told of the file `first`. */
+class OrderedEnv extends NodeExecutionEnv {
+	readonly #first: string;
+	readonly #last: string;
+	readonly #told = Promise.withResolvers<void>();
+
+	constructor(first: string, last: string) {
+		super({ cwd: "/" });
+		this.#first = first;
+		this.#last = last;
+	}
+
+	override async fileInfo(path: string, context: Context) {
+		const info = await super.fileInfo(path, context);
+		if (path === this.#first) this.#told.resolve();
+		return info;
+	}
+
+	override async listDir(path: string, context: Context) {
+		if (path === this.#last) await this.#told.promise;
+		return super.listDir(path, context);
+	}
+}
+
 /** The case's folder: `home` and `repo` (a git repository, `repo/app` the working folder) are in it. */
 let folder: string;
 
@@ -209,6 +233,26 @@ describe("what a watch of the skills must cover", () => {
 			targets.some(({ path }) => path === join(folder, "repo/app/.git")),
 			"a .git made in the working folder",
 		);
+	});
+
+	// https://github.com/earendil-works/pi/issues/13542
+	it("asks for no new watchers when the machine answers for the same links in another order", async () => {
+		const skills = join(folder, "repo/app/.pi/skills");
+		const [a, b] = [
+			await put("elsewhere/a.md", skill({ description: "A." })),
+			await put("elsewhere/b.md", skill({ description: "B." })),
+		];
+		for (const [name, target] of [
+			["a", a],
+			["b", b],
+		] as const) {
+			await mkdir(join(skills, name), { recursive: true });
+			await symlink(target, join(skills, name, "SKILL.md"));
+		}
+		const aFirst = await foundSkills(where("repo/app", new OrderedEnv(a, join(skills, "b"))), context);
+		const bFirst = await foundSkills(where("repo/app", new OrderedEnv(b, join(skills, "a"))), context);
+		assert.equal(aFirst.linked.length, 2);
+		assert.ok(coversSkills(aFirst, bFirst));
 	});
 
 	it("asks for new watchers when a .git moves the root, or a link appears", async () => {

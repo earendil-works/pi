@@ -1,12 +1,12 @@
-// `ConfirmSheet` (`row-sheet.tsx`) on page stand-ins (page audit round 2, things-b P1): while its act is out, Cancel,
+// `ConfirmSheet` (`row-sheet.tsx`) in a page (page audit round 2, things-b P1): while its act is out, Cancel,
 // Escape and a tap outside don't close it (a Delete cancelled then went ahead anyway); Back still ends it, and then
 // the act's context is aborted, so the code after its call sees it and acts on nothing off-screen. A row's sheet
 // (`RowSheetView`): Escape in its name's field ends the edit alone (the field takes the key), the next closes it.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { beforeEach, describe, it } from "node:test";
+import type { Context } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { ConfirmSheet, RowSheetView } from "../row-sheet.tsx";
@@ -38,14 +38,12 @@ function shows(selector: string): boolean {
 }
 
 describe("ConfirmSheet", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
 		after = undefined;
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await componentPage({ builtIns: ["things"] });
 	});
-
-	afterEach(() => page.close(context));
 
 	it("while its act is out, Cancel and Escape wait; Back ends it and aborts the act's context", async () => {
 		page.render(<Asking />);
@@ -55,7 +53,7 @@ describe("ConfirmSheet", () => {
 		await waitFor(() => assert.ok(cancel?.hasAttribute("disabled") === true, "Cancel waits for the act"));
 		await page.user.keyboard("{Escape}");
 		assert.ok(shows("[data-things-confirm]"), "Escape doesn't close it while the act is out");
-		page.back();
+		history.back();
 		await page.screen.findByText("closed");
 		answer();
 		await waitFor(() => assert.equal(after, true, "the act sees its question ended"));
@@ -91,13 +89,11 @@ function Renaming() {
 
 // Review round 2 (A.7): Escape in a field closed the sheet with the edit.
 describe("a row's sheet's rename", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await componentPage({ builtIns: ["things"] });
 	});
-
-	afterEach(() => page.close(context));
 
 	it("ends at Escape in its field, the sheet open; the next Escape closes the sheet", async () => {
 		page.render(<Renaming />);

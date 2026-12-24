@@ -1,7 +1,7 @@
 // Global's defaults commands in a browser on the real server, handled by the sessions plugin's page hold (no session
 // view has the focus): Change default location… writes the machine and folder its pages offered. Its defaults' thing is
 // held by Pi's id: held by `""`, the kind placed the location at `""` and refused it ("This machine is not available
-// here"), which the page stand-ins (`defaults-commands.test.tsx`) can't show.
+// here"). The page holds and the commands: `defaults-commands.test.tsx`.
 
 import assert from "node:assert/strict";
 import { it } from "node:test";

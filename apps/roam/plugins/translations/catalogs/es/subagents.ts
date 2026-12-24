@@ -24,6 +24,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${COUNTS.format(counts)}`,
 		filter: "Filtrar por nombre",
 		groupFailed: "Fallidos",
+		failedOther: "Terminó sin respuesta",
 		groupRunning: "En ejecución",
 		groupDone: "Terminados",
 		archiveDone: "Archivar todos",

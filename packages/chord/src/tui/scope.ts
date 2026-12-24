@@ -1,11 +1,11 @@
-// `TuiScope` (slice 11 §4, decision "Slice 11, P9"; p2's `TuiScope`): a terminal component's Chord resources, the
+// `TuiScope` (slice 11 §4, decision "Slice 11, P9"): a terminal component's Chord resources, the
 // counterpart of the React bindings for terminal UI libraries. It holds references, follows watchables and registries,
 // calls one `changed` callback (the app's redraw) on every change, reads a reference while it is live, subscribes to
 // event members, and releases everything at `dispose`. Its page state
 // is the host's, shared by every scope (React's `usePageState`): a scope opened again after a plugin reload finds it.
 // Its messages render in the host's language, and a change of the locale or a translation redraws. A reader can show
 // an optimistic value while a call is pending (React's `useOptimistic`).
-// References wait and rebind by themselves (no retry loop, unlike p2's); no terminal library dependency.
+// References wait and rebind by themselves (no retry loop); no terminal library dependency.
 
 import { BACKGROUND_CONTEXT, withAbortSignal } from "../context/index.ts";
 import type { Contract, EventMember, ParamsOf } from "../contracts/index.ts";

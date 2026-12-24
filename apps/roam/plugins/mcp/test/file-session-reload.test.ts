@@ -16,6 +16,7 @@ import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { ids, TEST_MODEL_PROVIDER, type TestHarness, testHarness, within } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { alive as processAlive } from "../../../test/program.ts";
 import { harnessBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { lockedOn } from "../../../test/things/kind-server.ts";
@@ -64,15 +65,7 @@ describe("an mcp.json server under a lock, across a reload of the mcp worker fac
 				const session = await testHarness(t, { plugins: [join(e.root, "mcp"), ENVIRONMENTS], location }, context);
 				h = session;
 				/** The fake servers still running. */
-				const alive = async () =>
-					(await readdir(pids)).map(Number).filter((pid) => {
-						try {
-							process.kill(pid, 0);
-							return true;
-						} catch {
-							return false;
-						}
-					});
+				const alive = async () => (await readdir(pids)).map(Number).filter(processAlive);
 				/** Runs `code` as a script of the agents' next turn: its value's text, or its error's. */
 				const script = async (code: string) => {
 					session.respond([

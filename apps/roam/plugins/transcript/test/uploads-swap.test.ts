@@ -8,6 +8,7 @@
 // the failure as it was and asks nothing; once it attaches, Retry asks it. A generation that reports in a layout effect
 // keeps its report (the replaced component's end clears only its own): Retry asks it. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (retrying uploads after a live update)
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
@@ -17,6 +18,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/pi-roam/v1/testing";
 import { address, noErrors } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { PAINTED_AND_IDLE } from "../../../test/page-tools.ts";
 import { pasteFiles, plainFile } from "../../../test/page-uploads.ts";
 import { pluginFile } from "../../../test/support.ts";
 
@@ -66,10 +68,6 @@ const GONE = "no longer available here";
 /** Once Retry asked the part again, or the notice says its part is gone. */
 const ANSWERED = `(${TRIES}).length === 2 || (${NOTICE}).includes(${JSON.stringify(GONE)})`;
 
-/** Once the page rendered and ran its effects (two frames, then idle). */
-const SETTLED =
-	"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestIdleCallback(() => done(true)))))";
-
 describe("a failed upload's Retry over applies of the plugin that attaches", { skip: BROWSER_SKIP }, () => {
 	it("asks the part's current generation, once, and nothing once the part is gone", async () => {
 		await failedIn(async ({ w, install, retry }) => {
@@ -106,7 +104,7 @@ describe("a failed upload's Retry over applies of the plugin that attaches", { s
 			await writeFile(await sourceOf(w, "aab-swap-attach"), attacherSource(1, {}));
 			await w.page.server.apply(context);
 			await browser.wait(`document.querySelector('[data-swap-attach="1"]') !== null`);
-			await browser.evaluate(SETTLED);
+			await browser.evaluate(PAINTED_AND_IDLE);
 			await retry();
 			await browser.wait(ANSWERED);
 			assert.deepEqual(await browser.evaluate(TRIES), [[0, "crash.log"]], "the other plugin asked nothing");
@@ -121,11 +119,11 @@ describe("a failed upload's Retry over applies of the plugin that attaches", { s
 			await install(1, { loading: true });
 			const before = await browser.evaluate(NOTICE);
 			await retry();
-			await browser.evaluate(SETTLED);
+			await browser.evaluate(PAINTED_AND_IDLE);
 			assert.equal(await browser.evaluate(NOTICE), before, "the failure as it was, not gone");
 			assert.deepEqual(await browser.evaluate(TRIES), [[0, "crash.log"]], "nothing asked while it loads");
 			await browser.evaluate(`window.dispatchEvent(new Event("swap-attach-ready"))`);
-			await browser.evaluate(SETTLED);
+			await browser.evaluate(PAINTED_AND_IDLE);
 			await retry();
 			await browser.wait(ANSWERED);
 			assert.deepEqual(await browser.evaluate(TRIES), [
@@ -191,7 +189,7 @@ async function failedIn(
 			await writeFile(await sourceOf(w, "aaa-swap-attach"), attacherSource(gen, reports));
 			await w.page.server.apply(context);
 			await browser.wait(`document.querySelector('[data-swap-attach="${gen}"]') !== null`);
-			await browser.evaluate(SETTLED);
+			await browser.evaluate(PAINTED_AND_IDLE);
 		};
 		await writeFile(await sourceOf(w, "aaa-swap-attach"), attacherSource(0, {}));
 		await w.page.server.apply(context);

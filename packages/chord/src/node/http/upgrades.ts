@@ -222,7 +222,7 @@ function heartbeat(socket: WebSocket): void {
 const MAX_UNSENT_BYTES = 4 * 1024 * 1024;
 
 /**
- * `socket` as the link sees it, its output capped (p2's `limitedSocket`): before each send, what is still buffered
+ * `socket` as the link sees it, its output capped: before each send, what is still buffered
  * beyond the largest frame being sent must stay under 4 MiB, or the socket is terminated (the client reconnects from
  * snapshots); Chord's flow control keeps a reading client far below it.
  */

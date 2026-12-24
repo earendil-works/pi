@@ -208,7 +208,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 			signIn.isEnabled = radius.account == .signedOut
 			return [header, signIn]
 		}
-		// The organization alone, as p2-mac showed it.
+		// The organization alone, not the person.
 		let account = NSMenuItem(
 			title: String(localized: "Signed in to Radius · \(organization)", bundle: .module), action: nil,
 			keyEquivalent: "")

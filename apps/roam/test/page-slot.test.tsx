@@ -1,4 +1,4 @@
-// Page slots (`src/api/v1/web/page-slot.ts`) on page stand-ins: a slot's value per part, shared by every reader of
+// Page slots (`src/api/v1/web/page-slot.ts`) in a page: a slot's value per part, shared by every reader of
 // its name (a plugin reload's new declaration finds it) and kept for the page's life; a stored slot's record read back
 // on the first render that meets it once the person is known (`Me` live), through its schema or its `parse` (another
 // version, or a value refused, starts at `initial`), written through at every set and removed with `remove`; and on a
@@ -27,9 +27,8 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	type PageSlot,
 	type PageSlotOptions,
@@ -43,11 +42,13 @@ import { waitFor } from "@testing-library/dom";
 import { type ReactNode, useEffect, useState } from "react";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { type SlotStorageArea, Slots } from "../src/api/v1/web/page-slot.ts";
+import { callerKey } from "../src/app.ts";
 import { Me, type MeValue } from "../src/things/me.ts";
-import { collected } from "./until.ts";
+import { storedPage } from "./stored-slots.tsx";
+import { collected } from "./world-page.tsx";
 
-const pi = ids.workspace("pi");
-const anna = ids.person("anna");
+/** The person: the page's own, once a case opened one. */
+let anna = ids.person("anna");
 
 /** The probe's names. */
 const probe = plugin("roam-test-page-slot");
@@ -72,16 +73,11 @@ function record(person: PersonId, name: string, part: string): string {
 	return `pi.page-slot:${person}:${name}:${part}`;
 }
 
-/** A page stand-in as Anna, its storage seeded with `storage`. */
-function opened(storage: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
-	return pageStandIns(
-		{
-			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-			as: { person: anna, name: "Anna" },
-			storage,
-		},
-		context,
-	);
+/** A page whose storage held `storage` of its person before it started. */
+async function opened(storage?: (person: PersonId) => Readonly<Record<string, string>>): Promise<ComponentPage> {
+	const page = await storedPage(storage);
+	anna = page.person;
+	return page;
 }
 
 /** Every value a slot reader rendered, by its name. */
@@ -108,15 +104,8 @@ function WithMe({ children }: { readonly children: ReactNode }) {
 }
 
 describe("page slots", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-		for (const name of Object.keys(renders)) delete renders[name];
-	});
-
 	it("share a part's value by the slot's name, a new declaration of the name included", async () => {
-		page = await opened();
+		const page = await opened();
 		const Again = probe.pageSlot<number>("count", { initial: 0 });
 		page.render(
 			<>
@@ -129,11 +118,12 @@ describe("page slots", () => {
 		await waitFor(() => assert.equal(renders.b?.at(-1), 4));
 		assert.equal(renders.c?.at(-1), 0, "another part keeps its own");
 		assert.equal(slotOf(page.host, Count, "x").read(), 4, "outside React the same value");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("read a stored part's record on the first render that meets it, Me live", async () => {
-		page = await opened({ [record(anna, Stored.name, "p")]: JSON.stringify({ version: 2, lastUse: 1, value: 7 }) });
+		const page = await opened((person) => ({
+			[record(person, Stored.name, "p")]: JSON.stringify({ version: 2, lastUse: 1, value: 7 }),
+		}));
 		page.render(
 			<WithMe>
 				<Reader name="stored" slot={Stored} part="p" />
@@ -141,14 +131,13 @@ describe("page slots", () => {
 		);
 		await waitFor(() => assert.ok(renders.stored !== undefined));
 		assert.equal(renders.stored![0], 7, "the first render reads the record, never `initial` first");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("start at initial for a record of another version, and for one its parse refuses", async () => {
-		page = await opened({
-			[record(anna, Stored.name, "p")]: JSON.stringify({ version: 1, lastUse: 1, value: 7 }),
-			[record(anna, Even.name, "p")]: JSON.stringify({ version: 1, lastUse: 1, value: 3 }),
-		});
+		const page = await opened((person) => ({
+			[record(person, Stored.name, "p")]: JSON.stringify({ version: 1, lastUse: 1, value: 7 }),
+			[record(person, Even.name, "p")]: JSON.stringify({ version: 1, lastUse: 1, value: 3 }),
+		}));
 		page.render(
 			<WithMe>
 				<Reader name="stored" slot={Stored} part="p" />
@@ -158,11 +147,10 @@ describe("page slots", () => {
 		await waitFor(() => assert.ok(renders.even !== undefined));
 		assert.equal(renders.stored![0], 0);
 		assert.equal(renders.even![0], 0);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("write a set through and remove the record with remove", async () => {
-		page = await opened();
+		const page = await opened();
 		page.render(
 			<WithMe>
 				<Reader name="even" slot={Even} part="q" />
@@ -174,11 +162,10 @@ describe("page slots", () => {
 		slotOf(page.host, Even, "q").remove();
 		assert.equal(window.localStorage.getItem(name), null);
 		await waitFor(() => assert.equal(renders.even?.at(-1), 0));
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("evict the person's least recently used records on a full storage, and keep the value when it never fits", async () => {
-		page = await opened();
+		const page = await opened();
 		page.render(
 			<WithMe>
 				<span data-me="" />
@@ -199,11 +186,10 @@ describe("page slots", () => {
 		kept.handle(Stored, "b").set(6);
 		assert.equal(none.length, 0, "nothing fits");
 		assert.equal(kept.handle(Stored, "b").read(), 6, "the value stays in page state");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("evict records stored with evict last only once no other of the person's is left", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const full = fullStorage(3);
 		full.setItem(
 			record(anna, Kept.name, "old"),
@@ -229,11 +215,10 @@ describe("page slots", () => {
 		assert.equal(full.getItem(record(anna, Kept.name, "old")), null, "then the least recently used of the last");
 		assert.notEqual(full.getItem(record(anna, Kept.name, "new")), null);
 		assert.equal(JSON.parse(full.getItem(record(anna, Kept.name, "c"))!).evict, "last", "the record says it");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("answer from set whether storage kept the value", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const roomy = fullStorage(5);
 		assert.equal(new Slots(page.host, roomy, () => 1).handle(Stored, "a").set(1), true, "written");
 		const none = new Slots(page.host, fullStorage(0), () => 1);
@@ -248,11 +233,10 @@ describe("page slots", () => {
 		assert.equal(new Slots(page.host, refusing, () => 1).handle(Stored, "a").set(1), false, "storage refused");
 		assert.equal(new Slots(page.host, undefined, () => 1).handle(Stored, "a").set(1), false, "no storage");
 		assert.equal(none.handle(Count, "a").set(1), true, "a slot not stored keeps it in page state, as asked");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("answer an early set as queued with storage, and as not kept without it, before the person is known", async () => {
-		page = await opened();
+		const page = await opened();
 		const storage = fullStorage(5);
 		const queued = new Slots(page.host, storage, () => 1).handle(Stored, "a");
 		const absent = new Slots(page.host, undefined, () => 1).handle(Stored, "a");
@@ -268,11 +252,10 @@ describe("page slots", () => {
 			assert.equal(JSON.parse(storage.getItem(record(anna, Stored.name, "a")) ?? "null")?.value, 1),
 		);
 		assert.equal(absent.set(2), false);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("store a set before telling the readers, so what a reader writes then is what stays", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const storage = fullStorage(5);
 		const handle = new Slots(page.host, storage, () => 1).handle(Stored, "p");
 		handle.subscribe(() => {
@@ -281,11 +264,10 @@ describe("page slots", () => {
 		handle.set(5);
 		assert.equal(handle.read(), 0);
 		assert.equal(storage.getItem(record(anna, Stored.name, "p")), null, "the reader's remove stayed");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("give React a setter that answers nothing, the same function while the value changes", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const setters = new Set<unknown>();
 		function SetIt() {
 			const [value, set] = usePageSlot(Count, "setter");
@@ -305,14 +287,8 @@ describe("page slots", () => {
 });
 
 describe("page slots across a plugin reload", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
-
 	it("start a part over from the new version's read or initial, never the old shape", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const storage = fullStorage(10);
 		const slots = new Slots(page.host, storage, () => 1);
 		const before = probe.pageSlot<string>("shape", { initial: "", stored: { version: 1, schema: str() } });
@@ -325,11 +301,10 @@ describe("page slots across a plugin reload", () => {
 		});
 		assert.deepEqual(slots.handle(after, "p").read(), { text: "" }, "the live old value not kept: initial");
 		assert.deepEqual(slots.handle(after, "q").read(), { text: "q" }, "the new version's record read");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("let a pending set of the old declaration write nothing once a new version took the name", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const storage = fullStorage(10);
 		const slots = new Slots(page.host, storage, () => 1);
 		const before = probe.pageSlot<string>("pending", { initial: "", stored: { version: 1, schema: str() } });
@@ -346,11 +321,10 @@ describe("page slots across a plugin reload", () => {
 		assert.equal(again.set("back"), false, "old code meeting a new part writes nothing");
 		assert.equal(slots.handle(after, "other").read(), 0, "and takes nothing back");
 		assert.equal(storage.getItem(record(anna, before.name, "other")), null);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("retire live parts for an older declaration first used after a newer one took the name", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const storage = fullStorage(10);
 		const slots = new Slots(page.host, storage, () => 1);
 		const old = probe.pageSlot<string>("late", { initial: "", stored: { version: 1, schema: str() } });
@@ -362,11 +336,10 @@ describe("page slots across a plugin reload", () => {
 		assert.equal(slots.handle(old, "p").set("late"), false, "the older declaration writes nothing");
 		assert.equal(current.set(3), true);
 		assert.equal(JSON.parse(storage.getItem(record(anna, old.name, "p"))!).value, 3);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("keep a retired declaration retired after a rollback, for every part, reading its own initial", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const slots = new Slots(page.host, fullStorage(10), () => 1);
 		const first = () => probe.pageSlot<string>("rollback", { initial: "", stored: { version: 1, schema: str() } });
 		const old = first();
@@ -379,11 +352,10 @@ describe("page slots across a plugin reload", () => {
 		current.set("live");
 		assert.equal(slots.handle(old, "p").set("late"), false, "a part it never met");
 		assert.equal(current.read(), "live");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("retire a version skipped by a reload that kept the live one, though declared after the first", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const storage = fullStorage(10);
 		const slots = new Slots(page.host, storage, () => 1);
 		const first = () => probe.pageSlot<string>("skipped", { initial: "", stored: { version: 1, schema: str() } });
@@ -395,11 +367,10 @@ describe("page slots across a plugin reload", () => {
 		assert.equal(slots.handle(skipped, "p").set(2), false, "a skipped version writes nothing");
 		assert.equal(current.set("newest"), true);
 		assert.equal(JSON.parse(storage.getItem(record(anna, skipped.name, "p"))!).value, "newest");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("let no old write reach storage after a reader of it moved the name to a new version", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const storage = fullStorage(10);
 		const slots = new Slots(page.host, storage, () => 1);
 		const previous = slots.handle(
@@ -410,11 +381,10 @@ describe("page slots across a plugin reload", () => {
 		previous.subscribe(() => slots.handle(next, "p").set(2));
 		previous.set("late");
 		assert.equal(JSON.parse(storage.getItem(record(anna, next.name, "p"))!).value, 2);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("keep the value for a new declaration of the same version, and for a slot not stored", async () => {
-		page = await knownPage();
+		const page = await knownPage();
 		const slots = new Slots(page.host, fullStorage(10), () => 1);
 		const before = probe.pageSlot<string>("same", { initial: "", stored: { version: 3, schema: str() } });
 		slots.handle(before, "p").set("draft");
@@ -424,12 +394,11 @@ describe("page slots across a plugin reload", () => {
 		slots.handle(memory, "p").set(1);
 		const memoryAgain = probe.pageSlot<number | undefined>("memory", { initial: undefined });
 		assert.equal(slots.handle(memoryAgain, "p").read(), 1);
-		assert.deepEqual(page.errors, []);
 	});
 });
 
-/** A page stand-in as Anna with `Me` in: a part met now knows the person at once. */
-async function knownPage(): Promise<PageStandIns> {
+/** A page with `Me` in: a part met now knows the person at once. */
+async function knownPage(): Promise<ComponentPage> {
 	const page = await opened();
 	page.render(
 		<WithMe>
@@ -505,7 +474,10 @@ describe("page slots while the person is unknown", () => {
 		};
 		// Four versions met before the person is known; the last one's plugin removed with no replacement.
 		for (let version = 1; version <= 4; version++) meet(version);
-		assert.ok(await collected(tokens), "no declaration's parse kept by the wait for the person");
+		assert.ok(
+			await collected(await componentPage({ builtIns: [] }), tokens),
+			"no declaration's parse kept by the wait for the person",
+		);
 		good.set(true);
 		await waitFor(() =>
 			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "roam-test-page-slot.waits", "p"))!), {
@@ -604,7 +576,10 @@ describe("page slots while the person is unknown", () => {
 			slots.handle(slot, "p").set(value);
 		};
 		for (let version = 1; version <= 12; version++) applied(version);
-		assert.ok(await collected(values.slice(0, -1)), "no retired version's value kept by the wait");
+		assert.ok(
+			await collected(await componentPage({ builtIns: [] }), values.slice(0, -1)),
+			"no retired version's value kept by the wait",
+		);
 		good.set(true);
 		await waitFor(() =>
 			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "roam-test-page-slot.replaced", "p"))!).value, {
@@ -812,7 +787,7 @@ describe("page slots while the person is unknown", () => {
 			if (step === "set") a.set({ text: "replaced" });
 			else a.remove();
 			assert.ok(old.length > 0);
-			assert.ok(await collected(old), "the evicted record released");
+			assert.ok(await collected(await componentPage({ builtIns: [] }), old), "the evicted record released");
 			assert.deepEqual(a.read(), step === "set" ? { text: "replaced" } : null);
 			other.release();
 		});

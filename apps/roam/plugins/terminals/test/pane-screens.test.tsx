@@ -1,18 +1,15 @@
-// The Terminals pane's screens as its parts read them, on page stand-ins (`pane-screens.ts`): the titles are the
+// The Terminals pane's screens as its parts read them, in a page (`pane-screens.ts`): the titles are the
 // screens' (the server keeps an ended terminal's screen until its row goes), the same map while none changed, and a
 // terminal whose screen went is forgotten.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { beforeEach, describe, it } from "node:test";
+import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import type { TerminalId } from "../contract.ts";
 import type { TerminalScreen } from "../own.ts";
 import { PaneScreensProvider, useTitles } from "../pane-screens.ts";
-
-const pi = ids.workspace("pi");
 
 /** Terminal `terminal`'s screen with title `title`. */
 const screen = (terminal: string, title: string, output = 2000): TerminalScreen => ({
@@ -41,15 +38,11 @@ const Pane = ({ screens }: { readonly screens: TerminalScreen[] }) => (
 const shown = () => document.querySelector("[data-titles]")?.textContent;
 
 describe("the Terminals pane's titles", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
 		maps = [];
-		page = await pageStandIns({ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" } }, context);
-	});
-
-	afterEach(async () => {
-		await page.close(context);
+		page = await componentPage({ builtIns: [], as: "owner" });
 	});
 
 	// Page audit: titles were written into a shared memory in render and kept for every terminal ever seen.

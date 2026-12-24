@@ -12,9 +12,9 @@ const CONTRACT = [`${T}/test/contract.test.ts`];
 const SERVER = [`${T}/test/server.test.ts`];
 const WORKER = [`${T}/test/worker.test.ts`];
 const E2E = [`${T}/test/e2e.test.ts`];
-// The switches' rules on page stand-ins (ERNDL-1768: `web.stand-ins.test.tsx`; one run each of the stored switch and the makes
+// The switches' rules in component tests (ERNDL-1768: `web.component.test.tsx`; one run each of the stored switch and the makes
 // stays in `web.test.ts`).
-const WEB_STAND_INS = [`${T}/test/web.stand-ins.test.tsx`];
+const WEB_STAND_INS = [`${T}/test/web.component.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -213,7 +213,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "Override here's make form starts from the switches of the thing it overrides",
 		file: `${T}/switches.tsx`,
 		find: "<FromThing {...props} thing={overrides} />",
-		replace: "<MakeForm {...props} start={ALL_ON} />",
+		replace: "<MakeForm {...props} start={FIRST} />",
 		tests: WEB_STAND_INS,
 		fails: "switchable, off: bash",
 	},

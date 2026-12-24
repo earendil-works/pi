@@ -4,8 +4,8 @@
 // soon), and with the Pi's backup on (as a config file or an earlier version turned it on) picks a folder of This
 // device in the folder picker (Browse… and a subfolder), the pick saved at once; a folder that does not open (gone between the
 // listing and the pick) is refused with why (a notice), nothing chosen; the counts by state show, a state folds open its
-// sessions, each by its name, Back closing them; Clear chooses nowhere. Read only (seen from a place below Pi) is page
-// stand-ins' (`backup-settings.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// sessions, each by its name, Back closing them; Clear chooses nowhere. Read only (seen from a place below Pi) is a
+// component test's (`backup-settings.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";

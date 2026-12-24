@@ -1,10 +1,10 @@
 // A party's Role in its sheet (`share-rows.tsx`'s `PartySheet`, a `PickRow`; target §18, §20) in a browser on the real
 // store, at both widths (an anchored dropdown): a rung changed here; a row
 // from above changed by writing one here; Use inherited; Remove from here (the owner's row locked and Use inherited
-// only with a row here: `share-menu.stand-ins.test.tsx`); for an owner reader Make owner and Remove as owner on a
+// only with a row here: `share-menu.component.test.tsx`); for an owner reader Make owner and Remove as owner on a
 // person's sheet, the row turning Owner (owners first) and back, live, and nothing held for it on their own row; for
 // an owner reader Remove from this Pi last on a person's sheet, the person leaving the Pi. The
-// Role's writes at a phone's width (the desktop's on page stand-ins).
+// Role's writes at a phone's width (the desktop's in a component test).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ for (const [form, viewport] of [
 	["phone", PHONE],
 ] as const) {
 	describe(`a party's Role in Share (${form})`, { skip: BROWSER_SKIP }, () => {
-		// The desktop's run: `share-menu.stand-ins.test.tsx`.
+		// The desktop's run: `share-menu.component.test.tsx`.
 		if (viewport.phone)
 			it("changes a rung here, changes a row from above by writing one here, uses the inherited one again, removes from here", async () => {
 				const w = await pageWorld({ plugins: [THINGS_PROBE], as: "admin", viewport });

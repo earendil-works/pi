@@ -18,9 +18,6 @@ const SOURCES: Readonly<Record<string, string>> = {
 		'import { Frame } from "@earendil-works/pi-roam/v1/web/layout";\nimport "../../../test/menu.ts";',
 	"test/menu.ts": 'export const page = "test/plugins/menu-probe";',
 	"test/plugins/menu-probe/web.tsx": 'import "../shared.ts";\nimport "@earendil-works/pi-roam/v1/transcript";',
-	"plugins/coding/test/rail.test.tsx": 'import "../../../test/coding-stand-ins.tsx";',
-	"test/coding-stand-ins.tsx": 'import "@earendil-works/pi-roam/v1/testing/page";',
-	"src/api/v1/testing-page.ts": 'export { pageStandIns } from "./testing/page/page-stand-ins.ts";',
 	"plugins/files/test/drop.test.ts": 'import { until } from "../../../test/until.ts";',
 	"test/page-tools.ts":
 		'import { thing } from "../plugins/things/contract.ts";\nimport { x } from "../src/api/v1/index.ts";',
@@ -54,12 +51,6 @@ describe("the browser files a change runs", () => {
 		}
 	});
 
-	it("are none for a helper or a jsdom module only page stand-ins import", () => {
-		for (const path of ["test/coding-stand-ins.tsx", "src/api/v1/testing/page/page-stand-ins.ts"]) {
-			assert.equal(browserSelection([`apps/roam/${path}`], BROWSER, source).files.size, 0, path);
-		}
-	});
-
 	it("include only the browser files importing a changed helper, directly or through another helper", () => {
 		for (const [helper, browser] of [
 			["test/until.ts", "plugins/files/test/drop.test.ts"],
@@ -68,16 +59,6 @@ describe("the browser files a change runs", () => {
 		]) {
 			const { files } = browserSelection([`apps/roam/${helper}`], BROWSER, source);
 			assert.deepEqual([...files], [[browser, `imports ${helper} (changed)`]]);
-		}
-	});
-
-	it("follow imports into jsdom helpers by file or through the page entry point", () => {
-		const helper = "src/api/v1/testing/page/page-stand-ins.ts";
-		for (const path of [`../${helper}`, "@earendil-works/pi-roam/v1/testing/page"]) {
-			const { files } = browserSelection([`apps/roam/${helper}`], BROWSER, (file) =>
-				file === "test/menu.ts" ? `import "${path}";` : source(file),
-			);
-			assert.deepEqual([...files.keys()], ["plugins/chrome/test/menu.test.ts"], path);
 		}
 	});
 
@@ -137,6 +118,7 @@ describe("the browser files a change runs", () => {
 			"packages/chord/src/node/surfaces/published.ts",
 			"packages/chord/src/surfaces/loaded.ts",
 			"packages/chord/src/web/scripts.ts",
+			"packages/chord/src/node/workers/crossed.ts",
 			"packages/chord/src/node/workers/runs.ts",
 			"apps/roam/plugins/runner/worker-process.ts",
 			"apps/roam/src/api/v1/testing/hot-swap/generations.ts",
@@ -169,7 +151,7 @@ describe("the browser files a change runs", () => {
 	});
 
 	it("are none for a change outside Pi Roam's code", () => {
-		const selection = browserSelection(["apps/roam/docs/testing.md", "apps/p2/src/x.ts"], BROWSER, source);
+		const selection = browserSelection(["apps/roam/docs/testing.md", "scripts/x.mjs"], BROWSER, source);
 		assert.equal(selection.files.size, 0);
 	});
 });

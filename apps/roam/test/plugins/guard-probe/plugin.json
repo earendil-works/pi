@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-guard-probe",
+	"version": "0.0.0",
+	"title": "Guard probe",
+	"description": "A test plugin of Pi Roam's suite: guard probe."
+}

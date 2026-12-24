@@ -250,6 +250,7 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				useMainConversation: "ready",
 				usePaneConversations: "ready",
 				useConversationLocation: "ready",
+				useFailureWords: "defined",
 				usePersonRoles: "ready",
 				usePrivatePreview: "ready",
 				useMe: "person",

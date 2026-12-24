@@ -4,7 +4,8 @@
 // it went through, the listing of each directory outside its plugin's folder one of its files lies in (and of that
 // directory's parent for an `index.*` file: a directory resolution), and its plugin folder's files, as the watcher's
 // layout stood when the build started. Whatever the build start did not show, or what changed while the build ran,
-// counts as differing: at most one extra rebuild, never a blessed resolution the build did not make. The facet differs
+// counts as differing: at most one extra rebuild, never a blessed resolution the build did not make. (A directory first
+// listed while the build ran is no change: the build is made again at once, `PluginWatcher.built`.) The facet differs
 // from disk while a file's bytes are not the ones it read (or it is gone), a link points elsewhere, or a listing is
 // another now; a revert makes it the same again. Comparisons run when a record comes and when the file watcher reports
 // a change, for the facets that read the path only. Plugin folders never nest (discovery refuses overlapping plugins),
@@ -332,10 +333,10 @@ export class RunningRecords {
 }
 
 /**
- * The directories a listing of which a build's resolution depends on: each copied file's, and an index's parent (none
- * in `node_modules` or `.git`).
+ * The directories a listing of which a build's resolution depends on: each of its `copied` files', and an index's
+ * parent (none in `node_modules` or `.git`).
  */
-function directoriesOf(copied: readonly string[]): Set<string> {
+export function directoriesOf(copied: readonly string[]): Set<string> {
 	const dirs = new Set<string>();
 	for (const file of copied) {
 		dirs.add(dirname(file));

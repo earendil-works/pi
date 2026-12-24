@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { talked } from "../../../test/program.ts";
+import { alive as running, talked } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import { NodeProcesses } from "../node-process.ts";
 
@@ -31,16 +31,6 @@ afterEach(async () => {
 	programs.close();
 	await rm(dir, { recursive: true, force: true });
 });
-
-/** Whether process `pid` still runs. */
-function running(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
 
 /** Starts a shell running `script` in the folder; its stdout lines collected in `lines`. */
 async function shell(script: string, lines: string[] = []) {

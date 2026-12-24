@@ -7,20 +7,14 @@ import * as chord from "../../../../src/index.ts";
 import { startPage } from "../../../../src/web/index.ts";
 import * as webApi from "./api.ts";
 
-const { hostKind, method, remote, str, unknown, int } = chord;
+const { hostKind, method, remote, str } = chord;
 
-/** The notes plugin's contract (`NOTES_PLUGIN` of the app tests), declared again: contracts are data. */
+/** The notes plugin's contract (page.test.ts), declared again: contracts are data. */
 const Notes = remote("test.notes", {
 	version: 1,
 	params: { id: str() },
 	hostAddress: ({ id }) => hostKind("project", { id: str() })({ id }),
-	state: { text: str(), start: unknown() },
-	methods: {
-		write: method(str()),
-		visit: method(str(), int()),
-		attach: method(str(), str()),
-		file: method(str(), str()),
-	},
+	methods: { write: method(str()) },
 });
 
 /** What the test reads from the page. */

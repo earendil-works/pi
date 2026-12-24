@@ -1,4 +1,4 @@
-// The terminal's output filter (slice 11 §4; p2's `tui-filter.ts`): the only path from the sandbox to the real
+// The terminal's output filter (slice 11 §4): the only path from the sandbox to the real
 // terminal. A frame's text and the escape sequences a terminal UI needs to draw pass (cursor moves, erasing, colours,
 // the alternate screen, bracketed paste, synchronized output, mouse reporting); every other sequence is dropped, so
 // sandboxed code cannot set the clipboard (OSC 52), retitle or reconfigure the terminal, or smuggle a sequence across

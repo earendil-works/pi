@@ -22,6 +22,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}：${counts.join("，")}`,
 		filter: "按名称筛选",
 		groupFailed: "失败",
+		failedOther: "已结束，未给出回答",
 		groupRunning: "运行中",
 		groupDone: "已完成",
 		archiveDone: "全部归档",

@@ -121,9 +121,8 @@ extension Pi.ID {
 		}
 	}
 
-	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in the Pis folder of the
-	/// home folder `home` (the app's), as Pi Roam keeps it; a Radius Pi through Radius, opened by the default Pi there
-	/// in its organization, as the account's own or shared with it as the account lists it (RadiusConnection.swift).
+	/// How a window reaches it where no source says: a Pi of this Mac at its data directory in the Pis folder of `home`,
+	/// a Radius Pi through the default Pi's Radius connection (RadiusConnection.swift).
 	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
 		switch self {
 		case .local(let name):

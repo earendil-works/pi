@@ -8,7 +8,7 @@ import { invalid, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { HistoryMatches } from "./contract.ts";
 import { historyMatch } from "./history-query.ts";
-import { messageMatch } from "./message-query.ts";
+import { GAP_TOKEN, messageMatch, splitCjk, TOKEN_BREAK } from "./message-query.ts";
 import type { Batch, Candidate, HistoryQuery, MatchQuery, Trim, VisibleMatchQuery } from "./own.server.ts";
 import type { Bookmark } from "./own.ts";
 
@@ -54,7 +54,7 @@ export class SearchDatabase {
 				"INSERT INTO messages (session, conversation, entry, role, messageAt, text) VALUES (?, ?, ?, ?, ?, ?)",
 			);
 			for (const { entry, role, messageAt, text } of messages) {
-				if (entry > current.through) insert.run(session, conversation, entry, role, messageAt, text);
+				if (entry > current.through) insert.run(session, conversation, entry, role, messageAt, splitCjk(text));
 			}
 			db.prepare(`INSERT INTO cursors (session, conversation, through) VALUES (?, ?, ?)
 				ON CONFLICT(session, conversation) DO UPDATE SET through = excluded.through`).run(
@@ -157,15 +157,21 @@ export class SearchDatabase {
 }
 
 const MATCH_FILTER = `FROM message_search JOIN messages m ON m.rowid = message_search.rowid WHERE message_search MATCH ?`;
-const MATCH_SNIPPET = `substr(snippet(message_search, 0, '', '', '…', 24), 1, 300) AS snippet`;
+const MATCH_SNIPPET = `substr(${excerptFrom("''")}, 1, 300) AS snippet`;
 const MATCH_FIELDS = "m.session, m.conversation, m.entry, m.role, m.messageAt";
 const MATCH_ORDER = `ORDER BY rank, m.messageAt DESC, m.session, m.entry DESC`;
+
+/** SQLite's excerpt with `marker` before each match, without the breaks `splitCjk` put into the stored text. */
+function excerptFrom(marker: string): string {
+	const snippet = `snippet(message_search, 0, ${marker}, '', '…', 24)`;
+	return `replace(replace(${snippet}, '${GAP_TOKEN}', ''), '${TOKEN_BREAK}', '')`;
+}
 
 /** Keep SQLite's whole excerpt when it fits. For oversized excerpts keep the first match in view. */
 function candidateQuery(filter: string, page: string): string {
 	// A fresh marker distinguishes SQLite's match starts from ordinary transcript text.
 	return `WITH ranked AS MATERIALIZED (
-		SELECT ${MATCH_FIELDS}, rank, snippet(message_search, 0, $marker, '', '…', 24) AS marked
+		SELECT ${MATCH_FIELDS}, rank, ${excerptFrom("$marker")} AS marked
 		${MATCH_FILTER} ${filter} ${MATCH_ORDER} ${page}
 	), excerpt AS (
 		SELECT *, replace(marked, $marker, '') AS text, instr(marked, $marker) AS firstMatch FROM ranked
@@ -179,8 +185,13 @@ function candidateQuery(filter: string, page: string): string {
 	FROM excerpt m ${MATCH_ORDER}`;
 }
 
-/** Bump when the schema or the selection of indexed text changes. Derived data is rebuilt, not migrated. */
-const FORMAT = 1;
+/**
+ * Bump when the schema, the selection of indexed text or `splitCjk` changes. Upgrade the previous format in place:
+ * a rebuild would lose every session whose worker never opens again, such as an archived one.
+ */
+const FORMAT = 2;
+/** The same schema as FORMAT, its text stored without `splitCjk`. */
+const UNSPLIT_FORMAT = 1;
 
 function openDatabase(path: string, phase: OpenPhase): DatabaseSync {
 	const existing = existsSync(path);
@@ -190,7 +201,8 @@ function openDatabase(path: string, phase: OpenPhase): DatabaseSync {
 	}
 	let db = connect(path);
 	try {
-		const compatible = existing && db.prepare("PRAGMA user_version").get()?.user_version === FORMAT;
+		const format = existing ? db.prepare("PRAGMA user_version").get()?.user_version : undefined;
+		const compatible = format === FORMAT || format === UNSPLIT_FORMAT;
 		if (existing && !compatible) {
 			if (phase === "running") throw new Error("search: index format changed; restart the server to rebuild it");
 			db.close();
@@ -198,12 +210,31 @@ function openDatabase(path: string, phase: OpenPhase): DatabaseSync {
 			db = connect(path);
 		}
 		db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
-		if (!compatible) write(db, () => db.exec(SCHEMA));
+		if (format === UNSPLIT_FORMAT) splitStoredText(db);
+		else if (!compatible) write(db, () => db.exec(SCHEMA));
 		return db;
 	} catch (error) {
 		if (db.isOpen) db.close();
 		throw error;
 	}
+}
+
+/** Splits the messages an older index stored, keeping its cursors and deletion markers. */
+function splitStoredText(db: DatabaseSync): void {
+	// The column is a strict, non-null TEXT.
+	db.function("split_cjk", { deterministic: true }, (text) => splitCjk(text as string));
+	// One transaction, version included: splitting is not idempotent, so an interrupted upgrade starts over.
+	write(db, () =>
+		db.exec(`
+			CREATE TRIGGER messages_split AFTER UPDATE ON messages BEGIN
+				INSERT INTO message_search (message_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+				INSERT INTO message_search (rowid, text) VALUES (new.rowid, new.text);
+			END;
+			UPDATE messages SET text = split_cjk(text) WHERE split_cjk(text) <> text;
+			DROP TRIGGER messages_split;
+			PRAGMA user_version = ${FORMAT};
+		`),
+	);
 }
 
 function connect(path: string): DatabaseSync {
@@ -230,7 +261,8 @@ function write(db: DatabaseSync, changes: () => void): void {
 }
 
 // Entry IDs are unique in a Durable session; a fork's inherited entries still belong to their original conversation.
-// External content keeps one copy of the text. The triggers update FTS in the cursor's own transaction.
+// External content keeps one copy of the text, as `splitCjk` answers it: FTS reads it again to cut excerpts. The triggers
+// update FTS in the cursor's own transaction.
 const SCHEMA = `
 	CREATE TABLE messages (
 		rowid INTEGER PRIMARY KEY, session TEXT NOT NULL, conversation TEXT NOT NULL, entry INTEGER NOT NULL,

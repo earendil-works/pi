@@ -5,6 +5,7 @@
 // start and is reported by its type. An open page whose plugin's new script throws after an apply reports it at once.
 // The server's side (owners only, logged once, the next apply's record) is
 // `test/page-plugins-server.test.ts`'s. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (scripts that fail to load or change under the page)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

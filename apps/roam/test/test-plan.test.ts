@@ -1,37 +1,47 @@
 // The test runner's plan (`scripts/test-plan.ts`): the concurrency a machine gets, longest first, the slow cases in a
-// lane of their own, the stand-ins packed into groups; and the runner's facet build cache (`scripts/test.ts`): a folder made for the run and removed
-// at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
+// lane of their own, the component tests packed into groups; and the runner's facet build cache (`scripts/test.ts`): a
+// folder made for the run and removed at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
 // Name filters and Node arguments work on either side of a file. A job's complete report survives force exit, even
-// with a large report and a leaked interval.
+// with a large report and a leaked interval. A run over other packages than package-lock.json's ends before it starts.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	cpSync,
 	existsSync,
 	globSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
+	componentJobs,
+	componentSeconds,
 	concurrencyFor,
+	estimated,
 	fileJobs,
-	groupJobs,
 	hasSlowCases,
 	isHeavy,
+	partsIn,
 	SLOW,
+	shardOf,
+	shareOf,
 	slowJobs,
 	TEST_FILES,
-	type Timings,
+	unitsOf,
 } from "../scripts/test-plan.ts";
+import { importsPage, isComponentTest } from "../src/api/v1/testing/component-file.ts";
+import { inParts, inThisPart } from "./test-part.ts";
 
 const GIB = 1024 ** 3;
 
@@ -54,31 +64,62 @@ describe("the files a whole run takes", () => {
 
 describe("the concurrency", () => {
 	it("takes half the CPUs for test files, a third for browser files, bounded by memory", () => {
-		assert.deepEqual(concurrencyFor(24, 64 * GIB), { files: 12, browser: 8, heavy: 2, groups: 6 });
-		assert.deepEqual(concurrencyFor(8, 16 * GIB), { files: 4, browser: 2, heavy: 1, groups: 2 });
-		assert.deepEqual(concurrencyFor(32, 8 * GIB), { files: 5, browser: 3, heavy: 2, groups: 6 });
-		assert.deepEqual(concurrencyFor(1, 1 * GIB), { files: 1, browser: 1, heavy: 1, groups: 1 });
+		assert.deepEqual(concurrencyFor(24, 64 * GIB), { files: 12, browser: 8, heavy: 2 });
+		assert.deepEqual(concurrencyFor(8, 16 * GIB), { files: 4, browser: 2, heavy: 1 });
+		assert.deepEqual(concurrencyFor(32, 8 * GIB), { files: 5, browser: 3, heavy: 2 });
+		assert.deepEqual(concurrencyFor(1, 1 * GIB), { files: 1, browser: 1, heavy: 1 });
+	});
+});
+
+/** The seconds of each file named in `seconds`, as the plan asks for them. */
+const secondsIn =
+	(seconds: Readonly<Record<string, number>>) =>
+	(file: string): number =>
+		seconds[file] ?? assert.fail(`no seconds for ${file}`);
+
+describe("a job's share of the machine", () => {
+	it("lets as many of a kind run at once as its count says, and browser files beside others", () => {
+		const machine = { files: 12, browser: 8, heavy: 2 };
+		const [plain] = fileJobs(["a.test.ts"], () => 1);
+		assert.equal(shareOf(plain!, machine), 1 / 12);
+		assert.equal(shareOf({ ...plain!, browser: true }, machine), 1 / 8);
+	});
+});
+
+describe("a file's estimated seconds", () => {
+	it("grow with its cases, more for browser cases", () => {
+		const source = 'it("a", f);\ntest("b", f);\nit.skip("c", f);\nawait visit("d");';
+		assert.equal(estimated(source, "plain"), 2 + 3 * 0.5);
+		assert.equal(estimated(source, "browser"), 2 + 3 * 4);
+		assert.equal(estimated(source, "component"), 3 * 0.5);
+	});
+});
+
+describe("the shards", () => {
+	it("hold every file once between them, as long as each other, whatever order the files come in", () => {
+		const seconds = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}.test.ts`, 1 + (i % 7)]));
+		const files = Object.keys(seconds);
+		const shards = [1, 2, 3].map((index) => shardOf(files, secondsIn(seconds), index, 3));
+		assert.deepEqual(shards.flat().sort(), [...files].sort());
+		const sums = shards.map((shard) => shard.reduce((sum, file) => sum + seconds[file]!, 0));
+		assert.ok(Math.max(...sums) - Math.min(...sums) <= 7, sums.join());
+		assert.deepEqual(shardOf(files.toReversed(), secondsIn(seconds), 2, 3), shards[1]);
 	});
 });
 
 describe("the files' jobs", () => {
-	const timings: Timings = {
-		"short.test.ts": { seconds: 2 },
-		"heavy.test.ts": { seconds: 50 },
-	};
-
-	it("runs an unknown file first, then the longest", () => {
+	it("runs the longest first", () => {
 		const jobs = fileJobs(
-			["short.test.ts", "new.test.ts", "heavy.test.ts"],
-			timings,
+			["short.test.ts", "middle.test.ts", "heavy.test.ts"],
+			secondsIn({ "short.test.ts": 2, "middle.test.ts": 9, "heavy.test.ts": 50 }),
 			new Set(),
 			new Set(["heavy.test.ts"]),
 		);
 		assert.deepEqual(
 			jobs.map((job) => [job.name, job.heavy]),
 			[
-				["new.test.ts", false],
 				["heavy.test.ts", true],
+				["middle.test.ts", false],
 				["short.test.ts", false],
 			],
 		);
@@ -93,10 +134,156 @@ describe("the files' jobs", () => {
 	});
 });
 
+describe("the component tests' jobs", () => {
+	const files = Array.from({ length: 9 }, (_, i) => `plugins/p${i}/test/a.test.tsx`);
+	const plugins = (file: string) => (Number(/p(\d)/.exec(file)![1]) % 2 === 0 ? "" : "test/plugins/other");
+
+	it("are of the files that import the component tests' API, whatever the quotes", () => {
+		const api = "@earendil-works/pi-roam/v1/testing/component";
+		for (const line of [
+			`import { componentPage } from "${api}";`,
+			`import { componentPage } from '${api}'`,
+			`import "${api}";`,
+		])
+			assert.equal(importsPage(line), true, line);
+		assert.equal(importsPage('import { ids } from "@earendil-works/pi-roam/v1/testing";'), false);
+	});
+
+	it("are of a file whose helper under a test folder opens the page, never of one whose subject would", async () => {
+		const folder = await mkdtemp(join(tmpdir(), "component-file-"));
+		try {
+			await mkdir(join(folder, "test"));
+			const write = (name: string, source: string) => writeFile(join(folder, name), source);
+			await write("test/page.tsx", 'import "@earendil-works/pi-roam/v1/testing/component";');
+			await write("test/again.ts", 'export * from "./page.tsx";\nimport "./by-helper.test.tsx";');
+			await write("test/by-helper.test.tsx", 'import { opened } from "./again.ts";');
+			await write("view.tsx", 'import "@earendil-works/pi-roam/v1/testing/component";');
+			await write("test/plain.test.tsx", 'import "../view.tsx";\nimport "./gone.ts";');
+			await write("test/server.test.ts", 'import "./page.tsx";');
+			const found = (name: string) => isComponentTest(join(folder, "test", name));
+			assert.deepEqual(
+				[found("by-helper.test.tsx"), found("plain.test.tsx"), found("server.test.ts")],
+				[true, false, false],
+			);
+		} finally {
+			await rm(folder, { recursive: true, force: true });
+		}
+	});
+
+	it("hold every file once, those of the same plugins side by side, each job about as long as another", () => {
+		const jobs = componentJobs(files, () => 30, plugins, 100);
+		assert.deepEqual(jobs.map((job) => job.files.length).sort(), [3, 3, 3]);
+		const order = [...jobs].sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((job) => job.files);
+		assert.deepEqual([...order].sort(), files);
+		assert.deepEqual(order.map(plugins), [...Array(5).fill(""), ...Array(4).fill("test/plugins/other")]);
+		assert.ok(jobs.every((job) => job.browser === true && job.components === true));
+	});
+
+	it("are one for a few files, one a file when asked, none for none", () => {
+		assert.equal(componentJobs(files, () => 3, plugins).length, 1);
+		assert.equal(componentJobs(files, () => 3, plugins, 0).length, 9);
+		assert.deepEqual(
+			componentJobs([], () => 3, plugins),
+			[],
+		);
+	});
+
+	it("hold every file, whatever the seconds: tiny budgets, a file of no time, one longer than its share", () => {
+		const uneven = (file: string) => [0, 0, 500, 1, 0, 90, 2, 0, 30][files.indexOf(file)]!;
+		for (const most of [0, 1e-9, 1, 60, 1e9])
+			for (const seconds of [uneven, () => 0, () => 7]) {
+				const jobs = componentJobs(files, seconds, plugins, most);
+				assert.deepEqual(jobs.flatMap((job) => job.files).sort(), files, `${most}`);
+			}
+	});
+
+	it("say each file's seconds in their log, the process's start shared", () => {
+		const log = [
+			"▶ plugins/a/test/a.test.tsx",
+			"  ✔ a case (900ms)",
+			"✔ plugins/a/test/a.test.tsx (1000ms)",
+			"✖ plugins/b/test/b.test.tsx (3000ms)",
+			"ℹ duration_ms 10000",
+			"✖ failing tests:",
+			"✖ plugins/b/test/b.test.tsx (3000ms)",
+		].join("\n");
+		assert.deepEqual(
+			[...componentSeconds(log)],
+			[
+				["plugins/a/test/a.test.tsx", 4],
+				["plugins/b/test/b.test.tsx", 6],
+			],
+		);
+	});
+});
+
+describe("a file in parts", () => {
+	it("runs as a job per part, each its share of the file's seconds; a shard may hold some of them", () => {
+		const parts = partsIn("// What it tests.\n// roam-test: parts 3 (a case per plugin)\nimport x from 'y';");
+		assert.equal(parts, 3);
+		assert.equal(partsIn("const note = '// roam-test: parts 3';"), 1);
+		assert.deepEqual(unitsOf("a.test.ts", 1), ["a.test.ts"]);
+		const units = unitsOf("long.test.ts", parts);
+		assert.deepEqual(
+			fileJobs(units, () => 20).map((job) => [job.name, job.files, job.part, job.partOf]),
+			[1, 2, 3].map((part) => [`long.test.ts.${part}-of-3`, ["long.test.ts"], `${part}/3`, "long.test.ts"]),
+		);
+		assert.deepEqual(
+			[1, 2, 3].map((index) => shardOf(units, () => 20, index, 3).length),
+			[1, 1, 1],
+		);
+	});
+
+	it("runs the slow cases of each part apart, so that no case is in two jobs or none", () => {
+		const units = unitsOf("waits.test.ts", 2);
+		const slow = slowJobs(units, () => 10);
+		assert.deepEqual(
+			slow.map((job) => [job.name, job.part, job.args, job.partOf]),
+			[1, 2].map((part) => [
+				`waits.test.ts.${part}-of-2.slow`,
+				`${part}/2`,
+				[`--test-name-pattern=${SLOW}`],
+				"waits.test.ts",
+			]),
+		);
+		assert.deepEqual(
+			fileJobs(units, () => 10, new Set(["waits.test.ts"])).map((job) => [job.part, job.args]),
+			[1, 2].map((part) => [`${part}/2`, [`--test-skip-pattern=${SLOW}`]]),
+		);
+	});
+
+	it("makes each case in exactly one part, every case without one", () => {
+		const items = ["a", "b", "c", "d", "e"];
+		const before = process.env.PI_ROAM_TEST_PART;
+		try {
+			delete process.env.PI_ROAM_TEST_PART;
+			assert.deepEqual(inThisPart(items), items);
+			const parts = [1, 2].map((part) => {
+				process.env.PI_ROAM_TEST_PART = `${part}/2`;
+				return inThisPart(items);
+			});
+			assert.deepEqual(parts, [
+				["a", "c", "e"],
+				["b", "d"],
+			]);
+			// The same of a file's `it`.
+			const made = [1, 2].map((part) => {
+				process.env.PI_ROAM_TEST_PART = `${part}/2`;
+				const names: string[] = [];
+				const it = inParts((name: string) => void names.push(name));
+				for (const item of items) it(item);
+				return names;
+			});
+			assert.deepEqual(made, parts);
+		} finally {
+			if (before === undefined) delete process.env.PI_ROAM_TEST_PART;
+			else process.env.PI_ROAM_TEST_PART = before;
+		}
+	});
+});
+
 describe("slow cases", () => {
-	const timings: Timings = {
-		"waits.test.ts": { seconds: 100 },
-	};
+	const seconds = secondsIn({ "waits.test.ts": 100 });
 
 	it("finds a title ending in (slow) in a file's source", () => {
 		assert.equal(hasSlowCases(`it("waits out the bound ${SLOW_SUFFIX}", async () => {});`), true);
@@ -107,11 +294,11 @@ describe("slow cases", () => {
 	it("run in a job of their own per file; the file's other job skips them; both count the file's seconds", () => {
 		const slow = new Set(["waits.test.ts"]);
 		assert.deepEqual(
-			slowJobs(["waits.test.ts"], timings).map((job) => [job.name, job.args, job.seconds, job.partOf]),
+			slowJobs(["waits.test.ts"], seconds).map((job) => [job.name, job.args, job.seconds, job.partOf]),
 			[["waits.test.ts.slow", [`--test-name-pattern=${SLOW}`], 100, "waits.test.ts"]],
 		);
 		assert.deepEqual(
-			fileJobs(["waits.test.ts"], timings, slow).map((job) => [job.name, job.args, job.seconds, job.partOf]),
+			fileJobs(["waits.test.ts"], seconds, slow).map((job) => [job.name, job.args, job.seconds, job.partOf]),
 			[["waits.test.ts", [`--test-skip-pattern=${SLOW}`], 100, "waits.test.ts"]],
 		);
 	});
@@ -255,6 +442,46 @@ describe("the runner's options", () => {
 	});
 });
 
+describe("the runner's look at the installed packages", () => {
+	it("ends the run before anything runs when they differ from package-lock.json, saying so in one line", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-roam-test-installed-")));
+		try {
+			// The runner in a checkout of its own, whose packages it can't load: the look comes first.
+			const roam = join(root, "apps", "roam");
+			mkdirSync(roam, { recursive: true });
+			for (const part of ["package.json", "scripts", "src"])
+				cpSync(join(ROAM, part), join(roam, part), { recursive: true });
+			writeFileSync(join(roam, "any.test.ts"), 'throw new Error("it ran");');
+			const lock = (version: string) => JSON.stringify({ packages: { "node_modules/a": { version } } });
+			writeFileSync(join(root, "package-lock.json"), lock("2.0.0"));
+			mkdirSync(join(root, "node_modules"));
+			const run = () =>
+				spawnSync(process.execPath, [join(roam, "scripts", "test.ts"), "any.test.ts"], {
+					cwd: roam,
+					env: { ...process.env, NODE_TEST_CONTEXT: undefined, NODE_OPTIONS: undefined },
+					encoding: "utf8",
+					timeout: 60_000,
+				});
+			const fix = `run \`npm ci --ignore-scripts\` in ${root}\n`;
+			const none = run();
+			assert.equal(none.status, 1, none.stderr);
+			assert.equal(
+				none.stderr,
+				`Pi Roam tests: nothing installed in ${root} (no node_modules/.package-lock.json): ${fix}`,
+			);
+			writeFileSync(join(root, "node_modules", ".package-lock.json"), lock("1.0.0"));
+			const behind = run();
+			assert.equal(behind.status, 1, behind.stderr);
+			assert.equal(behind.stderr, `Pi Roam tests: the installed packages differ from package-lock.json (a): ${fix}`);
+			assert.equal(behind.stdout, "");
+			writeFileSync(join(root, "node_modules", ".package-lock.json"), lock("2.0.0"));
+			assert.match(run().stdout, /^✖ any\.test\.ts/m, "as listed: the run goes on");
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+});
+
 describe("the runner's report", () => {
 	it("keeps every case and the last failure's stack even when an open interval needs force exit", () => {
 		const dir = mkdtempSync(join(tmpdir(), "pi-roam-test-report-"));
@@ -293,23 +520,5 @@ describe("the runner's report", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	});
-});
-
-describe("the stand-ins' groups", () => {
-	it("packs the files longest first into the lightest group, each one process without isolation", () => {
-		const timings: Timings = {
-			"./a.test.tsx": { seconds: 30 },
-			"./b.test.tsx": { seconds: 10 },
-			"./c.test.tsx": { seconds: 10 },
-		};
-		const jobs = groupJobs(["./a.test.tsx", "./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], timings, 2);
-		assert.deepEqual(
-			jobs.map((job) => [job.files, job.args, job.seconds]),
-			[
-				[["./a.test.tsx"], ["--test", "--test-isolation=none"], 30],
-				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], ["--test", "--test-isolation=none"], 25],
-			],
-		);
 	});
 });

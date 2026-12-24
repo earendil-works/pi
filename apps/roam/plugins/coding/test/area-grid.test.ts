@@ -190,7 +190,9 @@ describe("a side entry placed below the transcript", () => {
 			edge: "right",
 		});
 		const again = withFocused(moved, view(part("terms")), "below");
-		assert.equal(groupOf(again.tree, terms)?.paneGroup, groupOf(moved.tree, terms)?.paneGroup);
+		const placed = groupOf(moved.tree, terms);
+		assert.ok(placed?.paneGroup, "the split placed Terms");
+		assert.equal(groupOf(again.tree, terms)?.paneGroup, placed.paneGroup);
 	});
 });
 

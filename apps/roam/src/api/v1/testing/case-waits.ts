@@ -13,7 +13,7 @@ const { getTestContext } = nodeTest as typeof nodeTest & { getTestContext(): Tes
 
 /**
  * Whether to install test hooks: a `node --test` child, a `node --test --test-isolation=none` run (the files in this
- * process: Pi Roam's grouped stand-ins), or the file Pi Roam runs directly; not a script it starts, nor the parent of
+ * process), or the file Pi Roam runs directly; not a script it starts, nor the parent of
  * `node --test` children (which loads its imports too).
  */
 export function isTestFile(): boolean {
@@ -34,6 +34,11 @@ function isolatedNone(args: readonly string[]): boolean {
 	return args.some(
 		(arg, index) => arg === "--test-isolation=none" || (arg === "--test-isolation" && args[index + 1] === "none"),
 	);
+}
+
+/** The title of the case whose code runs now, for a message; a suite's in a hook. */
+export function caseName(): string {
+	return getTestContext()?.name ?? "an earlier case";
 }
 
 /** The waits `W` of each running case, kept from its start until it ended. */

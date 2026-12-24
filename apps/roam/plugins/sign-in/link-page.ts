@@ -72,14 +72,14 @@ export function inviteLinkPage(path: string, nonce: string): string {
 
 /**
  * The invite page's side of the host bridge (the host-bridge plugin's `spec/README.md`), framed transport only, so the
- * Radius shell keeps the page covered while it only redeems the link.
+ * shell that frames it keeps the page covered while it only redeems the link.
  *
  * Problem: the shell frames a link's Pi at this page (`/pi/link/<handle>/…`), which redeems the link and moves on to
  * the place it opens. The shell shows a page that says no `hello` at its frame's `load`: "Signing in…" on a bare
- * canvas, until the next page's `hello` covers the frame again. After a redemption with a Radius account, the next page
- * is the relay's "Open this Pi from Radius" page (the account's access counts only under the join prefix), shown
- * until the shell has loaded the Pi's own page in its place. Each looks like a flash of another page between two
- * loading screens.
+ * canvas, until the next page's `hello` covers the frame again. After a redemption with an account of the shell's relay,
+ * the next page is the relay's own page to open this Pi from there (the account's access counts only under the join
+ * prefix), shown until the shell has loaded the Pi's own page in its place. Each looks like a flash of another page
+ * between two loading screens.
  *
  * The page says `hello` at once, so the shell covers it from the start, and `ready` only once it has something for the
  * person (the name form, a refusal, a failure): the paint rule's two frames after that and after the host's `hello`.

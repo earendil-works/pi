@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "de",
 	messages: {
-		requestReviewRole: "Rolle vergeben…",
 		requestRoleTitle: (role: string) => `Zugriff als ${role} für einen Agenten`,
 		requestRoleBeneficiary: (asker: string) => `Rolle für: ${asker}`,
 		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
-		requestGiveRole: "Rolle vergeben",
 		requestRoleElectorate: "Wer darf antworten: Admins des angefragten Arbeitsbereichs (sonst der Eigentümer).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${role} in ${place}` : role;

@@ -1,7 +1,6 @@
 # tui (launcher)
 
-The trusted side of a terminal client (slice 11 §4, decision "Slice 11, P8"; p2's `tui-client.ts`, `tui-sandbox.ts`,
-`tui-bootstrap.mjs`, `tui-filter.ts`): `@earendil-works/chord/tui/launcher`. Needs Node 26.5.1 or later (the Node its
+The trusted side of a terminal client (slice 11 §4, decision "Slice 11, P8"): `@earendil-works/chord/tui/launcher`. Needs Node 26.5.1 or later (the Node its
 sandbox was checked on); `requireSandboxNode` refuses older ones with a clear error.
 
 ```ts
@@ -15,7 +14,12 @@ process.exitCode = await terminal.exited;
 ```
 
 - **Credentials** (`credentials.ts`): the launcher keeps the token; pairing asks for a code, shows it, polls every 2 s
-  until the owner approves it, and may save the token (created, mode 0600).
+  until someone approves it, and may save the token (created, mode 0600, never over an existing file).
+- **Pairing** is the app's server's to answer, over JSON: `POST /_chord/pair` with `{ label }` (public) answers
+  `{ code, poll }` (the code 4 to 32 letters, digits and dashes); the launcher shows the code and the page
+  `/_chord/pair/<code>`, where a signed-in person approves it; `POST /_chord/pair/poll` with `{ poll }` (public) answers
+  `{ status }`, with `token` once `status` is `approved` (the launcher sends it as a bearer token). Codes should be
+  random, single use and short-lived, and pairings under way capped, since anyone may ask.
 - **The sandbox** (`sandbox.ts`): a Node child process of the launcher's binary, in two layers:
   - the operating system's: stdin, stdout and stderr pipes to the launcher (no descriptor of the child is a terminal),
     an empty environment (but `LD_LIBRARY_PATH` when the launcher has one: it needed it to run the same binary), a

@@ -12,6 +12,8 @@ export const catalog = {
 		openProvider: (provider: string) => `開啟${spaced(provider)}以登入`,
 		copy: "複製",
 		copied: "已複製",
+		scanOther: "或用手機掃描此碼，在手機上登入",
+		scanLabel: (provider: string) => `用於登入${spaced(provider)}的 QR 碼`,
 		submit: "繼續",
 		show: "顯示",
 		hide: "隱藏",

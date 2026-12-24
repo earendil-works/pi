@@ -471,10 +471,12 @@ describe("one file, one chip key", () => {
 			[join(dir, "real"), "./linked/"],
 			"a link's chip is what it leads to",
 		);
-		assert.equal(leaf?.key, inside?.key);
+		assert.ok(leaf?.key, "the folder link has a key");
+		assert.equal(leaf.key, inside?.key);
 		const file = (await search("./file-li", context)).find(({ label }) => label === "file-link");
 		assert.equal(file?.subject.path, join(dir, "a.txt"));
-		assert.equal(file?.key, (await search("./a.t", context)).find(({ label }) => label === "a.txt")?.key);
+		assert.ok(file?.key, "the file link has a key");
+		assert.equal(file.key, (await search("./a.t", context)).find(({ label }) => label === "a.txt")?.key);
 	});
 });
 

@@ -63,6 +63,8 @@ describe("the fields' text", () => {
 			kind: "ready",
 			transport: { kind: "http", url: "https://mcp.slack.com/mcp", oauth: { clientId: "1.2" } },
 		});
+		const clear = { ...slack, url: "http://mcp.slack.com/mcp", clientId: "1.2" };
+		assert.deepEqual(checkedTransport(clear), { kind: "missing", key: "needsHttps" }, "over https:// alone");
 		const stdio = { ...slack, kind: "stdio" as const };
 		assert.deepEqual([serviceOfDraft(stdio), ownApp(stdio)], [undefined, false], "a program is none");
 		assert.equal(ownApp({ ...slack, url: "https://mcp.acme.dev/mcp" }), false, "another address is Automatic again");

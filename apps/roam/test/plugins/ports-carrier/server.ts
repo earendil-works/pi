@@ -1,9 +1,10 @@
 // The test carrier's server facet (test code): both machine kinds always ready, each reached through a stand-in host
 // that places a folder as it is asked (`../stand-in-host.ts`) (a session's location on one is placed at its make), and
 // the box's forwards kept in memory by an object of its own for the plugin's life: one per port (opening it again
-// changes what it names, keeping how it was opened), ids `f1`, `f2`, ..., addresses `https://fwd--box--<id>.example`
+// changes what it names, keeping how it was opened), ids `f1`, `f2`, ... of each box, addresses `https://fwd--box--<id>.example`
 // (and `pub--` while public), and every follower told each change, whole; an open's answer held back after its forward
 // is stored while a test asks.
+// roam-test: keeps state by thing (each box's forwards; `src/api/v1/testing/kept-servers.ts`)
 
 import {
 	BACKGROUND_CONTEXT,
@@ -35,20 +36,19 @@ export default defineFacet((host) => {
 });
 
 /** One box's forwards, whether it forwards, and its followers. */
-type Kept = { value: MachineForwards; readonly observers: Set<FollowObserver<unknown>> };
+type Kept = { value: MachineForwards; next: number; readonly observers: Set<FollowObserver<unknown>> };
 
 const READY: ForwardStatus = { kind: "ready" };
 
 /** The in-memory carrier (see the file's head). */
 function testCarrier(): TestCarrier {
 	const boxes = new Map<MachineId, Kept>();
-	let next = 1;
 	// While a test holds answers back: what an open waits for after storing its forward.
 	let held: Promise<void> | undefined;
 	const keptOf = (machine: MachineId): Kept => {
 		let kept = boxes.get(machine);
 		if (kept === undefined) {
-			kept = { value: { status: READY, forwards: [] }, observers: new Set() };
+			kept = { value: { status: READY, forwards: [] }, next: 1, observers: new Set() };
 			boxes.set(machine, kept);
 		}
 		return kept;
@@ -87,7 +87,7 @@ function testCarrier(): TestCarrier {
 				return row;
 			}
 			// The test carrier's own ids.
-			const forward = `f${next++}` as ForwardId;
+			const forward = `f${kept.next++}` as ForwardId;
 			const row = addresses({
 				forward,
 				port,
@@ -111,6 +111,8 @@ function testCarrier(): TestCarrier {
 			const kept = keptOf(machine);
 			set(kept, { ...kept.value, status });
 		},
+		withoutAddress: (machine, forward) =>
+			void change(machine, forward, (row) => ({ ...row, url: null, publicUrl: null })),
 		holdAnswers: () => {
 			const release = Promise.withResolvers<void>();
 			held = release.promise;

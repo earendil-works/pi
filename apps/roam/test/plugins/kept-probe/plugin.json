@@ -1,7 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "roam-test-kept-probe",
-	"version": "0.0.0",
-	"title": "Kept probe",
-	"description": "A test plugin of Pi Roam's suite: kept probe."
-}

@@ -1,5 +1,5 @@
 // The base's hooks that keep a caller's latest callback (`useHostedRoute`'s `onPiece`, `useDialog`'s `onClose`) take
-// it from a committed render only, on page stand-ins: a render React abandons (a transition whose tree suspends) never
+// it from a committed render only, in a page: a render React abandons (a transition whose tree suspends) never
 // hands its callback to the committed UI's later `route.go` or dialog close (round 1 api-opus, page audit round 2);
 // and a host that stays mounted from one target to the next hands a child's layout effect the callback of the commit
 // it mounts in (a view correcting its piece as it mounts, a child closing the dialog). `useSamePiece` compares with
@@ -7,9 +7,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type PathRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { PathRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { navigate, type RouteShape, type Sheet, useHostedRoute, type ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { useDialog, usePageStep } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
@@ -40,7 +40,7 @@ function useHost(first: () => void) {
 
 describe("a callback of a render React abandoned", () => {
 	it("never reaches the committed route's go", async () => {
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const calls: string[] = [];
 		const abandoned: Abandoned = { reached: false };
 		const got: { go?: () => void; abandon?: (callback: () => void) => void } = {};
@@ -58,23 +58,19 @@ describe("a callback of a render React abandoned", () => {
 			got.abandon = abandon;
 			return <View onPiece={state.callback} suspend={state.suspend} />;
 		}
-		try {
-			page.render(<Host />);
-			await waitFor(() => assert.ok(got.go !== undefined));
-			got.abandon!(() => {
-				calls.push("abandoned host");
-			});
-			await waitFor(() => assert.ok(abandoned.reached));
-			got.go!();
-			assert.deepEqual(calls, ["committed host"], "the committed host's callback");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		page.render(<Host />);
+		await waitFor(() => assert.ok(got.go !== undefined));
+		got.abandon!(() => {
+			calls.push("abandoned host");
+		});
+		await waitFor(() => assert.ok(abandoned.reached));
+		got.go!();
+		assert.deepEqual(calls, ["committed host"], "the committed host's callback");
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("never reaches the committed dialog's close", async () => {
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const calls: string[] = [];
 		const abandoned: Abandoned = { reached: false };
 		const got: { sheet?: Sheet; abandon?: (callback: () => void) => void } = {};
@@ -92,27 +88,23 @@ describe("a callback of a render React abandoned", () => {
 			got.abandon = abandon;
 			return <Dialog onClose={state.callback} suspend={state.suspend} />;
 		}
-		try {
-			page.render(<Host />);
-			await waitFor(() => assert.equal(page.history.index, 1, "the dialog's sheet open"));
-			got.abandon!(() => {
-				calls.push("abandoned owner");
-			});
-			await waitFor(() => assert.ok(abandoned.reached));
-			got.sheet!.close();
-			// The sheet ends once the close's traversal landed: its owner told then.
-			await waitFor(() => assert.equal(calls.length, 1));
-			assert.deepEqual(calls, ["committed owner"], "the committed owner's onClose");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		page.render(<Host />);
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 1, "the dialog's sheet open"));
+		got.abandon!(() => {
+			calls.push("abandoned owner");
+		});
+		await waitFor(() => assert.ok(abandoned.reached));
+		got.sheet!.close();
+		// The sheet ends once the close's traversal landed: its owner told then.
+		await waitFor(() => assert.equal(calls.length, 1));
+		assert.deepEqual(calls, ["committed owner"], "the committed owner's onClose");
+		assert.deepEqual(page.errors, []);
 	});
 
 	// Astra, base59 M1 review: an abandoned render's piece became the one the next render compared with, so the same
 	// malformed piece drawn again was a new array and asked the host a second correction.
 	it("asks a malformed piece's correction once, an abandoned render's piece between", async () => {
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const shape: RouteShape<null> = {
 			parse: (piece) => (piece.length === 0 ? { value: null, inner: [] } : undefined),
 			format: () => [],
@@ -134,18 +126,14 @@ describe("a callback of a render React abandoned", () => {
 			});
 			return <Suspends on={pending} abandoned={abandoned} />;
 		}
-		try {
-			page.render(<Host />);
-			await waitFor(() => assert.equal(corrections, 1));
-			got.abandon!();
-			await waitFor(() => assert.ok(abandoned.reached));
-			got.repaint!();
-			await repainted.promise;
-			assert.equal(corrections, 1, "one correction, an abandoned piece between");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		page.render(<Host />);
+		await waitFor(() => assert.equal(corrections, 1));
+		got.abandon!();
+		await waitFor(() => assert.ok(abandoned.reached));
+		got.repaint!();
+		await repainted.promise;
+		assert.equal(corrections, 1, "one correction, an abandoned piece between");
+		assert.deepEqual(page.errors, []);
 	});
 });
 
@@ -153,7 +141,7 @@ describe("a callback of a render React abandoned", () => {
 // kept mounted from A to B handed B's mounting child A's callback.
 describe("a host kept mounted from one target to the next", () => {
 	it("hands a view correcting its piece as it mounts this commit's host callback", async () => {
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const calls: string[] = [];
 		function Host({ at }: { readonly at: string }) {
 			const route = useHostedRoute(undefined, [], (piece) => {
@@ -167,21 +155,17 @@ describe("a host kept mounted from one target to the next", () => {
 			}, [route, name]);
 			return null;
 		}
-		try {
-			// Each view asks twice: at its mount and at StrictMode's replayed mount.
-			page.render(<Host at="A" />);
-			await waitFor(() => assert.deepEqual(calls, ["A:A", "A:A"]));
-			page.render(<Host at="B" />);
-			await waitFor(() => assert.equal(calls.length, 4));
-			assert.deepEqual(calls, ["A:A", "A:A", "B:B", "B:B"], "B mounts with B's host callback");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		// Each view asks twice: at its mount and at StrictMode's replayed mount.
+		page.render(<Host at="A" />);
+		await waitFor(() => assert.deepEqual(calls, ["A:A", "A:A"]));
+		page.render(<Host at="B" />);
+		await waitFor(() => assert.equal(calls.length, 4));
+		assert.deepEqual(calls, ["A:A", "A:A", "B:B", "B:B"], "B mounts with B's host callback");
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("writes the new target's address when its keyed view corrects its piece as it mounts", async () => {
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const pi = ids.workspace("pi");
 		function Host({ at }: { readonly at: WorkspaceId }) {
 			const path: readonly PathRow[] = [
@@ -209,21 +193,17 @@ describe("a host kept mounted from one target to the next", () => {
 			}, [route, name]);
 			return null;
 		}
-		try {
-			navigate("/w/pi/A?view=p.view");
-			page.render(<Host at={ids.workspace("A")} />);
-			await waitFor(() => assert.equal(page.history.url, "/w/pi/A/-/A?view=p.view"));
-			navigate("/w/pi/B?view=p.view");
-			page.render(<Host at={ids.workspace("B")} />);
-			await waitFor(() => assert.equal(page.history.url, "/w/pi/B/-/B?view=p.view"));
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		navigate("/w/pi/A?view=p.view");
+		page.render(<Host at={ids.workspace("A")} />);
+		await waitFor(() => assert.equal(location.pathname + location.search, "/w/pi/A/-/A?view=p.view"));
+		navigate("/w/pi/B?view=p.view");
+		page.render(<Host at={ids.workspace("B")} />);
+		await waitFor(() => assert.equal(location.pathname + location.search, "/w/pi/B/-/B?view=p.view"));
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("hands a child closing the dialog from its layout effect this commit's onClose", async () => {
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const ended: string[] = [];
 		function Host({ at }: { readonly at: string }) {
 			const { sheet, open } = useDialog(() => {
@@ -237,15 +217,11 @@ describe("a host kept mounted from one target to the next", () => {
 			}, [at, close]);
 			return <p>{at}</p>;
 		}
-		try {
-			page.render(<Host at="A" />);
-			await page.screen.findByText("A");
-			page.render(<Host at="B" />);
-			await waitFor(() => assert.equal(ended.length, 1));
-			assert.deepEqual(ended, ["B"], "B closes with B's onClose");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		page.render(<Host at="A" />);
+		await page.screen.findByText("A");
+		page.render(<Host at="B" />);
+		await waitFor(() => assert.equal(ended.length, 1));
+		assert.deepEqual(ended, ["B"], "B closes with B's onClose");
+		assert.deepEqual(page.errors, []);
 	});
 });

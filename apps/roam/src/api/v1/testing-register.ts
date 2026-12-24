@@ -2,17 +2,26 @@
 // `node --import @earendil-works/pi-roam/v1/testing/register --test …`. Node strips types from no file under
 // node_modules, and plugins ship as source, so a test importing another plugin's contract from npm needs this hook. ESM
 // only (a plugin package is `type: module`); CommonJS TypeScript fails in Node's CJS loader whatever a hook answers, so
-// it is left to Node, as everything outside node_modules is. It exports no names.
+// it is left to Node, as everything outside node_modules is.
+//
+// A component test file (a `.tsx` importing `/v1/testing/component`, or a helper that does) runs in a page of a browser: loaded here, it is
+// the call that bundles it, opens the page and registers its cases with this process's `node:test`
+// (`testing/in-page/run-in-page.ts`). It exports no names.
 
 import { readFileSync } from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
-import { sep } from "node:path";
+import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isComponentTest } from "./testing/component-file.ts";
 
 registerHooks({
 	load: (url, context, next) => {
 		if (!url.startsWith("file:")) return next(url, context);
 		const path = fileURLToPath(url);
+		if (isComponentTest(path)) {
+			const source = `import { runInPage } from ${JSON.stringify(RUN_IN_PAGE)};\nawait runInPage([${JSON.stringify(path)}]);\n`;
+			return { format: "module", source, shortCircuit: true };
+		}
 		const esm = path.endsWith(".mts") || (path.endsWith(".ts") && context.format === "module-typescript");
 		if (!esm || !path.split(sep).includes("node_modules")) return next(url, context);
 		// Strip mode replaces types with spaces: lines and columns stay, so stacks need no map; `sourceUrl` names the
@@ -21,3 +30,7 @@ registerHooks({
 		return { format: "module", source, shortCircuit: true };
 	},
 });
+
+/** The runner beside this module, as source or compiled. */
+const RUN_IN_PAGE = new URL(`./testing/in-page/run-in-page${extname(fileURLToPath(import.meta.url))}`, import.meta.url)
+	.href;

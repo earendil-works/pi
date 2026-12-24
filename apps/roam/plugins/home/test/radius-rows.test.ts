@@ -2,7 +2,7 @@
 // Radius's sign-in side (`test/radius-stand-in.ts`): a fresh Pi's owner on Home's first run, the Pi signed in to Radius
 // while the provider choice shows, gets the Connected act with Radius's models and, under them, opening this Pi from
 // anywhere, off; a press on its row turns remote access on, at both widths (a phone's sheet takes a press on a bare
-// switch for a swipe). The switch's calls and states: the page stand-ins' (`radius-rows.stand-ins.test.tsx`).
+// switch for a swipe). The switch's calls and states: the component tests' (`radius-rows.component.test.tsx`).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

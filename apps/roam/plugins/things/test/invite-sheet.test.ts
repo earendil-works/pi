@@ -3,7 +3,7 @@
 // group), said to work only on this device (the page on loopback, the Pi with no public address), shown again from its
 // row's sheet (Show link) and redeemed; the open links' rows and their sheets with the people who came through each,
 // Revoke removing them too or leaving them as stored. At both widths: a name typed at once as the sheet opens is kept
-// (the focus). On page stand-ins (`invite-sheet.stand-ins.test.tsx`): the desktop's run of each, the sheet's defaults
+// (the focus). In a component test (`invite-sheet.component.test.tsx`): the desktop's run of each, the sheet's defaults
 // and the calls it makes. A session's agents' machines: `invite-machines.test.ts`; every look and reader:
 // `invite-every-page.test.ts`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

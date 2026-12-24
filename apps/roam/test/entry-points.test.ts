@@ -981,7 +981,7 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry, an agent's request", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -993,9 +993,11 @@ describe("the entry points", () => {
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
 			"TEST_PLACES",
+			"agentAsks",
 			"builtInPlugin",
 			"callAnswer",
 			"callsAnswer",
+			"caseServer",
 			"hotSwapProbe",
 			"ids",
 			"kindServer",
@@ -1024,43 +1026,29 @@ describe("the entry points", () => {
 		]);
 	});
 
-	// M2b recheck (Astra must 8, Opus): the stand-ins' seed types are most of this entry's names, and types leave no
-	// trace at run time (nor can this file import the entry: its register readies jsdom first), so its names are read
+	// Most of its names are types, which leave no trace at run time, and only a page can load it: so its names are read
 	// from its source, type names with them, and checked against target-api's list of them.
-	it("`/v1/testing/page`: page stand-ins, their seeds' and recordings' types, as target-api lists them", () => {
-		const names = pageTestingNames();
-		const runtime = ["insertText", "pageStandIns", "standIn", "standInRows", "standInValue"];
+	it("`/v1/testing/component`: a component test's page, as target-api lists it", () => {
+		const names = componentTestingNames();
+		const runtime = ["closePage", "componentPage"];
 		const types = [
-			"ElementSize",
+			"CaseWorld",
+			"ComponentPage",
+			"ComponentPageOptions",
+			"HeldCall",
+			"MouseButton",
 			"Move",
-			"PageStandIns",
-			"PageStandInsOptions",
-			"PlaceTick",
+			"PageCall",
+			"PageCalls",
+			"PageFrames",
+			"Point",
+			"Remote",
 			"SentFrame",
 			"SentHold",
-			"StandIn",
-			"StandInAgent",
-			"StandInAnswers",
-			"StandInBehavior",
-			"StandInCall",
-			"StandInFacts",
-			"StandInFrames",
-			"StandInGroup",
-			"StandInLink",
-			"StandInList",
-			"StandInPiPerson",
-			"StandInPlace",
-			"StandInPreference",
-			"StandInRows",
-			"StandInSelection",
-			"StandInShareRow",
-			"StandInThing",
-			"StandInThingArgs",
-			"StandInValue",
-			"Standing",
+			"User",
 		];
 		assert.deepEqual(names, { runtime, types });
-		const listed = targetApiNames("/v1/testing/page");
+		const listed = targetApiNames("/v1/testing/component");
 		assert.deepEqual([...listed.all].sort(), [...runtime, ...types].sort(), "target-api's names");
 		assert.deepEqual([...listed.runtime].sort(), runtime, "target-api's runtime names");
 	});
@@ -1080,10 +1068,11 @@ describe("the entry points", () => {
 });
 
 /**
- * `/v1/testing/page`'s exported names from its source (`src/api/v1/testing-page.ts`), values and types apart, sorted.
+ * `/v1/testing/component`'s exported names from its source (`src/api/v1/testing-component.ts`), values and types apart,
+ * sorted.
  */
-function pageTestingNames(): { readonly runtime: string[]; readonly types: string[] } {
-	const path = fileURLToPath(new URL("../src/api/v1/testing-page.ts", import.meta.url));
+function componentTestingNames(): { readonly runtime: string[]; readonly types: string[] } {
+	const path = fileURLToPath(new URL("../src/api/v1/testing-component.ts", import.meta.url));
 	const ast = parseAst(readFileSync(path, "utf8"), { lang: "ts" }, path);
 	const runtime: string[] = [];
 	const types: string[] = [];

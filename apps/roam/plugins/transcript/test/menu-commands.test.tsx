@@ -1,4 +1,4 @@
-// The transcript's command menu commands (`menu-commands.tsx`) on page stand-ins, with the commands plugin's and the
+// The transcript's command menu commands (`menu-commands.tsx`) in Chromium, with the commands plugin's and the
 // transcript plugin's real page facets: Stop run is offered only while a holder mounts it with a stop (a composer whose
 // agent works), and a pick calls that stop; of two holders the one around the focus (its command scope) stops; Detail
 // level… shows the four levels, the current one checked, a pick writing the person's detail level; Compact context… is
@@ -7,12 +7,12 @@
 // Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type JsonValue } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import type { JsonValue } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { CommandScope, useAction } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { menuClosed, menuRows, openMenu, pickRow } from "../../../test/command-menu.ts";
 import { onPlatform } from "../../../test/platform.ts";
 import { DetailLevel } from "../detail.ts";
 import { useCompactContext, useStopRun } from "../menu-commands.tsx";
@@ -74,14 +74,8 @@ function Scoped(props: { readonly name: string; readonly working: boolean }) {
 	);
 }
 
-function opened(): Promise<PageStandIns> {
-	return pageStandIns(
-		{
-			builtIns: ["commands", "transcript", "mentions", "things", "preferences"],
-			serve: [piKeysStandIn()],
-		},
-		context,
-	);
+function opened() {
+	return componentPage({ builtIns: ["commands", "transcript", "mentions", "things", "preferences"] });
 }
 
 /** Puts the focus on holder `name`'s button. */
@@ -95,33 +89,20 @@ async function focus(name: string): Promise<void> {
 }
 
 /** The values the page's preference sets wrote for `name`, in order. */
-function written(page: PageStandIns, name: string): readonly JsonValue[] {
-	return page.log.calls.flatMap(({ contract, method, params, args }) =>
-		contract === "pi.preferences.mine" && method === "set" && params.key === name
-			? [(args as { readonly value: JsonValue }).value]
+function written(page: ComponentPage, name: string): readonly JsonValue[] {
+	return page.calls.log.flatMap(({ contract, method, params, args }) =>
+		contract === "pi.preferences.mine" && method === "set" && (params as { key: string }).key === name
+			? [(args[0] as { readonly value: JsonValue }).value]
 			: [],
 	);
 }
 
 describe("the transcript's menu commands", () => {
-	let page: PageStandIns | undefined;
 	onPlatform("Win32");
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		stopped.length = 0;
-		compacted.length = 0;
-		refusals.length = 0;
-		try {
-			assert.deepEqual(done?.errors, []);
-		} finally {
-			await done?.close(context);
-		}
-	});
 
 	describe("Stop run", () => {
 		it("is offered only while a run can be stopped, and stops the one around the focus", async () => {
-			page = await opened();
+			const page = await opened();
 			page.render(
 				<>
 					<Scoped name="idle" working={false} />
@@ -129,6 +110,7 @@ describe("the transcript's menu commands", () => {
 					<Scoped name="b" working />
 				</>,
 			);
+			await page.loaded();
 			await focus("idle");
 			await openMenu(page, "Detail level…");
 			assert.ok(!menuRows().includes("Stop run"), menuRows().join(", "));
@@ -144,36 +126,40 @@ describe("the transcript's menu commands", () => {
 
 	describe("Detail level…", () => {
 		it("shows the levels, the current one checked, and a pick writes the detail level", async () => {
-			page = await opened();
+			const page = await opened();
 			page.render(<p />);
+			await page.loaded();
 			await openMenu(page, "Detail level…");
 			await pickRow(page, "Detail level…");
 			await waitFor(() => assert.equal(menuRows().length, 4));
 			const levels = menuRows();
 			await pickRow(page, levels[3]!);
 			await waitFor(menuClosed);
-			await waitFor(() => assert.deepEqual(written(page!, DetailLevel.name), [4]));
+			await waitFor(() => assert.deepEqual(written(page, DetailLevel.name), [4]));
 		});
 	});
 
 	describe("Compact context…", () => {
 		it("is offered only where the reader may compact", async () => {
-			page = await opened();
+			const page = await opened();
 			page.render(<Compacter configures={false} />);
+			await page.loaded();
 			await openMenu(page, "Detail level…");
 			assert.ok(!menuRows().includes("Compact context…"), menuRows().join(", "));
 		});
 
 		it("compacts with the query as its instructions, none typed: none", async () => {
-			page = await opened();
+			const page = await opened();
 			page.render(<Compacter configures />);
+			await page.loaded();
 			await openMenu(page, "Compact context…");
 			await pickRow(page, "Compact context…");
 			await pickRow(page, "Compact now");
 			await waitFor(menuClosed);
 			await openMenu(page, "Compact context…");
 			await pickRow(page, "Compact context…");
-			await page.user.type(document.querySelector<HTMLElement>("[data-command-menu] input")!, "the test names");
+			await page.user.click(document.querySelector<HTMLElement>("[data-command-menu] input")!);
+			await page.user.keyboard("the test names");
 			await pickRow(page, "Compact with: the test names");
 			await waitFor(menuClosed);
 			await waitFor(() => assert.deepEqual(compacted, [{}, { instructions: "the test names" }]));
@@ -182,8 +168,9 @@ describe("the transcript's menu commands", () => {
 
 		it("a second pick while one is out reaches its holder too", async () => {
 			const gate = Promise.withResolvers<void>();
-			page = await opened();
+			const page = await opened();
 			page.render(<Compacter configures gate={gate.promise} />);
+			await page.loaded();
 			for (const _ of [1, 2]) {
 				await openMenu(page, "Compact context…");
 				await pickRow(page, "Compact context…");
@@ -195,8 +182,9 @@ describe("the transcript's menu commands", () => {
 		});
 
 		it("hands a refusal to its holder, the menu closed", async () => {
-			page = await opened();
+			const page = await opened();
 			page.render(<Compacter configures refuse="Nothing to compact yet" />);
+			await page.loaded();
 			await openMenu(page, "Compact context…");
 			await pickRow(page, "Compact context…");
 			await pickRow(page, "Compact now");

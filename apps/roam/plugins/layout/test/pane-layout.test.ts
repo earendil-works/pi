@@ -12,7 +12,7 @@
 // times, however many tabs it has. Its form is the viewport's: only ever chips on a phone and splits on a desktop, from
 // the first render (every form recorded), following the viewport across 48rem; a pane's body is the
 // query container of the view in it (a view's `@container` rule follows its pane, in both forms). A tab's icon, its
-// close menu and a middle press, and the band's ⋯ closing through the host: `pane-layout.stand-ins.test.tsx`
+// close menu and a middle press, and the band's ⋯ closing through the host: `pane-layout.component.test.tsx`
 // (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 // The pane commands' keys: behind `mod+;` an arrow focuses the pane beside, the DOM's focus following; Select all
 // (`mod+a`) selects the focused pane's region alone.

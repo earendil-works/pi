@@ -15,11 +15,9 @@ const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 export const page = thingsPlugin.messages(
 	{
 		en: {
-			requestReviewRole: "Give role…",
 			requestRoleTitle: (role: string) => `${role} access for an agent`,
 			requestRoleBeneficiary: (asker: string) => `Role recipient: ${asker}`,
 			requestRoleBeneficiaryHidden: "Role recipient: Agent (session name unavailable)",
-			requestGiveRole: "Give role",
 			requestRoleElectorate: "Who may answer: Admins of the requested workspace (or the owner if there are none).",
 			requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 				const grant = place ? `${role} at ${place}` : role;

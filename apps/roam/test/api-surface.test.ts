@@ -3,7 +3,7 @@
 // production code reaches another plugin and the base only through `@earendil-works/pi-roam/v1*` (another plugin's API is
 // its contract files, `/v1/<plugin>` and `/v1/<facet>/<plugin>`), never by a relative path out of its own folder; the
 // base's code imports no plugin and no plugin file is in its static graph (the files only `/v1/testing` and
-// `/v1/testing/page` reach excepted: tests never reload); `package.json` maps the four contract patterns and no
+// `/v1/testing/component` reach excepted: tests never reload); `package.json` maps the four contract patterns and no
 // plugin's folder takes a facet's name; contract files are `.ts`, a facet's holding only that facet's part. The API's
 // files beside its eight entry files sit in folders by the host that loads them (`shared/`, `server/`, `worker/`,
 // `web/`, `testing/`): a host's folder is reached from no other host's start nor `/v1` (but through an entry point a
@@ -262,14 +262,14 @@ function reachableByPath(roots: readonly string[]): Set<string> {
 }
 
 /**
- * The base's files only `/v1/testing` and `/v1/testing/page` reach (their helpers, which run built-in plugins' code in
- * a test's process): what `testing.ts` and `testing-page.ts` import, and the test plugins they name by their folders
+ * The base's files only `/v1/testing` and `/v1/testing/component` reach (their helpers, which run built-in plugins' code in
+ * a test's process): what `testing.ts` and `testing-component.ts` import, and the test plugins they name by their folders
  * (`TEST_MODEL_PROVIDER`, `TEST_PLACES`).
  */
 const TESTING_ONLY = new Set(
-	[...reachable(["src/api/v1/testing.ts", "src/api/v1/testing-page.ts", ...sources("src/api/v1/testing")])].filter(
-		(file) => file.startsWith("src/") && !BASE_GRAPH.has(file),
-	),
+	[
+		...reachable(["src/api/v1/testing.ts", "src/api/v1/testing-component.ts", ...sources("src/api/v1/testing")]),
+	].filter((file) => file.startsWith("src/") && !BASE_GRAPH.has(file)),
 );
 
 /**
@@ -352,7 +352,7 @@ describe("Pi Roam's public API", () => {
 		assert.deepEqual(loose.sort(), [
 			"index.ts",
 			"server.ts",
-			"testing-page.ts",
+			"testing-component.ts",
 			"testing-register.ts",
 			"testing.ts",
 			"web-kit.ts",
@@ -430,7 +430,7 @@ describe("Pi Roam's public API", () => {
 		// The helpers that run built-in plugins' code: kept out of the base by what reaches them, not by a list.
 		assert.ok(TESTING_ONLY.has("src/api/v1/testing.ts"));
 		assert.ok(TESTING_ONLY.has("src/api/v1/testing/test-harness.ts"));
-		assert.ok(TESTING_ONLY.has("src/api/v1/testing/page/page-stand-ins.ts"));
+		assert.ok(TESTING_ONLY.has("src/api/v1/testing/in-page/component-page.tsx"));
 	});
 
 	it("a plugin's test (a recipe's too) imports its own files, /v1* and test/; a test under test/ imports no plugin's file", () => {
@@ -513,13 +513,13 @@ describe("Pi Roam's public API", () => {
 		);
 	});
 
-	it("a page stand-in test sits beside no browser twin of its name: `x.stand-ins.test.tsx`, never `x.test.tsx` by `x.test.ts`", () => {
+	it("a component test sits beside no `.ts` twin of its name: `x.component.test.tsx`, never `x.test.tsx` by `x.test.ts`", () => {
 		// TypeScript takes `x.test.ts` and `x.test.tsx` for one module and drops the second from the program, so a
-		// stand-in test beside its browser twin went unchecked.
+		// component test beside a browser test of its name went unchecked.
 		const tests = [...sources("src"), ...sources("plugins"), ...sources("test"), ...sources("docs/recipes")];
 		const all = new Set(tests);
 		const twins = tests.filter((file) => file.endsWith(".test.tsx") && all.has(file.replace(/\.tsx$/, ".ts")));
-		assert.deepEqual(twins, [], `name these \`<name>.stand-ins.test.tsx\`: ${twins.join(", ")}`);
+		assert.deepEqual(twins, [], `name these \`<name>.component.test.tsx\`: ${twins.join(", ")}`);
 	});
 
 	it("a plugin's page code names no BACKGROUND_CONTEXT: it calls through useAction, whose call gives the context", () => {

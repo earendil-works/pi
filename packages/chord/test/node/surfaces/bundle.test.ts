@@ -13,11 +13,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { contentHash } from "../../../src/node/plugins/base-inputs.ts";
 import { buildBase, processConditions } from "../../../src/node/surfaces/bundle.ts";
-import { tempDir } from "../app/support.ts";
+import { tempRoot } from "../plugins/support.ts";
 
 /** A directory with `files` and the workspace packages under `workspace/` linked into its `node_modules`. */
 async function project(files: Readonly<Record<string, string>>, linked: readonly string[] = []): Promise<string> {
-	const dir = await tempDir();
+	const dir = await tempRoot();
 	for (const [name, text] of Object.entries(files)) {
 		await mkdir(join(dir, name, ".."), { recursive: true });
 		await writeFile(join(dir, name), text);

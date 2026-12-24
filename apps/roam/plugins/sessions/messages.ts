@@ -85,6 +85,20 @@ export const messages = sessionsPlugin.messages({
 		shared: "Shared with people here",
 		markFailed: "Failed",
 		markFailedWhy: (reason: string) => `Failed: ${reason}`,
+		// Why a run failed, by Durable's reason, where the failure came without words of its own (`failure-words.ts`): a
+		// failed session's mark ("Failed: Nothing to answer"), under a failed subagent. Of a session or a subagent alike.
+		failedModel: "The model's answer failed",
+		failedNoModel: "No model available",
+		// Its conversation started a new context while it ran.
+		failedReset: "Its context was cleared before it answered",
+		failedFault: "An internal error ended it",
+		// The Pi no longer has the code its work was started with.
+		failedOrphaned: "Couldn't be continued",
+		// The Pi stopped meanwhile.
+		failedInterrupted: "Interrupted while the model answered",
+		failedRestarts: "Interrupted too often",
+		failedNothing: "Nothing to answer",
+		failedTurns: "Reached its turn limit",
 		markUnread: "Unread",
 		markWorking: "Working",
 		choiceLocation: "Location",

@@ -176,11 +176,3 @@ function canonical(value: JsonValue[] | { readonly [key: string]: JsonValue }, p
 	}
 	parts.push("}");
 }
-
-/**
- * Whether `principal` is `other`: the same default key (canonical JSON), each computed once per principal object; no
- * principal (`undefined`) is none.
- */
-export function samePrincipal(principal: Principal | undefined, other: Principal, context: Context): boolean {
-	return principal !== undefined && principalKey(principal, context) === principalKey(other, context);
-}

@@ -1,10 +1,11 @@
-// A terminal's screen in the DOM (`screen.ts`) on the page stand-ins' window: a row reported changed is drawn again only
+// A terminal's screen in the DOM (`screen.ts`) in a page: a row reported changed is drawn again only
 // when its cells differ from what it shows (its boxes stay the same elements otherwise), a soft wrap is marked either
 // way, and a new cell width or an emptied screen draws every row again.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import type { Cell, Frame, VtTerminal } from "../ghostty.ts";
+import "@earendil-works/pi-roam/v1/testing/component";
 import { Screen } from "../screen.ts";
 
 /** A row of plain cells spelling `text`. */
@@ -70,7 +71,7 @@ describe("drawing rows", () => {
 			]);
 		draw(both());
 		let before = boxes();
-		// jsdom lays nothing out: the measuring run of 100 characters is given a width (`cellOf`).
+		// The measuring run of 100 characters is given a width (`cellOf`): nine pixels each, whatever the machine's fonts.
 		t.mock.method(HTMLSpanElement.prototype, "getBoundingClientRect", () => ({ width: 900, height: 16 }));
 		screen.measure();
 		assert.equal(screen.cell.width, 9);

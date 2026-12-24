@@ -1,18 +1,12 @@
-// What the page draws over its main area (`src/things/modal-route-view.ts`, target §21 "Modal routes") on page
-// stand-ins, with modal routes of the case's own: how its piece's changes become the page's history (`onPiece`) is one
+// What the page draws over its main area (`src/things/modal-route-view.ts`, target §21 "Modal routes") in a
+// page, with modal routes of the case's own: how its piece's changes become the page's history (`onPiece`) is one
 // function while the modal route stays, whatever its piece (a hosted route's callbacks stay as they were), another for
 // another modal route; a change of its piece asked as a step is made in place.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	type PiRoamPrincipal,
-	type PluginFacet,
-	plugin,
-} from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { defineFacet, type PiRoamPrincipal, type PluginFacet, plugin } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { navigate, type OnPiece } from "@earendil-works/pi-roam/v1/web";
 import { modalRouteView, useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
@@ -43,18 +37,14 @@ function Reader() {
 	return null;
 }
 
-let page: PageStandIns | undefined;
+let page: ComponentPage | undefined;
 
 afterEach(async () => {
 	seen.clear();
 	const done = page;
 	page = undefined;
 	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
+	assert.deepEqual(done.errors, []);
 });
 
 /** Waits until the reader drew `key` (a modal route's id and its piece). */
@@ -63,7 +53,7 @@ const drew = (key: string) => waitFor(() => assert.ok(seen.has(key), `${key} dra
 // Review round 2 (lower priority): the callback was made anew at each piece, so a hosted route's changed with it.
 describe("a modal route's onPiece", () => {
 	it("is one function while the modal route stays, whatever its piece; another modal route's is another", async () => {
-		page = await pageStandIns({ address: modalRoutePath(PAGE, ONE, ["a"]), facets: [modalRoutes] }, context);
+		page = await componentPage({ builtIns: [], address: modalRoutePath(PAGE, ONE, ["a"]), facets: [modalRoutes] });
 		page.render(<Reader />);
 		await drew(`${ONE}/a`);
 		navigate(modalRoutePath(PAGE, ONE, ["b"]));
@@ -75,12 +65,12 @@ describe("a modal route's onPiece", () => {
 	});
 
 	it("makes a change asked as a step in place", async () => {
-		page = await pageStandIns({ address: PAGE, facets: [modalRoutes] }, context);
+		page = await componentPage({ builtIns: [], address: PAGE, facets: [modalRoutes] });
 		page.render(<Reader />);
 		navigate(modalRoutePath(PAGE, ONE, ["a"]));
 		await drew(`${ONE}/a`);
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		seen.get(`${ONE}/a`)!(["b"], "push");
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: modalRoutePath(PAGE, ONE, ["b"]) }]);
+		assert.deepEqual(page.moves.slice(before), [{ kind: "replace", to: modalRoutePath(PAGE, ONE, ["b"]) }]);
 	});
 });

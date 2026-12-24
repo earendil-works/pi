@@ -87,9 +87,8 @@ test_a_report_of_another_format_gives_no_diff() {
 		fail "$(cat "$scratch/out/summary.md")"
 }
 
+# Refused before anything is read or asked: no app and no channel needed.
 test_an_output_folder_that_exists_fails() {
-	channel ""
-	contents_app "$scratch/Pi Roam Dev.app" 1.0.0
 	mkdir "$scratch/out"
-	expect_failure "out exists" report "$scratch/Pi Roam Dev.app" "$scratch/out"
+	expect_failure "out exists" scripts/contents.sh "$scratch" /usr/bin/true http://127.0.0.1:1/x "$scratch/out"
 }

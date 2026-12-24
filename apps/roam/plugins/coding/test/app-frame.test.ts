@@ -12,8 +12,9 @@
 // the choice is kept per person on the device; Inbox sits left of the things switch; the collapsed rail shows New and
 // Search at its top and keeps its expand control between Inbox over Settings and the Pi mark, Settings named in a
 // tooltip, the things switch left out, the list hidden with its scroll position and folds
-// kept, the start screen's composer in place; the phone keeps its drawer. Page stand-ins cover the history, the foot's
-// button order and the owner's Plugins chip at the bar's end (`app-frame.stand-ins.test.tsx`).
+// kept, the start screen's composer in place; the phone keeps its drawer. Component cases cover the history, the foot's
+// button order and the owner's Plugins chip at the bar's end (`app-frame.component.test.tsx`).
+// roam-test: service worker (loading the frame after a failed web build)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -542,7 +543,9 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("keeps the chrome's statuses at the title bar's end, expanded or collapsed (desktop)", async () => {
-		const w = await codingWorld(DESKTOP);
+		const w = await codingWorld(DESKTOP, "light", "owner", [], [], [], {
+			ownServer: "the plugin is broken before the server's first page is built",
+		});
 		try {
 			const { browser, server } = w.page;
 			// A plugin whose web facet fails to build: the owner's chip says so from the page's start.

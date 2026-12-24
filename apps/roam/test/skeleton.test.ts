@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, before, beforeEach, describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, until } from "@earendil-works/pi-roam/v1";
@@ -73,6 +73,18 @@ describe("session workers", () => {
 		const pid = (await probe(c, t, id)).pid.value;
 		assert.notEqual(pid, process.pid);
 		assert.ok(alive(pid));
+	});
+
+	// Mario's Pi, 2026-12-23: 16 GB of every Node program its agents had run, in the workers' own cache.
+	it("a worker keeps its compiled code in the Pi's cache, and no command it runs is told of it", async (c) => {
+		const { worker, command, scripts } = await (await probe(c, t, id)).compileCache({}, context);
+		const { cacheDir } = (await t.host.registry(ServerRuntime, context)).value;
+		assert.equal(dirname(worker), join(cacheDir, "workers"), "the worker's own compile cache is on");
+		assert.equal(command, "", "a command inherits no compile cache");
+		assert.ok(
+			scripts.includes(JSON.stringify(join(cacheDir, "workers"))),
+			`its script threads use it too: ${scripts}`,
+		);
 	});
 
 	it("a caller the session's agent thing doesn't let in starts no worker, and one let out is cut off", async (c) => {

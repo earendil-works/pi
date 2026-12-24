@@ -7,6 +7,7 @@
 // its errors and the same throw after it is new; another person's page reports as them. The collector and the store's
 // bounds are `test/page-errors-collector.test.ts`'s and `test/page-errors-store.test.ts`'s. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the page's errors after a live update)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

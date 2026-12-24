@@ -111,7 +111,7 @@ export type RailRow =
 export type CodingRailSection = {
 	/** Its name: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly part: string;
-	/** Within its slot: Search 2 in the header, Pinned 10, Places 50 in the body. Ties in plugin order. */
+	/** Within its slot: Search 2 in the header, Pinned 10, Places 50, Archive 90 in the body. Ties in plugin order. */
 	readonly order: number;
 	/** Draws the part; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly component: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;

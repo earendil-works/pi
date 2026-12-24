@@ -1,5 +1,6 @@
 // The place source test plugin's server facet (test code): the control, and the two sources following it. A source
 // answers its mode for every place: its folders, a failure, or its end; it tells the control while it is live.
+// roam-test: keeps state (the sources' modes; `src/api/v1/testing/kept-servers.ts`)
 
 import {
 	type Context,

@@ -5482,8 +5482,11 @@ failure, and the shared-hold join's "a watch on it rejects with its error".
   for an `index.*` file) and its folder's files, those as the watcher's layout showed them when the build started and
   still shows after a rescan of them at its end. A part the start did not show, or that changed while the build ran
   (also one that came back: names sets and link targets are compared by identity, a commit making a new one for every
-  change), counts as differing: at most one extra rebuild, never a resolution blessed that the build did not make. What
-  lies in `node_modules` or `.git` is no part of a view. A plugin is dirty while a record differs from disk, was built
+  change), counts as differing: at most one extra rebuild, never a resolution blessed that the build did not make. A
+  directory of the view first listed while the build ran (a copied file's, watched only since another facet that copied
+  from it runs; Mario, 2026-12-24) is no change: the build is made again at once. Before, a plugin whose worker's and
+  page's facets copied a built-in's contract said "changed" after an apply that made both kinds' first sets, until the
+  next apply, with no file edited. What lies in `node_modules` or `.git` is no part of a view. A plugin is dirty while a record differs from disk, was built
   as another plugin record, or is missing once its kind's first set exists (before it nothing runs, so a start shows no
   changes), and while it still runs (a kind's current set, a running record) though discovery no longer has it (a
   removal to deliver: every rollout ships it again until one delivers it to every host of its kinds; its records go
@@ -6212,3 +6215,27 @@ and "A watch waits through a first failure" (natives).
   text's line starts, kept in a `WeakMap` by the published script: it goes with the last kept set showing the script.
 - (Tests: `published.test.ts` "page positions", `script-positions.test.ts`: real builds run in V8 under their URLs,
   the combined file's parts, a set no longer kept, the names, the parsed map collected.)
+
+## The app kit and the workers component are gone (2026-12-24; the owner: "fully remove p2 and the code it uses", "the chord terminal code can stay")
+
+- **Problem:** Chord carried a second application stack beside Pi Roam's. The app kit (`chord/app`: `startServer`,
+  `startWorker`, sign-ins, the owner link, device pairing, invites, users, `Files`, export and import per address) had no
+  app; p2 used its file storage and the workers component (`createWorkers`, `workerMain`), and p2 is gone. Pi Roam has
+  its own of each: its server's start, sign-in, files, backup, and the runner plugin for its workers.
+- **Rule:** Chord gives components (host, store, HTTP, plugins, surfaces, links), an app wires them. `chord/app`,
+  `chord/app/files`, `createWorkers`, `workerMain`, the worker base bundle and the build memo's worker bases are removed.
+  `chord/workers` is what an app's own runner takes: `processLock`, `processLockState`, the crossing of errors and
+  reports, the comparison of what a worker runs (it was `chord/workers/child`, whose entry is removed). `flushDir` is in
+  `chord/files`.
+- **Kept on purpose:** the terminal surface, its client and its launcher (a terminal client for Pi Roam is planned). The
+  launcher still pairs a device over `/_chord/pair`, which the app's server now answers itself (`src/node/tui/README.md`,
+  "Pairing"). General features Pi Roam does not use yet stay too: telemetry ingest and its SQLite store, link compression,
+  themes, preferences, host data's export and import, `installPlugin`, `cached` members.
+- **Superseded:** "The app kit, point 1" to "point 5" (deny by default, of point 3, stands: it is the HTTP component's, design
+  §23), "App kit naming and export", "Sign-ins, not sessions", "Files v2",
+  "The kit's owner is a principal the app chooses", "The kit serves the reload control", and what the workers decisions say
+  of `createWorkers` ("Workers start from the base code the server booted with", "A lost worker link is recovered from", "A
+  worker's exit is published after its link's work ended", "worker errors in public"). They stay here as the reasons
+  behind what an app's runner has to get right; the exit order is in design §23 as the runner's duty.
+- (Tests: the web, terminal, React and reload suites run on `test/node/test-app.ts`, Chord's components wired by hand, its
+  workers in-process hosts over memory links.)

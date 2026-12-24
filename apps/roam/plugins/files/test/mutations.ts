@@ -25,11 +25,11 @@ const SPOT = [`${F}/test/spot.test.ts`];
 const UPLOAD = [`${F}/test/upload.test.ts`];
 const TRANSFER = [`${F}/test/transfer.test.ts`];
 const PLACE_FOLDERS = [`${F}/test/place-folders.test.ts`];
-// The pickers' rules on page stand-ins (ERNDL-1768: `picker-stand-ins.test.tsx`; their phone sheet in a browser).
-const PICKER = [`${F}/test/picker-stand-ins.test.tsx`];
-// The Files pane's rules on page stand-ins (ERNDL-1768: `pane-stand-ins.test.tsx`; what only a browser has stays in
+// The pickers' rules in component tests (ERNDL-1768: `picker.component.test.tsx`; their phone sheet in a browser).
+const PICKER = [`${F}/test/picker.component.test.tsx`];
+// The Files pane's rules in component tests (ERNDL-1768: `pane.component.test.tsx`; what only a browser has stays in
 // `pane.test.ts` and `files-tree.test.ts`).
-const PANE_STAND_INS = [`${F}/test/pane-stand-ins.test.tsx`];
+const PANE_STAND_INS = [`${F}/test/pane.component.test.tsx`];
 const SEARCH = [`${F}/test/search.test.ts`];
 const EXPANSION = [`${F}/test/file-expansion.test.ts`];
 const MENTION = [`${F}/test/file-mention.test.ts`];
@@ -37,9 +37,9 @@ const MENTION_PAGE = [`${F}/test/file-mention-web.test.ts`];
 const OPEN = [`${F}/test/file-open.test.ts`];
 const COMPLETE = [`${F}/test/complete.test.ts`];
 const PATHS = [`${F}/test/path-completion.test.ts`];
-// The path completion's rules on page stand-ins (ERNDL-1768: `path-completion.stand-ins.test.tsx`; the list's keys, a real
+// The path completion's rules in component tests (ERNDL-1768: `path-completion.component.test.tsx`; the list's keys, a real
 // press and a step's entries per width stay in `path-completion.test.ts`).
-const PATHS_STAND_INS = [`${F}/test/path-completion.stand-ins.test.tsx`];
+const PATHS_STAND_INS = [`${F}/test/path-completion.component.test.tsx`];
 const SOURCE = [`${F}/test/file-source.test.ts`];
 const VIEWERS = [`${F}/test/viewer-pick.test.ts`];
 
@@ -404,10 +404,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: Retry lists a folder that failed again",
 		file: `${F}/picker.tsx`,
+		find: "onRetry={calls === undefined ? undefined : () => void action.run((ctx) => calls.refresh({}, ctx))}",
+		replace: "onRetry={() => {}}",
+		tests: PICKER,
+		fails: "the folder listed after Retry",
+	},
+	{
+		rule: "a start that failed is resolved again by its Retry",
+		file: `${F}/picker.tsx`,
 		find: "const retry = useCallback(() => setTries((count) => count + 1), []);",
 		replace: "const retry = useCallback(() => undefined, []);",
 		tests: PICKER,
-		fails: "the folder listed after Retry",
+		fails: "the start resolved after Retry",
 	},
 	{
 		rule: "ERNDL-1598: a file dropped on a folder's row lands in that folder",
@@ -742,7 +750,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/suggestions.tsx",
 		find: '{done ? (error ?? t("nothingFound")) : t("searching")}',
 		replace: '{done ? t("nothingFound") : t("searching")}',
-		tests: ["plugins/mentions/test/web.stand-ins.test.tsx"],
+		tests: ["plugins/mentions/test/web.component.test.tsx"],
 		fails: "the refusal's words, not Nothing found",
 	},
 	{
@@ -751,8 +759,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "<NumberedText language={codeLanguage(file.name)} line={line} text={text} />",
 		replace: "<NumberedText language={undefined} line={line} text={text} />",
 		tests: ["plugins/files/test/text-viewer.test.tsx"],
-		// The case's wait on the keywords' color times out: its expression is what the runner prints.
-		fails: "span.style.color.includes(",
+		fails: "the file's keywords in the keyword color",
 	},
 	{
 		rule: "a link's chip is the file it leads to: one file, one key",
@@ -816,7 +823,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\tconst run = useRef(action.overlap);\n\tuseLayoutEffect(() => {\n\t\trun.current = action.overlap;\n\t});\n\tuseEffect(\n\t\t() =>\n\t\t\treport(",
 		replace:
 			"\tconst run = useRef(action.run);\n\tuseLayoutEffect(() => {\n\t\trun.current = action.run;\n\t});\n\tuseEffect(\n\t\t() =>\n\t\t\treport(",
-		tests: ["plugins/files/test/file-mention-web.stand-ins.test.tsx"],
+		tests: ["plugins/files/test/file-mention-web.component.test.tsx"],
 		fails: "both paths name their files",
 	},
 	{

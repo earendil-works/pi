@@ -2,9 +2,9 @@
 // one rule for every row) in a browser, on the real store, at both widths: a thing's row opens its Settings face, its
 // ⋯ its sheet; a thing living here whose sheet renames it in place, offers Move…, opens it and deletes it behind its
 // question; a thing from above with its origin whose sheet (no Settings row: the row goes there) opens it and hides it
-// here, where it stays, and Hidden here showing it again; only the nearest override showing (the desktop's run). On page
-// stand-ins (ERNDL-1768): the override's phone run (`settings-rows.stand-ins.test.tsx`), and a kind's things past one as
-// one row folding open in place, a pick its Settings face (`workspace-settings.stand-ins.test.tsx`). Skipped without
+// here, where it stays, and Hidden here showing it again; only the nearest override showing (the desktop's run). In a component
+// test (ERNDL-1768): the override's phone run (`settings-rows.component.test.tsx`), and a kind's things past one as
+// one row folding open in place, a pick its Settings face (`workspace-settings.component.test.tsx`). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -100,7 +100,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		// The desktop's run; the phone's is on page stand-ins (`settings-rows.stand-ins.test.tsx`).
+		// The desktop's run; the phone's is a component test (`settings-rows.component.test.tsx`).
 		it(
 			`only the nearest override shows, with its source until overridden locally (${form})`,
 			{ skip: viewport.phone === true },

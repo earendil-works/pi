@@ -1,20 +1,15 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch): test-scripts.sh sources it first
-# scripts/release-keys.sh: a certificate is uploaded only for the pending key, the workflow's team and kind and Apple's
-# intermediate, as a .p12 with its chain that the uploaded password opens, to the environment of the variant named;
-# imported once, the pending key kept until both variants' environments have it. The keychain's existing identity of the
-# team is uploaded the same way, its own key taken out of an export of every identity, and refused unless exactly one of
-# the team is valid. A variant other than dev and public is refused, and so is a Sparkle key upload while the workflow
-# trusts no key of that variant. The public variant's environment gets the signed-in gh user as a reviewer beside its
-# own, self-review allowed, the dev one's none; status says an environment's reviewers and branch policy. The tests read
-# the team and the environments from the workflow, as the script does, so a change there that breaks the script fails
-# here. gh, curl and security are stand-ins on the PATH (below); Apple's CAs are CAs of the test's own with their names
-# (a root, the intermediate the script downloads), and the chain is checked by the real openssl. Not tested:
-# upload-notary-key, make-sparkle-key and the upload of a Sparkle key the workflow trusts, whose checks are notarytool's
-# and the login keychain's, which stand-ins would only imitate, and `security import`.
+# scripts/release-keys.sh. The tests read the team and the environments from the workflow, as the script does, so a
+# change there that breaks the script fails here. gh, curl and security are stand-ins on the PATH (below); Apple's CAs
+# are CAs of the test's own with their names (a root, the intermediate the script downloads), and the chain is checked
+# by the real openssl. Not tested: upload-notary-key, make-sparkle-key and the upload of a Sparkle key the workflow
+# trusts, whose checks are notarytool's and the login keychain's, which stand-ins would only imitate, and a real
+# `security import`.
 
 workflow=../../.github/workflows/pi-roam-mac-release.yml
 team="$(sed -n 's/^  RELEASE_TEAM: //p' "$workflow")"
+signing_environment="$(sed -n 's/^  SIGNING_ENVIRONMENT: //p' "$workflow")"
 dev_environment="$(sed -n 's/^  DEV_ENVIRONMENT: //p' "$workflow")"
 public_environment="$(sed -n 's/^  PUBLIC_ENVIRONMENT: //p' "$workflow")"
 pending="$scratch/home/.pi-roam-certificate-request"
@@ -33,11 +28,12 @@ left_nothing() {
 
 # The stand-ins: gh keeps each secret's value in $scratch/secrets/<environment>/<name> (`gh secret set <name> --env
 # <environment> --repo <repository>`) and lists none; its `api` answers a read from
-# $scratch/api/<path, `/` as `_`>.json through its `--jq` (none there: GitHub's 404) and logs a write,
-# `<method> <path> <body>`, in $scratch/api.log; security prints the test root for the system's Apple roots, the
-# identities and certificates `keychain` lists, exports that keychain (a real one of the test's own, through the real
-# `security`, its password kept in $scratch/export-password) and logs anything else; curl prints the test
-# intermediate (DER).
+# $scratch/api/<path without its query, `/` as `_`>.json through its `--jq` (none there: GitHub's 404) and logs a
+# write, `<method> <path> <body>`, in $scratch/api.log; security prints the test root for the system's Apple roots, the
+# identities and certificates `keychain` lists, the login keychain's identities from $scratch/login-identities.txt,
+# exports that keychain (a real one of the test's own, through the real `security`, its password kept in
+# $scratch/export-password), logs an import (failing it while $scratch/import-fails exists) and anything else; curl
+# prints the test intermediate (DER). The signing environment is set up as create-environment leaves it.
 stand_ins() {
 	mkdir -p "$scratch/bin" "$scratch/secrets" "$scratch/home" "$scratch/api" "$scratch/tmp"
 	cat >"$scratch/bin/gh" <<-EOF
@@ -58,7 +54,7 @@ stand_ins() {
 				--input) body="\$(cat)" && shift 2 ;;
 				-f) body="\$body \$2" && shift 2 ;;
 				--paginate) shift ;;
-				*) path="\$1" && shift ;;
+				*) path="\${1%%\\?*}" && shift ;;
 			esac
 		done
 		if [ "\$method" != GET ]; then
@@ -74,6 +70,11 @@ stand_ins() {
 			"find-certificate -a -c Apple Root CA -p "*) cat "$scratch/root.pem" ;;
 			"find-identity -v -p codesigning") cat "$scratch/identities.txt" ;;
 			"find-certificate -a -Z -p") cat "$scratch/certificates.txt" ;;
+			"find-identity -p codesigning "*) cat "$scratch/login-identities.txt" 2>/dev/null || true ;;
+			"import "*)
+				echo "\$*" >>"$scratch/security.log"
+				[ ! -e "$scratch/import-fails" ] || { echo "security: The specified item could not be imported." >&2 && exit 1; }
+				;;
 			"export "*)
 				while [ \$# -gt 0 ]; do
 					case "\$1" in
@@ -98,6 +99,7 @@ stand_ins() {
 	ca root "Apple Root CA"
 	ca intermediate "Developer ID Certification Authority" root
 	openssl x509 -in "$scratch/intermediate.pem" -outform DER -out "$scratch/intermediate.cer"
+	environment "$signing_environment" '[]'
 }
 
 # Makes the CA $1 ($scratch/$1.key and $1.pem) named $2, issued by the CA $3, or by itself without one.
@@ -116,7 +118,7 @@ name='Zoë A/B\C'
 # A pending request, as request-certificate leaves it.
 request() {
 	printf '%s\ntest@example.com\n' "$name" | expect_success_saying "Wrote $pending/request.csr" \
-		release_keys dev request-certificate
+		release_keys signing request-certificate
 }
 
 # Writes to $1 the certificate named $2 of team $3 for the key in $4, issued by the CA $5 (default the intermediate)
@@ -143,7 +145,7 @@ uploaded() {
 	echo "$password"
 }
 
-test_a_certificate_of_the_workflows_team_is_uploaded_with_its_chain_to_each_variants_environment() {
+test_a_certificate_of_the_workflows_team_is_uploaded_with_its_chain_to_the_signing_environment() {
 	local said password
 	stand_ins
 	request
@@ -151,31 +153,51 @@ test_a_certificate_of_the_workflows_team_is_uploaded_with_its_chain_to_each_vari
 	openssl asn1parse -in "$pending/request.csr" | grep -qF "UTF8STRING        :$name" ||
 		fail "the request does not name $name: $(openssl req -in "$pending/request.csr" -noout -subject)"
 	# From another folder, with a relative path: the script reads the person's files from where they are.
-	said="$(cd "$scratch" && expect_success release_keys dev upload-certificate apple.cer)"
+	said="$(cd "$scratch" && expect_success release_keys signing upload-certificate apple.cer)"
 	grep -qF "Certificate: Developer ID Application: Test ($team)" <<<"$said" || fail "no certificate named: $said"
-	[ "$(ls "$scratch/secrets")" = "$dev_environment" ] || fail "uploaded to: $(ls "$scratch/secrets")"
-	password="$(uploaded "$dev_environment" "$said")"
+	[ "$(ls "$scratch/secrets")" = "$signing_environment" ] || fail "uploaded to: $(ls "$scratch/secrets")"
+	password="$(uploaded "$signing_environment" "$said")"
 	grep -q "^import .*login.keychain-db -P $password -T /usr/bin/codesign\$" "$scratch/security.log" ||
 		fail "not imported into the login keychain: $(cat "$scratch/security.log")"
-	[ -e "$pending/key.pem" ] || fail "the pending key is gone before the public variant's upload"
-	said="$(cd "$scratch" && expect_success release_keys public upload-certificate apple.cer)"
-	uploaded "$public_environment" "$said" >/dev/null
-	[ "$(grep -c '^import ' "$scratch/security.log")" = 1 ] || fail "imported again: $(cat "$scratch/security.log")"
+	[ "$(grep -c '^import ' "$scratch/security.log")" = 1 ] || fail "imported twice: $(cat "$scratch/security.log")"
 	[ ! -e "$pending" ] || fail "the pending key is still there"
+}
+
+test_a_certificate_in_the_login_keychain_already_is_not_imported_again_and_its_pending_key_goes() {
+	stand_ins
+	request
+	issue "$scratch/apple.cer" "Developer ID Application: Test" "$team" "$pending/key.pem"
+	echo "  1) $(openssl x509 -inform DER -in "$scratch/apple.cer" -noout -fingerprint -sha1 | sed 's/.*=//; s/://g') \
+		\"Developer ID Application: Test ($team)\"" >"$scratch/login-identities.txt"
+	expect_success_saying "in your login keychain already" release_keys signing upload-certificate "$scratch/apple.cer"
+	uploaded "$signing_environment" "" >/dev/null
+	! grep -q '^import ' "$scratch/security.log" 2>/dev/null || fail "imported again: $(cat "$scratch/security.log")"
+	[ ! -e "$pending" ] || fail "the pending key is still there"
+}
+
+test_a_failed_import_after_the_upload_warns_and_keeps_the_pending_key() {
+	stand_ins
+	request
+	issue "$scratch/apple.cer" "Developer ID Application: Test" "$team" "$pending/key.pem"
+	touch "$scratch/import-fails"
+	expect_success_saying "warning: not imported into your login keychain" release_keys signing upload-certificate \
+		"$scratch/apple.cer"
+	uploaded "$signing_environment" "" >/dev/null
+	[ -e "$pending/key.pem" ] || fail "the pending key, its only copy here, is gone"
 }
 
 test_a_certificate_of_another_team_kind_or_ca_is_refused() {
 	stand_ins
 	request
 	issue "$scratch/apple.cer" "Developer ID Application: Other" "ABCDEFGHIJ" "$pending/key.pem"
-	expect_failure "is of team ABCDEFGHIJ" release_keys dev upload-certificate "$scratch/apple.cer"
+	expect_failure "is of team ABCDEFGHIJ" release_keys signing upload-certificate "$scratch/apple.cer"
 	issue "$scratch/apple.cer" "Apple Development: Test" "$team" "$pending/key.pem"
-	expect_failure "not a Developer ID Application certificate" release_keys dev upload-certificate \
+	expect_failure "not a Developer ID Application certificate" release_keys signing upload-certificate \
 		"$scratch/apple.cer"
 	# As Apple's older intermediate: the same name and root, another key.
 	ca previous "Developer ID Certification Authority" root
 	issue "$scratch/apple.cer" "Developer ID Application: Test" "$team" "$pending/key.pem" previous
-	expect_failure 'profile type "G2 Sub-CA"' release_keys dev upload-certificate "$scratch/apple.cer"
+	expect_failure 'profile type "G2 Sub-CA"' release_keys signing upload-certificate "$scratch/apple.cer"
 	[ -z "$(ls "$scratch/secrets")" ] || fail "uploaded: $(ls "$scratch/secrets")"
 }
 
@@ -184,14 +206,34 @@ test_a_certificate_for_another_key_is_refused() {
 	request
 	openssl genrsa -out "$scratch/other.pem" 2048 2>/dev/null
 	issue "$scratch/apple.cer" "Developer ID Application: Test" "$team" "$scratch/other.pem"
-	expect_failure "is not for the key in $pending" release_keys dev upload-certificate "$scratch/apple.cer"
+	expect_failure "is not for the key in $pending" release_keys signing upload-certificate "$scratch/apple.cer"
 	[ -e "$pending/key.pem" ] || fail "the pending key is gone"
 }
 
-test_another_variant_is_refused() {
+test_another_target_is_refused() {
 	stand_ins
-	expect_failure "usage: release-keys.sh dev|public" release_keys stable status
-	expect_failure "usage: release-keys.sh dev|public" release_keys request-certificate
+	expect_failure "usage: release-keys.sh signing" release_keys stable status
+	expect_failure "usage: release-keys.sh signing" release_keys request-certificate
+}
+
+test_a_signing_key_command_for_a_variant_and_a_sparkle_key_command_for_signing_are_refused() {
+	local variant command
+	stand_ins
+	echo key >"$scratch/AuthKey_TEST.p8"
+	for variant in dev public; do
+		for command in request-certificate "upload-certificate $scratch/apple.cer" upload-keychain-certificate \
+			"upload-notary-key $scratch/AuthKey_TEST.p8 issuer"; do
+			# shellcheck disable=SC2086 # the command and its arguments
+			expect_failure "the signing environment's, for both variants: $script signing ${command%% *}" \
+				release_keys "$variant" $command
+		done
+	done
+	for command in make-sparkle-key upload-sparkle-key; do
+		expect_failure "its variant's environment's: $script dev|public $command" release_keys signing "$command"
+	done
+	[ ! -e "$pending" ] || fail "a request was made"
+	[ -z "$(ls "$scratch/secrets")" ] || fail "uploaded: $(ls -R "$scratch/secrets")"
+	[ ! -e "$scratch/security.log" ] || fail "the keychain was used: $(cat "$scratch/security.log")"
 }
 
 test_a_sparkle_key_is_not_uploaded_while_the_workflow_trusts_none_of_the_variant() {
@@ -200,6 +242,7 @@ test_a_sparkle_key_is_not_uploaded_while_the_workflow_trusts_none_of_the_variant
 	# A copy of the script beside a workflow whose dev variant has no key yet.
 	mkdir -p "$tree/apps/roam-mac/scripts" "$tree/.github/workflows"
 	cp scripts/release-keys.sh scripts/signing-identity.sh "$tree/apps/roam-mac/scripts/"
+	environment "$dev_environment" '[]'
 	printf '  DEV_DL_APP: pi-roam-mac-dev\n  DEV_ENVIRONMENT: %s\n  DEV_SPARKLE_PUBLIC_KEY: %s\n' \
 		"$dev_environment" "none (release-keys.sh dev make-sparkle-key)" >"$tree/.github/workflows/pi-roam-mac-release.yml"
 	script="$tree/apps/roam-mac/scripts/release-keys.sh" expect_failure "has no Sparkle public key for dev yet" \
@@ -210,14 +253,33 @@ test_a_sparkle_key_is_not_uploaded_while_the_workflow_trusts_none_of_the_variant
 # An environment's deployments from main only, as release-keys.sh sets them (the stand-in's log drops the spaces).
 from_main='"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}'
 
-# GitHub's answer for the environment `name` of the test's repository: required reviewers `$2` (JSON), self-review
-# prevented, and its branch policy main.
+# Lists the environment $1 among the test repository's (with the others listed), deploying from its branch policies $3
+# (JSON, default the branch main), with the required reviewers $2 (JSON), self-review prevented, and the deployment
+# branch policy $4 (JSON, default its branch policies only).
 environment() {
-	local path="$scratch/api/repos_earendil-works_pi_environments"
-	echo "{ \"environments\": [{ \"name\": \"$1\" }] }" >"$path.json"
-	echo "{ \"protection_rules\": [{ \"type\": \"required_reviewers\", \"prevent_self_review\": true,
-		\"reviewers\": $2 }] }" >"${path}_$1.json"
-	echo '{ "branch_policies": [{ "name": "main", "type": "branch" }] }' >"${path}_$1_deployment-branch-policies.json"
+	local path="$scratch/api/repos_earendil-works_pi_environments" policies="${3:-}" policy="${4:-}"
+	[ -n "$policies" ] || policies='[{ "name": "main", "type": "branch" }]'
+	[ -n "$policy" ] || policy='{ "protected_branches": false, "custom_branch_policies": true }'
+	mkdir -p "$scratch/environments"
+	jq -n --arg name "$1" --argjson policy "$policy" --argjson reviewers "$2" '{ name: $name,
+		deployment_branch_policy: $policy, protection_rules: [{ type: "required_reviewers", prevent_self_review: true,
+		reviewers: $reviewers }] }' >"$scratch/environments/$1.json"
+	list_environments
+	jq -n --argjson policies "$policies" '{ branch_policies: $policies }' >"${path}_$1_deployment-branch-policies.json"
+}
+
+# Lists the environment $1 no more.
+no_environment() {
+	rm "$scratch/environments/$1.json"
+	list_environments
+}
+
+# GitHub's list of the test repository's environments, those in $scratch/environments.
+list_environments() {
+	local file
+	for file in "$scratch/environments/"*.json; do
+		[ ! -e "$file" ] || cat "$file"
+	done | jq -s '{ environments: . }' >"$scratch/api/repos_earendil-works_pi_environments.json"
 }
 
 test_the_public_environment_gets_you_as_a_reviewer_beside_its_own_and_allows_self_review() {
@@ -233,12 +295,58 @@ test_the_public_environment_gets_you_as_a_reviewer_beside_its_own_and_allows_sel
 	grep -qF "branches: branch main" <<<"$said" || fail "no branch policy: $said"
 }
 
-test_the_dev_environment_gets_no_reviewer() {
+test_create_environment_keeps_an_environments_reviewers() {
+	local reviewers='"reviewers":[{"type":"Team","id":7}],"prevent_self_review":true'
 	stand_ins
-	environment "$dev_environment" '[]'
+	environment "$dev_environment" '[{ "type": "Team", "reviewer": { "id": 7, "slug": "release" } }]'
 	expect_success release_keys dev create-environment >/dev/null
-	grep -qxF "PUT repos/earendil-works/pi/environments/$dev_environment {$from_main}" "$scratch/api.log" ||
+	grep -qxF "PUT repos/earendil-works/pi/environments/$dev_environment {$from_main,$reviewers}" "$scratch/api.log" ||
 		fail "the environment as set: $(cat "$scratch/api.log")"
+}
+
+test_create_environment_adds_the_branch_main_and_refuses_another_branch_or_tag() {
+	stand_ins
+	environment "$dev_environment" '[]' '[]'
+	expect_success release_keys dev create-environment >/dev/null
+	grep -qxF "POST repos/earendil-works/pi/environments/$dev_environment/deployment-branch-policies name=maintype=branch" \
+		"$scratch/api.log" || fail "main not added: $(cat "$scratch/api.log")"
+	environment "$dev_environment" '[]' '[{ "name": "main", "type": "branch" }, { "name": "main", "type": "tag" },
+		{ "name": "release/*", "type": "branch" }]'
+	expect_failure "also deploys from tag main,branch release/*: remove that" release_keys dev create-environment
+}
+
+test_a_key_goes_only_to_an_environment_that_deploys_from_main_only_the_public_one_with_a_reviewer() {
+	local p8="$scratch/AuthKey_TEST.p8" first="run $script signing create-environment first"
+	stand_ins
+	echo key >"$p8"
+	environment "$signing_environment" '[]' '[{ "name": "main", "type": "branch" }, { "name": "dev", "type": "branch" }]'
+	expect_failure "deploys from branch main,branch dev, not the branch main only: $first" \
+		release_keys signing upload-notary-key "$p8" issuer
+	environment "$signing_environment" '[]' '[{ "name": "main", "type": "tag" }]'
+	expect_failure "deploys from tag main, not the branch main only: $first" release_keys signing upload-notary-key \
+		"$p8" issuer
+	environment "$signing_environment" '[]' '' 'null'
+	expect_failure "does not deploy from its branch policies only: $first" release_keys signing upload-notary-key \
+		"$p8" issuer
+	no_environment "$signing_environment"
+	expect_failure "$signing_environment does not exist: $first" release_keys signing upload-keychain-certificate
+	environment "$public_environment" '[]'
+	expect_failure "$public_environment has no required reviewer: run $script public create-environment first" \
+		release_keys public upload-sparkle-key
+	[ -z "$(ls "$scratch/secrets")" ] || fail "uploaded: $(ls -R "$scratch/secrets")"
+}
+
+test_the_dev_and_the_signing_environment_get_no_reviewer() {
+	local target name
+	stand_ins
+	for target in dev signing; do
+		name="$dev_environment"
+		[ "$target" = dev ] || name="$signing_environment"
+		environment "$name" '[]'
+		expect_success release_keys "$target" create-environment >/dev/null
+		grep -qxF "PUT repos/earendil-works/pi/environments/$name {$from_main}" "$scratch/api.log" ||
+			fail "the environment as set: $(cat "$scratch/api.log")"
+	done
 }
 
 # A keychain of the test's own ($scratch/test.keychain-db, never in the search list) and the identities `$@` the
@@ -288,9 +396,9 @@ from_keychain() {
 	stand_ins
 	keychain "$@"
 	if [ -z "$expected" ]; then
-		said="$(expect_success release_keys dev upload-keychain-certificate)"
+		said="$(expect_success release_keys signing upload-keychain-certificate)"
 	else
-		if said="$(release_keys dev upload-keychain-certificate 2>&1)"; then fail "succeeded: $said"; fi
+		if said="$(release_keys signing upload-keychain-certificate 2>&1)"; then fail "succeeded: $said"; fi
 		grep -qF -- "$expected" <<<"$said" || fail "did not say: $expected"$'\n'"$said"
 	fi
 	/usr/bin/security delete-keychain "$scratch/test.keychain-db"
@@ -306,7 +414,7 @@ test_the_keychains_identity_of_the_workflows_team_is_uploaded_with_its_chain_and
 	local said key password
 	said="$(from_keychain "" "other|ABCDE12345|Developer ID Application: Other (ABCDE12345)" "$mine")"
 	grep -qF "Certificate: Developer ID Application: Test ($team)" <<<"$said" || fail "no certificate named: $said"
-	password="$(uploaded "$dev_environment" "$said")"
+	password="$(uploaded "$signing_environment" "$said")"
 	# The key packed is the team's identity's, not the other one's, with its certificate.
 	key="$(openssl pkey -in "$scratch/identity.pem" -pubout)"
 	[ "$key" = "$(openssl pkey -in "$scratch/mine.key" -pubout)" ] || fail "another key was packed"
@@ -322,7 +430,7 @@ test_the_keychains_identity_in_two_keychains_is_packed_with_one_leaf() {
 	local said
 	said="$(from_keychain "" "$mine|twice")"
 	# Its leaf and the intermediate, as `uploaded` counts them.
-	uploaded "$dev_environment" "$said" >/dev/null
+	uploaded "$signing_environment" "$said" >/dev/null
 }
 
 test_two_valid_identities_of_the_team_are_refused_as_several() {

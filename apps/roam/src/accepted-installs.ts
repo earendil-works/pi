@@ -16,7 +16,7 @@
 //   `PluginPackage.hash` has it; else no evidence of what was installed), each one's dependency fields are what
 //   `package-lock.json` lists for it (`packages[""]` for the top, the workspace's own path for one of its workspaces; a
 //   name in both `dependencies` and `optionalDependencies` counts as optional alone, as npm locks it), and
-//   `package-lock.json` is what npm installed (start-check's comparison with `node_modules/.package-lock.json`, which
+//   `package-lock.json` is what npm installed (`npm-lock.ts`'s comparison with `node_modules/.package-lock.json`, which
 //   npm writes at the end of an install; none while the lockfile lists packages: not installed). So an Apply before
 //   `npm install`, also after a pull that brought `package.json` and `package-lock.json` together, keeps the mark, and
 //   the author's Apply after it ships it. No `package-lock.json` (another package manager): accepted, there is no
@@ -34,7 +34,7 @@ import {
 	packageHashOf,
 } from "@earendil-works/chord/plugins";
 import type { ApplyRecord, PluginPath } from "@earendil-works/pi-roam/v1";
-import { installedLockPath, type LockedPackage, notInstalled, npmLockAt } from "./start-check.ts";
+import { installedLockPath, type LockedPackage, notInstalled, npmLockAt } from "./npm-lock.ts";
 
 /** The installs an Apply left marked, by Chord name: those `npm install` has not shown yet, those only a restart loads. */
 export type InstallsLeft = NonNullable<ApplyRecord["installs"]>;
@@ -88,11 +88,11 @@ async function installedAsRead(top: string, sharers: readonly Plugin[], context:
 	try {
 		const manifests = await manifestsAsRead(top, sharers);
 		if (manifests === undefined) return false;
-		const lock = await npmLockAt(join(top, "package-lock.json"), context);
+		const lock = await npmLockAt(join(top, "package-lock.json"), context.abortSignal);
 		if (lock === undefined) return true;
 		if (lock.packages === undefined) return lock.version === 1;
 		const { packages } = lock;
-		const installed = await npmLockAt(installedLockPath(top), context);
+		const installed = await npmLockAt(installedLockPath(top), context.abortSignal);
 		const listed = [...packages.keys()].some((path) => path !== "");
 		if (installed === undefined ? listed : notInstalled(packages, installed.packages ?? new Map()).length > 0)
 			return false;

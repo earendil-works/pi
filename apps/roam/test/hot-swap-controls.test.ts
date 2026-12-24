@@ -7,18 +7,23 @@
 // self-read one both within the bar (at most the current and the previous generation), waits out a reload's hand-over
 // within its bound and reports one past it, and leaves nothing behind.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: parts 5 (a whole hot-swap tour a case)
+// roam-test: service worker (failures during live updates)
 
 import assert from "node:assert/strict";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it as each } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, type OpenedPage } from "@earendil-works/pi-roam/v1/testing";
 import { hotSwapRun } from "../src/api/v1/testing/hot-swap/probe.ts";
 import { assertClean } from "./hot-swap-built-ins.ts";
+import { inParts } from "./test-part.ts";
 import { eventually } from "./until.ts";
+
+const it = inParts(each);
 
 /** A test plugin of `test/plugins`. */
 const testPlugin = (name: string) => fileURLToPath(new URL(`plugins/${name}/`, import.meta.url));

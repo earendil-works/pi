@@ -1,4 +1,4 @@
-// Pi Roam's service worker (`src/web/public/sw.js`, p2's ported), its rules case by case, the real script in a scope of its own
+// Pi Roam's service worker (`src/web/public/sw.js`), its rules case by case, the real script in a scope of its own
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;

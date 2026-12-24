@@ -1,6 +1,6 @@
 // The subagents' list (target §9 "Subagents"), as the summary's popover shows it: the subagents grouped by what their
 // runs came to (failed, running, done; a group alone without its heading), one line a row (the name, its model where
-// it differs from the main one's, its time or how long it runs; a failure's reason under a failed one), a row's press
+// it differs from the main one's, its time or how long it runs; why it failed under a failed one), a row's press
 // opening it in its tab, Archive per row (Restore for an archived one), Archive all for every done one, the archived
 // ones' fold at the end. All of it is A's own lists,
 // read on the server: the list never wakes the session's worker. The archived ones' fold starts closed (the summary,
@@ -24,7 +24,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { type SessionAgent, TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type SessionAgent, TimeAgo, useFailureWords, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	cloneElement,
@@ -294,6 +294,7 @@ const AgentRow = memo(function AgentRow({
 	const { t } = useMessages(messages);
 	const { run, name } = row;
 	const model = modelWords(row.model);
+	const why = useFailureWords(run.kind === "failed" ? run : undefined);
 	return (
 		<li className={styles.row} data-subagents-row={name} data-subagents-state={run.kind}>
 			<button className={styles.open} onClick={() => onOpen(row.conversation)} type="button">
@@ -307,10 +308,12 @@ const AgentRow = memo(function AgentRow({
 					{model === undefined ? null : <span className={styles.model}>{model}</span>}
 				</span>
 				<RowTime row={row} />
-				{/* A failure's reason is the one state worth a line: the group says the rest. */}
+				{/* Why it failed is the one state worth a line: the group says the rest. */}
 				{run.kind === "failed" ? (
 					<span className={styles.what} title={row.location?.folder}>
-						<span className={styles.failed}>{run.reason}</span>
+						<span className={styles.failed} data-subagents-failure="">
+							{why ?? t("failedOther")}
+						</span>
 					</span>
 				) : null}
 			</button>

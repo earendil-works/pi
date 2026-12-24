@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "ko",
 	messages: {
-		requestReviewRole: "역할 부여…",
 		requestRoleTitle: (role: string) => `에이전트의 ${role} 권한`,
 		requestRoleBeneficiary: (asker: string) => `역할 받을 대상: ${asker}`,
 		requestRoleBeneficiaryHidden: "역할 받을 대상: 에이전트(세션 이름을 알 수 없음)",
-		requestGiveRole: "역할 부여",
 		requestRoleElectorate: "응답할 수 있는 사용자: 요청된 워크스페이스의 관리자(관리자가 없으면 소유자).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${place}의 ${role}` : role;

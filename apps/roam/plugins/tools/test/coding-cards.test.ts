@@ -10,7 +10,7 @@
 // the session's machine (`~/p3`, Deploy fix's folder): a read picture's file chip opens the picture full screen;
 // Open in tab takes it to the File pane (the viewer gone), whose picture opens full screen in turn, Back closing it; a
 // command's path at a line opens its file there, the line marked and in sight (one naming no file says so at the link). The
-// cards' words, blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.stand-ins.test.tsx`,
+// cards' words, blocks, toggles and marks at both widths are in component tests (`coding-cards.component.test.tsx`,
 // ERNDL-1768). Shots
 // in `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -23,8 +23,20 @@ import { areaWorld, moved, noErrors } from "../../../test/coding-area.ts";
 import type { CodingWorld } from "../../../test/coding-world.ts";
 import { homeFolder } from "../../../test/home-folder.ts";
 import { historyMoves } from "../../../test/page-tools.ts";
-import { openStep, png, showSteps, step, write } from "../../../test/steps-page.ts";
-import { CHANGES, COMMANDS, FAILING, imageRead } from "./cards-page.ts";
+import { openStep, png, showSteps, step, type Written, write } from "../../../test/steps-page.ts";
+import { CHANGES, COMMANDS, FAILING } from "./cards-page.ts";
+
+/** A read of a picture: the image, and Durable's note on it. */
+function imageRead(): Written {
+	return {
+		tool: "read",
+		args: { path: "public/logo.png" },
+		result: "",
+		image: png(192, 128),
+		diagnostics: [{ severity: "info", code: "image", message: "Read image file [image/png]." }],
+		durationMs: 20,
+	};
+}
 
 /** What step `index` shows: its button's words, its blocks' labels and lines, its quiet and failure lines. */
 type Shown = {
@@ -94,7 +106,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 	const width = viewport.phone ? 400 : 1300;
 	describe(`the coding tools' cards at ${width} px`, { skip: BROWSER_SKIP }, () => {
 		// The phone's run: what only a browser lays out. What the step says, its error and its marks, at both widths:
-		// `coding-cards.stand-ins.test.tsx`.
+		// `coding-cards.component.test.tsx`.
 		it(
 			"a failed step's exit code shows whole at the end of its title's line",
 			{ skip: !viewport.phone },
@@ -330,7 +342,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 
 		// The phone's run: nothing scrolling sideways but code, and the whole output's lines as drawn. The block's words,
-		// lines and toggles at both widths: `coding-cards.stand-ins.test.tsx`.
+		// lines and toggles at both widths: `coding-cards.component.test.tsx`.
 		it(
 			"a command's block scrolls nothing sideways but its code, its whole output's lines drawn one a line",
 			{ skip: !viewport.phone },
@@ -366,7 +378,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		);
 
 		// Astra should: trimming the output lost its empty lines and trailing spaces, and miscounted its lines.
-		// The phone's run; the desktop's is on page stand-ins.
+		// The phone's run; the desktop's is in component tests.
 		it(
 			"a command's output shows as written: its empty lines and trailing spaces counted and kept",
 			{ skip: !viewport.phone },
@@ -421,7 +433,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		});
 
 		// The phone's run: a diff's fills across its block, its long lines wrapped, and the code's colors
-		// (a block colors the lines in view). Its marks and texts at both widths: `coding-cards.stand-ins.test.tsx`.
+		// (a block colors the lines in view). Its marks and texts at both widths: `coding-cards.component.test.tsx`.
 		it(
 			"an edit's diff fills span its block; the edit and the write colored in their files' languages",
 			{ skip: !viewport.phone },

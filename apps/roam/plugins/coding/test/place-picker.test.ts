@@ -3,7 +3,7 @@
 // project back; with no project the trigger says "without a project" while the session gets a scratch folder. At a
 // project its chip in the menu's field, taken away, goes on to the location page ("No project" its chip), as the No
 // project row does: a folder picked shows in the trigger as the folder's words, the × puts the scratch folder back; the
-// scratch folder picked there is no project as the screen starts. Its list, search and pick on page stand-ins: `place-picker.stand-ins.test.tsx`.
+// scratch folder picked there is no project as the screen starts. Its list, search and pick: `place-picker.component.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -88,6 +88,10 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 				await browser.settled(commandRow("No project"));
 				await browser.click(commandRow("No project"));
 				await browser.settled(commandRow("Scratch folder"));
+				// Once Home answers, the p3 folder chip wraps onto a new line on phones and moves the row.
+				await browser.wait(
+					`Array.from(document.querySelectorAll('${OWN_CHIP}')).some(chip => chip.textContent === "p3")`,
+				);
 				await browser.click(commandRow("Scratch folder"));
 				await menuClosed(browser);
 				// No project in a scratch folder: where the screen starts over, so no ×.

@@ -21,7 +21,7 @@
 			"@earendil-works/pi-roam/v1/web": ["./src/api/v1/web.ts"],
 			"@earendil-works/pi-roam/v1/web/kit": ["./src/api/v1/web-kit.ts"],
 			"@earendil-works/pi-roam/v1/testing": ["./src/api/v1/testing.ts"],
-			"@earendil-works/pi-roam/v1/testing/page": ["./src/api/v1/testing-page.ts"],
+			"@earendil-works/pi-roam/v1/testing/component": ["./src/api/v1/testing-component.ts"],
 			"@earendil-works/pi-roam/v1/testing/register": ["./src/api/v1/testing-register.ts"],
 			"@earendil-works/pi-roam/v1/server/*": ["./plugins/*/contract.server.ts"],
 			"@earendil-works/pi-roam/v1/worker/*": ["./plugins/*/contract.worker.ts"],
@@ -29,5 +29,12 @@
 			"@earendil-works/pi-roam/v1/*": ["./plugins/*/contract.ts"]
 		}
 	},
-	"include": ["src/api/v1/*.ts", "src/web/page.tsx", "plugins/*/contract.ts", "plugins/*/contract.*.ts"]
+	"include": [
+		"src/api/v1/*.ts",
+		// Loaded by their paths: by the hook of testing-register.ts, by the bundle of a component test's page.
+		"src/api/v1/testing/in-page/*.ts",
+		"src/web/page.tsx",
+		"plugins/*/contract.ts",
+		"plugins/*/contract.*.ts"
+	]
 }

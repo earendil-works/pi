@@ -1,74 +1,41 @@
-// Open terminal and New terminal (`side-commands.tsx`) on page stand-ins: the Terminals pane's side entry's commands,
-// mounted as a session view with a side area mounts them, in its command scope. Open terminal opens the pane through
-// that view's area; New terminal opens a terminal where the session works (`Terminals.open` at its location, the
-// default size, the page's scheme) and shows it, also from its key (Ctrl+Shift+T here); with the session working
-// nowhere, or for a person who may only watch on its machine (Read), it isn't offered. The platform is Windows here, so
-// `mod` is Ctrl.
+// Open terminal and New terminal (`side-commands.tsx`) in a page: the Terminals pane's side entry's commands, mounted as a
+// session view with a side area mounts them, in its command scope. Open terminal opens the pane through that view's area;
+// New terminal opens a terminal where the session works (`Terminals.open` at its location, the default size, the page's
+// scheme) and shows it, also from its key (Ctrl+Shift+T here); with the session working nowhere, or for a person who may
+// only watch on its machine (Read), it isn't offered. The platform is Windows here, so `mod` is Ctrl.
+// roam-test: server plugins/terminals/test/terminals.server.ts
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered, sessionOf } from "@earendil-works/pi-roam/v1";
-import type { MachineAccess, MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { beforeEach, describe, it } from "node:test";
+import { idOf, type SessionId } from "@earendil-works/pi-roam/v1";
+import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import {
-	type PageStandIns,
-	pageStandIns,
-	type StandIn,
-	standIn,
-	standInRows,
-} from "@earendil-works/pi-roam/v1/testing/page";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { CommandScope } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { waitFor } from "@testing-library/dom";
-import { openMenu, pickRow, piKeysStandIn, menuRows as rows } from "../../../test/command-menu-rows.ts";
+import { openMenu, pickRow, menuRows as rows } from "../../../test/command-menu.ts";
+import { ownerCalls } from "../../../test/owner-calls.node.ts";
+import { onPlatform } from "../../../test/platform.ts";
 import type { TerminalId } from "../contract.ts";
-import { TerminalRow, TerminalScreenOrder, Terminals } from "../own.ts";
+import { Terminals } from "../own.ts";
 import { useSessionWhere } from "../session-location.ts";
 import { TerminalsCommands } from "../side-commands.tsx";
-import terminalsWeb from "../web.tsx";
-import { machineRow, machinesStandIn } from "./machines-stand-in.ts";
-
-const pi = ids.workspace("pi");
-const session = ids.workspace("session");
-const agent = ids.thing("agent", AgentKind);
-const where = { machine: "slayer", folder: "/home/a/pi" } as never;
-const opened = "t9" as TerminalId;
+import { terminalsPage } from "./terminals-page.tsx";
 
 /** What the pane was asked to show: `undefined` for the pane where it was. */
-const shown: (TerminalId | undefined)[] = [];
-
-/** The session's terminals: none listed; `open` answers `t9` (the case's `answers`). */
-const TERMINALS: StandIn = {
-	serve: (host, calls) => {
-		const rows = standInRows("terminals", ordered(TerminalRow, { key: ["terminal"], order: ["number"] }), []);
-		const screens = standInRows("screens", TerminalScreenOrder, []);
-		rows.serve(host);
-		screens.serve(host);
-		host.serve(
-			Terminals,
-			(params, _principal, _admitted, self) => ({
-				terminals: rows.list(self, "terminals").value as never,
-				screens: screens.list(self, "screens").value as never,
-				open: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "open", args }, ctx),
-				attach: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "attach", args }, ctx),
-				close: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "close", args }, ctx),
-				rename: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "rename", args }, ctx),
-				resize: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "resize", args }, ctx),
-				theme: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "theme", args }, ctx),
-			}),
-			{ admit: () => constant(allow({})) },
-		);
-	},
-};
+let shown: (TerminalId | undefined)[] = [];
+beforeEach(() => {
+	shown = [];
+});
 
 /**
  * The view: a button to put the focus inside, where the session works and whether its machines are in (a case waits
  * for them), the pane's commands.
  */
-function View() {
-	const known = useSessionWhere(sessionOf(session));
-	const machines = useMachines(sessionOf(session));
+function View({ session }: { readonly session: SessionId }) {
+	const known = useSessionWhere(session);
+	const machines = useMachines(session);
 	return (
 		<CommandScope>
 			<button data-in="" type="button" />
@@ -77,59 +44,20 @@ function View() {
 			<TerminalsCommands
 				conversation={ids.conversation("1")}
 				open={(terminal) => void shown.push(terminal)}
-				session={sessionOf(session)}
+				session={session}
 			/>
 		</CommandScope>
 	);
 }
 
-/**
- * The page: the session's agent thing at `location` (`null`: nowhere), its terminals served, the person's access to the
- * session's machine `access`.
- */
-function openedPage(location: unknown, access: MachineAccess = "use"): Promise<PageStandIns> {
-	return pageStandIns(
-		{
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [
-					{
-						workspace: session,
-						kind: SessionWorkspace.name,
-						name: "Session",
-						things: [{ thing: agent, kind: AgentKind.name, name: "Agents", ticks: ["read"] }],
-					},
-				],
-			},
-			builtIns: ["commands", "things", "transcript", "environments", "preferences"],
-			facets: [{ name: "terminals", facet: terminalsWeb }],
-			serve: [
-				piKeysStandIn(),
-				TERMINALS,
-				machinesStandIn([machineRow("slayer" as MachineId, "slayer", access)]).standIn,
-				standIn(AgentKind, ({ answer }) => ({
-					conversations: constant(null) as never,
-					subagents: constant(null) as never,
-					archivedSubagents: constant(null) as never,
-					settings: constant(null) as never,
-					model: constant(null),
-					location: constant(location as never),
-					main: constant(ids.conversation("1")),
-					setModel: (args, ctx) => answer("setModel", args, ctx),
-					moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-					setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-					setMain: (args, ctx) => answer("setMain", args, ctx),
-					addAgent: (args, ctx) => answer("addAgent", args, ctx),
-					setTools: (args, ctx) => answer("setTools", args, ctx),
-					archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-				})),
-			],
-			answers: ({ method }) => (method === "open" ? { terminal: opened } : undefined),
-		},
-		context,
-	);
+/** The view's page, dark, the person's access to the session's machine `access`, with the commands' menu. */
+async function openedPage(access: "use" | "read" = "use") {
+	const world = await terminalsPage({
+		access,
+		colorScheme: "dark",
+		builtIns: ["commands", "things", "transcript", "environments", "preferences", "mentions", "terminals"],
+	});
+	return world;
 }
 
 /** Puts the focus in the view, once where the session works is `kind`. */
@@ -139,65 +67,53 @@ async function focusAt(kind: string): Promise<void> {
 }
 
 /** Puts the focus in the view, once where the session works is `kind`, and runs `title` from the menu. */
-async function run(page: PageStandIns, kind: string, title: string): Promise<void> {
+async function run(page: ComponentPage, kind: string, title: string): Promise<void> {
 	await focusAt(kind);
 	await openMenu(page, title);
 	await pickRow(page, title);
 }
 
 /** The calls of `Terminals.open`, each its arguments. */
-function opens(page: PageStandIns): readonly unknown[] {
-	return page.log.calls.flatMap((call) =>
-		call.contract === Terminals.name && call.method === "open" ? [call.args] : [],
+function opens(page: ComponentPage): readonly unknown[] {
+	return page.calls.log.flatMap((call) =>
+		call.contract === Terminals.name && call.method === "open" ? [call.args[0]] : [],
 	);
 }
 
 describe("the terminals' commands", () => {
-	let page: PageStandIns | undefined;
-
-	beforeEach(() => {
-		Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
-	});
-
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		shown.length = 0;
-		try {
-			assert.deepEqual(done?.errors, []);
-		} finally {
-			await done?.close(context);
-		}
-	});
+	onPlatform("Win32");
 
 	it("opens the Terminals pane", async () => {
-		page = await openedPage(where);
-		page.render(<View />);
+		const { page, session } = await openedPage();
+		page.render(<View session={session} />);
 		await run(page, "somewhere", "Open terminal");
 		await waitFor(() => assert.deepEqual(shown, [undefined]));
 	});
 
 	it("opens a new terminal where the session works and shows it", async () => {
-		page = await openedPage(where);
-		page.render(<View />);
+		const { page, session, where } = await openedPage();
+		page.render(<View session={session} />);
 		await run(page, "somewhere", "New terminal");
-		await waitFor(() => assert.deepEqual(shown, [opened]));
+		await waitFor(() => assert.equal(shown.length, 1));
+		assert.ok(shown[0] !== undefined, "the terminal opened");
 		assert.deepEqual(opens(page), [{ at: where, size: { cols: 80, rows: 24 }, scheme: "dark" }]);
 	});
 
 	it("opens a new terminal from its key", async () => {
-		page = await openedPage(where);
-		page.render(<View />);
+		const { page, session } = await openedPage();
+		page.render(<View session={session} />);
 		await focusAt("somewhere");
 		await waitFor(async () => {
-			if (shown.length === 0) await page!.user.keyboard("{Control>}{Shift>}t{/Shift}{/Control}");
-			assert.deepEqual(shown, [opened]);
+			if (opens(page).length === 0) await page.user.keyboard("{Control>}{Shift>}t{/Shift}{/Control}");
+			assert.equal(opens(page).length, 1);
 		});
+		await waitFor(() => assert.equal(shown.length, 1));
+		assert.ok(shown[0] !== undefined, "the terminal opened");
 	});
 
 	it("offers no New terminal to a person who may only watch on the session's machine", async () => {
-		page = await openedPage(where, "read");
-		page.render(<View />);
+		const { page, session } = await openedPage("read");
+		page.render(<View session={session} />);
 		await waitFor(() => assert.equal(document.querySelector("[data-machines]")?.textContent, "ready"));
 		await focusAt("somewhere");
 		await openMenu(page, "Open terminal");
@@ -205,8 +121,11 @@ describe("the terminals' commands", () => {
 	});
 
 	it("offers no New terminal where the session works nowhere", async () => {
-		page = await openedPage(null);
-		page.render(<View />);
+		const { page, session } = await openedPage();
+		const places = await page.things.placesIn(session);
+		const thing = places.map((place) => idOf(AgentKind, place)).find((id) => id !== undefined)!;
+		await ownerCalls(AgentKind.name, { workspace: session, thing }, "moveLocation", { location: null });
+		page.render(<View session={session} />);
 		await focusAt("nowhere");
 		await openMenu(page, "Open terminal");
 		assert.ok(!rows().includes("New terminal"), rows().join(", "));

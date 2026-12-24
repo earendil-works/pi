@@ -1,4 +1,4 @@
-// Command scopes and handlers on page stand-ins (`src/api/v1/web/command-scope.ts`, `scope-walk.ts`,
+// Command scopes and handlers in a page (`src/api/v1/web/command-scope.ts`, `scope-walk.ts`,
 // `overlay-wrappers.ts`, `popup.ts`): a handler mounted is one entry in its nearest scope, gone at its unmount (the
 // scope's map empties, and a handler held from before runs nothing), and a re-render, its function new each time,
 // registers nothing again while the latest function runs; a scope unmounted is collected (the `WeakMap` by element
@@ -14,12 +14,11 @@
 // remembered focus beneath the caller's own overlay; and the page-level switch, off while any switch is mounted. The
 // built-ins' scopes: `PaneLayout`'s panes (`plugins/layout/test/pane-scopes.test.tsx`), `SheetFrame`'s and the small
 // sheets' (`plugins/things/test/sheet-frame.test.tsx`), a title bar item's
-// (`plugins/chrome/test/title-bar-items.stand-ins.test.tsx`).
+// (`plugins/chrome/test/title-bar-items.component.test.tsx`).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	type Command,
 	CommandScope,
@@ -41,20 +40,15 @@ import {
 	useKeyedCommandScopes,
 	useMainCommandScope,
 } from "@earendil-works/pi-roam/v1/web/kit";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { waitFor } from "@testing-library/dom";
 import { type ReactNode, useLayoutEffect, useState } from "react";
 import { scopesOf } from "../src/api/v1/web/scope-walk.ts";
 import { Save } from "./plugins/commands-probe/commands.ts";
-import { collected } from "./until.ts";
+import { collected } from "./world-page.tsx";
 
-let page: PageStandIns | undefined;
+let page: ComponentPage;
 
-afterEach(async () => {
-	const errors = page?.errors ?? [];
-	await page?.close(context);
-	page = undefined;
-	assert.deepEqual(errors, [], "the page reported nothing");
-});
+afterEach(() => assert.deepEqual(page.errors, [], "the page reported nothing"));
 
 /** The commands handled on the walk from `selector`'s element, each `<command> @ <scope>`. */
 function handledFrom(selector: string): readonly string[] {
@@ -106,13 +100,13 @@ function drawn(selector: string): Promise<HTMLElement> {
 
 /** Re-renders the `Handling` component (its function new) until it shows `count`. */
 async function bump(count: number): Promise<void> {
-	await page!.user.click(document.querySelector("[data-handling]")!);
+	await page.user.click(document.querySelector("[data-handling]")!);
 	await waitFor(() => assert.equal(document.querySelector("[data-handling]")?.textContent, String(count)));
 }
 
 describe("registration", () => {
 	it("is one entry in the nearest scope while mounted, none after; a re-render registers nothing again", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		const runs = { count: 0 };
 		function Shown({ on }: { readonly on: boolean }) {
 			return (
@@ -145,7 +139,7 @@ describe("registration", () => {
 	});
 
 	it("registers nothing for an undefined handler", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Maybe() {
 			useCommand(Save, undefined);
 			return <i data-maybe />;
@@ -156,7 +150,7 @@ describe("registration", () => {
 	});
 
 	it("lets an unmounted scope and its element go", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		const runs = { count: 0 };
 		page.render(
 			<NamedCommandScope name="gone">
@@ -168,13 +162,13 @@ describe("registration", () => {
 		const refs = weaklyHeld("[data-gone]");
 		page.render(null);
 		await waitFor(() => assert.ok(document.querySelector("[data-gone]") === null, "unmounted"));
-		assert.ok(await collected(refs), "the scope and its element are collected");
+		assert.ok(await collected(page, refs), "the scope and its element are collected");
 	});
 });
 
 describe("the scopes made", () => {
 	it("walks a part, the main scope and the page-level one; a modal scope's parent is the page-level one", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function PageLevel() {
 			useCommand(Open, () => undefined);
 			return null;
@@ -210,7 +204,7 @@ describe("the scopes made", () => {
 	});
 
 	it("starts a press with nothing focused at the main scope's innermost default child: the host's focused pane's view", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		const ran: string[] = [];
 		page.render(
 			<Main>
@@ -252,7 +246,7 @@ describe("the scopes made", () => {
 	});
 
 	it("starts a press focused on a scope's own element (a pane's body) at its view; one on a control in it at its scope", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		page.render(
 			<Main>
 				<TwoPanes focused="right" ran={[]} />
@@ -273,7 +267,7 @@ describe("the scopes made", () => {
 	});
 
 	it("marks content a portal draws with the scope it is declared in", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Declaring() {
 			useCommand(Save, () => undefined);
 			return createPortal(
@@ -294,7 +288,7 @@ describe("the scopes made", () => {
 	});
 
 	it("keeps the keyed scopes and their answer while the names stay, derived in render without filling a map", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		const seen: { answer: (key: string) => unknown; left: unknown }[] = [];
 		function Keyed({ keys }: { readonly keys: readonly string[] }) {
 			const scopeOf = useKeyedCommandScopes("pane", keys);
@@ -318,7 +312,7 @@ describe("the scopes made", () => {
 	});
 
 	it("gives one keyed scope to two places of a part", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		const ran: string[] = [];
 		function Part({ name }: { readonly name: string }) {
 			useCommand(Save, () => {
@@ -357,7 +351,7 @@ describe("the scopes made", () => {
 
 describe("overlays", () => {
 	it("counts a popup open as one overlay, with its wrapper's popup as its scope; a bare popup's without one", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Popups() {
 			const bare = usePopup();
 			return (
@@ -392,7 +386,7 @@ describe("overlays", () => {
 	});
 
 	it("draws the Menu and ContextMenu wrappers' popups as modal scopes", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Menus() {
 			return (
 				<>
@@ -428,20 +422,24 @@ describe("overlays", () => {
 		assert.equal(scopesOf(window).overlays.length, 1);
 		await page.user.keyboard("{Escape}");
 		await waitFor(() => assert.equal(scopesOf(window).overlays.length, 0, "closed"));
-		fireEvent.contextMenu(document.querySelector("[data-the-context-menu]")!);
+		await page.user.click(document.querySelector("[data-the-context-menu]")!, "right");
 		await waitFor(() => assert.ok(document.querySelector("[data-context-popup]") !== null, "the context menu drawn"));
 		assert.equal(scopesOf(window).overlays.length, 1);
 		assert.equal(document.querySelector("[data-context-popup]")?.getAttribute("data-command-scope"), "overlay");
 	});
 
 	it("follows the caller's popup state: open and closed by it, its overlay with it", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
+		let close = () => {};
 		function Controlled() {
 			const popup = usePopup();
+			useLayoutEffect(() => {
+				close = () => popup.onOpenChange(false);
+			});
 			return (
 				<>
-					<button type="button" data-toggle onClick={() => popup.onOpenChange(!popup.open)}>
-						toggle
+					<button type="button" data-toggle onClick={() => popup.onOpenChange(true)}>
+						open
 					</button>
 					<Popover.Root popup={popup}>
 						<Popover.Portal>
@@ -460,12 +458,13 @@ describe("overlays", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-in-sheet]") !== null, "opened by the caller"));
 		assert.equal(scopesOf(window).overlays.length, 1);
 		assert.equal(scopesOf(window).overlays[0]?.scope?.kind, "overlay");
-		await page.user.click(document.querySelector("[data-toggle]")!);
+		// By itself: a press on the button is outside the popup, which closes it first.
+		close();
 		await waitFor(() => assert.equal(scopesOf(window).overlays.length, 0, "closed by the caller, its overlay gone"));
 	});
 
 	it("leaves no overlay when a popup's root stops rendering while open", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Folding({ shown }: { readonly shown: boolean }) {
 			const popup = usePopup();
 			return (
@@ -497,7 +496,7 @@ describe("overlays", () => {
 	});
 
 	it("keeps a modal scope under a popup's root but outside its popup an overlay of its own", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Beside() {
 			const popup = usePopup();
 			return (
@@ -534,7 +533,7 @@ describe("overlays", () => {
 	});
 
 	it("keeps nested modal scopes mounted together in nesting order: the inner one is the topmost", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Inner() {
 			useCommand(Save, () => undefined);
 			return <i data-inner />;
@@ -556,7 +555,7 @@ describe("overlays", () => {
 
 describe("watching the commands", () => {
 	it("changes its version once a turn handlers mount, never for a re-render", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		const versions: number[] = [];
 		function Watching({ handlers, bump }: { readonly handlers: number; readonly bump: number }) {
 			versions.push(useCommandsVersion());
@@ -582,7 +581,7 @@ describe("watching the commands", () => {
 	});
 
 	it("lists from a remembered focus as if the caller's own overlay were closed (`beneath`)", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function InView() {
 			useCommand(Save, () => undefined);
 			return (
@@ -615,7 +614,7 @@ describe("watching the commands", () => {
 
 describe("the page-level switch", () => {
 	it("is off while any component switching it off is mounted", async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 		function Switches({ count }: { readonly count: number }): ReactNode {
 			return SWITCHES.slice(0, count).map((key) => <Off key={key} />);
 		}

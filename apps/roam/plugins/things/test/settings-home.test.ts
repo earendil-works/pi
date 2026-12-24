@@ -1,5 +1,5 @@
 // "Edit where it lives ›" on a thing from above's Settings face (`thing-settings.tsx`, target §18 `Settings`) in a
-// browser on the real store, at the desktop's width (the phone's on page stand-ins): shown where the reader may see the thing at its
+// browser on the real store, at the desktop's width (the phone's in a component test): shown where the reader may see the thing at its
 // place, it opens the thing's Settings face there in one push, and Back returns to the face it left (the probe page has
 // no page decision: the open pushes the arrival address, which a page with the chrome replaces with the full one); a
 // reader who may not see the thing's place (an Editor of Team only: Pi is inert to her) isn't offered it. In an app
@@ -16,7 +16,7 @@ import { inPi } from "./share-page.ts";
 /** The link. */
 const LINK = "[data-things-where-it-lives]";
 
-// The desktop's runs; the phone's are on page stand-ins (`settings-home.stand-ins.test.tsx`, ERNDL-1768).
+// The desktop's runs; the phone's are in a component test (`settings-home.component.test.tsx`, ERNDL-1768).
 for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 	describe(`Edit where it lives (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("opens a thing from above's Settings face where it lives in one push; Back returns", async () => {

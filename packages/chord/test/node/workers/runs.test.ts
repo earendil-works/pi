@@ -7,8 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { createPlugins, type PluginScript } from "../../../src/node/plugins/index.ts";
-import type { Runs } from "../../../src/node/workers/control.ts";
-import { runsAll, sameStart, startSetOf } from "../../../src/node/workers/runs.ts";
+import { type Runs, runsAll, sameStart, startSetOf } from "../../../src/node/workers/runs.ts";
 import { tempRoot, writePlugin } from "../plugins/support.ts";
 
 const KINDS = { worker: { platform: "node", hostPackages: ["@earendil-works/chord"] } } as const;

@@ -233,6 +233,10 @@ const herePart = (w: CodingWorld) =>
 const standIn = (w: CodingWorld) =>
 	w.page.browser.evaluate<boolean>(`document.querySelector("[data-coding-here-share]") !== null`);
 
+/** Presence and access arrive separately. Wait for both counts before reading the combined label. */
+const counts = (here: number, granted: number) =>
+	`document.querySelector('[data-coding-here="${here}"][data-coding-here-granted="${granted}"]') !== null`;
+
 /** The chip's label. */
 const label = (w: CodingWorld) =>
 	w.page.browser.evaluate<string>(`document.querySelector("[data-coding-here]").getAttribute("aria-label")`);
@@ -332,7 +336,7 @@ for (const { name, viewport } of LOOKS) {
 				await w.store((store, ctx) =>
 					store.unsetRole({ workspace: w.deployFix, party: { kind: "person", person: kim.person } }, ctx),
 				);
-				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "0"`);
+				await browser.wait(counts(0, 2));
 				assert.equal(await label(w), "Shared with 2 people or groups");
 				assert.deepEqual(browser.errors, []);
 			} finally {
@@ -506,7 +510,7 @@ for (const { name, viewport } of LOOKS) {
 				await browser.settled("[data-coding-session]");
 				assert.equal(await shown(w), null, "alone without Share: nothing");
 				leos = await tab(w, await guest(w, "Leo"), w.deployFix);
-				await browser.wait(`document.querySelector("[data-coding-here]")?.dataset.codingHere === "1"`);
+				await browser.wait(counts(1, 1));
 				assert.equal(await label(w), "Leo is here · Shared with 1 person or group");
 				assert.equal(
 					await browser.evaluate<boolean>(`document.querySelector("[data-composer]") === null`),
@@ -556,9 +560,7 @@ for (const { name, viewport } of LOOKS) {
 					for (const step of steps) {
 						crowds.push(await crowd(w, step.joining, joined));
 						joined += step.joining;
-						await browser.wait(
-							`document.querySelector("[data-coding-here]")?.dataset.codingHere === "${step.others}"`,
-						);
+						await browser.wait(counts(step.others, step.others));
 						assert.equal(await label(w), step.named);
 						assert.equal(await herePart(w), step.shown);
 						await browser.wait(COMPOSER);

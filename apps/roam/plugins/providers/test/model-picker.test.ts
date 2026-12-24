@@ -11,7 +11,7 @@
 // the no-models line; a value no longer offered marked, also with no models at all (plain text then); `returnFocus`
 // taking the focus after a pick and after Escape, at once (a key typed as the popover closes lands there); in a make
 // form Escape and Enter stay in the picker. The states' words, the groups, the ranked search, the levels, a reselect,
-// the controls' ids and the make form's keys are `model-picker.test.tsx`'s too (ERNDL-1768): here each case runs at
+// the controls' ids and the make form's keys are `model-picker.component.test.tsx`'s too (ERNDL-1768): here each case runs at
 // the widths and schemes its browser-only step needs. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -223,7 +223,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 		const phone = look.viewport === PHONE;
 		const name = `${phone ? "phone" : "desktop"}, ${look.colorScheme}`;
 
-		// The skeletons' colours and focus, in both schemes, on a desktop: the states' words are `model-picker.test.tsx`'s.
+		// The skeletons' colours and focus, in both schemes, on a desktop: the states' words are `model-picker.component.test.tsx`'s.
 		if (!phone)
 			it(`shows each state: read-only as text, loading, no models, a choice not offered (${name})`, async () => {
 				const page = await pickerPage(look);
@@ -302,7 +302,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 			});
 
 		// At both widths: a click focuses the search, a tap doesn't, the check seen on the chosen row only; the groups,
-		// the search, the levels and a reselect are `model-picker.test.tsx`'s.
+		// the search, the levels and a reselect are `model-picker.component.test.tsx`'s.
 		if (look.colorScheme === "light")
 			it(`picks a model and a level: the search's focus, the check seen (${name})`, async () => {
 				const page = await pickerPage(look);
@@ -373,7 +373,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-		// One run: Chromium's accessible names (the ids are `model-picker.test.tsx`'s too).
+		// One run: Chromium's accessible names (the ids are `model-picker.component.test.tsx`'s too).
 		if (look === LOOKS[0])
 			// ERNDL-1545 round 1, Astra must 1: in a form both triggers took the field's id and its label "Model".
 			it(`the picker names its own controls, with ids of their own (${name})`, async () => {
@@ -426,7 +426,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-		// One run: the native Enter of a form (Escape's layering is `model-picker.test.tsx`'s too).
+		// One run: the native Enter of a form (Escape's layering is `model-picker.component.test.tsx`'s too).
 		if (look === LOOKS[0])
 			// ERNDL-1545 round 1, Astra's nested probe: the picker's keys stay in the picker inside a make form.
 			it(`in a make form, Escape dismisses only the list and Enter picks without submitting (${name})`, async () => {

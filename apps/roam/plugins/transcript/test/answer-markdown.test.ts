@@ -1,7 +1,7 @@
 // An answer's Markdown (`answer-markdown.tsx`) in a browser, both looks: a wide table's words kept whole (a path wraps at
 // `/` or `-` only) as it scrolls under its fade, and the answer's Copy giving its text as written, chips as their words;
 // on a desktop, a code block scrolled sideways while the answer is written keeps its scroll as the answer finishes (its
-// colors arriving then). On page stand-ins (`answer-markdown.stand-ins.test.tsx`): the paths read in every part holding
+// colors arriving then). In component tests (`answer-markdown.component.test.tsx`): the paths read in every part holding
 // text, a label read past the name the Markdown reads, a `file://` link as its path's chip (ERNDL-1768), GitHub's HTML,
 // no picture loading, the answer's elements kept as it finishes.
 

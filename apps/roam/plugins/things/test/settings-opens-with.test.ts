@@ -1,7 +1,7 @@
 // Opens with on a workspace's Settings face (`opens-with-choice.tsx`, a pick; target §18, §21) in a browser, on the
 // real store: it lists the kind's views, those offered on its kind, the all-workspace views and the listed apps, a
 // choice set on the workspace itself; its Default reads the app the page host would pick ("Inherited: Nested" under a
-// nearer place opening with it); read only without Rename on page stand-ins (`settings-manage.stand-ins.test.tsx`,
+// nearer place opening with it); read only without Rename in a component test (`settings-manage.component.test.tsx`,
 // ERNDL-1768). An app an inert row's Opens with names, drawing for a guest
 // below it: `settings-opens-inert.test.ts` (a file of its own, within the mutation check's limit per file). Skipped
 // without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.

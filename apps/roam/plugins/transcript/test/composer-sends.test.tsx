@@ -1,45 +1,33 @@
-// The composer's sends and stop (`composer.tsx`, its calls through `useAction`'s `overlap`) on page stand-ins: a second
+// The composer's sends and stop (`composer.tsx`, its calls through `useAction`'s `overlap`) in a page: a second
 // message sent while the first one's send is still out goes at once, in order, nothing dropped and Send never held;
 // Stop goes while a send is out. The page's own sends in a browser: `composer.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { insertText, type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { MessageComposer } from "../composer.tsx";
 
-const pi = ids.workspace("pi");
-const anna = ids.person("anna");
-
-/** Where the composer is: a workspace, no session. */
-const WHERE = { workspace: pi };
+/** Where the composer is: Pi, no session. */
+let WHERE: { readonly workspace: WorkspaceId };
 
 /** The composer's field. */
 const field = () => document.querySelector<HTMLElement>("[data-message]")!;
 
 describe("the composer's sends", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
-		// jsdom has no animations; the composer's scroller asks for them.
-		Element.prototype.getAnimations = () => [];
-	});
-
-	afterEach(async () => {
-		await page.close(context);
+		page = await componentPage({ builtIns: [], as: "owner" });
+		WHERE = { workspace: page.pi };
 	});
 
 	/** Writes `text` into the field and presses Send. */
 	async function send(text: string): Promise<void> {
 		if (document.activeElement !== field()) await page.user.click(field());
-		insertText(field(), text);
+		await page.user.keyboard(text);
 		// Send is never held for a send that is out: only an empty field holds it.
 		const button = () => document.querySelector<HTMLButtonElement>("[data-composer-send]");
 		await waitFor(() => assert.equal(button()?.disabled, false));

@@ -10,7 +10,7 @@ import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
-import { type ProcessLock, processLock } from "@earendil-works/chord/workers/child";
+import { type ProcessLock, processLock } from "@earendil-works/chord/workers";
 import { outputOf, runProcess } from "./process.ts";
 
 /** A checkout's commit and its `apps/roam` directory. */

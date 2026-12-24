@@ -2,7 +2,7 @@
 // real server with the test carrier (`test/plugins/ports-carrier`): at a phone's width, the owner forwards a port of a
 // box machine in Pi's Settings, opens its row's sheet (its address with Open and Copy link, how it was opened), makes
 // it public (its public address shows) and closes it, a machine whose kind carries no forwards not shown; a session's
-// Settings lists only what its agents opened, read only. On page stand-ins (`forwards-settings.test.tsx`): the owner's
+// Settings lists only what its agents opened, read only. In component tests (`forwards-settings.test.tsx`): the owner's
 // run at a desktop's width, a machine that can't forward now saying why (the open sheet closed by Back), and an Admin
 // who is no owner reading the forwards with nothing to press. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

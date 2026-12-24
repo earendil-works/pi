@@ -1,4 +1,4 @@
-// A child of build-memo.test.ts (Astra, worker bases round 3): two web surfaces on the relative entry `./page.ts`, one
+// A child of build-memo.test.ts: two web surfaces on the relative entry `./page.ts`, one
 // without a memo and one with, asked to build in a directory `first`, the process moving to `second` (another
 // `page.ts`) in the same turn. The memo builds a relative entry every time, and starts that build in the turn it was
 // asked, so both read `first`'s page, as two surfaces without a memo do. Prints the page it expects and what each read.

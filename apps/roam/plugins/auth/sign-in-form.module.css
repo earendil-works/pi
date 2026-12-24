@@ -186,6 +186,40 @@
 	overflow-wrap: anywhere;
 }
 
+/* The address a step opens, under its words: muted, for typing on another device, so it can be selected and copied
+ * as it shows (the link's own address may have the code filled in). */
+.address {
+	display: block;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* A device code's QR code, under its steps where a row's words start, its line beside it or, in a narrow column,
+ * under it. */
+.scan {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-medium);
+	padding-block: var(--semantic-dimension-space-padding-small);
+	padding-inline: calc(
+			var(--semantic-dimension-space-padding-small) +
+			var(--semantic-dimension-size-icon) +
+			var(--semantic-dimension-space-gap-medium)
+		)
+		var(--semantic-dimension-space-padding-small);
+	list-style: none;
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+}
+
+.scanText {
+	flex: 1 1 10rem;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
 /* A failure's detail under its line: the flow's own words, muted, wrapping (an address or a server's answer). */
 .detail {
 	margin: 0;

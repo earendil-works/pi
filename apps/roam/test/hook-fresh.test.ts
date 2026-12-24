@@ -7,9 +7,11 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import type { ThingId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/pi-roam/v1";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { BROWSER_SKIP, ids } from "@earendil-works/pi-roam/v1/testing";
 import { closeChecked, type HooksWorld, hooksWorld } from "./hooks-world.ts";
+import { Flag } from "./plugins/hooks-probe/contract.ts";
 
 describe("a page hook's next answer", { skip: BROWSER_SKIP }, () => {
 	let w: HooksWorld;
@@ -90,11 +92,20 @@ describe("a page hook's next answer", { skip: BROWSER_SKIP }, () => {
 
 	// Astra, round 1: a preference written by its holder comes back to it, each way.
 	it("a preference written reaches its holder, each way", async () => {
+		// Before the hold connects, the hook shows its default (false) but cannot write yet.
+		await w.page.server.host.root(
+			async (ctx) => {
+				const flag = await ctx.get(MyPreferences, { key: Flag.name });
+				await flag.set({ version: Flag.version, value: true }, ctx);
+			},
+			context,
+			{ principal: w.page.as },
+		);
 		await w.probe("fresh", { w: w.team, t: bell });
-		await w.shows(`[data-fresh][data-flag="false"]`);
-		await w.page.browser.click("[data-fresh-flag]");
 		await w.shows(`[data-fresh][data-flag="true"]`);
 		await w.page.browser.click("[data-fresh-flag]");
 		await w.shows(`[data-fresh][data-flag="false"]`);
+		await w.page.browser.click("[data-fresh-flag]");
+		await w.shows(`[data-fresh][data-flag="true"]`);
 	});
 });

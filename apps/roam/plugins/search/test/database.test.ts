@@ -105,6 +105,92 @@ describe("search index", () => {
 		assert.deepEqual(db.matches({ ...PAGE, query: "auth OR unseen" }), []);
 	});
 
+	function indexTexts(session: Batch["session"], texts: string[]): void {
+		const start = db.bookmark(session, MAIN)!;
+		db.index({
+			session,
+			conversation: MAIN,
+			generation: start.generation,
+			after: start.through,
+			through: ids.entry(texts.length),
+			messages: texts.map((text, at) => ({ ...MESSAGE, entry: ids.entry(at + 1), text })),
+		});
+	}
+
+	// https://github.com/earendil-works/pi/issues/13595
+	it("finds Chinese, Japanese and Korean words inside a sentence and leaves no trace of the split in the excerpt", () => {
+		const compaction = "帮我看看上下文压缩为什么失败了";
+		const database = "数据库换成PostgreSQL，原因是并发写入更稳定";
+		const button = "ユーザーIDとボタンの色を直して";
+		const korean = "로그인 버튼을 파란색으로";
+		indexTexts(SESSION, [compaction, database, button, korean]);
+		const found = (query: string) => db.matches({ ...PAGE, query }).map(({ snippet }) => snippet);
+		assert.deepEqual(found("压缩"), [compaction]);
+		assert.deepEqual(found("并发写入"), [database]);
+		assert.deepEqual(found("PostgreSQL"), [database]);
+		assert.deepEqual(found("ボタン"), [button]);
+		assert.deepEqual(found("ユーザー"), [button]);
+		assert.deepEqual(found("ID"), [button]);
+		assert.deepEqual(found("버튼"), [korean]);
+		assert.deepEqual(found("失败 压缩"), [compaction], "terms may come in any order");
+		assert.deepEqual(found("缩压"), [], "a term's characters must stand together, in order");
+		assert.deepEqual(
+			db
+				.history({ session: SESSION, conversation: MAIN, query: "写入", limit: 20 })
+				.hits.map(({ entry, snippet }) => [entry, snippet]),
+			[[2, database]],
+		);
+	});
+
+	it("excludes CJK words split by punctuation or whitespace before ranking and limiting", () => {
+		const exact = "帮我看看上下文压缩为什么失败了";
+		const separated = [
+			"文件已经解压，缩略图也生成了",
+			"解压。缩小图片",
+			"解压\n缩小图片",
+			"解压 缩小图片",
+			"解压\u200b缩小图片",
+		];
+		indexTexts(SESSION, [exact, ...separated]);
+		indexTexts(OTHER, separated);
+
+		const query = "压缩";
+		assert.deepEqual(db.matchingSessions(query), [SESSION]);
+		const hits = db.matches({ ...PAGE, query });
+		assert.deepEqual(
+			hits.map((hit) => hit.snippet),
+			[exact],
+		);
+		assert.deepEqual(db.visibleMatches({ query, sessions: [SESSION], limit: 1 }), hits);
+		for (const term of [query, '"压缩"', "压缩*"]) {
+			const result = db.history({ session: SESSION, conversation: MAIN, query: term, limit: 1 });
+			assert.deepEqual(
+				result.hits.map((hit) => hit.snippet),
+				[exact],
+			);
+			assert.equal(result.more, false);
+		}
+		// Separate terms can still occur anywhere, including on either side of a break.
+		assert.equal(db.matches({ ...PAGE, query: "压 缩" }).length, 1 + 2 * separated.length);
+		const phrase = db.history({ session: SESSION, conversation: MAIN, query: '"压 缩"', limit: 20 });
+		assert.deepEqual(phrase.hits.map((hit) => hit.snippet).sort(), separated.toSorted());
+		assert.deepEqual(db.matches({ ...PAGE, query: "gap" }), []);
+	});
+
+	it("keeps a character's own marks from ending a CJK word", () => {
+		const kana = "がくせい".normalize("NFD");
+		const variant = "葛\u{e0100}城市";
+		const heart = "解压❤️缩小";
+		const accent = "cafe\u0301压缩";
+		indexTexts(SESSION, [kana, variant, heart, accent]);
+		const found = (query: string) => db.matches({ ...PAGE, query }).map(({ snippet }) => snippet);
+		assert.deepEqual(found("くせ"), [kana]);
+		assert.deepEqual(found("がく".normalize("NFD")), [kana]);
+		assert.deepEqual(found("葛城"), [variant]);
+		assert.deepEqual(found("压缩"), [accent]);
+		assert.deepEqual(found("cafe"), [accent]);
+	});
+
 	it("treats a NUL in a query as a term separator", () => {
 		const start = db.bookmark(SESSION, MAIN);
 		assert.ok(start);
@@ -279,6 +365,54 @@ describe("search index", () => {
 		assert.deepEqual(db.history({ ...args, query: "...", limit: 20 }), { hits: [], more: false, indexedThrough: 50 });
 	});
 
+	for (const phase of ["startup", "running"] as const) {
+		it(`splits the text of a format 1 index opened at ${phase}, keeping its messages, cursors and deletions`, () => {
+			db.close();
+			rmSync(path);
+			const chinese = "张三的分数从 100 改成 95";
+			const separated = "十分，数一数";
+			const latin = "Set MAX_USERS\0 to 95";
+			{
+				using old = new DatabaseSync(path);
+				old.exec(FORMAT_1);
+				const insert = old.prepare(
+					"INSERT INTO messages (session, conversation, entry, role, messageAt, text) VALUES (?, ?, ?, 'user', 100, ?)",
+				);
+				for (const [at, text] of [chinese, separated, latin].entries()) insert.run(SESSION, MAIN, at + 1, text);
+				old.prepare("INSERT INTO cursors VALUES (?, ?, 7)").run(SESSION, MAIN);
+				old.prepare("INSERT INTO deleted_sessions VALUES (?)").run(OTHER);
+			}
+			const found = (query: string) =>
+				db.matches({ ...PAGE, query }).map(({ entry, snippet }) => [entry, snippet] as const);
+			// The second open finds the current format and must not split the text again.
+			for (const _ of ["upgrade", "reopen"]) {
+				db = new SearchDatabase(path, phase);
+				assert.deepEqual(found("分数"), [[1, chinese]]);
+				assert.deepEqual(
+					found("MAX_USERS").map(([entry]) => entry),
+					[3],
+				);
+				assert.equal(db.bookmark(SESSION, MAIN)?.through, 7);
+				assert.equal(db.bookmark(OTHER, MAIN), null);
+				db.close();
+			}
+			{
+				using upgraded = new DatabaseSync(path);
+				// Fails unless the FTS index holds exactly the tokens of the stored text.
+				upgraded.exec("INSERT INTO message_search (message_search, rank) VALUES ('integrity-check', 1)");
+				assert.equal(upgraded.prepare("SELECT text FROM messages WHERE entry = 3").get()?.text, latin);
+			}
+			db = new SearchDatabase(path, phase);
+			const bookmark = db.bookmark(SESSION, MAIN)!;
+			const added = { ...MESSAGE, entry: ids.entry(8), text: "新的分数" };
+			const batch = { session: SESSION, conversation: MAIN, generation: bookmark.generation };
+			db.index({ ...batch, after: bookmark.through, through: added.entry, messages: [added] });
+			assert.deepEqual(new Set(found("分数").map(([entry]) => entry)), new Set([1, 8]));
+			db.remove(SESSION);
+			assert.deepEqual(found("分数"), []);
+		});
+	}
+
 	it("leaves an incompatible index unchanged when opened after startup", () => {
 		db.close();
 		{
@@ -290,3 +424,25 @@ describe("search index", () => {
 		assert.equal(unchanged.prepare("PRAGMA user_version").get()?.user_version, 0);
 	});
 });
+
+/** The schema as format 1 wrote it. Frozen: it stands for the indexes people have. */
+const FORMAT_1 = `
+	CREATE TABLE messages (
+		rowid INTEGER PRIMARY KEY, session TEXT NOT NULL, conversation TEXT NOT NULL, entry INTEGER NOT NULL,
+		role TEXT NOT NULL, messageAt INTEGER NOT NULL, text TEXT NOT NULL,
+		UNIQUE (session, entry)
+	) STRICT;
+	CREATE TABLE cursors (
+		session TEXT NOT NULL, conversation TEXT NOT NULL, through INTEGER NOT NULL,
+		PRIMARY KEY (session, conversation)
+	) STRICT;
+	CREATE TABLE deleted_sessions (session TEXT PRIMARY KEY) STRICT;
+	CREATE VIRTUAL TABLE message_search USING fts5(text, content='messages', content_rowid='rowid');
+	CREATE TRIGGER messages_insert AFTER INSERT ON messages BEGIN
+		INSERT INTO message_search (rowid, text) VALUES (new.rowid, new.text);
+	END;
+	CREATE TRIGGER messages_delete AFTER DELETE ON messages BEGIN
+		INSERT INTO message_search (message_search, rowid, text) VALUES ('delete', old.rowid, old.text);
+	END;
+	PRAGMA user_version = 1;
+`;

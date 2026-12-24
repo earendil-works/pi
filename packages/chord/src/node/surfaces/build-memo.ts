@@ -1,5 +1,5 @@
-// A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundle and
-// a worker kind's base kept for the life of the process, by their request, for absolute, normalized entries naming a
+// A build memo for a test harness (ERNDL-1586; decision "A build memo for test harnesses"): a surface's base bundles
+// kept for the life of the process, by their request, for absolute, normalized entries naming a
 // file whose real path lies under the directories the harness names (any other entry is built every time). Its
 // contract, not a check: those directories (a checkout) do not change while the process runs. Tests edit copies, never
 // the checkout. An edit made there during a run (a developer's) reaches the processes started after it, and fails, at
@@ -13,9 +13,8 @@
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve, sep } from "node:path";
 import { awaitWithContext, type Context } from "../../context/index.ts";
-import { type BaseInputs, contentHash } from "../plugins/base-inputs.ts";
+import { contentHash } from "../plugins/base-inputs.ts";
 import { within } from "../plugins/discover.ts";
-import type { WorkerBaseRequest, WorkerBundle } from "../workers/base.ts";
 import type { BaseBundle, BasePlatform } from "./bundle.ts";
 
 /**
@@ -35,16 +34,11 @@ export type BundleRequest = {
 	readonly resolution: { readonly conditions: readonly string[]; readonly tsconfig?: string };
 };
 
-/**
- * Base bundles and worker bases kept for the life of the process: a test harness's (`webSurface`'s and
- * `createWorkers`' `memo`).
- */
+/** Base bundles kept for the life of the process: a test harness's (`webSurface`'s `memo`). */
 export class BuildMemo {
 	readonly #under: readonly string[];
 	/** Each surface request's kept base, or its build under way. */
-	readonly #bases = new Map<string, Kept<BaseBundle>>();
-	/** Each worker base request's kept bundle, or its build under way. */
-	readonly #workerBases = new Map<string, Kept<WorkerBundle>>();
+	readonly #bases = new Map<string, Kept>();
 
 	constructor(options: BuildMemoOptions) {
 		this.#under = options.under;
@@ -67,28 +61,14 @@ export class BuildMemo {
 	}
 
 	/**
-	 * The worker base kept for `request`, or `build()`'s, kept from then on, as `base` keeps a surface's: every
-	 * `createWorkers` of the process with that entry and those conditions forks from one bundle (each writing it into
-	 * its own directory). A request the memo does not keep (`#keeps`) is built every time.
-	 */
-	async workerBase(
-		request: WorkerBaseRequest,
-		build: () => Promise<WorkerBundle>,
-		context: Context,
-	): Promise<WorkerBundle> {
-		if (!this.#keeps(request.entry)) return build();
-		return kept(this.#workerBases, JSON.stringify([request.entry, request.conditions]), build, context);
-	}
-
-	/**
-	 * The inputs of the kept bases and worker bases (`node_modules` aside: packages change by an install, not an edit)
+	 * The inputs of the kept bases (`node_modules` aside: packages change by an install, not an edit)
 	 * whose bytes differ from what their build read, or that are gone: an edit the contract rules out, for the harness to
 	 * report when its process ends. A tripwire, not a validation: an edit restored meanwhile, a new file resolution would
 	 * now prefer, a `package.json`, tsconfig or link change and an install leave the recorded inputs as they were.
 	 * Synchronous, for an `exit` handler.
 	 */
 	changedInputs(): string[] {
-		return [...changedOf(this.#bases), ...changedOf(this.#workerBases)];
+		return changedOf(this.#bases);
 	}
 
 	/**
@@ -113,24 +93,21 @@ export class BuildMemo {
 	}
 }
 
-/** What a memo keeps: a surface's base bundle or a worker base, each with the files its build read. */
-type Built = { readonly inputs: BaseInputs };
-
-/** A request's kept build, or its build under way (`ended` once it settled, however). */
-type Kept<T extends Built> =
+/** A request's kept base, or its build under way (`ended` once it settled, however). */
+type Kept =
 	| { readonly kind: "building"; readonly ended: Promise<void> }
-	| { readonly kind: "built"; readonly result: T };
+	| { readonly kind: "built"; readonly result: BaseBundle };
 
 /**
  * The build kept in `builds` for `key`, or `build()`'s, kept from then on; waits no longer than `context` for a build
  * another caller started.
  */
-async function kept<T extends Built>(
-	builds: Map<string, Kept<T>>,
+async function kept(
+	builds: Map<string, Kept>,
 	key: string,
-	build: () => Promise<T>,
+	build: () => Promise<BaseBundle>,
 	context: Context,
-): Promise<T> {
+): Promise<BaseBundle> {
 	for (;;) {
 		const found = builds.get(key);
 		if (found?.kind === "built") return found.result;
@@ -141,11 +118,11 @@ async function kept<T extends Built>(
 }
 
 /** Builds `key`, its entry `building` meanwhile; keeps the result, or forgets the key when the build fails. */
-async function keptBuild<T extends Built>(
-	builds: Map<string, Kept<T>>,
+async function keptBuild(
+	builds: Map<string, Kept>,
 	key: string,
-	build: () => Promise<T>,
-): Promise<T> {
+	build: () => Promise<BaseBundle>,
+): Promise<BaseBundle> {
 	const ended = Promise.withResolvers<void>();
 	builds.set(key, { kind: "building", ended: ended.promise });
 	try {
@@ -161,7 +138,7 @@ async function keptBuild<T extends Built>(
 }
 
 /** The inputs of the kept builds whose bytes differ from what their build read, or that are gone. */
-function changedOf(builds: ReadonlyMap<string, Kept<Built>>): string[] {
+function changedOf(builds: ReadonlyMap<string, Kept>): string[] {
 	const changed: string[] = [];
 	for (const found of builds.values()) {
 		if (found.kind !== "built") continue;

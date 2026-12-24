@@ -4,7 +4,7 @@
 // hidden in the session opens for the owner from its home, where they read it (a hidden row is no way in), both at the
 // phone's width (400 px) and a desktop's (1300 px); a guest not let in on a document made in another session sees
 // "Showed something", "Not available" and no Open (one run, a desktop's). The card's rows live and settled, Things · N
-// and Settings' fixed parts on page stand-ins: `session-things.stand-ins.test.tsx` (ERNDL-1768).
+// and Settings' fixed parts: `session-things.component.test.tsx` (ERNDL-1768).
 // In the + menu only unopened things appear. Long names fit on one line at both widths.
 
 import assert from "node:assert/strict";

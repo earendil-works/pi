@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "fr",
 	messages: {
-		requestReviewRole: "Attribuer un rôle…",
 		requestRoleTitle: (role: string) => `Accès ${role} pour un agent`,
 		requestRoleBeneficiary: (asker: string) => `Bénéficiaire du rôle : ${asker}`,
 		requestRoleBeneficiaryHidden: "Bénéficiaire du rôle : agent (nom de session non disponible)",
-		requestGiveRole: "Attribuer le rôle",
 		requestRoleElectorate:
 			"Qui peut répondre : les administrateurs de l’espace de travail demandé (ou le propriétaire s’il n’y en a aucun).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {

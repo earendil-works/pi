@@ -12,6 +12,7 @@
 // ends the app bound; a move inside one app keeps `useLinks`' identity; a stale link inside one app is corrected once,
 // one history write, at the app's level and a hosted route's. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
+// roam-test: service worker (page changes applied mid-navigation)
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";

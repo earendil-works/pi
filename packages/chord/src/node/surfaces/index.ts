@@ -1,7 +1,7 @@
 // Chord v2's client surfaces, the server side (`@earendil-works/chord/surfaces`; slice 11 §1, §4): the web surface
 // (base bundle, plugin scripts, `WebScripts`, the page) and the terminal surface; the scan of a Node entry's base code
-// in the same base child (`nodeBaseInputs`, `editedSince`: the app kit's record of the server's own code); a test
-// harness's memo of base bundles and worker bases (`BuildMemo`); `applying`, a client host's reload as its client
+// in the same base child (`nodeBaseInputs`, `editedSince`: a server's record of its own code); a test
+// harness's memo of base bundles (`BuildMemo`); `applying`, a client host's reload as its client
 // performs it (for code that reloads a client host itself: Chord's and an app's tests).
 
 export { applying } from "../../surfaces/reloads.ts";

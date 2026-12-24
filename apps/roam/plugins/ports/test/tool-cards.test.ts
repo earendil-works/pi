@@ -3,7 +3,7 @@
 // writes a settled one (`test/plugins/transcript-answer`), at a phone's width: the script's open is a row of its own
 // after the script, its forward looked up as the reader (the session's agents' forward of that port): its name, Open
 // (its address), Copy link, and Copy public link while public; once the forward is closed the card shows it as closed,
-// its name and port with no links. The desktop's run, on page stand-ins: `tool-cards.stand-ins.test.tsx`. Skipped
+// its name and port with no links. The desktop's run, as component tests: `tool-cards.component.test.tsx`. Skipped
 // without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

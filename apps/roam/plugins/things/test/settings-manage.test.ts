@@ -1,7 +1,7 @@
 // A workspace's Settings face's place-wide parts (`workspace-settings.tsx`; target §20) in a browser, on the real
 // store: Delete behind its question, then the place above shows; Pi's This Pi for its owners alone, and no Move,
-// Archive or Delete at Pi. Each object the face reads held once (counted from the frames the page sends): on page
-// stand-ins (`settings-manage.stand-ins.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Archive or Delete at Pi. Each object the face reads held once (counted from the frames the page sends): in a component
+// test (`settings-manage.component.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

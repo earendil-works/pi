@@ -699,7 +699,7 @@ const member = (name: string) => ({ ...tool(name), callers: ["tools" as const] }
 
 describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 	/**
-	 * The subagent tools as the subagents plugin's part gives them, behind code mode: those every subagent keeps (send,
+	 * The subagent tools as the subagents plugin's part gives them, behind code mode: those a subagent keeps (send,
 	 * answer, list) and a main agent's one (spawn, `scope: "main"`) that never comes.
 	 */
 	const SUBAGENTS = defineExtension({
@@ -712,7 +712,7 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 			member("pi__subagents__tools__list"),
 		],
 	});
-	/** The subagent tools every subagent keeps, sorted. */
+	/** The subagent tools a subagent given any tool keeps, sorted. */
 	const SUBAGENT_TOOLS = ["pi__subagents__tools__answer", "pi__subagents__tools__list", "pi__subagents__tools__send"];
 	const SPAWN = "pi__subagents__tools__spawn";
 
@@ -807,7 +807,7 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		assert.ok((await t.enabled(ROOT_CONVERSATION_ID)).includes(SPAWN), "the main conversation: no filter");
 	});
 
-	it("enables what it names, a namespace's tools, send, answer and list with code mode always; null everything but the main conversation's own", async () => {
+	it("enables what it names, a namespace's tools, send, answer and list with code mode; an empty one nothing; null everything but the main conversation's own", async () => {
 		const t = await opened(settingsOf(null));
 		install(t);
 		await t.durable.root(context);
@@ -845,11 +845,8 @@ describe("a subagent's tools allowlist (`tool-allowlist.ts`)", () => {
 		assert.ok((await sections()).includes("codemode"), "and its section");
 		t.state.settings = own([]);
 		await t.settings.follow(context);
-		assert.deepEqual(
-			await t.enabled(sub),
-			["codemode", ...SUBAGENT_TOOLS],
-			"none: send, answer and list with code mode, never spawn",
-		);
+		assert.deepEqual(await t.enabled(sub), [], "none: nothing, no code mode, no messages");
+		assert.ok(!(await sections()).includes("codemode"), "nor its section");
 		t.state.settings = own(["pi__markdown_documents__document__read"]);
 		await t.settings.follow(context);
 		assert.deepEqual(

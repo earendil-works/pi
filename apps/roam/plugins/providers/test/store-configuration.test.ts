@@ -30,6 +30,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { fauxProvider, mergeHeaders } from "@earendil-works/pi-roam/v1/worker";
+import { alive, publishPid, startedPid } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import type { ConfigRevision, ProviderId } from "../contract.ts";
 import { serveBuiltInKind } from "../model-provider.ts";
@@ -362,6 +363,7 @@ describe("a sign-in", () => {
 			context,
 		);
 		const token = storedProvider(s.w, provider)?.token;
+		assert.ok(token, "the sign-in stored a token");
 		shell.held.set("TOKEN", "t1");
 		for (const value of ["$TOKEN", "$TOKEN-2", null]) {
 			await setHeaderValue(provider, "X-Token", value);
@@ -887,28 +889,17 @@ describe("a reload of the plugin while a key's command runs", () => {
 		const started = join(folder, "started");
 		await setKeyValue(
 			provider,
-			`!echo $$ > '${started}'; while ! test -f '${ready}'; do sleep 0.02; done; echo late`,
+			`!${publishPid(started)}; while ! test -f '${ready}'; do sleep 0.02; done; echo late`,
 		);
 		const pending = keyOf(provider).then(
 			() => "answered",
 			() => "ended",
 		);
-		await eventually(
-			() => readFile(started, "utf8").catch(() => ""),
-			(text) => text.trim() !== "",
-		);
-		const pid = Number(await readFile(started, "utf8"));
+		const pid = await startedPid(started);
 		await s.w.reload("pi.providers", context);
 		assert.equal(await pending, "ended");
 		await eventually(
-			async () => {
-				try {
-					process.kill(pid, 0);
-					return true;
-				} catch {
-					return false;
-				}
-			},
+			() => alive(pid),
 			(running) => !running,
 		);
 		store = await s.host.get(ModelProviderStore, {}, context);

@@ -8,6 +8,7 @@
 // tall workspace view: the main area's position back after the apply, its rows drawn in every frame. Each generation's
 // script carries a token in its scope held by a weak reference (`window.remountTokens`). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the page remounting at an update)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

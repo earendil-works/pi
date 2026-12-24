@@ -125,7 +125,7 @@ describe("validateMcpServerConfig", () => {
 });
 
 describe("extending validateMcpServerConfig", () => {
-	/** An application's own fields, like p2's `shared` and `runOn`, checked on the result. */
+	/** An application's own fields, `shared` and `runOn`, checked on the result. */
 	function validateAppConfig(name: string, raw: unknown): string {
 		const result = validateMcpServerConfig(name, raw);
 		if (result.kind === "invalid") return result.error;

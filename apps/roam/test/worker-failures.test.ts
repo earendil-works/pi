@@ -6,31 +6,24 @@
 // own server: each starts on other plugins.
 
 import assert from "node:assert/strict";
-import { cp, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type HostFailures, until } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, WorkerRunners } from "@earendil-works/pi-roam/v1/server";
 import { ids, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { PLUGINS } from "../src/install.ts";
+import { atEnd, caseFolder, compiledCodeApart } from "./case-end.ts";
 import { recording } from "./observer.ts";
 import { Probe } from "./plugins/probe/contract.ts";
 import { AGENTS_PROBE, ANN, letIn, manifestOf, onlyBuiltIns, PROBE, written } from "./support.ts";
 import { eventually } from "./until.ts";
 import { warmWorkers } from "./worker-cache.ts";
 
-/** A temporary folder of the case's own, removed after it. */
-async function folder(t: TestContext, prefix: string): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	return dir;
-}
-
 /** The probe on session `id`'s worker, held by a client signed in as Ann (closed after the case). */
 async function probe(t: TestContext, server: TestServer, id: ReturnType<typeof ids.session>) {
 	const client = await server.client(ANN, context);
-	t.after(() => client.close(context));
+	atEnd(t, () => client.close(context));
 	return client.hold(Probe, { session: id }, context);
 }
 
@@ -40,7 +33,8 @@ const throwingAtSetup = (thrown: string) =>
 
 describe("an optional worker facet that fails", () => {
 	it("is reported on its session's host while the worker says ready and another plugin's object goes live", async (t) => {
-		const data = await folder(t, "pi-roam-worker-");
+		const data = await caseFolder(t, "pi-roam-worker-");
+		await compiledCodeApart(data);
 		const plugins = join(data, "plugins");
 		const facets: Readonly<Record<string, string>> = {
 			"at-evaluation": 'throw new Error("broken at evaluation");\nexport default {};\n',
@@ -59,14 +53,14 @@ describe("an optional worker facet that fails", () => {
 			{ dataDir: data, plugins: [PROBE, AGENTS_PROBE], leaveOut: onlyBuiltIns("runner"), bases: "installed" },
 			context,
 		);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		await warmWorkers(runtime.cacheDir);
 		const id = ids.session("s1");
 		await letIn(server.host, id, ANN, context);
 		const failures = recording<readonly HostFailures[]>();
 		const attached = await runtime.plugins.failures(failures, context);
-		t.after(() => attached?.detach());
+		atEnd(t, () => attached?.detach());
 		const held = await probe(t, server, id);
 		await until(held.state, (state) => state.kind === "live", within("the probe live beside them", context));
 		const onSession = () =>
@@ -92,7 +86,7 @@ describe("an optional worker facet that fails", () => {
 describe("a required plugin's worker facet that fails", () => {
 	it("fails every session's start as an ordinary crash, again at a retry", async (t) => {
 		// The built-ins the probe's sessions need, control's worker facet throwing.
-		const copy = await folder(t, "pi-roam-builtin-");
+		const copy = await caseFolder(t, "pi-roam-builtin-");
 		// The whole root, so the kept plugins' contract imports resolve; only the runner and control run.
 		await cp(PLUGINS, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
 		await writeFile(join(copy, "control", "worker.ts"), throwingAtSetup('new Error("control broken")'));
@@ -105,7 +99,7 @@ describe("a required plugin's worker facet that fails", () => {
 			},
 			context,
 		);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		await warmWorkers((await server.host.registry(ServerRuntime, context)).value.cacheDir);
 		/** A new hold of the probe on `id`'s worker, once it failed: an ordinary crash. */
 		const crashes = async (id: ReturnType<typeof ids.session>) => {

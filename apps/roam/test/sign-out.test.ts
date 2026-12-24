@@ -3,6 +3,7 @@
 // tab kept meanwhile stays; the sign-in ended is the one the page started with, also when another tab replaced or
 // forgot the stored token before the click. (A refused or unreachable sign-out: `plugins/chrome/test/account.test.ts`.)
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the page reloaded after sign-out)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

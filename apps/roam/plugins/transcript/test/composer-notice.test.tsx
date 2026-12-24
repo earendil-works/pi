@@ -1,22 +1,18 @@
-// The placing view's header and its notice in the composer (`composer.tsx`, `ComposerProps.header` and `notice`) on
-// page stand-ins: its header above the field first, before the composer's own notices; the notice read by its words,
+// The placing view's header and its notice in the composer (`composer.tsx`, `ComposerProps.header` and `notice`) in
+// a page: its header above the field first, before the composer's own notices; the notice read by its words,
 // so a placing view that renders again with new objects of the same words (each piece of a streaming answer) and the
 // same header renders not the composer's root; new words show; the notice's × calls the newest `onClose`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 import { Notice } from "@earendil-works/elanor-react";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { MessageComposer } from "../composer.tsx";
 
-const pi = ids.workspace("pi");
-const anna = ids.person("anna");
-
-/** Where the composer is: a workspace, no session. */
-const WHERE = { workspace: pi };
+/** Where the composer is: Pi, no session. */
+let WHERE: { readonly workspace: WorkspaceId };
 
 /** The placing view's header, a notice, one element across renders, as a placing view memoizes it. */
 const HEADER = (
@@ -26,19 +22,11 @@ const HEADER = (
 );
 
 describe("the placing view's header and notice", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
-		// jsdom has no animations; the composer's scroller asks for them.
-		Element.prototype.getAnimations = () => [];
-	});
-
-	afterEach(async () => {
-		await page.close(context);
+		page = await componentPage({ builtIns: [], as: "owner" });
+		WHERE = { workspace: page.pi };
 	});
 
 	it("its header comes first; new objects of the same words render not the composer's root; new words show; × calls the newest onClose", async () => {

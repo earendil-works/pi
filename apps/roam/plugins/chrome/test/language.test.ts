@@ -1,6 +1,7 @@
 // The real personal language row, the browser's language, and updates across sign-ins. The row is in the person's own
 // modal route's Preferences section (`LANGUAGE`, over home): a pick, its menu on a desktop, its sheet of choices on a
 // phone.
+// roam-test: service worker (the page's messages across live updates)
 
 import assert from "node:assert/strict";
 import { copyFile, mkdir, rm } from "node:fs/promises";
@@ -190,7 +191,10 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 				const file = await pluginFile(server.userRoot, "language-probe", "web.ts");
 				const source = new URL("../../../test/plugins/language-probe/web.ts", import.meta.url);
 				await copyFile(source, file);
+				await browser.evaluate(`void (window.before = ${choice})`);
 				await server.apply(context);
+				// An apply answers before the page has it, which then draws everything anew: a menu open by then closes.
+				await browser.wait(`${choice} !== null && ${choice} !== window.before`);
 				await pick(browser, "de");
 				await waitLanguage(browser, "de", "Deutsch");
 				await browser.evaluate("window.sameDocument = true");

@@ -11,6 +11,8 @@ export const catalog = {
 		openProvider: (provider: string) => `${provider}を開いてサインイン`,
 		copy: "コピー",
 		copied: "コピーしました",
+		scanOther: "またはスマートフォンでこのコードをスキャンしてサインイン",
+		scanLabel: (provider: string) => `${provider}にサインインするためのQRコード`,
 		submit: "続行",
 		show: "表示",
 		hide: "非表示",

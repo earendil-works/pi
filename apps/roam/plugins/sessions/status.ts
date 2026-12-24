@@ -29,8 +29,8 @@ export function markOf(row: RowStatus): SessionStatus {
 }
 
 /**
- * Row `row`'s failure reason as its summary gives it (a short code or line the worker wrote, never a failure's detail):
- * what a failed mark names; `undefined` for none.
+ * Row `row`'s failure reason as its summary gives it (Durable's code, never the failure's detail), which a failed mark
+ * says in words (`failure-words.ts`); `undefined` for none.
  */
 export function reasonOf(row: RowStatus): string | undefined {
 	// The summary is an open map: its reason's type is told by `typeof`.

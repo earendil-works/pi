@@ -1,13 +1,15 @@
-// Chord v2's workers component (`@earendil-works/chord/workers`, slice 10 §3, §4): a forked worker process per
-// address of a host kind, started on demand, stopped when idle, never restarted by itself, its plugins shipped from the
-// server; `workerMain` is the worker's side (also `@earendil-works/chord/workers/child`, without esbuild). Node-only.
+// What an app's own worker runner takes from Chord (`@earendil-works/chord/workers`): `processLock` with
+// `processLockState` (a lock's state, read without taking it), the crossing of errors and reload reports over a
+// worker's control channel (`crossed`, `crossedReport` and back), and the comparison of what a worker runs with a
+// rollout's set (`sameStart`, `runsAll`). It never loads esbuild, so a worker entry may import it. Node-only.
 
-export * from "./child.ts";
 export {
-	createWorkers,
-	type WorkerState,
-	type Workers,
-	type WorkersBuilt,
-	type WorkersError,
-	type WorkersOptions,
-} from "./workers.ts";
+	type CrossedError,
+	type CrossedReport,
+	crossed,
+	crossedReport,
+	uncrossed,
+	uncrossedReport,
+} from "./crossed.ts";
+export { type ProcessLock, type ProcessLockState, processLock, processLockState } from "./lock.ts";
+export { type Runs, runsAll, type StartSet, sameStart, startSetOf } from "./runs.ts";

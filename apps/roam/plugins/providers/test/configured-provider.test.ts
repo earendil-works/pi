@@ -115,15 +115,19 @@ describe("a configured provider's models", () => {
 			first: await account.bound({ model: first }, context),
 			second: await account.bound({ model: second }, context),
 		};
+		assert.ok(
+			before.first?.revision !== undefined && before.second?.revision !== undefined,
+			"both models bound before the override",
+		);
 		const defined = account.defined.value;
 		const config = await holding(maker, ws, thing, (ref) =>
 			ref.setOverride!({ model: first, patch: { contextWindow: 4321 } }, context),
 		);
 		assert.deepEqual(config.modelOverrides, { [first]: { contextWindow: 4321 } });
 		const now = await account.bound({ model: first }, context);
-		assert.notEqual(now?.revision, before.first?.revision, "the overridden model has a new revision");
+		assert.notEqual(now?.revision, before.first.revision, "the overridden model has a new revision");
 		assert.equal(now?.setup, config.revision);
-		assert.equal((await account.bound({ model: second }, context))?.revision, before.second?.revision);
+		assert.equal((await account.bound({ model: second }, context))?.revision, before.second.revision);
 		assert.notEqual(account.defined.value, defined, "a new composition");
 		const view = await holding(maker, ws, thing, (ref) => ref.model!({ model: first }, context));
 		assert.equal(view.effective.contextWindow, 4321);

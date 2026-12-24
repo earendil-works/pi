@@ -41,7 +41,7 @@ function visible(w: PageWorld, selector: string): Promise<boolean> {
 }
 
 describe("the prompt plugin's page side", { skip: BROWSER_SKIP }, () => {
-	// One run, the phone's, with the text stored on the real server: the part's rules are its stand-ins'
+	// One run, the phone's, with the text stored on the real server: the part's rules are its component tests'
 	// (`instructions-settings.test.tsx`, ERNDL-1768).
 	for (const { viewport, colorScheme } of LOOKS.filter(
 		(look) => look.viewport.phone && look.colorScheme === "light",

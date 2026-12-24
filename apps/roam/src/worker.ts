@@ -4,8 +4,8 @@
 // host, then its store (which settles the queued commits), and exits non-zero when a close failed or took over 3 s.
 // Its reporter drops what concerns the plugins excluded on purpose (`aboutExcluded`), as the runner last told them.
 
-import { flushCompileCache } from "node:module";
-import { join } from "node:path";
+import { flushCompileCache, getCompileCacheDir } from "node:module";
+import { dirname, join } from "node:path";
 import {
 	createHost,
 	defineFacet,
@@ -22,7 +22,7 @@ import {
 	type PluginRuntime,
 	type PluginScript,
 } from "@earendil-works/chord/plugins/runtime";
-import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers/child";
+import { crossed, crossedReport, processLock } from "@earendil-works/chord/workers";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import * as v1 from "@earendil-works/pi-roam/v1";
 import { reportError, Session } from "@earendil-works/pi-roam/v1";
@@ -55,6 +55,9 @@ if (import.meta.main && process.send !== undefined) runWorker();
 
 /** Runs this process as a session worker on its IPC channel. */
 function runWorker(): void {
+	// The runner's folder for this process's compiled code, which Node read as it started: before anything here can start a
+	// process, which would inherit it and fill the Pi's cache with the code of whatever an agent runs.
+	delete process.env.NODE_COMPILE_CACHE;
 	// A forked process is an IPC port. Made first: it queues what the server sends before the host listens.
 	const ipc = ipcLink(process as unknown as IpcPort);
 	// Made at the start, which names the code cache's folder.
@@ -142,7 +145,7 @@ function runWorker(): void {
 		// Node writes its compile cache only at exit otherwise: the next workers start from this one's, warm.
 		flushCompileCache();
 		const runs = plugins.runs(started.host);
-		// The load as a reload report, as Chord's workers send it: every plugin that loaded is added. The runner reads its
+		// The load as a reload report, as a reload's: every plugin that loaded is added. The runner reads its
 		// failures; the rest keeps `ready` in Chord's shape, so a runner that knows Chord's reads it as it is.
 		const loaded = {
 			plugins: { added: [...runs.keys()], changed: [], removed: [] },
@@ -181,10 +184,23 @@ function runWorker(): void {
 }
 
 /**
- * The entry of code mode's script threads: in the release the bundle beside this one (`codemode-worker.ts`); from
- * source pi-codemode's own worker file (`undefined`), which it finds next to its module.
+ * The entry of code mode's script threads: `codemode-worker.ts`, in the release the bundle beside this one, its code
+ * from the compile cache in `folder`, if any (a script takes about 20 ms with it, 40 without). A thread finds the cache
+ * by itself through `NODE_COMPILE_CACHE` alone, which the worker took out of its environment, so it starts from a line
+ * that turns it on and only then loads the entry. JavaScript, since the cache isn't on yet for it: Node would strip a
+ * file's types anew in each thread.
  */
-const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL("./codemode-worker.js", import.meta.url);
+export function codemodeWorker(folder: string | undefined): URL {
+	const entry = new URL(
+		import.meta.url.endsWith(".ts") ? "./codemode-worker.ts" : "./codemode-worker.js",
+		import.meta.url,
+	);
+	if (folder === undefined) return entry;
+	const code = `import { enableCompileCache } from "node:module";
+enableCompileCache(${JSON.stringify(folder)});
+await import(${JSON.stringify(entry.href)});`;
+	return new URL(`data:text/javascript,${encodeURIComponent(code)}`);
+}
 
 /**
  * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
@@ -217,6 +233,8 @@ async function open(
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
+	// Node keeps each of its versions a folder in the one it was given.
+	const cache = getCompileCacheDir();
 	return workerRuntime({
 		session: message.session,
 		host,
@@ -224,7 +242,7 @@ async function open(
 		dir: message.dir,
 		idleMs: message.idleMs,
 		images,
-		codemode: { worker: CODEMODE_WORKER },
+		codemode: { worker: codemodeWorker(cache === undefined ? undefined : dirname(cache)) },
 		close,
 	});
 }

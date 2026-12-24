@@ -3,8 +3,8 @@
 // other's cookie on every request, since a browser shares cookies between the ports of one host. Pi Roam keeps its
 // sign-in in local storage instead, which is the origin's, port included. The decision stands, for two reasons that
 // still hold: cookies any page of a Pi sets are still shared per host, and each Pi's data (its sign-in, what its page
-// keeps) goes with its store when the store is removed. As p2-mac does (`apps/p2-mac/Sources/P2Mac/Brain.swift`,
-// `dataStoreID`), the store's identifier is a UUID made of the first 16 bytes of SHA-256 of `pi-roam:<key>`.
+// keeps) goes with its store when the store is removed. The
+// store's identifier is a UUID made of the first 16 bytes of SHA-256 of `pi-roam:<key>`.
 //
 // The key is the Pi's id once the app can read it without opening the Pi's store (ERNDL-1088, "What the commands need
 // underneath", 1: the id in `pi.json`). Until then it is the Pi's data directory, by its real path as Pi Roam knows a

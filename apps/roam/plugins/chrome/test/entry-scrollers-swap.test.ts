@@ -6,6 +6,7 @@
 // after the page's garbage is collected. The view is the owner's plugin `swap-pane` (`SWAP_PANE`): a pane
 // of its own, 200 px high, scrolling 50 lines (the root's `data-swap-lines` at its mount), named by its generation
 // (`data-swap-pane`), dropped at a `swap-pane.drop` event. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (scrollers across a live update)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

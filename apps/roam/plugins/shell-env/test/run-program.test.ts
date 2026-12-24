@@ -8,6 +8,7 @@ import { chmod, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { alive, publishPid, startedPid } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import { ProgramFailed, type ProgramOptions, runProgram } from "../run-program.ts";
 
@@ -40,16 +41,6 @@ describe("a program run", { skip: process.platform === "win32" }, () => {
 		return path;
 	};
 
-	/** Whether process `pid` is still running. */
-	const alive = (pid: number) => {
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	it("answers what the program printed and its exit code, in its working folder, its input closed", async () => {
 		const path = await script("run.sh", 'pwd; read line || echo "no input" >&2; exit 3');
 		const output = await runProgram(path, [], options);
@@ -80,7 +71,7 @@ describe("a program run", { skip: process.platform === "win32" }, () => {
 		// The descendant leaves the program's process group (the kill misses it) and keeps the output pipe, printing on.
 		const path = await script(
 			"held.sh",
-			`perl -e 'setpgrp(0, 0); open(my $f, ">", "${pidFile}"); print $f $$; close $f; $| = 1; while (1) { print "x"; select(undef, undef, undef, 0.05) }' &\nsleep 30`,
+			`perl -e 'setpgrp(0, 0); open(my $f, ">", "${pidFile}.tmp"); print $f $$; close $f; rename "${pidFile}.tmp", "${pidFile}"; $| = 1; while (1) { print "x"; select(undef, undef, undef, 0.05) }' &\nsleep 30`,
 		);
 		await assert.rejects(
 			runProgram(path, [], { ...options, timeoutMs: 1_000, maxBytes: 1024 * 1024 }),
@@ -96,13 +87,10 @@ describe("a program run", { skip: process.platform === "win32" }, () => {
 
 	it("kills a running program when the caller's signal ends, and refuses one before it starts", async () => {
 		const pidFile = join(home, "pid");
-		const path = await script("wait.sh", `echo $$ > '${pidFile}'; sleep 30`);
+		const path = await script("wait.sh", `${publishPid(pidFile)}; sleep 30`);
 		const stop = new AbortController();
 		const run = runProgram(path, [], { ...options, timeoutMs: 30_000, signal: stop.signal });
-		const pid = await eventually(
-			() => readFile(pidFile, "utf8").then(Number, () => 0),
-			(found) => found > 0,
-		);
+		const pid = await startedPid(pidFile);
 		stop.abort();
 		await assert.rejects(run, (error: Error) => error.message === TEXTS.stopped);
 		await eventually(

@@ -186,6 +186,19 @@ describe("pi-roam login through Radius", () => {
 		assert.equal(narrow.said.join("").includes("\x1b"), false);
 		assert.ok(narrow.said.includes(`  ${link}`));
 	});
+
+	it("prints the plain address as a QR code where Radius names no address with the code in it", async () => {
+		const answers = {
+			"radius-login": [{ ...waiting("ABCD-1234"), link: null }],
+			"radius-status": [ours(ANN, "done")],
+		};
+		const { pi, said } = standIn(answers, { columns: 80 });
+		await radiusSignIn(false, pi);
+		const lines = terminalQr("https://radius.example/pair", 80)!;
+		const at = said.indexOf(lines[0]!);
+		assert.deepEqual(said.slice(at, at + lines.length), lines);
+		assert.ok(said.includes("Code: ABCD-1234"));
+	});
 });
 
 describe("pi-roam login on a Pi signed in to Radius", () => {

@@ -85,7 +85,7 @@ export {
 	 * Takes the lock of a name (a session's), owned by the kernel for the holder's life; waits while another holds it.
 	 */
 	processLock,
-} from "@earendil-works/chord/workers/child";
+} from "@earendil-works/chord/workers";
 // Durable's and pi-ai's roots whole, tied to the versions Pi Roam pins.
 export * from "@earendil-works/pi-ai";
 // When pi-ai's built-in model data was generated, read from its manifest alone (no provider loaded): a remote catalog

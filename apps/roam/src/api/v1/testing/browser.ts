@@ -14,22 +14,26 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, beforeEach, type TestContext } from "node:test";
 import { CaseWaits, isTestFile } from "./case-waits.ts";
+import { chromiumPath, NO_CHROMIUM } from "./chromium-path.ts";
 import { WARNING_LINE } from "./warning-line.ts";
 
 /**
- * The Chromium binary the tests use, or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
+ * The Chromium binary the tests use (`chromium-path.ts`), or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
  * passes a SIGTERM on and waits). A profile is removed once no process runs on it (`removeProfile`), which this machine
  * sees of a Chromium it runs, not of one in a VM: there the wrapper's exit is what says it ended.
  */
-export const CHROMIUM = process.env.CHROMIUM_BIN;
+export const CHROMIUM = chromiumPath();
 
 /** Why the browser tests are skipped, or `false` when they were asked for and have a Chromium. */
 export const BROWSER_SKIP: string | false =
 	process.env.PI_ROAM_BROWSER_TESTS !== "1"
 		? "browser tests run only when asked (PI_ROAM_BROWSER_TESTS=1)"
 		: CHROMIUM === undefined
-			? "no CHROMIUM_BIN"
+			? NO_CHROMIUM
 			: false;
+
+/** How many times slower each page's CPU runs (`npm test -- <file> --slow-pages 6`): 1, as it is, unless asked. */
+const SLOWDOWN = Number(process.env.PI_ROAM_PAGE_SLOWDOWN ?? 1);
 
 /** Where screenshots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
 export const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots/";
@@ -43,8 +47,32 @@ export const PHONE: Viewport = { width: 390, height: 844, phone: true };
 /** The desktop's viewport. */
 export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 
+/** A page expression: the page has painted its next frame. */
+export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
+
+/**
+ * A page expression: the next idle callback. Once frames stopped, Chromium withheld it for seconds to minutes
+ * on a quiet page. A timer and a posted message ran without it; the next frame delivered it. Keep asking for
+ * frames only until the callback runs.
+ */
+export const IDLE = `new Promise((done) => {
+	let frame;
+	const next = () => { frame = requestAnimationFrame(next); };
+	requestIdleCallback(() => {
+		cancelAnimationFrame(frame);
+		done();
+	});
+	next();
+})`;
+
+/** A page expression: two frames, then an idle callback. */
+export const PAINTED_AND_IDLE = `${PAINTED}.then(() => ${IDLE})`;
+
+/** A case's timeout report adds the page's state to the first wait on that page. */
+type Report = (what: string, tools: DevTools) => Promise<string>;
+
 /** A browser wait under way: what describes it once its case timed out, and what ends it then. */
-type Wait = { readonly describe: () => Promise<string>; readonly end: AbortController };
+type Wait = { readonly describe: (report: Report) => Promise<string>; readonly end: AbortController };
 
 /** The browser waits under way in each running case (each leaves its case's set when it settles). */
 const waits = new CaseWaits<Wait>();
@@ -86,13 +114,47 @@ if (underTest) {
  * after its wait.
  */
 async function describeStopped(name: string, stopped: readonly Wait[]): Promise<void> {
-	const unanswered = new Promise<string>((resolve) =>
-		setTimeout(() => resolve("  (the page did not answer)"), 10_000).unref(),
-	);
-	const described = await Promise.all(stopped.map(({ describe }) => Promise.race([describe(), unanswered])));
+	const seen = new Set<DevTools>();
+	const report: Report = async (what, tools) => {
+		const line = `  ${what}`;
+		// A poll may also have a DevTools call in flight. Diagnose their page just once.
+		if (tools.pageState === undefined || seen.has(tools)) return line;
+		seen.add(tools);
+		return `${line} ${await tools.pageState()}`;
+	};
+	const described = await Promise.all(stopped.map(({ describe }) => describe(report)));
 	for (const { end } of stopped) end.abort(new Error("the case ended"));
 	console.error(`${name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 }
+
+/** Pages `openPage` gave no service worker, so a wait for one fails instead of hanging in `poll`. */
+const withoutWorker = new WeakSet<Browser>();
+
+/** The same hint for a direct read of the registration and for a wait (where `poll` retries a failed read). */
+function checkWorker(browser: Browser, expression: string): void {
+	if (withoutWorker.has(browser) && /\bnavigator\b/.test(expression) && /\bserviceWorker\b/.test(expression))
+		throw new Error(
+			'Browser: no service worker to wait for. Add // roam-test: service worker (<why>) to the file or pass serviceWorker: "<why>" to openPage.',
+		);
+}
+
+/** As in a web view without service workers: the page's own feature check skips registration on each load. */
+export async function withoutServiceWorker(browser: Browser): Promise<void> {
+	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+		source: "delete Navigator.prototype.serviceWorker",
+		runImmediately: true,
+	});
+	withoutWorker.add(browser);
+}
+
+/** `renewed`'s part inside `Browser`, whose fields it reads. */
+let renew: (browser: Browser, origin: string) => Promise<Browser | undefined>;
+
+/** Where Chromium's own extensions run, in every browser context. */
+const EXTENSION = "chrome-extension:";
+
+/** The kinds of target that run on without the page that started them. */
+const RUNS_ON: ReadonlySet<string> = new Set(["page", "shared_worker", "service_worker"]);
 
 /**
  * One page in a browser context of its own (cookies, storage, cache and permissions its own, as a fresh profile's)
@@ -101,9 +163,17 @@ async function describeStopped(name: string, stopped: readonly Wait[]): Promise<
 export class Browser {
 	/** The page's browser context (DevTools' `browserContextId`): a browser-wide call made for this page names it. */
 	readonly context: string;
+	/** The page's DevTools target (`targetId`). */
+	readonly target: string;
 	readonly #chromium: Chromium;
 	readonly #devtools: DevTools;
 	readonly #loaded = new Set<string>();
+	/** The origins its frames showed ("null": `about:blank`, a sandboxed frame, which store nothing). */
+	readonly #origins = new Set<string>();
+	/** Set once `renewed` gave its context to another page: that page closes it. */
+	#handedOn = false;
+	/** A dialog or crash, from the events the socket already hears: even a timeout report may get no answer then. */
+	#blocked: string | undefined;
 	#loads = 0;
 	#touch = false;
 	/** The window's own bars around the page, measured at the start: `size` adds them to the viewport. */
@@ -120,10 +190,12 @@ export class Browser {
 	/** Why this test lets the page warn (`allowWarnings`), if it does. */
 	#warningsAllowed: string | undefined;
 
-	private constructor(chromium: Chromium, context: string, devtools: DevTools) {
+	private constructor(chromium: Chromium, context: string, target: string, devtools: DevTools) {
 		this.#chromium = chromium;
 		this.context = context;
+		this.target = target;
 		this.#devtools = devtools;
+		devtools.pageState = () => this.#pageState();
 		devtools.onEvent((message) => this.#received(message));
 	}
 
@@ -144,32 +216,61 @@ export class Browser {
 		}
 	}
 
+	static {
+		renew = async (browser, origin) => {
+			await stopping;
+			const chromium = browser.#chromium;
+			const alone = (await chromium.targetsOf(browser.context)).filter(({ type }) => type === "page").length === 1;
+			if (!alone || [...browser.#origins].some((each) => each !== origin && each !== "null")) {
+				await browser.close();
+				return undefined;
+			}
+			// The next page first: a context whose last window closes might go with it.
+			const next = await Browser.#pageIn(chromium, browser.context);
+			try {
+				browser.#handedOn = true;
+				browser.#devtools.close();
+				await chromium.clear(browser.context, next, origin);
+				return next;
+			} catch (error) {
+				await next.close();
+				throw error;
+			}
+		};
+	}
+
 	/** A page in a new browser context of `chromium`; the context disposed again when the page fails to start. */
 	static async #startIn(chromium: Chromium): Promise<Browser> {
-		const browserContextId = await chromium.context();
+		const context = await chromium.context();
 		try {
-			const { targetId } = (await chromium.devtools.call("Target.createTarget", {
-				url: "about:blank",
-				browserContextId,
-				newWindow: true,
-			})) as { readonly targetId: string };
-			const page = `ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`;
-			const devtools = await DevTools.open(page, fileEnd.signal);
-			const browser = new Browser(chromium, browserContextId, devtools);
-			pageSockets.set(browser, page);
-			await browser.call("Page.enable");
-			await browser.call("Runtime.enable");
-			await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
-			await browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
-			browser.#bars = await browser.evaluate<{ width: number; height: number }>(
-				"({ width: outerWidth - innerWidth, height: outerHeight - innerHeight })",
-			);
-			return browser;
+			return await Browser.#pageIn(chromium, context);
 		} catch (error) {
 			// The start's own failure is what the caller hears; a context Chromium can't dispose went with Chromium.
-			await chromium.closed(browserContextId).catch(() => {});
+			await chromium.closed(context).catch(() => {});
 			throw error;
 		}
+	}
+
+	/** A page in a new window of `chromium`'s browser context `browserContextId`. */
+	static async #pageIn(chromium: Chromium, browserContextId: string): Promise<Browser> {
+		const { targetId } = (await chromium.devtools.call("Target.createTarget", {
+			url: "about:blank",
+			browserContextId,
+			newWindow: true,
+		})) as { readonly targetId: string };
+		const page = `ws://127.0.0.1:${chromium.port}/devtools/page/${targetId}`;
+		const devtools = await DevTools.open(page, fileEnd.signal);
+		const browser = new Browser(chromium, browserContextId, targetId, devtools);
+		pageSockets.set(browser, page);
+		await browser.call("Page.enable");
+		if (SLOWDOWN > 1) await browser.call("Emulation.setCPUThrottlingRate", { rate: SLOWDOWN });
+		await browser.call("Runtime.enable");
+		await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
+		await browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });
+		browser.#bars = await browser.evaluate<{ width: number; height: number }>(
+			"({ width: outerWidth - innerWidth, height: outerHeight - innerHeight })",
+		);
+		return browser;
 	}
 
 	/**
@@ -178,6 +279,24 @@ export class Browser {
 	 */
 	call(method: string, params: object = {}): Promise<unknown> {
 		return this.#devtools.call(method, params);
+	}
+
+	/** What else its browser context holds that can run code: pages it opened, shared and service workers. */
+	async others(): Promise<readonly string[]> {
+		const targets = await this.#chromium.targetsOf(this.context);
+		return targets
+			.filter(
+				({ type, targetId, url }) => RUNS_ON.has(type) && targetId !== this.target && !url.startsWith(EXTENSION),
+			)
+			.map(({ type, url }) => `${type} ${url}`);
+	}
+
+	/**
+	 * One DevTools command to the browser itself, its answer: what names a browser context (`browserContextId`), which
+	 * Chromium takes from no page (since 161).
+	 */
+	callBrowser(method: string, params: object = {}): Promise<unknown> {
+		return this.#chromium.devtools.call(method, params);
 	}
 
 	/**
@@ -279,6 +398,7 @@ export class Browser {
 			readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
 		};
 		if (answer.exceptionDetails !== undefined) {
+			checkWorker(this, expression);
 			throw new Error(`Browser: ${answer.exceptionDetails.exception?.description ?? expression}`);
 		}
 		return answer.result.value;
@@ -289,6 +409,7 @@ export class Browser {
 	 * page's address, its console and a screenshot.
 	 */
 	async wait(expression: string): Promise<void> {
+		checkWorker(this, expression);
 		await this.#waiting(expression, (signal) =>
 			poll(() => this.evaluate<boolean>(`Boolean(${expression})`), Boolean, signal),
 		);
@@ -296,12 +417,40 @@ export class Browser {
 
 	/** `wait`'s promise, a wait for `what` that a case that timed out names with what the page showed then. */
 	#waiting<T>(what: string, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
-		return waiting(async () => {
-			const at = await this.evaluate<string>("location.pathname").catch(() => "?");
+		return waiting((report) => report(what, this.#devtools), wait);
+	}
+
+	/** Keep each answer even if the next step hangs: a tab behind another can answer but never paint. */
+	async #pageState(): Promise<string> {
+		const limit = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 10_000).unref());
+		// The browser's socket knows the page and its popups even when the page itself cannot answer.
+		const targets = Promise.race([this.#chromium.targetsOf(this.context).catch(() => undefined), limit]);
+		const at =
+			this.#devtools.open && this.#blocked === undefined
+				? await Promise.race([this.evaluate<string>("location.pathname").catch(() => undefined), limit])
+				: undefined;
+		const details: string[] = [];
+		if (at === undefined) {
+			details.push(this.#blocked ?? (this.#devtools.open ? "the page did not answer" : "DevTools socket closed"));
+		} else {
 			const shot = join(SHOTS, `failure-${process.pid}-${Date.now()}.png`);
-			await this.screenshot(shot).catch(() => {});
-			return `  ${what} (at ${at}, screenshot ${shot})\n  console:\n${this.console.join("\n")}`;
-		}, wait);
+			const image = await Promise.race([
+				this.screenshot(shot).then(
+					() => shot,
+					() => "failed",
+				),
+				limit,
+			]);
+			details.push(`at ${at}`, `screenshot ${image ?? "did not answer"}`);
+		}
+		for (const target of (await targets) ?? []) {
+			if (target.type !== "page") continue;
+			// A sign-in tab's query and fragment can include the provider's return data.
+			const address = target.url.split(/[?#]/, 1)[0];
+			if (target.targetId !== this.target) details.push(`another tab open: ${address}`);
+			else if (at === undefined) details.unshift(`at ${address}`);
+		}
+		return `(${details.join(", ")})\n  console:\n${this.console.join("\n")}`;
 	}
 
 	/** The text of the first element `selector` matches (`""` when none). */
@@ -421,6 +570,7 @@ export class Browser {
 	 * for the next page.
 	 */
 	async close(): Promise<void> {
+		if (this.#handedOn) return;
 		await stopping;
 		this.#devtools.close();
 		await this.#chromium.closed(this.context);
@@ -446,6 +596,12 @@ export class Browser {
 
 	/** A DevTools event of the page. */
 	#received(message: Message): void {
+		if (message.method === "Page.javascriptDialogOpening") this.#blocked = `paused by ${message.params?.type} dialog`;
+		if (message.method === "Page.javascriptDialogClosed" || message.method === "Inspector.targetReloadedAfterCrash")
+			this.#blocked = undefined;
+		if (message.method === "Inspector.targetCrashed") this.#blocked = "renderer crashed";
+		if (message.method === "Page.frameNavigated" && message.params?.frame !== undefined)
+			this.#origins.add(new URL(message.params.frame.url).origin);
 		if (message.method === "Page.lifecycleEvent" && message.params?.name === "DOMContentLoaded") {
 			this.#loads += 1;
 			if (message.params.loaderId !== undefined) this.#loaded.add(message.params.loaderId);
@@ -465,6 +621,17 @@ export class Browser {
 			this.errors.push(text);
 		}
 	}
+}
+
+/**
+ * Closes `browser`'s page and answers a new one in its browser context: a window, a document and DevTools sessions of
+ * its own, the context cleared of everything a page of `origin` leaves but what the browser keeps of its files (the
+ * HTTP cache and V8's compiled code: the point of keeping it). `undefined`, the context disposed, once a page of it
+ * showed another origin or a second page of it opened (a tab, a popup): what those stored isn't known. Internal to
+ * `/v1/testing` (`kept-servers.ts`).
+ */
+export function renewed(browser: Browser, origin: string): Promise<Browser | undefined> {
+	return renew(browser, origin);
 }
 
 /** Each browser's page target's DevTools address, for a second session on the same page (`pageSession`). */
@@ -488,6 +655,8 @@ export async function pageSession(browser: Browser): Promise<PageSession> {
  * waiting.
  */
 class DevTools {
+	/** On a page's main socket: what the page showed when the case stopped in one of its waits. */
+	pageState: (() => Promise<string>) | undefined;
 	readonly #socket: WebSocket;
 	readonly #pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
 	#next = 0;
@@ -552,7 +721,7 @@ class DevTools {
 		if (!this.open) return Promise.reject(new Error(`Browser: ${method}: the DevTools socket closed`));
 		const id = ++this.#next;
 		return waiting(
-			async () => `  the DevTools call ${method}`,
+			(report) => report(`the DevTools call ${method}`, this),
 			(signal) =>
 				new Promise((resolve, reject) => {
 					signal.addEventListener(
@@ -622,7 +791,7 @@ class Chromium {
 
 	/** Starts Chromium (`CHROMIUM`) on a profile of its own and attaches to the browser. */
 	static async start(): Promise<Chromium> {
-		if (CHROMIUM === undefined) throw new Error("Browser: no CHROMIUM_BIN");
+		if (CHROMIUM === undefined) throw new Error(`Browser: ${NO_CHROMIUM}`);
 		const profile = await mkdtemp(join(tmpdir(), "pi-roam-browser-"));
 		// The file's tests may have ended while the profile was made: no process starts that nothing would close.
 		if (fileEnd.signal.aborted) {
@@ -640,9 +809,15 @@ class Chromium {
 				"--no-zygote",
 				"--disable-gpu",
 				"--disable-dev-shm-usage",
-				// With RenderDocument, DevTools loses the old page's pagehide warnings as leave() opens about:blank.
-				"--disable-features=RenderDocument",
+				// With RenderDocument, DevTools loses the old page's pagehide warnings as leave() opens about:blank. With
+				// ScriptStreaming, a page on a new server's port parses all its scripts again on a thread of their own,
+				// though this process has them compiled.
+				"--disable-features=RenderDocument,ScriptStreaming",
 				"--hide-scrollbars",
+				// Google Chrome fetches updates of its parts in the background, over the network, and leaves the downloads
+				// in the temporary folder when it closes meanwhile.
+				"--disable-background-networking",
+				"--disable-component-update",
 				// No OS keychain for the throwaway profile: on macOS it would prompt "Keychain Not Found", also for a test
 				// that points HOME elsewhere.
 				"--use-mock-keychain",
@@ -693,6 +868,39 @@ class Chromium {
 		};
 		this.#pages++;
 		return browserContextId;
+	}
+
+	/**
+	 * Clears browser context `context` for its page `next`: its other page closes, then the storage of `origin` (`localStorage`, databases, its service workers and their caches), every cookie and
+	 * every permission given go. Resolves once none of its other pages and workers is left.
+	 */
+	async clear(context: string, next: Browser, origin: string): Promise<void> {
+		const others = async () => (await this.targetsOf(context)).filter(({ targetId }) => targetId !== next.target);
+		for (const { targetId, type } of await others())
+			if (type === "page") await this.devtools.call("Target.closeTarget", { targetId });
+		await waiting(
+			async () => "the closed page of a kept browser context",
+			(signal) => poll(others, (left) => left.every(({ type }) => type !== "page"), signal),
+		);
+		// Stopped, not waited out: a worker with nothing to do runs on for half a minute, its registration gone or not.
+		await next.call("ServiceWorker.enable");
+		await next.call("ServiceWorker.stopAllWorkers");
+		await next.call("ServiceWorker.disable");
+		await next.call("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+		await this.devtools.call("Storage.clearCookies", { browserContextId: context });
+		await this.devtools.call("Browser.resetPermissions", { browserContextId: context });
+		await waiting(
+			async () => "the service workers of a kept browser context",
+			(signal) => poll(others, (left) => !left.some(({ url }) => url.startsWith(origin)), signal),
+		);
+	}
+
+	/** The targets (pages, workers, Chromium's own extensions' among them) of browser context `context`. */
+	async targetsOf(context: string): Promise<readonly Target[]> {
+		const { targetInfos } = (await this.devtools.call("Target.getTargets", {})) as {
+			readonly targetInfos: readonly Target[];
+		};
+		return targetInfos.filter((each) => each.browserContextId === context);
 	}
 
 	/** Whether a page can start in it: its socket answers and its close has not begun. */
@@ -778,6 +986,14 @@ if (underTest) {
 	});
 }
 
+/** A DevTools target: a page, a worker. */
+type Target = {
+	readonly targetId: string;
+	readonly type: string;
+	readonly url: string;
+	readonly browserContextId?: string;
+};
+
 /** How many moves a drag or a swipe makes on its way. */
 const STEPS = 10;
 
@@ -793,6 +1009,7 @@ type Message = {
 		readonly name?: string;
 		readonly type?: string;
 		readonly loaderId?: string;
+		readonly frame?: { readonly url: string };
 		readonly args?: readonly ConsoleArg[];
 		readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
 	};
@@ -819,7 +1036,7 @@ function argText(arg: ConsoleArg): string {
  * `wait`'s promise, under way among its case's waits until it settles (a wait begun in a hook is no case's):
  * `describe` says what it waits for; the signal it gets aborts when the case timed out meanwhile.
  */
-async function waiting<T>(describe: () => Promise<string>, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function waiting<T>(describe: Wait["describe"], wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
 	const underWay: Wait = { describe, end: new AbortController() };
 	const ofCase = waits.current();
 	ofCase?.add(underWay);

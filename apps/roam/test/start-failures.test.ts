@@ -9,10 +9,9 @@
 // leaves out only the built-ins a copy lacks. Each case starts a server of its own: each starts on other plugins.
 
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { cp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, it, type TestContext } from "node:test";
+import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, testServer } from "@earendil-works/pi-roam/v1/testing";
@@ -20,18 +19,12 @@ import { omittedNames } from "../src/api/v1/testing/test-server.ts";
 import { PLUGINS } from "../src/install.ts";
 import { askServer } from "../src/local-socket.ts";
 import { RequiredFailed, RequiredRefused } from "../src/required-plugins.ts";
+import { atEnd, caseFolder, compiledCodeApart } from "./case-end.ts";
 import { onlyBuiltIns, pageHtml, REQUIRED_BUILT_INS, scriptPlugin } from "./support.ts";
 import { eventually } from "./until.ts";
 
 /** The built-ins Pi can't run without, and none of the others. */
 const LEAVE_OUT = onlyBuiltIns(...REQUIRED_BUILT_INS);
-
-/** A temporary folder of the case's own, removed after it. */
-async function folder(t: TestContext, prefix: string): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	return dir;
-}
 
 /** A plugin folder `dir` named `name` whose server facet is `source`. */
 async function plugin(dir: string, name: string, source: string): Promise<void> {
@@ -63,10 +56,11 @@ describe("an optional plugin that fails", () => {
 		],
 	] as const) {
 		it(`is reported and the server listens: ${at}`, async (t) => {
-			const data = await folder(t, "pi-roam-start-");
+			const data = await caseFolder(t, "pi-roam-start-");
+			await compiledCodeApart(data);
 			await plugin(join(data, "plugins", "broken"), "test.broken", source);
 			const server = await testServer({ dataDir: data, leaveOut: LEAVE_OUT, bases: "installed" }, context);
-			t.after(() => server.close(context));
+			atEnd(t, () => server.close(context));
 			const failed = server.errors.flatMap((error) =>
 				error.kind === "plugin_failed" ? [[error.host, error.plugin, error.path]] : [],
 			);
@@ -81,13 +75,14 @@ describe("an optional plugin that fails", () => {
 
 describe("an optional page facet that fails to build", () => {
 	it("is reported once, on the page, at the page's first build, and the status names it", async (t) => {
-		const data = await folder(t, "pi-roam-start-");
+		const data = await caseFolder(t, "pi-roam-start-");
+		await compiledCodeApart(data);
 		const dir = join(data, "plugins", "unbuilt");
 		await mkdir(dir, { recursive: true });
 		await writeFile(join(dir, "plugin.json"), manifest("test.unbuilt"));
 		await writeFile(join(dir, "web.tsx"), 'import "./nowhere.ts";\nexport default {};\n');
 		const server = await testServer({ dataDir: data, leaveOut: LEAVE_OUT, bases: "installed" }, context);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		// The page's first request builds its set.
 		await (await fetch(`http://127.0.0.1:${server.port}/`)).text();
 		const failed = () =>
@@ -104,7 +99,7 @@ describe("an optional page facet that fails to build", () => {
 
 describe("what stops a start", () => {
 	it("a required plugin that fails to start, named by its manifest", async (t) => {
-		const dir = join(await folder(t, "pi-roam-tested-"), "probe");
+		const dir = join(await caseFolder(t, "pi-roam-tested-"), "probe");
 		await plugin(
 			dir,
 			"test.required-probe",
@@ -120,7 +115,7 @@ describe("what stops a start", () => {
 	});
 
 	it("a required facet gone: the built-ins without the runner's server facet", async (t) => {
-		const copy = await folder(t, "pi-roam-builtin-");
+		const copy = await caseFolder(t, "pi-roam-builtin-");
 		for (const name of REQUIRED_BUILT_INS) await cp(join(PLUGINS, name), join(copy, name), { recursive: true });
 		await rm(join(copy, "runner", "server.ts"));
 		const error = await rejection(
@@ -149,9 +144,10 @@ describe("the device policy's required plugins and sources", () => {
 
 	for (const order of ["checked again at once", "after the page's first request"])
 		it(`a targeted apply never ships half a promotion: refused, needs Apply, then Apply ships both (${order})`, async (t) => {
-			const root = await folder(t, "pi-roam-policy-");
+			const root = await caseFolder(t, "pi-roam-policy-");
 			const admin = join(root, "admin");
 			const dataDir = join(root, "data");
+			await compiledCodeApart(dataDir);
 			const collection = join(root, "collection");
 			await mkdir(admin);
 			await writeFile(join(admin, "pi.json"), JSON.stringify({ plugins: { sources: [collection] } }));
@@ -162,7 +158,7 @@ describe("the device policy's required plugins and sources", () => {
 				{ admin: { folder: admin }, dataDir, leaveOut: onlyBuiltIns(), bases: "installed" },
 				context,
 			);
-			t.after(() => server.close(context));
+			atEnd(t, () => server.close(context));
 			const runtime = (await server.host.registry(ServerRuntime, context)).value;
 			const row = runtime.plugins.rows().byName(ids.plugin("test.a"))!;
 			await scripted(join(collection, "a"), "test.a", "new-a", ["test.b"]);
@@ -193,9 +189,10 @@ describe("the device policy's required plugins and sources", () => {
 		});
 
 	it("an admin source moved away is refused by name, though an owner's folder takes its old link's name", async (t) => {
-		const root = await folder(t, "pi-roam-policy-");
+		const root = await caseFolder(t, "pi-roam-policy-");
 		const admin = join(root, "admin");
 		const dataDir = join(root, "data");
+		await compiledCodeApart(dataDir);
 		const original = join(root, "original");
 		await mkdir(admin);
 		await scripted(original, "test.original", "original");
@@ -204,7 +201,7 @@ describe("the device policy's required plugins and sources", () => {
 			{ admin: { folder: admin }, dataDir, leaveOut: onlyBuiltIns(), bases: "installed" },
 			context,
 		);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		const held = runtime.plugins.rows().byName(ids.plugin("test.original"))!;
 		assert.equal(held.switch?.kind, "required");
@@ -220,7 +217,7 @@ describe("the device policy's required plugins and sources", () => {
 	});
 
 	it("an admin's required plugin refused in its folder refuses the start by name with its reason", async (t) => {
-		const root = await folder(t, "pi-roam-policy-");
+		const root = await caseFolder(t, "pi-roam-policy-");
 		const admin = join(root, "admin");
 		const tools = join(root, "collection", "tools");
 		await mkdir(admin);
@@ -248,7 +245,7 @@ describe("the device policy's required plugins and sources", () => {
 
 describe("a test server's left-out built-ins", () => {
 	it("leave out a folder a copy lacks, never one whose plugin.json is broken", async (t) => {
-		const copy = await folder(t, "pi-roam-builtin-");
+		const copy = await caseFolder(t, "pi-roam-builtin-");
 		for (const name of REQUIRED_BUILT_INS) await cp(join(PLUGINS, name), join(copy, name), { recursive: true });
 		await writeFile(join(copy, "runner", "plugin.json"), "{ not json");
 		const omitted = await omittedNames(copy, ["chrome"]);

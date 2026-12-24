@@ -1,8 +1,7 @@
 // What a change needs tested (`scripts/test.ts --changed`, the landing gates): from the files a git range changes,
-// which of Pi Roam's browser test files run, and whether Chord's suite runs, each with why. The non-browser files and
-// the page stand-ins always run.
-// - Browser files: all of them for a change to the base (except the page stand-ins), Chord, Durable, the browser
-//   harness, the test runner or Pi Roam's dependencies; else a changed browser file, each changed plugin's own files
+// which of Pi Roam's browser and component test files run, and whether Chord's suite runs, each with why. The others
+// always run.
+// - Browser files: all of them for a change to the base, Chord, Durable, the browser harness, the test runner or Pi Roam's dependencies; else a changed browser file, each changed plugin's own files
 //   and every browser file importing a changed plugin or test helper (also through another file). Test plugins count by
 //   the folders a test loads as well as by imports. The three hot-swap lanes, instead,
 //   run only for a change to hot swap itself (testing.md "Hot swap").
@@ -43,9 +42,9 @@ export function changedFiles(range: string | undefined): string[] {
 	];
 }
 
-/** Every ordinary browser file uses the base, Chord, Durable, the browser harness and the runner, not jsdom. */
+/** Every ordinary browser file uses the base, Chord, Durable, the browser harness and the runner. */
 const EVERYTHING = [
-	/^apps\/roam\/src\/(?!api\/v1\/testing\/page\/)/,
+	/^apps\/roam\/src\//,
 	/^apps\/roam\/test\/browser[^/]*\.ts$/,
 	/^apps\/roam\/scripts\/test(-changes|-plan|-temp)?\.ts$/,
 	/^packages\/chord\//,
@@ -71,7 +70,7 @@ const HOT_SWAP = [
 	/^packages\/chord\/src\/node\/surfaces\/(current|published|served|surface-build|web)\.ts$/,
 	/^packages\/chord\/src\/surfaces\/(client|loaded|registered|reloads|scripts)\.ts$/,
 	/^packages\/chord\/src\/web\/(page|scripts|styles)\.ts$/,
-	/^packages\/chord\/src\/node\/workers\/(control|runs)\.ts$/,
+	/^packages\/chord\/src\/node\/workers\/(crossed|runs)\.ts$/,
 	// The session runner, the probe, its test plugins and the lanes' shared helper.
 	/^apps\/roam\/plugins\/runner\//,
 	/^apps\/roam\/src\/api\/v1\/testing\/hot-swap\//,
@@ -137,7 +136,7 @@ function changedHelpers(changed: readonly string[]): Map<string, string> {
 	for (const path of changed) {
 		if (!path.startsWith("apps/roam/")) continue;
 		const file = path.slice("apps/roam/".length);
-		if (!file.startsWith("test/") && !file.startsWith("src/api/v1/testing/page/")) continue;
+		if (!file.startsWith("test/")) continue;
 		helpers.set(file, `imports ${file} (changed)`);
 		const folder = /^test\/plugins\/[^/]+\//.exec(file)?.[0];
 		if (folder !== undefined) helpers.set(folder, `loads ${folder} (${file} changed)`);
@@ -147,8 +146,8 @@ function changedHelpers(changed: readonly string[]): Map<string, string> {
 
 /**
  * Every file of Pi Roam's plugins and shared test code `file` imports, followed through theirs: relative imports,
- * plugin contracts by package name, optionally the test plugins loaded by folder. Of the base only the stand-ins are
- * followed: a change elsewhere runs every ordinary browser file anyway. `direct` keeps each file's own imports across
+ * plugin contracts by package name, optionally the test plugins loaded by folder. The base isn't
+ * followed: a change of it runs every ordinary browser file anyway. `direct` keeps each file's own imports across
  * calls.
  */
 export function importsOf(
@@ -186,8 +185,7 @@ function ownImports(file: string, source: (path: string) => string | undefined):
 	const targets: string[] = [];
 	for (const [, specifier] of text.matchAll(/(?:from|import)\s*["']([^"']+)["']/g)) {
 		const target = resolveImport(file, specifier);
-		if (target !== undefined && /^(plugins\/|test\/|src\/api\/v1\/testing(-page\.ts$|\/page\/))/.test(target))
-			targets.push(target);
+		if (target !== undefined && /^(plugins|test)\//.test(target)) targets.push(target);
 	}
 	// Literal folders, relative to `apps/roam` or (new URL(..., import.meta.url)) to the file. A trailing slash marks a
 	// folder in the graph. The hot-swap controls build the URL in testPlugin, passing just the folder's name.
@@ -208,7 +206,15 @@ const CONTRACTS: Readonly<Record<string, string>> = {
 };
 
 /** The base's own entry points under `@earendil-works/pi-roam/v1/`, which are no plugin's. */
-const BASE_ENTRIES = new Set(["server", "worker", "web", "web/kit", "testing", "testing/register"]);
+const BASE_ENTRIES = new Set([
+	"server",
+	"worker",
+	"web",
+	"web/kit",
+	"testing",
+	"testing/component",
+	"testing/register",
+]);
 
 /**
  * `specifier` imported by `from` (both of apps/roam) as a path of apps/roam, or undefined when it is no file of
@@ -216,7 +222,6 @@ const BASE_ENTRIES = new Set(["server", "worker", "web", "web/kit", "testing", "
  */
 function resolveImport(from: string, specifier: string): string | undefined {
 	if (specifier.startsWith(".")) return posix.join(posix.dirname(from), specifier);
-	if (specifier === "@earendil-works/pi-roam/v1/testing/page") return "src/api/v1/testing-page.ts";
 	const subpath = /^@earendil-works\/pi-roam\/v1\/(.+)$/.exec(specifier)?.[1];
 	if (subpath === undefined || BASE_ENTRIES.has(subpath)) return undefined;
 	const [first, second] = subpath.split("/");

@@ -13,7 +13,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
-import { FacetCache } from "@earendil-works/chord/plugins";
+import { CodeCache, FacetCache } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context, type PluginsPolicy, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
@@ -25,10 +25,17 @@ import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { PluginSelection } from "../src/plugin-selection.ts";
 import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
+import { compiledCodeApart } from "./case-end.ts";
 import { recording } from "./observer.ts";
 import { folders, followed, listing, plugin as sourcePlugin, staged, write } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns, pageHtml } from "./support.ts";
 import { eventually } from "./until.ts";
+
+/**
+ * The compiled code of the servers over a case's own directory, in the run's temporary folder: a server writes it in the
+ * background, also after its close, so it can't lie in a directory the case removes.
+ */
+const CODE = new CodeCache(join(tmpdir(), "pi-roam-policy-code"));
 
 /** A facet that does nothing. */
 const FACET = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => {});\n';
@@ -98,7 +105,7 @@ async function previewing(sources: PluginSources, dir: string): Promise<() => Pr
 describe("the owner's plugin roots on a running server", () => {
 	/**
 	 * A server over `own` (one directory, or `dirs` laid out in it) with no built-in plugins and `policy`, closed after
-	 * the case.
+	 * the case, `own` removed then: a running one still writes there, and a case's `after` steps run in their order.
 	 */
 	async function started(t: TestContext, own: string, policy: PluginPolicy, dirs = inOneDirectory(own)) {
 		const config = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
@@ -119,18 +126,24 @@ describe("the owner's plugin roots on a running server", () => {
 				supervised: false,
 				failedStarts: [],
 				modelCatalogOrigin: null,
+				codeCache: CODE,
 				onError: () => {},
 			},
 			context,
 		);
-		t.after(() => server.close(context));
+		t.after(async () => {
+			try {
+				await server.close(context);
+			} finally {
+				await rm(own, { recursive: true, force: true });
+			}
+		});
 		return server;
 	}
 
 	// Astra, W1 review: a plugin root the device policy leaves out was still checked, and refused the start.
 	it("neither checks nor makes an owner's root the device policy leaves out", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-no-roots-")));
-		t.after(() => rm(own, { recursive: true, force: true }));
 		const root = join(own, "plugins");
 		await mkdir(root);
 		await chmod(root, 0o777);
@@ -143,8 +156,8 @@ describe("the owner's plugin roots on a running server", () => {
 	// no root (no layer, no stack): both copies of one name were refused, and the apply took the only one running off.
 	it("refuses an apply whose listing a moved root no longer matches, what runs staying", async (t) => {
 		const { temp, clean } = folders();
-		t.after(clean);
 		const [dataDir, sharedRoot, old, empty] = [await temp(), await temp(), await temp(), await temp()];
+		await compiledCodeApart(dataDir);
 		const mine = join(dataDir, "plugins");
 		const replacement = join(dataDir, "new-link");
 		await write(join(old, "local"), sourcePlugin("acme.notes"));
@@ -153,6 +166,7 @@ describe("the owner's plugin roots on a running server", () => {
 		await symlink(empty, replacement);
 		const server = await testServer({ dataDir, sharedRoot, leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		t.after(() => server.close(context));
+		t.after(clean);
 		const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
 		const running = async () =>
 			(await followed(plugins.applied, () => true)).kinds.server?.map(({ plugin, name }) => `${plugin} ${name}`);
@@ -191,8 +205,8 @@ describe("the owner's plugin roots on a running server", () => {
 	// after an owner's root moved left the refused roots in force: a preview threw, the disk back as it was.
 	it("keeps the installed discovery's roots through a refused one, for a preview of another source", async (t) => {
 		const { temp, clean } = folders();
-		t.after(clean);
 		const [dataDir, old, next, admin, dir] = [await temp(), await temp(), await temp(), await temp(), await temp()];
+		await compiledCodeApart(dataDir);
 		const mine = join(dataDir, "plugins");
 		const one = join(dir, "one");
 		await write(join(old, "notes"), sourcePlugin("acme.notes"));
@@ -204,6 +218,7 @@ describe("the owner's plugin roots on a running server", () => {
 			context,
 		);
 		t.after(() => server.close(context));
+		t.after(clean);
 		const { sources } = (await server.host.registry(ServerRuntime, context)).value.plugins;
 		await listing(sources);
 		const preview = await previewing(sources, await temp());
@@ -224,7 +239,6 @@ describe("the owner's plugin roots on a running server", () => {
 	for (const refusals of [1, 2]) {
 		it(`keeps an applied root change's roots through ${refusals} refused Apply, for a preview of another source`, async (t) => {
 			const { temp, clean } = folders();
-			t.after(clean);
 			const [dataDir, boot, current, admin, dir] = [
 				await temp(),
 				await temp(),
@@ -232,6 +246,7 @@ describe("the owner's plugin roots on a running server", () => {
 				await temp(),
 				await temp(),
 			];
+			await compiledCodeApart(dataDir);
 			const mine = join(dataDir, "plugins");
 			const one = join(dir, "one");
 			await write(join(boot, "a"), sourcePlugin("acme.boot"));
@@ -249,6 +264,7 @@ describe("the owner's plugin roots on a running server", () => {
 				context,
 			);
 			t.after(() => server.close(context));
+			t.after(clean);
 			const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
 			await listing(plugins.sources);
 			const preview = await previewing(plugins.sources, await temp());
@@ -277,7 +293,6 @@ describe("the owner's plugin roots on a running server", () => {
 	for (const served of [true, false]) {
 		it(`adopts an Apply's discovery though a worker's first set discovered again while it built (${served ? "page served" : "no page"})`, async (t) => {
 			const { temp, clean } = folders();
-			t.after(clean);
 			const [dataDir, boot, current, admin, dir] = [
 				await temp(),
 				await temp(),
@@ -285,6 +300,7 @@ describe("the owner's plugin roots on a running server", () => {
 				await temp(),
 				await temp(),
 			];
+			await compiledCodeApart(dataDir);
 			const mine = join(dataDir, "plugins");
 			const one = join(dir, "one");
 			await write(join(boot, "a"), sourcePlugin("acme.boot"));
@@ -313,6 +329,7 @@ describe("the owner's plugin roots on a running server", () => {
 				context,
 			);
 			t.after(() => server.close(context));
+			t.after(clean);
 			const runtime = (await server.host.registry(ServerRuntime, context)).value;
 			const { plugins } = runtime;
 			await listing(plugins.sources);
@@ -367,8 +384,17 @@ describe("the owner's plugin roots on a running server", () => {
 	 */
 	async function threeRoots(t: TestContext) {
 		const { temp, clean } = folders();
-		t.after(clean);
+		// Close before removing its roots: a live server can still write under dataDir/server during cleanup.
+		let running: Awaited<ReturnType<typeof testServer>> | undefined;
+		t.after(async () => {
+			try {
+				await running?.close(context);
+			} finally {
+				await clean();
+			}
+		});
 		const [dataDir, a, b, c] = [await temp(), await temp(), await temp(), await temp()];
+		await compiledCodeApart(dataDir);
 		const mine = join(dataDir, "plugins");
 		for (const [name, dir] of Object.entries({ a, b, c }))
 			await write(join(dir, name), { ...sourcePlugin(`acme.${name}`), "worker.ts": FACET });
@@ -379,7 +405,7 @@ describe("the owner's plugin roots on a running server", () => {
 		};
 		await pointAt(a);
 		const server = await testServer({ dataDir, leaveOut: onlyBuiltIns(), bases: "installed" }, context);
-		t.after(() => server.close(context));
+		running = server;
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		await listing(runtime.plugins.sources);
 		await pageHtml(server.port);
@@ -503,7 +529,6 @@ describe("the owner's plugin roots on a running server", () => {
 	// Design §5: the named Pi's two owner roots, both left out by the device policy: neither listed nor made.
 	it("leaves both of a named Pi's owner roots out under ownFolder: false", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-named-")));
-		t.after(() => rm(own, { recursive: true, force: true }));
 		const dirs = named(own);
 		const [mine, family] = dirs.plugins;
 		await plugin(join(family!, "shared"), "acme.shared");
@@ -518,10 +543,7 @@ describe("the owner's plugin roots on a running server", () => {
 	// Design §5: a config folder the user can't write (one Nix made): its missing plugin root counts as empty.
 	it("takes a missing own root under a read-only config as empty, the family's loading", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-named-")));
-		t.after(async () => {
-			await chmod(named(own).config, 0o700).catch(() => {});
-			await rm(own, { recursive: true, force: true });
-		});
+		t.after(() => chmod(named(own).config, 0o700).catch(() => {}));
 		const dirs = named(own);
 		const [mine, family] = dirs.plugins;
 		await plugin(join(family!, "shared"), "acme.shared");
@@ -539,7 +561,6 @@ describe("the owner's plugin roots on a running server", () => {
 	// root whose link was changed kept loading the old target.
 	it("discovers an owner's root at its link's target now, at each apply", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-owner-link-")));
-		t.after(() => rm(own, { recursive: true, force: true }));
 		for (const name of ["old", "new"]) {
 			const dir = join(own, name, name);
 			await mkdir(dir, { recursive: true });

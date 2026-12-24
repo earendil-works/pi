@@ -1,13 +1,14 @@
 // The corner button (`corner-button.tsx`) in a browser: over a whole-page view, the viewport widening with the apps
 // sheet open takes the sheet and its history entry with it; no view's own layers cover it (its menu and sheet, a
 // workspace's and a thing's whole-page view, the secondary button, its apps' order and a pick keeping the path:
-// `corner-button.stand-ins.test.tsx`, ERNDL-1768). Its menu's app entries are links to their destinations, a pick
+// `corner-button.component.test.tsx`, ERNDL-1768). Its menu's app entries are links to their destinations, a pick
 // going there on the page, a Ctrl or middle click on one the browser's; the coding app, a built-in app, opens at the
 // current place with its rail rooted at Pi, in a world that has it (the apps sheet's links: `page-sheets*.test.ts*`).
 // Its "Your settings" opens the person's own modal route over the view, where a failed Sign out shows under it (at the
 // side navigation's foot on a wide viewport, below the sections' rows on a phone), the page staying signed in; a
 // second click signs out. In an app (ERNDL-1209) it keeps to the titlebar area's top and end,
 // at both widths. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (signing out after a failure)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

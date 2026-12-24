@@ -30,8 +30,7 @@
 // None of the built-ins is loaded: each case starts a server of its own, on its own files.
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readlink, realpath, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readlink, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context, type PluginName, type PluginsPolicy } from "@earendil-works/pi-roam/v1";
@@ -42,6 +41,7 @@ import { sourceDirs, UntrustedFolder } from "../src/files.ts";
 import { PolicyRefused } from "../src/plugin-policy.ts";
 import { SourcesBase, SourcesRefused } from "../src/plugin-sources/plugin-sources.ts";
 import { RequiredRefused } from "../src/required-plugins.ts";
+import { atEnd, caseFolder, compiledCodeApart } from "./case-end.ts";
 import {
 	folders,
 	followed,
@@ -54,13 +54,6 @@ import {
 } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
-
-/** A folder of the case's own (real path, private), removed after it. */
-async function folder(t: TestContext, prefix: string): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)));
-	t.after(() => rm(dir, { recursive: true, force: true }));
-	return dir;
-}
 
 /** A facet that does nothing, for any host. */
 const EMPTY_FACET =
@@ -78,9 +71,10 @@ async function plugin(dir: string, name: string, requires: readonly string[] = [
 
 /** A case's Pi: its data folder (its config too: `pi.json` and the owner's `plugins/`) and its device policy's folder. */
 async function pi(t: TestContext): Promise<{ readonly dataDir: string; readonly admin: string }> {
-	const dataDir = join(await folder(t, "pi-roam-admin-pi-"), "data");
+	const dataDir = join(await caseFolder(t, "pi-roam-admin-pi-"), "data");
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	return { dataDir, admin: await folder(t, "pi-roam-etc-pi-") };
+	await compiledCodeApart(dataDir);
+	return { dataDir, admin: await caseFolder(t, "pi-roam-etc-pi-") };
 }
 
 /** A server over `at` with none of the built-ins, closed after the case. */
@@ -89,7 +83,7 @@ async function started(t: TestContext, at: { readonly dataDir: string; readonly 
 		{ dataDir: at.dataDir, admin: { folder: at.admin }, leaveOut: onlyBuiltIns(), bases: "installed" },
 		context,
 	);
-	t.after(() => server.close(context));
+	atEnd(t, () => server.close(context));
 	return server;
 }
 
@@ -136,7 +130,7 @@ describe("an owner's plugin folder that is the device policy's", () => {
 	// Final review (Opus nit): the admin's plugins, listed through the owner's link too, counted as the owner's.
 	it("refuses the start, naming both: their plugins could be told apart by no path", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "pi-roam-acme-plugins-");
+		const acme = await caseFolder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
 		await rm(join(at.dataDir, "plugins"), { recursive: true });
 		await symlink(acme, join(at.dataDir, "plugins"));
@@ -259,7 +253,7 @@ describe("pi-roam config check", () => {
 describe("the admin's sources and required names", () => {
 	it("loads an admin's folder of repositories, every plugin of it required by its source", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "pi-roam-acme-plugins-");
+		const acme = await caseFolder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
 		await policy(at.admin, { sources: [acme], required: ["acme.tools"] });
 		const server = await started(t, at);
@@ -287,7 +281,7 @@ describe("the admin's sources and required names", () => {
 
 	it("turns a required plugin's requirement on, by its name; denied, it refuses the start with the chain", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "pi-roam-acme-plugins-");
+		const acme = await caseFolder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools", ["acme.helper"]);
 		await plugin(join(at.dataDir, "plugins", "helper"), "acme.helper");
 		await writeFile(join(at.dataDir, "pi.json"), JSON.stringify({ plugins: { off: ["acme.helper"] } }));
@@ -307,7 +301,7 @@ describe("the admin's sources and required names", () => {
 describe("the admin's installed sources", () => {
 	it("installs an admin's one-repository folder at the start, required, recorded as the device policy's", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "pi-roam-acme-one-");
+		const one = await caseFolder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one] });
 		const server = await started(t, at);
@@ -324,7 +318,7 @@ describe("the admin's installed sources", () => {
 	it("installs an admin's git source into a copy; a changed request that can't be installed keeps that copy serving", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("tools", sourcePlugin("acme.gittools"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
@@ -336,7 +330,7 @@ describe("the admin's installed sources", () => {
 		);
 		await policy(at.admin, { sources: [`${repository.source}@heads/absent`] });
 		const second = await first.restart(context);
-		t.after(() => second.close(context));
+		atEnd(t, () => second.close(context));
 		assert.ok((await rowOf(second, "acme.gittools")) !== undefined, "its earlier copy serves");
 	});
 
@@ -345,7 +339,7 @@ describe("the admin's installed sources", () => {
 	it("runs the policy the start compiled, an edit published while it installs being the next start's", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("cold", sourcePlugin("acme.cold"), temp);
 		const section = (deny: readonly string[]) => ({ sources: [repository.source], deny });
 		await policy(at.admin, section([]));
@@ -388,7 +382,7 @@ describe("the admin's installed sources", () => {
 	it("installs the device policy's own source under allowSources: [], which gates only the owner's", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("locked", sourcePlugin("acme.locked"), temp);
 		await policy(at.admin, { sources: [repository.source], allowSources: [] });
 		const server = await started(t, at);
@@ -400,7 +394,7 @@ describe("the admin's installed sources", () => {
 	// Final review (Opus 1): `ownFolder: false` gates the owner's folder sources, never the device policy's own.
 	it("installs the device policy's own folder source under ownFolder: false, which gates only the owner's", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "pi-roam-acme-one-");
+		const one = await caseFolder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one], ownFolder: false });
 		const server = await started(t, at);
@@ -412,7 +406,7 @@ describe("the admin's installed sources", () => {
 	it("puts back the earlier copy of a changed request whose plugins would break the set, before anything loads", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("checked", sourcePlugin("acme.checked"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
@@ -429,7 +423,7 @@ describe("the admin's installed sources", () => {
 		});
 		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
 		const second = await first.restart(context);
-		t.after(() => second.close(context));
+		atEnd(t, () => second.close(context));
 		const [source] = (await readyListing(second)).sources;
 		assert.equal(
 			source?.running?.kind === "git" ? source.running.commit : undefined,
@@ -443,11 +437,12 @@ describe("the admin's installed sources", () => {
 	it("refuses an update of the device policy's source that would break the required set: the next start runs it", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("chain", sourcePlugin("acme.chain"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
 		const [view] = (await readyListing(first)).sources;
+		assert.ok(view?.running, "the initial source runs");
 		await repository.commit({
 			"plugin.json": JSON.stringify({
 				name: "acme.chain",
@@ -458,7 +453,7 @@ describe("the admin's installed sources", () => {
 			}),
 		});
 		const sources = (await runtimeOf(first)).plugins.sources;
-		const next = staged(await sources.stage(view!.request, undefined, context));
+		const next = staged(await sources.stage(view.request, undefined, context));
 		const result = await sources.submit([{ kind: "update", staged: next }], context);
 		assert.deepEqual(
 			result.changes.map(({ outcome }) => outcome.kind),
@@ -466,8 +461,8 @@ describe("the admin's installed sources", () => {
 		);
 		assert.match(result.changes[0]?.outcome.kind === "refused" ? result.changes[0].outcome.why : "", /acme\.absent/);
 		const second = await first.restart(context);
-		t.after(() => second.close(context));
-		assert.deepEqual((await readyListing(second)).sources[0]?.running, view?.running);
+		atEnd(t, () => second.close(context));
+		assert.deepEqual((await readyListing(second)).sources[0]?.running, view.running);
 	});
 
 	// Final review, round 2 (Astra 1 and 2): a pending update the start linked was judged once, then Retry committed
@@ -476,11 +471,12 @@ describe("the admin's installed sources", () => {
 		it(`serves the earlier copy when the device policy's pending update fails the ${fails === "load" ? "load" : "required set"}, Retry keeping it pending`, async (t) => {
 			const at = await pi(t);
 			const { temp, clean } = folders();
-			t.after(clean);
+			atEnd(t, clean);
 			const repository = await gitRepository(`pending-${fails}`, sourcePlugin("acme.pending"), temp);
 			await policy(at.admin, { sources: [repository.source] });
 			const first = await started(t, at);
 			const [view] = (await readyListing(first)).sources;
+			assert.ok(view?.running, "the initial source runs");
 			await repository.commit(
 				fails === "load"
 					? {
@@ -490,9 +486,9 @@ describe("the admin's installed sources", () => {
 					: sourcePlugin("acme.other", "2.0.0"),
 			);
 			const sources = (await runtimeOf(first)).plugins.sources;
-			const next = staged(await sources.stage(view!.request, undefined, context));
+			const next = staged(await sources.stage(view.request, undefined, context));
 			// Something else holds the link's name: the flip fails, the update stays pending with its copy.
-			const link = join(sourceDirs(at.dataDir).sources, view!.repository);
+			const link = join(sourceDirs(at.dataDir).sources, view.repository);
 			await unlink(link);
 			await writeFile(link, "occupied");
 			const result = await sources.submit([{ kind: "update", staged: next }], context);
@@ -503,7 +499,7 @@ describe("the admin's installed sources", () => {
 			else await policy(at.admin, { sources: [repository.source], required: ["acme.pending"] });
 			const second = await started(t, at);
 			const [listed] = (await readyListing(second)).sources;
-			assert.deepEqual([listed?.running, listed?.state.kind], [view?.running, "failed"]);
+			assert.deepEqual([listed?.running, listed?.state.kind], [view.running, "failed"]);
 			if (fails === "required") {
 				const retried = await (await runtimeOf(second)).plugins.sources.submit(
 					[{ kind: "follow", source: listed!.source, revision: listed!.revision, staged: undefined }],
@@ -517,7 +513,7 @@ describe("the admin's installed sources", () => {
 			await second.stop(context);
 			const third = await started(t, at);
 			const [last] = (await readyListing(third)).sources;
-			assert.deepEqual([last?.running, last?.pending?.kind], [view?.running, "install"]);
+			assert.deepEqual([last?.running, last?.pending?.kind], [view.running, "install"]);
 		});
 
 	// Final review, round 3 (Astra): a Retry linking the pending update kept its failedRequest, so a lost copy of it
@@ -525,7 +521,7 @@ describe("the admin's installed sources", () => {
 	it("recovers a pending update that failed to load once and went through on Retry, once its copy is lost", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("retried-pending", sourcePlugin("acme.retried"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
@@ -548,7 +544,7 @@ describe("the admin's installed sources", () => {
 		await first.stop(context);
 		await unlink(link);
 		process.env.PI_ROAM_TEST_TRANSIENT = "1";
-		t.after(() => delete process.env.PI_ROAM_TEST_TRANSIENT);
+		atEnd(t, () => delete process.env.PI_ROAM_TEST_TRANSIENT);
 		await assert.rejects(started(t, at));
 		delete process.env.PI_ROAM_TEST_TRANSIENT;
 		const second = await started(t, at);
@@ -570,7 +566,7 @@ describe("the admin's installed sources", () => {
 	it("rolls out a Retry whose copy's mark can't be cleared: the link changed, the new version runs", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("unmarked", sourcePlugin("acme.unmarked"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
@@ -592,7 +588,7 @@ describe("the admin's installed sources", () => {
 		await first.stop(context);
 		await unlink(link);
 		process.env.PI_ROAM_TEST_TRANSIENT = "1";
-		t.after(() => delete process.env.PI_ROAM_TEST_TRANSIENT);
+		atEnd(t, () => delete process.env.PI_ROAM_TEST_TRANSIENT);
 		await assert.rejects(started(t, at));
 		delete process.env.PI_ROAM_TEST_TRANSIENT;
 		const second = await started(t, at);
@@ -624,7 +620,7 @@ describe("the admin's installed sources", () => {
 		it(`records what the start linked for the device policy's pending update (its target ${after})`, async (t) => {
 			const at = await pi(t);
 			const { temp, clean } = folders();
-			t.after(clean);
+			atEnd(t, clean);
 			const repository = await gitRepository(`pending-${after}`, sourcePlugin("acme.pending"), temp);
 			await policy(at.admin, { sources: [repository.source] });
 			const first = await started(t, at);
@@ -662,7 +658,7 @@ describe("the admin's installed sources", () => {
 	it("marks a provisional copy failed when its plugins fail to load; the next starts serve the earlier copy, its row failed", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("loaded", sourcePlugin("acme.loaded"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
@@ -696,11 +692,12 @@ describe("the admin's installed sources", () => {
 	it("keeps a failed load's mark through a start another source stopped before its commit", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("marked", sourcePlugin("acme.marked"), temp);
 		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
 		const first = await started(t, at);
 		const [view] = (await readyListing(first)).sources;
+		assert.ok(view?.running, "the initial source runs");
 		await first.stop(context);
 		await repository.commit({
 			"server.ts":
@@ -714,14 +711,14 @@ describe("the admin's installed sources", () => {
 		await assert.rejects(started(t, at), SourcesRefused);
 		await policy(at.admin, { sources: [repository.source] });
 		const fallback = await started(t, at);
-		assert.deepEqual((await readyListing(fallback)).sources[0]?.running, view?.running, "the earlier copy serves");
+		assert.deepEqual((await readyListing(fallback)).sources[0]?.running, view.running, "the earlier copy serves");
 	});
 
 	// Opus, ERNDL-1737 final review (M1): a Retry kept the request's failedRequest, so its lost copy was never recovered.
 	it("retried, then its copy lost (a restored backup), is recovered exactly at the next start", async (t) => {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const repository = await gitRepository("flaky", sourcePlugin("acme.flaky"), temp);
 		await policy(at.admin, { sources: [repository.source] });
 		const first = await started(t, at);
@@ -732,7 +729,7 @@ describe("the admin's installed sources", () => {
 				'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => { if (process.env.PI_ROAM_TEST_FLAKY === "1") throw new Error("flaky"); });\n',
 		});
 		process.env.PI_ROAM_TEST_FLAKY = "1";
-		t.after(() => delete process.env.PI_ROAM_TEST_FLAKY);
+		atEnd(t, () => delete process.env.PI_ROAM_TEST_FLAKY);
 		await policy(at.admin, { sources: [`${repository.source}@${repository.head()}`] });
 		await assert.rejects(first.restart(context));
 		const third = await started(t, at);
@@ -765,7 +762,7 @@ describe("the admin's installed sources", () => {
 
 	it("refuses the start when an admin's source can't be installed and no earlier copy serves", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "pi-roam-acme-one-");
+		const one = await caseFolder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		// A repository that depends on `@earendil-works/pi-roam` itself: the staging refuses it.
 		await writeFile(
@@ -785,7 +782,7 @@ describe("the admin's installed sources", () => {
 	// E's end-to-end case (ERNDL-1842 design, "an admin source moved"): a missing admin source never vanishes silently.
 	it("refuses an apply naming an admin source whose folder went, the set that runs staying; the folder back, accepted", async (t) => {
 		const at = await pi(t);
-		const parent = await folder(t, "pi-roam-acme-moved-");
+		const parent = await caseFolder(t, "pi-roam-acme-moved-");
 		const one = join(parent, "one");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one] });
@@ -827,7 +824,7 @@ describe("the owner's sources", () => {
 		// Astra, final review: the list said a source wasn't admitted while its plugins kept running.
 		it(`run while admitted and not once ${JSON.stringify(rule)} denies them, their source kept`, async (t) => {
 			const at = await pi(t);
-			const repository = await folder(t, "pi-roam-ana-source-");
+			const repository = await caseFolder(t, "pi-roam-ana-source-");
 			await write(repository, sourcePlugin("ana.plugin"));
 			const server = await started(t, at);
 			const sources = await sourcesOf(server);
@@ -839,7 +836,7 @@ describe("the owner's sources", () => {
 			assert.deepEqual(await running(server), ["ana.plugin"]);
 			await policy(at.admin, rule);
 			const again = await server.restart(context);
-			t.after(() => again.close(context));
+			atEnd(t, () => again.close(context));
 			const listed = await listing((await runtimeOf(again)).plugins.sources);
 			assert.equal(listed.sources[0]?.admitted, false, "listed, not admitted");
 			const row = (await runtimeOf(again)).plugins
@@ -854,7 +851,7 @@ describe("the owner's sources", () => {
 	// Design §5: permitted → refused → permitted keeps the owner's switch.
 	it("keep the owner's switch while refused, and run as it says once admitted again", async (t) => {
 		const at = await pi(t);
-		const repositories = await folder(t, "pi-roam-ana-sources-");
+		const repositories = await caseFolder(t, "pi-roam-ana-sources-");
 		for (const name of ["ana.off", "ana.on"]) await write(join(repositories, name), sourcePlugin(name));
 		let server = await started(t, at);
 		const sources = await sourcesOf(server);
@@ -887,7 +884,7 @@ describe("the owner's sources", () => {
 		assert.deepEqual(before.rows.find(({ name }) => name === "ana.off")?.on, off);
 		await policy(at.admin, { allowSources: [] });
 		server = await server.restart(context);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		const refused = await state();
 		assert.deepEqual(refused.running, [], "neither runs while refused");
 		assert.deepEqual(
@@ -913,12 +910,13 @@ describe("an owner's source the device policy doesn't admit", () => {
 	async function requiringRefused(t: TestContext, name: string, request: (source: string, head: string) => string) {
 		const at = await pi(t);
 		const { temp, clean } = folders();
-		t.after(clean);
+		atEnd(t, clean);
 		const admin = await gitRepository(name, sourcePlugin("acme.only"), temp);
 		await policy(at.admin, { sources: [admin.source] });
 		const first = await started(t, at);
 		const [v1] = (await readyListing(first)).sources;
-		const helper = await folder(t, "pi-roam-ana-helper-");
+		assert.ok(v1?.running, "v1 runs before the update");
+		const helper = await caseFolder(t, "pi-roam-ana-helper-");
 		await write(helper, sourcePlugin("ana.helper"));
 		const sources = await sourcesOf(first);
 		const added = staged(await sources.stage(helper, undefined, context));
@@ -934,11 +932,11 @@ describe("an owner's source the device policy doesn't admit", () => {
 		});
 		await policy(at.admin, { sources: [request(admin.source, admin.head())], allowSources: [] });
 		const server = await first.restart(context);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		const [only, owner] = (await readyListing(server)).sources;
 		assert.equal(owner?.admitted, false, "the owner's source is listed, not admitted");
-		assert.deepEqual(only?.running, v1?.running, "the start puts back v1");
-		return { server, running: v1?.running };
+		assert.deepEqual(only?.running, v1.running, "the start puts back v1");
+		return { server, running: v1.running };
 	}
 
 	// Astra, final recheck: the start's check counted the refused owner's plugin as there, and the start then failed.
@@ -956,7 +954,7 @@ describe("an owner's source the device policy doesn't admit", () => {
 		const { changes } = await sources.submit([{ kind: "update", staged: next }], context);
 		assert.equal(changes[0]?.outcome.kind, "refused", "the publication's check refuses the update before its commit");
 		const again = await server.restart(context);
-		t.after(() => again.close(context));
+		atEnd(t, () => again.close(context));
 		assert.deepEqual((await readyListing(again)).sources[0]?.running, running, "v1 still serves at the next start");
 	});
 });
@@ -975,9 +973,9 @@ describe("attribution by listing", () => {
 	// Design §5: a broken admin link beside a broken owner one; a bad package.json at the link's own target.
 	it("refuses the start for a broken device policy's source, only reporting a broken owner's one", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "pi-roam-acme-one-");
+		const one = await caseFolder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
-		const mine = await folder(t, "pi-roam-ana-mine-");
+		const mine = await caseFolder(t, "pi-roam-ana-mine-");
 		await write(mine, sourcePlugin("ana.mine"));
 		await policy(at.admin, { sources: [one] });
 		const first = await started(t, at);
@@ -990,7 +988,7 @@ describe("attribution by listing", () => {
 		assert.equal(added.changes[0]?.outcome.kind, "installed", JSON.stringify(added));
 		await broken(mine);
 		const second = await first.restart(context);
-		t.after(() => second.close(context));
+		atEnd(t, () => second.close(context));
 		assert.ok((await rowOf(second, "acme.one")) !== undefined, "the device policy's plugin loads");
 		assert.deepEqual(
 			await problemsOf(second),
@@ -1010,7 +1008,7 @@ describe("attribution by listing", () => {
 	// Design §5: a repository's missing entry is reported at its lexical path, which no real path of a root holds.
 	it("refuses the start for a missing entry of the device policy's repository, by its source", async (t) => {
 		const at = await pi(t);
-		const suite = await folder(t, "pi-roam-acme-suite-");
+		const suite = await caseFolder(t, "pi-roam-acme-suite-");
 		const list = (plugins: readonly string[]) =>
 			writeFile(join(suite, "package.json"), JSON.stringify({ name: "suite", chord: { plugins } }));
 		await list(["tools"]);
@@ -1029,14 +1027,14 @@ describe("attribution by listing", () => {
 	// Design §5: a merge-made duplicate is the listing's that made it: the later root's.
 	it("takes an owner's folder named like the device policy's link as the owner's problem, the source loading", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "pi-roam-acme-one-");
+		const one = await caseFolder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one] });
 		const first = await started(t, at);
 		const [listed] = (await readyListing(first)).sources;
 		await plugin(join(at.dataDir, "plugins", listed!.repository), "ana.copy");
 		const second = await first.restart(context);
-		t.after(() => second.close(context));
+		atEnd(t, () => second.close(context));
 		assert.ok((await rowOf(second, "acme.one")) !== undefined, "the device policy's plugin loads");
 		const copy = join(at.dataDir, "plugins", listed!.repository);
 		assert.deepEqual(await problemsOf(second), [`${copy}: plugin "${listed!.repository}" is in ${one} already`]);
@@ -1045,9 +1043,9 @@ describe("attribution by listing", () => {
 	// Design §5: an owner's folder source that is an alias of the device policy's folder.
 	it("refuses an owner's folder source that is an alias of the device policy's folder of repositories", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "pi-roam-acme-plugins-");
+		const acme = await caseFolder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
-		const alias = join(await folder(t, "pi-roam-ana-alias-"), "tools");
+		const alias = join(await caseFolder(t, "pi-roam-ana-alias-"), "tools");
 		await symlink(join(acme, "tools"), alias);
 		await policy(at.admin, { sources: [acme] });
 		const server = await started(t, at);
@@ -1062,9 +1060,9 @@ describe("attribution by listing", () => {
 	// device policy's folder appears: Chord's merge reports it in the sources root, at the device policy's plugin's path.
 	it("takes an owner's alias installed before the device policy's folder as the owner's problem, by its listing", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "pi-roam-acme-plugins-");
+		const acme = await caseFolder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
-		const alias = join(await folder(t, "pi-roam-ana-alias-"), "tools");
+		const alias = join(await caseFolder(t, "pi-roam-ana-alias-"), "tools");
 		await symlink(join(acme, "tools"), alias);
 		const first = await started(t, at);
 		const sources = await sourcesOf(first);
@@ -1076,7 +1074,7 @@ describe("attribution by listing", () => {
 		assert.equal(added.changes[0]?.outcome.kind, "installed");
 		await policy(at.admin, { sources: [acme] });
 		const second = await first.restart(context);
-		t.after(() => second.close(context));
+		atEnd(t, () => second.close(context));
 		const { problems } = await followed((await runtimeOf(second)).plugins.discovery, () => true);
 		assert.deepEqual(
 			problems.map(({ root, error }) => ({ root, overlaps: /overlaps plugin/.test(error) })),
@@ -1091,7 +1089,7 @@ describe("a bad folder in an admin's folder of repositories", () => {
 	// Astra, final review: the start failed as "see the log", with neither the reason nor the device policy's file.
 	it("refuses the start naming the source and the device policy's file", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "pi-roam-acme-plugins-");
+		const acme = await caseFolder(t, "pi-roam-acme-plugins-");
 		await mkdir(join(acme, "mine"));
 		await writeFile(join(acme, "mine", "server.ts"), "export default {};\n");
 		await policy(at.admin, { sources: [acme] });
@@ -1159,7 +1157,7 @@ describe("the start's refusals", () => {
 	});
 
 	it("refuses a test's own folder that is no plugin: its root is required", async (t) => {
-		const dir = join(await folder(t, "pi-roam-tested-"), "broken");
+		const dir = join(await caseFolder(t, "pi-roam-tested-"), "broken");
 		await mkdir(dir);
 		await writeFile(join(dir, "server.ts"), "export default {};\n");
 		const start = testServer({ plugins: [dir], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
@@ -1188,7 +1186,7 @@ describe("the last device policy file removed", () => {
 		};
 		assert.deepEqual(await entries(server), [["/plugins/ownFolder", "next-start", false, true]]);
 		const again = await server.restart(context);
-		t.after(() => again.close(context));
+		atEnd(t, () => again.close(context));
 		assert.deepEqual(await entries(again), []);
 	});
 });

@@ -19,9 +19,8 @@ import { scriptsFacet } from "../../../src/node/surfaces/current.ts";
 import { WEB_PREFIX, webSurface } from "../../../src/node/surfaces/index.ts";
 import { SurfaceBuild } from "../../../src/node/surfaces/surface-build.ts";
 import { waitFor } from "../../wait-for.ts";
-import { tempDir } from "../app/support.ts";
 import { feedPipe, holdPipe, makePipe, readerHolds, untilHeld } from "../pipes.ts";
-import { writePlugin } from "../plugins/support.ts";
+import { tempRoot, writePlugin } from "../plugins/support.ts";
 
 type Principal = { readonly kind: "server" };
 
@@ -30,7 +29,7 @@ type Principal = { readonly kind: "server" };
  * base bundle through it.
  */
 async function surface(entry: string, memo?: BuildMemo) {
-	const root = join(await tempDir(), "plugins");
+	const root = join(await tempRoot(), "plugins");
 	await mkdir(root);
 	const server = createHost<Principal>({
 		address: hostKind("server")(),
@@ -58,7 +57,7 @@ async function surface(entry: string, memo?: BuildMemo) {
 
 /** A directory with `files`, its `main.ts` the entry. */
 async function project(files: Readonly<Record<string, string>>): Promise<{ dir: string; entry: string }> {
-	const dir = await tempDir();
+	const dir = await tempRoot();
 	for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
 	return { dir, entry: join(dir, "main.ts") };
 }
@@ -220,7 +219,7 @@ describe("a build memo", () => {
 	});
 
 	it("builds a surface's base again when its process's conditions changed (NODE_OPTIONS, no conditions given)", async () => {
-		const dir = await tempDir();
+		const dir = await tempRoot();
 		await mkdir(join(dir, "node_modules", "dep"), { recursive: true });
 		await writeFile(join(dir, "main.ts"), 'import { v } from "dep"; console.log(v);');
 		await writeFile(

@@ -1,5 +1,5 @@
-// The key dispatcher in a real page at desktop (`src/api/v1/web/key-dispatch.ts`, its stand-ins' twin
-// `key-dispatch.stand-ins.test.tsx`), on the commands probe (`test/plugins/commands-probe/`) with real key presses
+// The key dispatcher in a real page at desktop (`src/api/v1/web/key-dispatch.ts`, its rules case by
+// case: `key-dispatch.component.test.tsx`), on the commands probe (`test/plugins/commands-probe/`) with real key presses
 // (DevTools input, on this machine's platform): in two panes the focus's session gets Cmd+T (Ctrl+T off a Mac), a
 // terminal its Clear on Anna's Cmd+K; a two-step key shows its hint, drawn and visible, and completes; a sheet's
 // (`SheetFrame`) save runs over the view, whose commands it shuts out; typing in the composer still types (the

@@ -22,6 +22,7 @@ export const catalog = {
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${counts.join(", ")}`,
 		filter: "이름으로 필터",
 		groupFailed: "실패",
+		failedOther: "답변 없이 종료됨",
 		groupRunning: "실행 중",
 		groupDone: "완료",
 		archiveDone: "모두 보관",

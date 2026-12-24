@@ -86,7 +86,7 @@ export function refused(admission: Admitted | Refused): admission is Refused {
 }
 
 /**
- * Whether a request is another site's (Fetch Metadata, p2's rule): `Sec-Fetch-Site` neither `same-origin` nor `none`,
+ * Whether a request is another site's (Fetch Metadata): `Sec-Fetch-Site` neither `same-origin` nor `none`,
  * or a frame or embed not from this origin. A request without the headers (a script, the TUI) is not.
  */
 export function isForeign(headers: HeaderSource): boolean {

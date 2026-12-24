@@ -1,19 +1,20 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/publish-app.sh (ERNDL-1384), against a stand-in of dl and of GitHub's token endpoint
-# (scripts/test/stand-in-dl.py): the files of appcast.sh's upload list in order, the feed last, each request with a
-# token of its own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token and only the
-# last answer read; any other failure fails at once and publishes no feed; a channel another run moved fails it, and
-# so does a feed dl serves otherwise than published. A file over 64 MiB goes up in parts, each request tried as one
-# PUT is.
+# (scripts/test/stand-in-dl.py), and of `sleep` (lib.sh's): the files of appcast.sh's upload list in order, the feed
+# last, each request with a token of its own for dl's origin and the file's sha256; an answer of 503 is tried again
+# 10 s later with a new token and only the last answer read; any other failure fails at once and publishes no feed; a
+# channel another run moved fails it, and so does a feed dl serves otherwise than published. A file over 64 MiB goes
+# up in parts, each request tried as one PUT is. The requests are scripts/dl-request.sh's, which publish-cli.sh's
+# tests leave to these.
 
 sha="$(printf 'a%.0s' {1..40})"
 version=202612100001
 files=("Pi-Roam-Dev-$version.dmg" "Pi-Roam-Dev$version-202612100000.delta")
 
 # What publish-app.sh says publishing appcast.sh's output (a DMG, a delta and a feed listing them) to the stand-in's
-# channel `pi-roam-mac-dev/nightly` (stand_in_dl first). Each file is its name unless the test put it there, the DMG $1
-# random bytes if given.
+# channel `pi-roam-mac-dev/nightly` (stand_in_dl first), run with lib.sh's stand-in `sleep` first on PATH. Each file is
+# its name unless the test put it there, the DMG $1 random bytes if given.
 publish() {
 	local out="$scratch/out" name prefix="$dl/pi-roam-mac-dev/nightly/files/"
 	mkdir -p "$out/archives"
@@ -30,15 +31,20 @@ publish() {
 	FEED
 	printf '%s\n' "${files[@]}" appcast.xml >"$out/upload"
 	echo "$version" >"$scratch/dl/version"
-	ACTIONS_ID_TOKEN_REQUEST_URL="$dl/token?api-version=2.0" ACTIONS_ID_TOKEN_REQUEST_TOKEN=request \
+	stand_in_sleep
+	PATH="$scratch/bin:$PATH" ACTIONS_ID_TOKEN_REQUEST_URL="$dl/token?api-version=2.0" \
+		ACTIONS_ID_TOKEN_REQUEST_TOKEN=request \
 		scripts/publish-app.sh "$out" "$dl/pi-roam-mac-dev/nightly/appcast.xml" "$sha"
 }
 
 test_the_files_go_first_then_the_feed_each_with_a_token_of_its_own_and_a_503_is_tried_again() {
-	local channel=/pi-roam-mac-dev/nightly
+	local channel=/pi-roam-mac-dev/nightly said
 	stand_in_dl
 	echo "{\"${files[0]}\": [503]}" >"$scratch/dl/failures.json"
-	expect_success_saying "has $sha, version $version" publish
+	said="$(expect_success publish)"
+	grep -qF "publish-app: PUT $dl$channel/files/${files[0]} answered 503; again" <<<"$said" || fail "said: $said"
+	grep -qF "has $sha, version $version" <<<"$said" || fail "said: $said"
+	[ "$(cat "$scratch/slept")" = 10 ] || fail "slept $(cat "$scratch/slept")"
 	[ "$(sed -n 's/^PUT \([^ ]*\) .*/\1/p' "$scratch/dl/log")" = "$(printf '%s\n' "$channel/files/${files[0]}" \
 		"$channel/files/${files[0]}" "$channel/files/${files[1]}" "$channel/appcast.xml")" ] ||
 		fail "PUTs: $(cat "$scratch/dl/log")"
@@ -89,6 +95,7 @@ test_a_file_over_64_MiB_goes_up_in_parts_each_request_with_a_token_of_its_own_an
 		"POST $channel/files/${files[0]}?uploadId" "POST $channel/files/${files[0]}?uploadId" \
 		"PUT $channel/files/${files[1]}" "PUT $channel/appcast.xml")" ] || fail "requests: $(cat "$scratch/dl/log")"
 	cmp -s "$scratch/out/archives/${files[0]}" "$scratch/dl$channel/files/${files[0]}" || fail "the DMG stored differs"
+	[ "$(tr '\n' ' ' <"$scratch/slept")" = "10 10 10 " ] || fail "slept $(cat "$scratch/slept")"
 	[ "$(sed -n 's/^[A-Z]* .* Bearer //p' "$scratch/dl/log" | sort -u | wc -l | tr -d ' ')" = 12 ] ||
 		fail "tokens reused: $(cat "$scratch/dl/log")"
 }

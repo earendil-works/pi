@@ -10,7 +10,7 @@
 // face's own head's name edited in place), Move and Delete; a thing nobody is let in on (Global's Helpers, a test
 // kind) opening its face from its row too, with no ⋯. The app fills the page's main area below the bar, in a browser
 // and in an app's titlebar area (ERNDL-1186). The address's choices, the main area by focus, the start screen's bar, a
-// Settings face's head on a desktop, + New here and the first-login ask are page stand-ins' (`coding-app.test.tsx`,
+// Settings face's head on a desktop, + New here and the first-login ask are the component cases' (`coding-app.component.test.tsx`,
 // ERNDL-1768).
 
 import assert from "node:assert/strict";

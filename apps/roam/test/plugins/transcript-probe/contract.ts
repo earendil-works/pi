@@ -3,21 +3,25 @@
 // compaction, a stop, a chat message), so a page test drives the real feed, rows and list without a model; and an entry kind of its
 // own, drawn by its renderer.
 
+import type { EntryId, SubmissionId } from "@earendil-works/pi-durable";
 import {
 	arr,
 	bool,
 	EpochMs,
 	editor,
 	int,
+	lit,
 	method,
 	obj,
 	oneOf,
 	opt,
+	Server,
 	Session,
 	SessionId,
 	str,
+	union,
 } from "@earendil-works/pi-roam/v1";
-import { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { type ModelId, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
@@ -81,6 +85,24 @@ export const Stream = obj({
 	every: opt(int({ min: 1 })),
 });
 
+/** While held, the runner refuses this session's worker: the route denies its holds with the runner's words. */
+export const RefusedWorker = transcriptProbePlugin.remote(
+	"refused-worker",
+	{
+		version: 1,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		state: {},
+	},
+	{ linger: false },
+);
+
+/** An id from the worker's committed entries. */
+const EntryNumber = int<EntryId>({ min: 1 });
+
+/** The queued reply and status notice a test replaces by the committed entries. */
+const Replies = obj({ reply: int<SubmissionId>({ min: 1 }), status: int<SubmissionId>({ min: 1 }) });
+
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	version: 1,
@@ -89,6 +111,36 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	admission: obj({}),
 	methods: {
 		seed: method(Seed),
+		/** Old messages separated from the live tail by invisible entries. The addresses for the reveal cases. */
+		revealWindow: method(
+			obj({}),
+			obj({
+				first: EntryNumber,
+				second: EntryNumber,
+				ask: EntryNumber,
+				invisible: EntryNumber,
+				middle: EntryNumber,
+				tail: EntryNumber,
+			}),
+		),
+		/** Writes a purged request, starts a run and queues its reply and status notice. */
+		queueReplies: method(obj({}), Replies),
+		/** Replaces the queued reply and notice by committed ones, and writes malformed entries beside them. */
+		placeReplies: method(Replies),
+		/** Writes context markers in order, and returns their committed entry ids in that order. */
+		markers: method(
+			obj({
+				entries: arr(
+					union([
+						obj({ kind: lit("reset"), text: opt(str()) }),
+						obj({ kind: oneOf("manual", "overflow"), text: str() }),
+					]),
+				),
+			}),
+			arr(EntryNumber),
+		),
+		/** A child conversation with the root's prefix up to and including `at`. */
+		fork: method(obj({ at: EntryNumber }), ConversationKey),
 		stream: method(Stream),
 		/** Sets or clears a run going on (`pi.live.run`). */
 		busy: method(obj({ on: bool() })),
@@ -97,8 +149,8 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 * block first, as the harness places one), else Durable's own `pi.user`.
 		 */
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
-		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
-		queue: method(obj({ text: str(), from: InputAuthor })),
+		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). Returns its item id. */
+		queue: method(obj({ text: str(), from: InputAuthor }), int<SubmissionId>({ min: 1 })),
 		/**
 		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
 		 * message, or `queued` as a follow-up input placed as that kind.

@@ -1,5 +1,5 @@
-// Sign In to Radius… (the menus of Pis, PiMenuContent.swift; a waiting window's cover, WindowCover.swift), as p2-mac's
-// `signInToRadius`: no window of the app's. The default Pi starts the sign-in (`RadiusSignIn`, RadiusCommands.swift) and
+// Sign In to Radius… (the menus of Pis, PiMenuContent.swift; a waiting window's cover, WindowCover.swift): no
+// window of the app's. The default Pi starts the sign-in (`RadiusSignIn`, RadiusCommands.swift) and
 // the app opens Radius's authorize address in the person's browser; Radius sends the browser back to the Pi's own
 // callback, which finishes the sign-in. The switcher fills at the directory's next refresh: the app becoming active as
 // the person comes back from the browser (PiDirectory.swift). A sign-in that could not start (the default Pi not

@@ -4,10 +4,9 @@
 // topmost overlay), and once it closes nothing of it is left.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type Command, ConfirmSheet, plugin, SheetFrame, useCommand, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
@@ -52,12 +51,11 @@ function handledFrom(selector: string): readonly string[] {
 }
 
 describe("the sheet's command scope", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
 
 	for (const viewport of [DESKTOP, PHONE])
 		it(`is a modal scope on its popup, the topmost overlay while open (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			page = await pageStandIns({ builtIns: ["things"], viewport }, context);
+			page = await componentPage({ builtIns: ["things"], viewport });
 			page.render(<WithSheet />);
 			const open = await waitFor(() => {
 				const button = document.querySelector<HTMLElement>("[data-open-the-sheet]");
@@ -80,7 +78,7 @@ describe("the sheet's command scope", () => {
 
 	for (const viewport of [DESKTOP, PHONE])
 		it(`makes a small sheet a modal scope on its popup while open (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			page = await pageStandIns({ builtIns: ["things"], viewport }, context);
+			page = await componentPage({ builtIns: ["things"], viewport });
 			page.render(<WithConfirm />);
 			await page.user.click(await drawn("[data-open-the-confirm]"));
 			await waitFor(() => assert.ok(document.querySelector("[data-in-sheet]") !== null, "the question drawn"));

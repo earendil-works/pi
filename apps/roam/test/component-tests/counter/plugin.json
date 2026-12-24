@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.counter",
+	"version": "1.0.0",
+	"title": "Counter",
+	"description": "A counter kind with a view: the smallest plugin, to copy.",
+	"icon": "how_to_vote"
+}

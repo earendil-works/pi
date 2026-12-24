@@ -4,11 +4,12 @@
 // view: layout); a reload of a page facet with the composer open keeps the draft (the list closes as the page is mounted
 // anew at the apply's end, page.md "A plugin apply") and a retired source's report reaches nothing.
 // On a desktop, the real editor's picks and edits (their phone runs and every other rule of the composer's mentions are
-// `web.stand-ins.test.tsx`'s, on page stand-ins): a picked mention is sent as a part and its message shows its chip, drawn from
+// `web.component.test.tsx`'s, in component tests): a picked mention is sent as a part and its message shows its chip, drawn from
 // the input's data (words that read `@Leo` without a mention stay words); the composer marks a mention the agent can't
 // read once the check answered; a query holds two spaces (a name of words completes) and words matching nothing after an
 // `@` show no list; a space typed after a mention's text makes its chip, a text naming none stays words; a refused send
 // comes back with its chips.
+// roam-test: service worker (reloading the facet with the composer open)
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -67,6 +68,8 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				await w.show();
 				await browser.type("[data-message]", "@zz");
 				await browser.wait(`window.probeSearches?.zz !== undefined`);
+				// The search can start before Elanor shows the popup and gives it the prompt's keys.
+				await w.world.shows("[data-message][data-popup-open]");
 				await browser.escape();
 				await browser.wait(`window.probeSearches.zz.aborted === true`);
 				assert.equal(await w.world.gone("[data-suggestions]"), true);
@@ -103,7 +106,7 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 		});
 	}
 
-	// The real editor's picks and edits, one run (desktop): their phone runs are `web.stand-ins.test.tsx`'s, on page stand-ins.
+	// The real editor's picks and edits, one run (desktop): their phone runs are `web.component.test.tsx`'s, in component tests.
 	for (const look of MENTION_LOOKS.filter(({ name }) => name === "desktop")) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: MentionsWorld;

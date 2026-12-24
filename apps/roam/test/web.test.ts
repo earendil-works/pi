@@ -8,6 +8,7 @@
 // while mounted, a new listener per render subscribes nothing again, an event re-renders nothing, unmounting stops it;
 // an `undefined` member (Hear not given) does nothing, and the events come once the tick is given, live. Skipped
 // without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (applying and removing component overrides)
 
 import assert from "node:assert/strict";
 import { mkdir, rm, writeFile } from "node:fs/promises";

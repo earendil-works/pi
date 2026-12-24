@@ -52,6 +52,8 @@ export type PageScopes = {
 	main: Scope | undefined;
 	/** The open overlays in nesting order, newest last: the last is the topmost. */
 	readonly overlays: Overlay[];
+	/** The last Back or Forward: an earlier press must not open a popup on the new entry. */
+	traversed: number;
 	/** How many mounted components switch the page-level scope off. */
 	pageOff: number;
 	/** Counts the changes told so far (`watchCommands`'s), one per turn holding any. */
@@ -62,26 +64,28 @@ export type PageScopes = {
 };
 
 /**
- * Each window's scopes, gone with its window. Per window, not per host: a page has one window and one host, and the
- * page stand-ins open a window per page, so nothing of one page's scopes reaches the next.
+ * Each window's scopes, gone with its window. Per window, not per host: a page has one of each.
  */
 const byWindow = new WeakMap<Window, PageScopes>();
 
 /** `window`'s scopes, made at the first use. */
 export function scopesOf(window: Window): PageScopes {
-	let scopes = byWindow.get(window);
-	if (scopes === undefined) {
-		scopes = {
-			page: undefined,
-			main: undefined,
-			overlays: [],
-			pageOff: 0,
-			version: 0,
-			queued: false,
-			listeners: new Set(),
-		};
-		byWindow.set(window, scopes);
-	}
+	const found = byWindow.get(window);
+	if (found !== undefined) return found;
+	const scopes: PageScopes = {
+		page: undefined,
+		main: undefined,
+		overlays: [],
+		traversed: -1,
+		pageOff: 0,
+		version: 0,
+		queued: false,
+		listeners: new Set(),
+	};
+	byWindow.set(window, scopes);
+	window.addEventListener("popstate", (event) => {
+		scopes.traversed = event.timeStamp;
+	});
 	return scopes;
 }
 

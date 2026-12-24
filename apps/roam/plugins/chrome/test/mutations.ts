@@ -23,14 +23,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/web.tsx`,
 		find: "\tpageHold(self, PiHold);\n",
 		replace: "",
-		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
+		tests: [`${C}/test/page-sheets.component.test.tsx`],
 	},
 	{
 		rule: "a person who isn't an owner never holds pi.control.plugins",
 		file: `${C}/plugins-chip.tsx`,
 		find: "useHeld(ControlPlugins, owner ? {} : undefined, read)",
 		replace: "useHeld(ControlPlugins, me === undefined ? undefined : {}, read)",
-		tests: [`${C}/test/plugins-chip.stand-ins.test.tsx`],
+		tests: [`${C}/test/plugins-chip.component.test.tsx`],
 	},
 	{
 		rule: "a sign-out the server refuses rejects, the page signed in",
@@ -285,7 +285,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "if (live.current) sheets.open(",
 		replace: "if (true) sheets.open(",
-		tests: ["test/sheet.stand-ins.test.tsx"],
+		tests: ["test/sheet.component.test.tsx"],
 		fails: "a late open moves nothing and tells its opener",
 	},
 	{
@@ -293,7 +293,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\tuseInsertionEffect(() => {\n\t\tlive.current = true;\n",
 		replace: "\tuseEffect(() => {\n\t\tlive.current = true;\n",
-		tests: ["test/sheet.stand-ins.test.tsx"],
+		tests: ["test/sheet.component.test.tsx"],
 		fails: "an open after the commit moves nothing",
 	},
 	{
@@ -398,8 +398,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/popup.ts",
 		find: '\t\twindow.addEventListener("popstate", popped);\n',
 		replace: "",
-		tests: [`${C}/test/history-moves.stand-ins.test.tsx`, "test/popstate-back.test.tsx"],
-		fails: 'querySelector("[data-corner-popup]") === null',
+		tests: ["test/popstate-back.test.tsx"],
+		fails: "closed by the traversal's own event",
 	},
 	{
 		rule: "the bar shows no connection status while connected, on a desktop and a phone",
@@ -407,7 +407,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'const disconnected = state === "connected" ? undefined : state;',
 		replace: 'const disconnected = state === "connected" ? "connecting" : state;',
 		tests: [
-			`${C}/test/title-bar-view.stand-ins.test.tsx`,
+			`${C}/test/title-bar-view.component.test.tsx`,
 			`${C}/test/connection.test.ts`,
 			`${C}/test/phone-bar.test.ts`,
 		],
@@ -432,7 +432,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: 'render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}',
 		replace: 'render={<IconButton aria-label={t("menu")} />}',
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 	},
 	{
 		rule: "the page's holds are keyed by plugin and place",
@@ -554,7 +554,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/hosted-view.tsx",
 		find: "<InHostedView>\n\t\t\t<Hosted {...props} />\n\t\t</InHostedView>",
 		replace: "<Hosted {...props} />",
-		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		tests: [`${C}/test/title-bar-items.component.test.tsx`],
 		fails: "no item of a hosted view in the bar",
 	},
 	{
@@ -569,7 +569,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/connection.tsx`,
 		find: "const text = shown && t(shown.word);",
 		replace: "if (!shown) return null; const text = t(shown.word);",
-		tests: [`${C}/test/title-bar-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/title-bar-view.component.test.tsx`],
 		fails: "an empty live region before disconnect",
 	},
 	{
@@ -577,14 +577,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/connection.tsx`,
 		find: "aria-label={text}",
 		replace: "aria-label={undefined}",
-		tests: [`${C}/test/title-bar-view.stand-ins.test.tsx`, `${C}/test/connection.test.ts`],
+		tests: [`${C}/test/title-bar-view.component.test.tsx`, `${C}/test/connection.test.ts`],
 	},
 	{
 		rule: "the view's boundary reports a view that throws",
 		file: `${C}/view-boundary.tsx`,
 		find: "reportError(`chrome: $" + "{this.props.what} failed`, error);",
 		replace: "void error;",
-		tests: [`${C}/test/view-boundary.stand-ins.test.tsx`],
+		tests: [`${C}/test/view-boundary.test.tsx`],
 	},
 	{
 		rule: "leaveOut resolves the built-in root",
@@ -635,7 +635,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "\t\tentries.push({ app, href: hrefOf(app.id) });",
 		replace: "\t\tentries.unshift({ app, href: hrefOf(app.id) });",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "each listed app, in order",
 	},
 	{
@@ -643,7 +643,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: 'links.href(target, { kind: "app", app })',
 		replace: "links.href(target)",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "?app=roam-test-app.nested",
 	},
 	{
@@ -688,7 +688,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: "{text(entry.app.title)}",
 		replace: "{entry.app.app}",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "Global,App,Nested,Launcher",
 	},
 	{
@@ -696,7 +696,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/page-sheets.tsx`,
 		find: "href={entry.href}",
 		replace: 'href="#"',
-		tests: [`${C}/test/page-sheets.stand-ins.test.tsx`],
+		tests: [`${C}/test/page-sheets.component.test.tsx`],
 	},
 	{
 		rule: "ERNDL-1409 the address: both `?app=` and `?view=` are unknown, anywhere",
@@ -1539,7 +1539,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-items.tsx`,
 		find: "const drawn = !hosted && shown;",
 		replace: "const drawn = shown;",
-		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		tests: [`${C}/test/title-bar-items.component.test.tsx`],
 		fails: "no item of a hosted view in the bar",
 	},
 	{
@@ -1547,7 +1547,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-fold.ts`,
 		find: ".filter((item) => item.marker.isConnected).sort(byTreeOrder);",
 		replace: ".filter((item) => item.marker.isConnected);",
-		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		tests: [`${C}/test/title-bar-items.component.test.tsx`],
 		fails: "tree order: the later one first",
 	},
 	{
@@ -1555,7 +1555,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/title-bar-fold.ts`,
 		find: ".filter((item) => item.marker.isConnected).sort(byTreeOrder);",
 		replace: ".sort(byTreeOrder);",
-		tests: [`${C}/test/title-bar-items.stand-ins.test.tsx`],
+		tests: [`${C}/test/title-bar-items.component.test.tsx`],
 		fails: "no item container left",
 	},
 	{
@@ -1620,7 +1620,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/frame.tsx`,
 		find: 'const inset = failed || page.kind !== "app";',
 		replace: "const inset = failed;",
-		tests: [`${C}/test/frame.stand-ins.test.tsx`],
+		tests: [`${C}/test/frame.component.test.tsx`],
 		fails: "a view inset",
 	},
 	{
@@ -1628,7 +1628,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/frame.tsx`,
 		find: 'const inset = failed || page.kind !== "app";',
 		replace: "const inset = true;",
-		tests: [`${C}/test/frame.stand-ins.test.tsx`],
+		tests: [`${C}/test/frame.component.test.tsx`],
 		fails: "an app not inset",
 	},
 	{
@@ -1636,7 +1636,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/frame.tsx`,
 		find: 'const inset = failed || page.kind !== "app";',
 		replace: 'const inset = page.kind !== "app";',
-		tests: [`${C}/test/view-boundary.stand-ins.test.tsx`],
+		tests: [`${C}/test/view-boundary.test.tsx`],
 		fails: "the failure inset",
 	},
 	{
@@ -1704,7 +1704,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/me-profile.tsx`,
 		find: 'value={me.owner ? t("owner") : t("member")}',
 		replace: 'value={t("member")}',
-		tests: [`${C}/test/me-modal-route.stand-ins.test.tsx`],
+		tests: [`${C}/test/me-modal-route.component.test.tsx`],
 		fails: "an owner's role",
 	},
 	{
@@ -1728,7 +1728,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "\t\tif (!app.listed) continue;\n",
 		replace: "",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "each listed app, in order",
 	},
 	{
@@ -1753,7 +1753,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return holdsName(row) ? words(manifest) : manifest;",
 		replace: "return words(manifest);",
 		tests: ["plugins/chrome/test/plugins-page.test.tsx"],
-		fails: "polls titled Polls copy",
+		fails: "polls says My copy",
 	},
 ];
 

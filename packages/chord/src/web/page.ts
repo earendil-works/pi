@@ -1,6 +1,6 @@
 // / <reference lib="dom" /> `startPage` (slice 11 §2, decisions "Slice 11, P4" to "P6"): a page's client host, in the
 // app's web entry (the base bundle). It takes the plugin scripts the page's combined file registered, loads them with
-// the app's core facets and the kit's themes and translations, follows the theme and the language, keeps its link to
+// the app's core facets and Chord's themes and translations, follows the theme and the language, keeps its link to
 // the server (the connection loop), follows `WebScripts` to apply new plugin scripts in place, reloads the page when
 // the server's base bundle changed, records its telemetry when asked (sent to the server's `PageTelemetry`), and hands
 // the host to the app's render.
@@ -50,7 +50,7 @@ export type PageOptions<P extends Principal> = {
 	/** Plugins left out or kept old, a failed update, the host's errors, messages' reports: the console by default. */
 	readonly onError?: (error: ClientError) => void;
 	/**
-	 * Whether the kit's themes run (`Themes` served, the active theme written on `:root`): yes by default; `false` for an
+	 * Whether Chord's themes run (`Themes` served, the active theme written on `:root`): yes by default; `false` for an
 	 * app styling its pages itself (its own variables are not overwritten).
 	 */
 	readonly themes?: boolean;

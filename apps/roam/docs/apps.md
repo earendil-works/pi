@@ -157,7 +157,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   place's sessions, folders and things start under its name. Hovering over a row whose name ends in an ellipsis shows
   the full name in a tooltip. On desktop, root rows leave 22 px at the start and 16 px
   at the end. In the phone drawer they leave 16 px on both sides (8 px inset and 8 px row padding). No lines divide
-  the rail. The gap between Pinned and the tree is 12 px, as is the gap between Archive and Global (`coding/rail.module.css`).
+  the rail. The gap between Pinned and the tree is 12 px, as is the gap between the root's last row and Global; sections stand
+  8 px apart (`coding/rail.module.css`).
 
   An open place with no rows shows a note, as does the empty Archive. A place with no sessions or places says
   "Nothing here yet". With things shown, the note appears only if none of them shows either. The tree leaves out
@@ -640,8 +641,9 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   Search renders the commands plugin's `CommandMenuButton` with its label as children and the phone drawer's
   `close` as its `onPress`. Header contributions stay mounted while the menu is open.
 - **A group** uses `{ slot: "body", part, order, component, title? }`, below the header actions. Pinned
-  (`pi.coding.pinned-section`) has order 10 and Places (`pi.coding.places`) has order 50. Draw rows through
-  `RailRowView` so they open and have the menu.
+  (`pi.coding.pinned-section`) has order 10, Places (`pi.coding.places`) 50 and Archive
+  (`pi.coding.archive-section`) 90: an order between 50 and 90 puts your group below the tree, above Archive. Draw
+  rows through `RailRowView` so they open and have the menu.
 
   The rail draws a `title` above the section even if the section draws nothing. Without a `title`, an empty section
   takes no room. Pinned omits `title` and draws its own label when the reader has pins. It uses Elanor's group
@@ -781,7 +783,7 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   as memo props, the menus apart so a fold or a move renders no line), `coding/rail-menu.tsx` (an open menu holding
   its levels), `coding/fixtures/` (a level source answering a named state).
 - Lists: `coding/rail-sections.tsx` (Places: plain recursion, `OwnLevel`, `RowLevel` and `LevelView`, a component
-  per open level holding what it draws; the root's Archive).
+  per open level holding what it draws; Archive, a section of its own).
 - `coding/session-frame.tsx` (composer only with `send`; `SessionParts` picked by `session-parts.ts`); its area
   `coding/area-grid.ts` (the stored area and the placement rule), `coding/area-moves.ts` (the address and history),
   `coding/session-area.tsx` and `coding/session-strip.tsx` (desktop grid, phone strip); `things/add-thing.tsx`

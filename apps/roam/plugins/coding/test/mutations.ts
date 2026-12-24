@@ -26,14 +26,15 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const C = "plugins/coding";
 const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
-const APP_STAND_INS = [`${C}/test/coding-app.stand-ins.test.tsx`];
+const APP_COMPONENT = [`${C}/test/coding-app.component.test.tsx`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
-const FRAME_STAND_INS = [`${C}/test/session-frame.stand-ins.test.tsx`];
+const FRAME_STAND_INS = [`${C}/test/session-frame.component.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
-const STRIP_STAND_INS = [`${C}/test/session-strip.stand-ins.test.tsx`];
-const RAIL_STAND_INS = [`${C}/test/rail-view.stand-ins.test.tsx`];
+const STRIP_COMPONENT = [`${C}/test/session-strip.component.test.tsx`];
+const PINNED = [`${C}/test/rail-pinned.test.tsx`];
+const RAIL = [`${C}/test/rail-view.component.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -98,7 +99,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "if (session !== undefined) return <RoutedSessionFrame",
 		replace: "if (false) return <RoutedSessionFrame",
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 	},
 	{
 		rule: "a project focus draws the project kind's own view",
@@ -127,8 +128,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/start-composer.tsx`,
 		find: 'if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;',
 		replace: 'if (makes === undefined || offered.kind === "loading") return WAITING;',
-		tests: [`${C}/test/start-composer.stand-ins.test.tsx`],
-		fails: "the send took the message",
+		tests: [`${C}/test/start-composer.component.test.tsx`],
+		fails: "no session made before the place's Defaults answered",
 	},
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept (an archived focus goes up: the rule above).
@@ -204,14 +205,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "<Settings manage={codingManage(overview)} target={overview} />",
 		replace: "null",
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 	},
 	{
 		rule: "the coding app's Settings face draws its own head with its way up",
 		file: `${C}/coding-app.tsx`,
 		find: "<Settings manage={codingManage(overview)} target={overview} />",
 		replace: '<Settings manage={codingManage(overview)} target={overview} titled="host" />',
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 		fails: "the face's own head names the session",
 	},
 	{
@@ -244,7 +245,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: 'data-coding-rail-open=""',
 		replace: 'data-coding-rail-gone=""',
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 		fails: "☰ leads the phone's bar",
 	},
 	{
@@ -346,7 +347,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/add-view.tsx`,
 		find: 'return menu.filter((entry) => entry.tabs === "each" || !open.has(entry.part));',
 		replace: "return menu;",
-		tests: STRIP_STAND_INS,
+		tests: STRIP_COMPONENT,
 		fails: "an entry with one tab is offered only while it isn't open",
 	},
 	{
@@ -419,7 +420,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const between = narrow && focused !== TRANSCRIPT && view !== undefined;",
 		replace: "const between = false;",
-		tests: STRIP_STAND_INS,
+		tests: STRIP_COMPONENT,
 		fails: "a view to another: a replace",
 	},
 	{
@@ -427,7 +428,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-frame.tsx`,
 		find: "if (denied) remove();",
 		replace: "if (false) remove();",
-		tests: [`${C}/test/session-area.stand-ins.test.tsx`],
+		tests: [`${C}/test/session-area.component.test.tsx`],
 		fails: "the stored area dropped",
 	},
 	{
@@ -549,7 +550,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "const own = menus.source.useFacts(state.held || checking ? levels.own : undefined);",
 		replace: "const own = menus.source.useFacts(undefined);",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -562,10 +563,10 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a level's things come after its sessions and places",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n",
+		find: "\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n",
 		replace:
-			"\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+			"\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n",
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -643,7 +644,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-row-view.tsx`,
 		find: "dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);",
 		replace: "",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -659,7 +660,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const to = narrow ? (closed.grid.recent[0] ?? TRANSCRIPT) : closed.focus;",
 		replace: "const to = narrow ? TRANSCRIPT : closed.focus;",
-		tests: [`${C}/test/back-stack.stand-ins.test.tsx`],
+		tests: [`${C}/test/back-stack.component.test.tsx`],
 		fails: "the plan again, not Chat",
 	},
 	{
@@ -789,7 +790,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "const railRoot = root ?? path[0]?.workspace ?? piId;",
 		replace: "const railRoot = root ?? path[0]?.workspace;",
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 	},
 	{
 		rule: "4b a session folds only with all things shown: its own things",
@@ -916,7 +917,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: '\tif (!model.folds(row) || opening === "folded") return null;\n',
 		replace: "\tif (!model.folds(row)) return null;\n",
-		tests: [`${C}/test/rail-data.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-data.component.test.tsx`],
 	},
 
 	{
@@ -931,7 +932,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: "<Drawer.Portal keepMounted>",
 		replace: "<Drawer.Portal>",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -954,7 +955,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-things.tsx`,
 		find: 'if (target.kind === "thing" && side !== undefined) side.open(target.thing);',
 		replace: 'if (target.kind === "thing" && side !== undefined) return;',
-		tests: [`${C}/test/open-area.stand-ins.test.tsx`],
+		tests: [`${C}/test/open-area.component.test.tsx`],
 		fails: "opened in the placed frame",
 	},
 	{
@@ -977,7 +978,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/session-composer.tsx",
 		find: "await handedOut(host, session, conversation, ctx);",
 		replace: "",
-		tests: [`${C}/test/start-handover.stand-ins.test.tsx`],
+		tests: [`${C}/test/start-handover.component.test.tsx`],
 		fails: "the second waits",
 	},
 	{
@@ -1025,7 +1026,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-data.tsx`,
 		find: "return useAnswer(marks, value);",
 		replace: 'return useAnswer(unpin && marks.kind === "ready" ? located : marks, value);',
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "Locate failure does not replace Unpin",
 	},
 	{
@@ -1033,7 +1034,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-pinned.tsx`,
 		find: "<ErrorLine text={pinned.error} />",
 		replace: '<ErrorLine text="Other" />',
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "the failed list says why",
 	},
 	{
@@ -1041,7 +1042,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "<ErrorLine text={marks.error} />",
 		replace: '<ErrorLine text="Other" />',
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "failed marks say why in the menu",
 	},
 	{
@@ -1049,7 +1050,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-data.tsx`,
 		find: "applies && use(CanPin)",
 		replace: "applies",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "no Pin at an inert root",
 	},
 	{
@@ -1057,7 +1058,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-data.tsx`,
 		find: 'if (focus?.kind === "workspace" && inPinned(focus.workspace)) return;',
 		replace: "",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "Pinned opens no level of its path",
 	},
 	{
@@ -1081,7 +1082,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "target = find(pinned, row.workspace);",
 		replace: "",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "Pin focuses the moved row",
 	},
 	{
@@ -1089,7 +1090,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "i >= 0 && !target",
 		replace: "i === destination.path.length - 1",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "focus the nearest visible place",
 	},
 	{
@@ -1097,7 +1098,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "find(places, destination.path[i])",
 		replace: "find(rail, destination.path[i])",
-		tests: RAIL_STAND_INS,
+		tests: RAIL,
 		fails: "Unpin skips the plugin's copy",
 	},
 	{
@@ -1121,7 +1122,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: "!pins.has(row.workspace)",
 		replace: "!new Set([...pins].slice(0, 50)).has(row.workspace)",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "only a listed pin leaves its level",
 	},
 	{
@@ -1129,7 +1130,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: "<EmptyNote inPinned={inPinned} />",
 		replace: "<EmptyNote inPinned={0} />",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: PINNED,
 		fails: "a level whose sessions all show in Pinned says so",
 	},
 	{
@@ -1153,15 +1154,15 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-pinned.tsx`,
 		find: '\tif (pinned.kind === "ready" && pinned.rows.length === 0) return null;\n',
 		replace: "",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
-		fails: "the Pinned section draws nothing without pins",
+		tests: PINNED,
+		fails: "nothing drawn without pins",
 	},
 	{
 		rule: "only the reader's reply closes the session request sheet",
 		file: "plugins/things/request-card.tsx",
 		find: 'view?.youAnswered ? "answered" : undefined',
 		replace: 'view?.youAnswered || view?.outcome ? "answered" : undefined',
-		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		tests: [`${C}/test/requests-cards.test.tsx`],
 		fails: "another person's reply leaves the request sheet open",
 	},
 	{
@@ -1169,7 +1170,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/request-actions.tsx",
 		find: "if (!form.canAnswer && !form.refreshing) return null;",
 		replace: "if (!form.canAnswer) return null;",
-		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		tests: [`${C}/test/requests-make.test.tsx`],
 		fails: "the kind's own form stays mounted during the reread",
 	},
 	{
@@ -1177,7 +1178,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/commands.tsx`,
 		find: 'row?.presence.kind === "present" ? isPinned(row) : undefined',
 		replace: `row?.presence.kind === "present" ? document.querySelector('[data-coding-pinned-item="' + session + '"]') !== null : undefined`,
-		tests: [`${C}/test/commands.stand-ins.test.tsx`],
+		tests: [`${C}/test/commands.component.test.tsx`],
 		fails: "Unpin follows the mark behind a fold",
 	},
 	{
@@ -1213,8 +1214,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "\t\tif (!offered) setDialog(undefined);\n",
 		replace: "",
-		tests: RAIL_STAND_INS,
-		fails: "the confirmation closed",
+		tests: RAIL,
+		fails: "something is still [data-coding-confirm]",
 	},
 ];
 

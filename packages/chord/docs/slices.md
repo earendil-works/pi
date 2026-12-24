@@ -1,7 +1,9 @@
 # Chord v2: the slice plan
 
 Status: approved (owner, 2026-10-22); kept current. `design.md` states the rules; this file says which slice builds
-what, and (section "Carry-over") what a slice deferred to a later one.
+what, and (section "Carry-over") what a slice deferred to a later one. The app kit (slice 13) and the workers component
+(slice 10) were removed on 2026-12-24 with the examples built on them (41-43, 53-55, 59, 61, 62, 65, 76; decision "The
+app kit and the workers component are gone"); what this file says of them is history.
 
 ## Why slices
 
@@ -726,13 +728,8 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   given as one `[["r", newest]]` with `retired` false; a retirement among them is not carried on. Durable's views
   over a changing source (the conversation) do not retire. (ERNDL-1191.)
 
-### Workers: what the exit order left (decision "A worker's exit is published after its link's work ended")
+### References
 
-- **A call an exited worker made that the server relayed** to another host is cancelled there when the cancel
-  arrives: its transaction on that host may commit after the server published the exit. Waiting for it needs the
-  other host's answer; build it when a case reports through a relay.
-- **p2 keeps its hand-written generation checks** (its principal's `generation`, the checks in its report methods)
-  until it is ported: it passes `store` to `createWorkers` now, so they are redundant, not wrong.
 - **`useLive`'s snapshot** (the reference's `granted`, so two `live` states with different grants differ to React) is
   tested through the page (a grant change while mounted), not with a forced coalesced render.
 

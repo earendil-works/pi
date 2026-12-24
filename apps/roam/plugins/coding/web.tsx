@@ -47,7 +47,7 @@ import { railKeys } from "./rail-keys.ts";
 import { PinnedSection } from "./rail-pinned.tsx";
 import { RailRowViewImpl } from "./rail-row-view.tsx";
 import { SearchSection } from "./rail-search.tsx";
-import { PlacesSection } from "./rail-sections.tsx";
+import { ArchiveSection, PlacesSection } from "./rail-sections.tsx";
 import { RailViewImpl } from "./rail-view.tsx";
 import { composeActions, composeRows, composeSections } from "./registries.ts";
 import { CodingScreenTitleImpl } from "./screen-title.tsx";
@@ -82,6 +82,7 @@ export default defineFacet((host, self) => {
 		{ slot: "header", part: codingPlugin.id("search"), order: 2, component: SearchSection },
 		{ slot: "body", part: codingPlugin.id("pinned-section"), order: 10, component: PinnedSection },
 		{ slot: "body", part: codingPlugin.id("places"), order: 50, component: PlacesSection },
+		{ slot: "body", part: codingPlugin.id("archive-section"), order: 90, component: ArchiveSection },
 	]);
 	self.contribute(CodingRailRows, [
 		{ kind: SessionWorkspace.name, mark: SessionRowMark, line: SessionTime, prehold: preholdSession },

@@ -11,7 +11,7 @@
 // the plugin the open pane reconnects on a new attach socket to them. An ended terminal keeps its screen, its footer
 // says its exit code (and where it ran, the whole path as a tooltip), Start again here replaces it, × removes it. A
 // machine's Settings list its terminals, a session's name opening it in the app drawing the page, and kill one (at a
-// phone's width; the desktop's run on page stand-ins, `machine-terminals-part.stand-ins.test.tsx`). On a 375 px phone a
+// phone's width; the desktop's run in component tests, `machine-terminals-part.component.test.tsx`). On a 375 px phone a
 // switcher at the top instead of the list, the key row above the footer, full touch targets: Ctrl from the row and "c"
 // interrupt a job, the switcher's menu kills. The terminal's colours are the palette over the page's rendered text and
 // canvas, light and dark, as the theme switches (an `ls` in colour). Two people at one terminal: a Viewer of the
@@ -22,6 +22,7 @@
 // page whose socket reconnected takes nothing back from the person who typed since; the mouse merely moving over a page
 // takes no size, a press does. Screenshots, dark and light, go to `SHOTS`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
+// roam-test: service worker (reconnecting a terminal after a restart or an update)
 
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
@@ -325,7 +326,7 @@ describe("the Terminals pane across a restart and an apply", { skip: BROWSER_SKI
 			const terminal = await shownLive(w);
 			await typeLine(w, "echo before-$((6*7))");
 			await screenShows(w, "before-42");
-			await countAttachOpens(w);
+			await countAttachOpens(w.page.browser);
 			// Every facet reloads: the pane's title is a text of the plugin's catalog.
 			await w.apply("messages.ts", (text) => text.replace('title: "Terminals"', 'title: "Shells"'));
 			await w.page.browser.wait(
@@ -663,11 +664,15 @@ describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
 			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
 			await liveIn(ben, terminal);
 			// A server-only edit: the attach sockets close and the pages attach again, their views as they were.
-			await countAttachOpens(w);
+			await countAttachOpens(page.browser);
+			await countAttachOpens(ben);
 			// The facet's own file: an export there stays in its build (one in a file it imports would be dropped).
 			await w.apply("server.ts", (text) => `${text}\nexport const RELOADED = 1;\n`);
 			await page.browser.wait("window.attachOpened >= 1");
 			await showing(w, terminal);
+			// Ben reconnects independently: his keys go nowhere until his new socket's snapshot is in.
+			await ben.wait("window.attachOpened >= 1");
+			await liveIn(ben, terminal);
 			await typeIn(ben, "echo ben-$((6*7))");
 			await ben.wait(`document.querySelector("[data-terminals-fit]") === null && ${SCALE} === 1`);
 			const small = await ben.evaluate<number>(ROWS);
@@ -685,7 +690,7 @@ describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a machine's terminals in its Settings", { skip: BROWSER_SKIP }, () => {
-	// The desktop's run, on page stand-ins: `machine-terminals-part.stand-ins.test.tsx`.
+	// The desktop's run, in component tests: `machine-terminals-part.component.test.tsx`.
 	it("lists the session's terminal with its session, and kills it after asking (phone)", async () => {
 		const w = await terminalsWorld({ ...PHONE, width: 375 });
 		try {

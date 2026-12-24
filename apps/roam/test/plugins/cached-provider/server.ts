@@ -2,6 +2,7 @@
 // prompt cache settings, fixed), each cached provider's script kept in memory from its make (the server outlives the
 // workers, not itself) and given in each request's auth as the test model provider's are, and the models' definitions
 // (`ModelDefinitions`).
+// roam-test: keeps state by thing (each provider's script; `src/api/v1/testing/kept-servers.ts`)
 
 import { constant, defineFacet, invalid, type ThingId } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_PROMPT_CACHE, type ModelInfo, type ModelsRefreshedAt } from "@earendil-works/pi-roam/v1/providers";

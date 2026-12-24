@@ -16,32 +16,29 @@
 // the agent's own open comes with no press) moves no history and keeps the address, its tab active in a pane not
 // focused, inactive with its dot in the focused one until shown; closing the last view gives the transcript the whole
 // area; a reload keeps the layout and the focused view; a part the registry doesn't have and `~thing` where no session
-// is focused fall back in place; an entry whose plugin went keeps its place across a resize of the views shown, which
-// take its room whole; a tab dragged away and released back on itself moves no history, and one released away from
-// itself is kept by nothing once it is gone (GC). Shots at 1300 px. A session met archived dropping its stored area,
-// and two frames placed side by side by another app, are page stand-ins' (`session-area.stand-ins.test.tsx`,
+// is focused fall back in place; a tab dragged away and released back on itself moves no history.
+// A plugin going away is in session-area-gone.test.ts. Shots at 1300 px. A session met archived dropping its stored area,
+// and two frames placed side by side by another app, are the component cases' (`session-area.component.test.tsx`,
 // ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
-import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import type { ThingId } from "@earendil-works/pi-roam/v1";
 import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { BROWSER_SKIP, DESKTOP, type OpenedPage, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import {
 	address,
 	areaWorld,
-	GONE,
-	GONE_PLUGIN,
 	gone,
-	goneWorld,
 	groups,
 	makeDocument,
 	moved,
 	NOTES,
 	noErrors,
 	OTHER,
+	SHARES,
+	SHARES_TEXT,
 	settledArea,
 	sidePane,
 	thingPane,
@@ -52,12 +49,6 @@ import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../
 import { addView, at, historyMoves, press } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { TRANSCRIPT } from "../area-grid.ts";
-
-/** The shares of the area's splits, in document order, as the grid writes them. */
-const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;
-
-/** The area's shares as one text, to tell a resize. */
-const SHARES_TEXT = `${SHARES}.join(" ")`;
 
 /** The id of the group holding pane `pane`'s tab. */
 function groupOf(page: OpenedPage, pane: string): Promise<string | undefined> {
@@ -100,9 +91,11 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			);
 			// Open, it is offered no more; the menu closes with Escape, moving nothing.
 			await press({ page }, "[data-coding-add]");
-			await page.browser.wait(`document.querySelector("[data-coding-add-menu] [data-coding-add-item]") !== null`);
+			// The previous + menu may still be mounted for its exit.
+			const items = "[data-coding-add-menu][data-open] [data-coding-add-item]";
+			await page.browser.wait(`document.querySelector("${items}") !== null`);
 			const offered = await page.browser.evaluate<readonly string[]>(
-				`[...document.querySelectorAll("[data-coding-add-menu] [data-coding-add-item]")].map((item) => item.dataset.codingAddItem)`,
+				`[...document.querySelectorAll("${items}")].map((item) => item.dataset.codingAddItem)`,
 			);
 			assert.ok(!offered.includes(NOTES), `not offered while open: ${JSON.stringify(offered)}`);
 			await page.browser.escape();
@@ -295,14 +288,12 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1770 review round 2: a sheet opened from a thing's Settings face (its kind has no view) focused the
 	// pane first, so Back closing the sheet landed on the thing instead of the transcript.
 	it("takes a sheet opened from a thing's Settings face in a pane not focused as that open alone", async () => {
-		const { w, deployFix } = await areaWorld(DESKTOP);
-		try {
-			const { page } = w;
-			const rules = await w.store((store, ctx) =>
+		const { w, deployFix } = await areaWorld(DESKTOP, async (world) => {
+			const rules = await world.store((store, ctx) =>
 				store.make(
 					{
 						kind: InstructionsKind.name,
-						workspace: w.deployFix,
+						workspace: world.deployFix,
 						name: "Rules",
 						input: { text: "A rule." },
 						by: BY,
@@ -310,7 +301,10 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				),
 			);
-			await page.open(address(deployFix, ["~thing", rules]));
+			return ["~thing", rules];
+		});
+		try {
+			const { page } = w;
 			await page.browser.wait(`document.querySelector("[data-instructions-text]") !== null`);
 			await settledArea(page);
 			await page.browser.click(`[data-coding-area] [data-pane-tab='${TRANSCRIPT}'] [role='tab']`);
@@ -462,11 +456,13 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("gives the transcript the whole area when the last view closes, and a reload keeps the layout and the focused view", async () => {
-		const { w, deployFix } = await areaWorld(DESKTOP);
+		let plan!: ThingId;
+		const { w, deployFix } = await areaWorld(DESKTOP, async (world) => {
+			plan = await makeDocument(world, "Plan");
+			return ["~thing", plan];
+		});
 		try {
 			const { page } = w;
-			const plan = await makeDocument(w, "Plan");
-			await page.open(address(deployFix, ["~thing", plan]));
 			await page.browser.wait(drawn(thingPane(plan)));
 			// From Chat's "+": beside it, a tab of the plan's group right of it.
 			await addView(page, NOTES);
@@ -494,60 +490,13 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("falls back in place from a part the registry doesn't have, and from `~thing` where no session is focused", async () => {
-		const { w, deployFix } = await areaWorld(DESKTOP, ["~side", "example.pane"]);
+		const { w, deployFix } = await areaWorld(DESKTOP, () => ["~side", "example.pane"]);
 		try {
 			const { page } = w;
 			await at(page, address(deployFix));
 			const project = [w.pi, w.p3];
 			await page.open(address(project, ["~thing", "t1"]));
 			await at(page, address(project));
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	it("keeps an entry whose plugin went stored, not shown, and shows it again when it comes back", async () => {
-		const { w, deployFix, file } = await goneWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await addView(page, GONE);
-			await at(page, address(deployFix, ["~side", GONE]));
-			await page.browser.wait(`document.querySelector("[data-side-entry='gone']") !== null`);
-			await rm(file);
-			await page.server.apply(context);
-			// Its plugin gone, the address falls back to the transcript in place, and its pane goes.
-			await at(page, address(deployFix));
-			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
-			assert.equal(await groups(page), 1);
-			await writeFile(file, GONE_PLUGIN);
-			await page.server.apply(context);
-			await page.browser.wait(
-				`document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(GONE)}']") !== null`,
-			);
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	// Astra, ERNDL-1790 round 1: a hidden group kept its rectangle (the shown cells' grow factors summed under 1), so
-	// Chat took 585 of 976 px with the rest blank.
-	it("gives an entry's room to the views shown once its plugin went", async () => {
-		const { w, deployFix, file } = await goneWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await addView(page, GONE);
-			await at(page, address(deployFix, ["~side", GONE]));
-			await page.browser.wait(`document.querySelector("[data-side-entry='gone']") !== null`);
-			await rm(file);
-			await page.server.apply(context);
-			await at(page, address(deployFix));
-			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
-			await settledArea(page);
-			const layout = await page.browser.box("[data-coding-area] [data-pane-layout]");
-			const chat = await page.browser.box("[data-coding-area] [data-pane-group]");
-			assert.ok(Math.abs(layout.width - chat.width) < 1, `Chat fills the area: ${chat.width} of ${layout.width}`);
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -588,100 +537,6 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			// A later click of its own on the tab still shows it (the swallowed click was the drag's alone).
 			await page.browser.click(`[data-pane-tab="${sidePane(NOTES)}"] [role="tab"]`);
 			await at(page, address(deployFix, ["~side", NOTES]));
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	// Hot swap: the release's swallowed click was heard on the window, so a tab released away from itself stayed, with
-	// the layout's code, until the next press anywhere.
-	it("keeps nothing of a tab dragged and released away from itself once the tab is gone", async () => {
-		const { w, deployFix, file } = await goneWorld(DESKTOP);
-		try {
-			const { page } = w;
-			await addView(page, GONE);
-			await at(page, address(deployFix, ["~side", GONE]));
-			await settledArea(page);
-			const tab = `[data-pane-tab="${sidePane(GONE)}"] [role="tab"]`;
-			const box = await page.browser.box(tab);
-			const body = await page.browser.box(`[data-pane-body][data-pane="${sidePane(GONE)}"]`);
-			const mouse = (type: string, x: number, y: number) =>
-				page.browser.call("Input.dispatchMouseEvent", {
-					type,
-					button: "left",
-					buttons: type === "mouseReleased" ? 0 : 1,
-					clickCount: 1,
-					x,
-					y,
-				});
-			await mouse("mousePressed", box.x + box.width / 2, box.y + box.height / 2);
-			await mouse("mouseMoved", box.x + box.width / 2 - 170, box.y + box.height / 2);
-			await page.browser.wait(`document.querySelector("[data-pane-ghost]") !== null`);
-			// Released in the middle of its own group's body: away from the tab, and no move.
-			await mouse("mouseMoved", body.x + body.width / 2, body.y + body.height / 2);
-			await mouse("mouseReleased", body.x + body.width / 2, body.y + body.height / 2);
-			await page.browser.wait(`document.querySelector("[data-pane-ghost]") === null`);
-			await page.browser.evaluate(
-				`void (window.releasedTab = new WeakRef(document.querySelector(${JSON.stringify(tab)})))`,
-			);
-			// The tab goes with its plugin, with no press in between.
-			await rm(file);
-			await page.server.apply(context);
-			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
-			for (let round = 0; round < 3; round++) {
-				await page.browser.call("HeapProfiler.collectGarbage");
-				await page.browser.evaluate("new Promise((done) => setTimeout(done, 0))");
-			}
-			assert.equal(
-				await page.browser.evaluate("window.releasedTab.deref() === undefined"),
-				true,
-				"the tab collected",
-			);
-			noErrors(w);
-		} finally {
-			await w.close();
-		}
-	});
-
-	// The contexts report's C3: the area handed the grid a tree without the views of entries the registry lacked, and
-	// stored the tree a resize handed back, so the entry's view was gone when its plugin came back.
-	it("keeps an entry whose plugin went in its group across a resize of the views shown", async () => {
-		const { w, deployFix, file } = await goneWorld(DESKTOP);
-		try {
-			const { page } = w;
-			const files = "pi.files.pane";
-			await addView(page, GONE);
-			await at(page, address(deployFix, ["~side", GONE]));
-			// From Chat's "+": beside it, a tab of the entry's group right of it.
-			await addView(page, files);
-			await at(page, address(deployFix, ["~side", files]));
-			await rm(file);
-			await page.server.apply(context);
-			await gone(page, `[data-coding-area] [data-pane-tab='${sidePane(GONE)}']`);
-			await settledArea(page);
-			const shares = await page.browser.evaluate<string>(SHARES_TEXT);
-			await page.browser.evaluate(`document.querySelector("[data-coding-area] [data-pane-divider]").focus()`);
-			for (const type of ["keyDown", "keyUp"])
-				await page.browser.call("Input.dispatchKeyEvent", {
-					type,
-					key: "ArrowLeft",
-					code: "ArrowLeft",
-					windowsVirtualKeyCode: 37,
-				});
-			await page.browser.wait(`${SHARES_TEXT} !== ${JSON.stringify(shares)}`);
-			await writeFile(file, GONE_PLUGIN);
-			await page.server.apply(context);
-			await page.browser.wait(
-				`document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(GONE)}']") !== null`,
-			);
-			assert.equal(
-				await page.browser.evaluate(
-					`document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(GONE)}']").closest("[data-pane-group]") === document.querySelector("[data-coding-area] [data-pane-tab='${sidePane(files)}']").closest("[data-pane-group]")`,
-				),
-				true,
-				"the entry back in its group, beside Files",
-			);
 			noErrors(w);
 		} finally {
 			await w.close();

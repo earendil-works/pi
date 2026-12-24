@@ -1,7 +1,7 @@
 // A Node entry's base code as a record (decision "Workers start from the base code the server booted with"; design §21,
 // the reload loop): the files of its static import graph with their bytes' hashes, scanned in the base child
 // (`base-process.ts`) without writing or running anything, and the rule for code loaded before the scan read it
-// (`editedSince`). The app kit records the server's own code this way after its start; an app that scans later (at its
+// (`editedSince`). An app records the server's own code this way after its start; one that scans later (at its
 // first apply) marks what changed since its code was loaded.
 
 import { statSync } from "node:fs";

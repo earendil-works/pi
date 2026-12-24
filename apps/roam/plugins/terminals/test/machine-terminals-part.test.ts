@@ -2,7 +2,7 @@
 // terminal's session the reader can't see is named as such in plain text, with nothing to press (an open would be
 // refused and replace the Settings with "Not available"), and the page sends no `Locate` for it. The visible session's
 // button, opening it at the click: `pane.test.ts` ("a machine's terminals in its Settings"). Needs This device's pi-env
-// daemon (testing.md "Commands"). The phone's run, on page stand-ins: `machine-terminals-part.stand-ins.test.tsx`.
+// daemon (testing.md "Commands"). The phone's run, in component tests: `machine-terminals-part.component.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

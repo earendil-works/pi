@@ -1,6 +1,6 @@
 // A fixed thing's Settings (made in its workspace's own commit; target §8 "Things a workspace is made with") in a
-// browser, on the real store (its face and its row's sheet at both widths on page stand-ins,
-// `settings-fixed.stand-ins.test.tsx`, ERNDL-1768): its face with Rename and no Move or Delete though linked
+// browser, on the real store (its face and its row's sheet at both widths in a component test,
+// `settings-fixed.component.test.tsx`, ERNDL-1768): its face with Rename and no Move or Delete though linked
 // only there, the line saying why right under its head (no Manage heading) worded by its workspace kind (or the things
 // layer's), shown only once that kind is known; its row's sheet on the workspace's face saying the same, with no Move
 // or Delete. One nobody is let in on (the fixed probe's Helpers seeded in Pi, an agents' tick alone): its row opens its
@@ -22,7 +22,7 @@ const THINGS_PROBE = ["test/plugins/things-probe"];
 
 describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 	// One run, the desktop's in light: the line never showing the generic words first (every value its marker took). The
-	// face, its line and its row's sheet at both widths are on page stand-ins (`settings-fixed.stand-ins.test.tsx`).
+	// face, its line and its row's sheet at both widths are in a component test (`settings-fixed.component.test.tsx`).
 	for (const { viewport, colorScheme } of LOOKS.filter(
 		(look) => !look.viewport.phone && look.colorScheme === "light",
 	)) {

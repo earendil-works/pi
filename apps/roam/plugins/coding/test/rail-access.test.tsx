@@ -1,26 +1,19 @@
-// A rail row's access mark (`rail-access.tsx`) on page stand-ins: nothing for a place neither Private, shared nor
+// A rail row's access mark (`rail-access.tsx`) in a page: nothing for a place neither Private, shared nor
 // elevated; a bolt for a session whose agents hold elevations (target §11 "Elevations"), before the lock of a Private
 // one, its tooltip's label counting both.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { RailAccess } from "../rail-access.tsx";
 
-let page: PageStandIns | undefined;
-
-afterEach(async () => {
-	const opened = page;
-	page = undefined;
-	await opened?.close(context);
-});
+let page: ComponentPage | undefined;
 
 describe("a rail row's access mark", () => {
 	it("is nothing for a place neither Private, shared nor elevated", async () => {
-		page = await pageStandIns({ viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: [], viewport: DESKTOP });
 		page.render(
 			<div data-test-row="">
 				<RailAccess access={{ private: false, count: 0, elevated: 0 }} />
@@ -32,7 +25,7 @@ describe("a rail row's access mark", () => {
 	});
 
 	it("shows a bolt before the lock for a Private session whose agents hold elevations, counted in its label", async () => {
-		page = await pageStandIns({ viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: [], viewport: DESKTOP });
 		page.render(<RailAccess access={{ private: true, count: 0, elevated: 2 }} />);
 		const mark = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>("[data-coding-access]");

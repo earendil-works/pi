@@ -21,16 +21,16 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const M = "plugins/mentions";
 const WORKER = [`${M}/test/worker.test.ts`];
 const THINGS = [`${M}/test/things-type.test.ts`];
-// The page's rules on page stand-ins (`web.stand-ins.test.tsx`; ERNDL-1768): each `fails` is what the rule's failure prints,
+// The page's rules in component tests (`web.component.test.tsx`; ERNDL-1768): each `fails` is what the rule's failure prints,
 // never a case's title: an assertion's message, an error the page reported (the case's teardown asserts them), or a
-// wait a mutant hangs, printed at the case's timeout by its line's source (`testing/page/waits.ts`). Without the
+// wait a mutant hangs, printed at the case's timeout by its line's source. Without the
 // `@` entry's two spaces the probe's `@` entry no longer merges with it: the conflict is the rule's failure.
-const PAGE = [`${M}/test/web.stand-ins.test.tsx`];
+const PAGE = [`${M}/test/web.component.test.tsx`];
 const MARKS = ["plugins/transcript/test/mention-marks.test.ts"];
 // The list's rules its probe shows (`reported-list.test.tsx`), a source's own (`sources.test.tsx`), and Go to's.
 const LIST = [`${M}/test/reported-list.test.tsx`];
 const SOURCES = [`${M}/test/sources.test.tsx`];
-const MENU = ["plugins/commands/test/menu.stand-ins.test.tsx"];
+const MENU = ["plugins/commands/test/menu.component.test.tsx"];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [

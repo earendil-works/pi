@@ -1,0 +1,4361 @@
+{
+	"plugins/agent-to-agent/test/broker.test.ts": {
+		"seconds": 1
+	},
+	"plugins/agent-to-agent/test/contract.server.test.ts": {
+		"seconds": 0.6
+	},
+	"plugins/agent-to-agent/test/inbox-object.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/agent-to-agent/test/network-follower.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/agent-to-agent/test/network-object.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/agent-to-agent/test/receiver.test.ts": {
+		"seconds": 0
+	},
+	"plugins/agent-to-agent/test/rules.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/agent-to-agent/test/server.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/agent-to-agent/test/store.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/agent-to-agent/test/web.component.test.tsx": {
+		"seconds": 7.3
+	},
+	"plugins/agent-to-agent/test/web.test.ts": {
+		"seconds": 5.7
+	},
+	"plugins/agent-to-agent/test/worker.test.ts": {
+		"seconds": 12.4
+	},
+	"plugins/auth/test/attempt-needs.test.ts": {
+		"seconds": 0
+	},
+	"plugins/auth/test/callback-route.test.ts": {
+		"seconds": 3.5
+	},
+	"plugins/auth/test/doesnt-work.test.ts": {
+		"seconds": 8.9
+	},
+	"plugins/auth/test/oauth-returns.test.ts": {
+		"seconds": 0
+	},
+	"plugins/auth/test/pi-ai-texts.test.ts": {
+		"seconds": 2.1
+	},
+	"plugins/auth/test/provider-tab.test.ts": {
+		"seconds": 7.8
+	},
+	"plugins/auth/test/radius-redirect.test.ts": {
+		"seconds": 1
+	},
+	"plugins/auth/test/redirect-catcher.test.ts": {
+		"seconds": 0
+	},
+	"plugins/auth/test/save-sign-in-credential.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/auth/test/sign-in-form.component.test.tsx": {
+		"seconds": 35.7
+	},
+	"plugins/auth/test/sign-in-form.test.ts": {
+		"seconds": 5.2
+	},
+	"plugins/auth/test/sign-in-press.test.tsx": {
+		"seconds": 17.9
+	},
+	"plugins/backup/test/backup-policy.test.ts": {
+		"seconds": 1
+	},
+	"plugins/backup/test/backup-settings.test.tsx": {
+		"seconds": 29.9
+	},
+	"plugins/backup/test/carry-over.test.ts": {
+		"seconds": 3.4
+	},
+	"plugins/backup/test/catch-up.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/backup/test/chunked-remote.test.ts": {
+		"seconds": 0
+	},
+	"plugins/backup/test/deletions.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/backup/test/device.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/backup/test/e2e.test.ts": {
+		"seconds": 8.1
+	},
+	"plugins/backup/test/folder.test.ts": {
+		"seconds": 1.6
+	},
+	"plugins/backup/test/ids.test.ts": {
+		"seconds": 0
+	},
+	"plugins/backup/test/kept-restore.test.ts": {
+		"seconds": 4.5
+	},
+	"plugins/backup/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/backup/test/onboarding.test.ts": {
+		"seconds": 9.1
+	},
+	"plugins/backup/test/pause.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/backup/test/policy-part-reload.test.ts": {
+		"seconds": 4.9
+	},
+	"plugins/backup/test/radius-e2e.test.ts": {
+		"seconds": 0
+	},
+	"plugins/backup/test/radius-remote.test.ts": {
+		"seconds": 0
+	},
+	"plugins/backup/test/radius.test.ts": {
+		"seconds": 1
+	},
+	"plugins/backup/test/restore-card.component.test.tsx": {
+		"seconds": 23.9
+	},
+	"plugins/backup/test/restore-entry.test.tsx": {
+		"seconds": 4.4
+	},
+	"plugins/backup/test/restore.test.ts": {
+		"seconds": 13.5
+	},
+	"plugins/backup/test/server-backup.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/backup/test/server.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/backup/test/store-uploads.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/backup/test/store.test.ts": {
+		"seconds": 4.3
+	},
+	"plugins/backup/test/streamed-upload.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/backup/test/targets.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/backup/test/uploader.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/backup/test/uploads.test.ts": {
+		"seconds": 2.8
+	},
+	"plugins/backup/test/web.test.ts": {
+		"seconds": 8.4
+	},
+	"plugins/backup/test/worker.test.ts": {
+		"seconds": 2.6
+	},
+	"plugins/canvas/test/board-view.component.test.tsx": {
+		"seconds": 11.8
+	},
+	"plugins/canvas/test/board-view.test.ts": {
+		"seconds": 9.4
+	},
+	"plugins/canvas/test/drawn.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/here.test.ts": {
+		"seconds": 0.6
+	},
+	"plugins/canvas/test/live.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/plans.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/canvas/test/png.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/raster.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/canvas/test/robustness.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/send.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/canvas/test/server.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/canvas/test/store.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/canvas/test/stroke-font.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/tool-calls.test.ts": {
+		"seconds": 0
+	},
+	"plugins/canvas/test/worker.test.ts": {
+		"seconds": 5.4
+	},
+	"plugins/chrome/test/account.test.ts": {
+		"seconds": 14.8
+	},
+	"plugins/chrome/test/add-plugin.test.tsx": {
+		"seconds": 28.1
+	},
+	"plugins/chrome/test/app-tiles.test.tsx": {
+		"seconds": 4.5
+	},
+	"plugins/chrome/test/chrome-links.test.tsx": {
+		"seconds": 2.9
+	},
+	"plugins/chrome/test/commands.test.tsx": {
+		"seconds": 10
+	},
+	"plugins/chrome/test/connection.test.ts": {
+		"seconds": 7.2
+	},
+	"plugins/chrome/test/corner-button.component.test.tsx": {
+		"seconds": 8
+	},
+	"plugins/chrome/test/corner-button.test.ts": {
+		"seconds": 18.9
+	},
+	"plugins/chrome/test/entry-focus-handoff.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/chrome/test/entry-focus.test.ts": {
+		"seconds": 10.1
+	},
+	"plugins/chrome/test/entry-loading.test.ts": {
+		"seconds": 4.8
+	},
+	"plugins/chrome/test/entry-modal-route.test.ts": {
+		"seconds": 6
+	},
+	"plugins/chrome/test/entry-positions.test.ts": {
+		"seconds": 0
+	},
+	"plugins/chrome/test/entry-replace.test.ts": {
+		"seconds": 14.9
+	},
+	"plugins/chrome/test/entry-restore-moves.test.ts": {
+		"seconds": 4.5
+	},
+	"plugins/chrome/test/entry-restore-yields.test.ts": {
+		"seconds": 9.7
+	},
+	"plugins/chrome/test/entry-restore.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/chrome/test/entry-scroll-apply.test.ts": {
+		"seconds": 18.7
+	},
+	"plugins/chrome/test/entry-scroll.test.ts": {
+		"seconds": 18.6
+	},
+	"plugins/chrome/test/entry-scrollers-swap.test.ts": {
+		"seconds": 9.7
+	},
+	"plugins/chrome/test/entry-scrollers.test.ts": {
+		"seconds": 5.7
+	},
+	"plugins/chrome/test/frame-scroll-content.test.ts": {
+		"seconds": 11.3
+	},
+	"plugins/chrome/test/frame-scroll-window.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/chrome/test/frame-scroll.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/chrome/test/frame.component.test.tsx": {
+		"seconds": 8.4
+	},
+	"plugins/chrome/test/frame.test.ts": {
+		"seconds": 51.7
+	},
+	"plugins/chrome/test/history-moves.component.test.tsx": {
+		"seconds": 4.7
+	},
+	"plugins/chrome/test/history-moves.test.ts": {
+		"seconds": 21
+	},
+	"plugins/chrome/test/hold-boundary.test.ts": {
+		"seconds": 2.3
+	},
+	"plugins/chrome/test/language.test.ts": {
+		"seconds": 32.4
+	},
+	"plugins/chrome/test/locale-choice.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/chrome/test/me-modal-route.component.test.tsx": {
+		"seconds": 24.3
+	},
+	"plugins/chrome/test/me-modal-route.test.ts": {
+		"seconds": 18.6
+	},
+	"plugins/chrome/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/chrome/test/modal-route-host.test.tsx": {
+		"seconds": 4.8
+	},
+	"plugins/chrome/test/page-sheets.component.test.tsx": {
+		"seconds": 3
+	},
+	"plugins/chrome/test/page-sheets.test.ts": {
+		"seconds": 9.8
+	},
+	"plugins/chrome/test/phone-bar.test.ts": {
+		"seconds": 3.3
+	},
+	"plugins/chrome/test/plugin-view.component.test.tsx": {
+		"seconds": 27.8
+	},
+	"plugins/chrome/test/plugin-view.test.ts": {
+		"seconds": 12.4
+	},
+	"plugins/chrome/test/plugins-chip.component.test.tsx": {
+		"seconds": 4.7
+	},
+	"plugins/chrome/test/plugins-chip.test.ts": {
+		"seconds": 17.9
+	},
+	"plugins/chrome/test/plugins-commands.test.tsx": {
+		"seconds": 5
+	},
+	"plugins/chrome/test/plugins-page-own-folder.test.tsx": {
+		"seconds": 3.8
+	},
+	"plugins/chrome/test/plugins-page-restart.test.tsx": {
+		"seconds": 11.7
+	},
+	"plugins/chrome/test/plugins-page-windows.test.tsx": {
+		"seconds": 15.2
+	},
+	"plugins/chrome/test/plugins-page.test.tsx": {
+		"seconds": 37.1
+	},
+	"plugins/chrome/test/plugins-restart-command.test.tsx": {
+		"seconds": 8.9
+	},
+	"plugins/chrome/test/plugins-restart.test.ts": {
+		"seconds": 85.2
+	},
+	"plugins/chrome/test/plugins-sources.test.ts": {
+		"seconds": 9.8
+	},
+	"plugins/chrome/test/plugins-switch.test.ts": {
+		"seconds": 8.3
+	},
+	"plugins/chrome/test/plugins-ways-in.test.tsx": {
+		"seconds": 6.3
+	},
+	"plugins/chrome/test/policy-page.component.test.tsx": {
+		"seconds": 29.4
+	},
+	"plugins/chrome/test/policy-page.test.ts": {
+		"seconds": 18.3
+	},
+	"plugins/chrome/test/required-only.test.ts": {
+		"seconds": 3
+	},
+	"plugins/chrome/test/restore.test.ts": {
+		"seconds": 0
+	},
+	"plugins/chrome/test/scrollers-close.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/chrome/test/scrollers.test.ts": {
+		"seconds": 0
+	},
+	"plugins/chrome/test/source-of-policy.test.tsx": {
+		"seconds": 4.3
+	},
+	"plugins/chrome/test/source-section.test.tsx": {
+		"seconds": 27.8
+	},
+	"plugins/chrome/test/start-app.component.test.tsx": {
+		"seconds": 3.9
+	},
+	"plugins/chrome/test/start-app.test.ts": {
+		"seconds": 6
+	},
+	"plugins/chrome/test/switcher-view.component.test.tsx": {
+		"seconds": 4.3
+	},
+	"plugins/chrome/test/switcher-view.test.ts": {
+		"seconds": 4.7
+	},
+	"plugins/chrome/test/text-size.test.tsx": {
+		"seconds": 5.1
+	},
+	"plugins/chrome/test/theme.component.test.tsx": {
+		"seconds": 3.8
+	},
+	"plugins/chrome/test/theme.test.ts": {
+		"seconds": 11.8
+	},
+	"plugins/chrome/test/title-bar-fold.test.ts": {
+		"seconds": 5
+	},
+	"plugins/chrome/test/title-bar-items.component.test.tsx": {
+		"seconds": 4
+	},
+	"plugins/chrome/test/title-bar-items.test.ts": {
+		"seconds": 3.3
+	},
+	"plugins/chrome/test/title-bar-more.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/chrome/test/title-bar-view.component.test.tsx": {
+		"seconds": 6.2
+	},
+	"plugins/chrome/test/title-bar-view.test.ts": {
+		"seconds": 6.5
+	},
+	"plugins/chrome/test/view-boundary.test.tsx": {
+		"seconds": 4.1
+	},
+	"plugins/chrome/test/viewport.test.ts": {
+		"seconds": 4.8
+	},
+	"plugins/coding/test/app-frame.component.test.tsx": {
+		"seconds": 8.3
+	},
+	"plugins/coding/test/app-frame.test.ts": {
+		"seconds": 57.5
+	},
+	"plugins/coding/test/app-route.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/coding/test/area-grid.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/coding/test/area-moves.test.tsx": {
+		"seconds": 4.2
+	},
+	"plugins/coding/test/back-scroll.test.ts": {
+		"seconds": 43.2
+	},
+	"plugins/coding/test/back-stack.component.test.tsx": {
+		"seconds": 20.5
+	},
+	"plugins/coding/test/back-stack.test.ts": {
+		"seconds": 13.2
+	},
+	"plugins/coding/test/coding-app.component.test.tsx": {
+		"seconds": 24.1
+	},
+	"plugins/coding/test/coding-app.test.ts": {
+		"seconds": 46.7
+	},
+	"plugins/coding/test/commands.component.test.tsx": {
+		"seconds": 30
+	},
+	"plugins/coding/test/open-area.component.test.tsx": {
+		"seconds": 11.3
+	},
+	"plugins/coding/test/open-area.test.ts": {
+		"seconds": 9.3
+	},
+	"plugins/coding/test/open-dialog.test.ts": {
+		"seconds": 0
+	},
+	"plugins/coding/test/place-picker.component.test.tsx": {
+		"seconds": 6.3
+	},
+	"plugins/coding/test/place-picker.test.ts": {
+		"seconds": 10.6
+	},
+	"plugins/coding/test/project-make.test.ts": {
+		"seconds": 21
+	},
+	"plugins/coding/test/project-view.test.ts": {
+		"seconds": 3.5
+	},
+	"plugins/coding/test/project.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/coding/test/rail-access.test.tsx": {
+		"seconds": 0.8
+	},
+	"plugins/coding/test/rail-data.component.test.tsx": {
+		"seconds": 16
+	},
+	"plugins/coding/test/rail-data.test.ts": {
+		"seconds": 13.3
+	},
+	"plugins/coding/test/rail-folds.test.tsx": {
+		"seconds": 12.2
+	},
+	"plugins/coding/test/rail-foot-app.test.tsx": {
+		"seconds": 6.9
+	},
+	"plugins/coding/test/rail-foot.component.test.tsx": {
+		"seconds": 2.9
+	},
+	"plugins/coding/test/rail-foot.test.ts": {
+		"seconds": 9.4
+	},
+	"plugins/coding/test/rail-model.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/coding/test/rail-pinned.test.tsx": {
+		"seconds": 21.2
+	},
+	"plugins/coding/test/rail-rename.test.tsx": {
+		"seconds": 13.2
+	},
+	"plugins/coding/test/rail-search.component.test.tsx": {
+		"seconds": 5.2
+	},
+	"plugins/coding/test/rail-search.test.ts": {
+		"seconds": 77.4
+	},
+	"plugins/coding/test/rail-states.test.tsx": {
+		"seconds": 9.7
+	},
+	"plugins/coding/test/rail-switches.test.tsx": {
+		"seconds": 2.7
+	},
+	"plugins/coding/test/rail-view.component.test.tsx": {
+		"seconds": 41.6
+	},
+	"plugins/coding/test/rail-view.test.ts": {
+		"seconds": 58.5
+	},
+	"plugins/coding/test/rail-width.test.tsx": {
+		"seconds": 1.8
+	},
+	"plugins/coding/test/registries.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/coding/test/render-counts.test.ts": {
+		"seconds": 15.2
+	},
+	"plugins/coding/test/requests-cards.test.tsx": {
+		"seconds": 57.9
+	},
+	"plugins/coding/test/requests-inbox.component.test.tsx": {
+		"seconds": 62.4
+	},
+	"plugins/coding/test/requests-inbox.test.ts": {
+		"seconds": 31.1
+	},
+	"plugins/coding/test/requests-make.test.tsx": {
+		"seconds": 42.1
+	},
+	"plugins/coding/test/requests-role-beneficiary.test.ts": {
+		"seconds": 6.5
+	},
+	"plugins/coding/test/screen-title.test.ts": {
+		"seconds": 12.3
+	},
+	"plugins/coding/test/script-detail.test.tsx": {
+		"seconds": 21
+	},
+	"plugins/coding/test/server.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/coding/test/session-access.test.ts": {
+		"seconds": 9.8
+	},
+	"plugins/coding/test/session-area-gone.test.ts": {
+		"seconds": 23.6
+	},
+	"plugins/coding/test/session-area.component.test.tsx": {
+		"seconds": 13.2
+	},
+	"plugins/coding/test/session-area.test.ts": {
+		"seconds": 25.8
+	},
+	"plugins/coding/test/session-elevated.component.test.tsx": {
+		"seconds": 16.5
+	},
+	"plugins/coding/test/session-elevated.test.ts": {
+		"seconds": 7.5
+	},
+	"plugins/coding/test/session-frame.component.test.tsx": {
+		"seconds": 11.6
+	},
+	"plugins/coding/test/session-frame.test.ts": {
+		"seconds": 31.4
+	},
+	"plugins/coding/test/session-here.test.ts": {
+		"seconds": 92.6
+	},
+	"plugins/coding/test/session-parts.test.ts": {
+		"seconds": 0
+	},
+	"plugins/coding/test/session-strip.component.test.tsx": {
+		"seconds": 29.5
+	},
+	"plugins/coding/test/session-strip.test.ts": {
+		"seconds": 24.7
+	},
+	"plugins/coding/test/session-things.component.test.tsx": {
+		"seconds": 25.5
+	},
+	"plugins/coding/test/session-things.test.ts": {
+		"seconds": 14
+	},
+	"plugins/coding/test/side-panel.test.ts": {
+		"seconds": 7.9
+	},
+	"plugins/coding/test/start-apply.test.ts": {
+		"seconds": 53.2
+	},
+	"plugins/coding/test/start-attach.test.ts": {
+		"seconds": 35
+	},
+	"plugins/coding/test/start-composer.component.test.tsx": {
+		"seconds": 12.6
+	},
+	"plugins/coding/test/start-composer.test.ts": {
+		"seconds": 64.7
+	},
+	"plugins/coding/test/start-handover.component.test.tsx": {
+		"seconds": 17.6
+	},
+	"plugins/coding/test/start-send.test.ts": {
+		"seconds": 28.7
+	},
+	"plugins/coding/test/starter.test.ts": {
+		"seconds": 8.9
+	},
+	"plugins/coding/test/steps-view.component.test.tsx": {
+		"seconds": 17.1
+	},
+	"plugins/coding/test/steps-view.test.ts": {
+		"seconds": 6.4
+	},
+	"plugins/coding/test/thing-place.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/coding/test/title-row.test.ts": {
+		"seconds": 18.9
+	},
+	"plugins/coding/test/worker.test.ts": {
+		"seconds": 2.2
+	},
+	"plugins/commands/test/key-caps.test.tsx": {
+		"seconds": 3.8
+	},
+	"plugins/commands/test/key-entries.test.ts": {
+		"seconds": 0
+	},
+	"plugins/commands/test/keybindings-file.test.ts": {
+		"seconds": 0
+	},
+	"plugins/commands/test/keys-editor.component.test.tsx": {
+		"seconds": 21.3
+	},
+	"plugins/commands/test/keys-editor.test.ts": {
+		"seconds": 23.8
+	},
+	"plugins/commands/test/keys-section.test.tsx": {
+		"seconds": 7.2
+	},
+	"plugins/commands/test/menu.component.test.tsx": {
+		"seconds": 24.9
+	},
+	"plugins/commands/test/menu.test.ts": {
+		"seconds": 30.3
+	},
+	"plugins/commands/test/pi-keys-server.test.ts": {
+		"seconds": 4.8
+	},
+	"plugins/commands/test/recording.test.ts": {
+		"seconds": 0
+	},
+	"plugins/context/test/handoff-card.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/context/test/history-excerpts.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/context/test/history-read.test.ts": {
+		"seconds": 0
+	},
+	"plugins/context/test/history-tools.test.ts": {
+		"seconds": 5.5
+	},
+	"plugins/context/test/search-limit.test.ts": {
+		"seconds": 4
+	},
+	"plugins/context/test/switches.component.test.tsx": {
+		"seconds": 7
+	},
+	"plugins/context/test/switches.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/context/test/web.test.tsx": {
+		"seconds": 1.5
+	},
+	"plugins/control/test/agent-apply-replaced.test.ts": {
+		"seconds": 10.9
+	},
+	"plugins/control/test/agent-e2e.test.ts": {
+		"seconds": 54.5
+	},
+	"plugins/control/test/agent-tools.test.ts": {
+		"seconds": 23
+	},
+	"plugins/control/test/answer.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/control/test/cards.test.tsx": {
+		"seconds": 1.6
+	},
+	"plugins/control/test/new-plugin.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/control/test/page-error-lines.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/control/test/plugin-states.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/control/test/plugins-e2e.test.ts": {
+		"seconds": 29.7
+	},
+	"plugins/control/test/plugins-object.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/control/test/sources-e2e.test.ts": {
+		"seconds": 3.7
+	},
+	"plugins/control/test/sources-object.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/control/test/switches.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/control/test/tool-names.test.ts": {
+		"seconds": 0
+	},
+	"plugins/debug/test/conversation-detail.test.ts": {
+		"seconds": 0
+	},
+	"plugins/debug/test/info-route.test.ts": {
+		"seconds": 0
+	},
+	"plugins/debug/test/raw-json.test.ts": {
+		"seconds": 0
+	},
+	"plugins/debug/test/steps.test.ts": {
+		"seconds": 0
+	},
+	"plugins/debug/test/trace-section.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/debug/test/trace.test.ts": {
+		"seconds": 0
+	},
+	"plugins/docs/test/doc-text.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/docs/test/identity-section.test.ts": {
+		"seconds": 0
+	},
+	"plugins/docs/test/search.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/docs/test/server.test.ts": {
+		"seconds": 3
+	},
+	"plugins/docs/test/switch.test.ts": {
+		"seconds": 4.6
+	},
+	"plugins/docs/test/tools.test.ts": {
+		"seconds": 2.7
+	},
+	"plugins/docs/test/web.test.tsx": {
+		"seconds": 3.7
+	},
+	"plugins/docs/test/worker.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/environments/test/contract.server.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/environments/test/contract.test.ts": {
+		"seconds": 0
+	},
+	"plugins/environments/test/e2e.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/environments/test/hosts.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/environments/test/keeper.test.ts": {
+		"seconds": 2.7
+	},
+	"plugins/environments/test/local-mode.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/environments/test/machine-kit.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/environments/test/machines.test.ts": {
+		"seconds": 1.2
+	},
+	"plugins/environments/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/environments/test/node-process.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/environments/test/server.test.ts": {
+		"seconds": 1
+	},
+	"plugins/environments/test/this-device.test.ts": {
+		"seconds": 1
+	},
+	"plugins/environments/test/web.component.test.tsx": {
+		"seconds": 1.7
+	},
+	"plugins/environments/test/web.test.ts": {
+		"seconds": 6.7
+	},
+	"plugins/environments/test/worker.test.ts": {
+		"seconds": 3.7
+	},
+	"plugins/files/test/attach.test.tsx": {
+		"seconds": 12.8
+	},
+	"plugins/files/test/attachments.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/files/test/big-text.test.ts": {
+		"seconds": 11.4
+	},
+	"plugins/files/test/complete.test.ts": {
+		"seconds": 6.3
+	},
+	"plugins/files/test/crumbs.test.ts": {
+		"seconds": 7.6
+	},
+	"plugins/files/test/file-chip.test.tsx": {
+		"seconds": 1.3
+	},
+	"plugins/files/test/file-drag.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/file-expansion.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/files/test/file-index.test.ts": {
+		"seconds": 1.6
+	},
+	"plugins/files/test/file-links.test.tsx": {
+		"seconds": 2.2
+	},
+	"plugins/files/test/file-mention-web.component.test.tsx": {
+		"seconds": 20.2
+	},
+	"plugins/files/test/file-mention-web.test.ts": {
+		"seconds": 37
+	},
+	"plugins/files/test/file-mention.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/files/test/file-open.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/files/test/file-path.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/file-source.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/files/test/file-type.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/file-view.test.tsx": {
+		"seconds": 4.7
+	},
+	"plugins/files/test/files-commands.test.tsx": {
+		"seconds": 1.8
+	},
+	"plugins/files/test/files-rows.test.ts": {
+		"seconds": 8.4
+	},
+	"plugins/files/test/files-tree.test.ts": {
+		"seconds": 8.1
+	},
+	"plugins/files/test/folders.test.tsx": {
+		"seconds": 3.8
+	},
+	"plugins/files/test/hidden-names.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/pane.component.test.tsx": {
+		"seconds": 8.6
+	},
+	"plugins/files/test/pane.test.ts": {
+		"seconds": 90.4
+	},
+	"plugins/files/test/path-completion.component.test.tsx": {
+		"seconds": 22
+	},
+	"plugins/files/test/path-completion.test.ts": {
+		"seconds": 27.1
+	},
+	"plugins/files/test/picker.component.test.tsx": {
+		"seconds": 9.8
+	},
+	"plugins/files/test/picker.test.ts": {
+		"seconds": 3.8
+	},
+	"plugins/files/test/place-folders.test.ts": {
+		"seconds": 70.1
+	},
+	"plugins/files/test/places.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/search.test.ts": {
+		"seconds": 7.2
+	},
+	"plugins/files/test/send.test.ts": {
+		"seconds": 0
+	},
+	"plugins/files/test/server.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/files/test/spot.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/files/test/start.test.tsx": {
+		"seconds": 7.6
+	},
+	"plugins/files/test/text-viewer.test.tsx": {
+		"seconds": 1.6
+	},
+	"plugins/files/test/transfer.test.ts": {
+		"seconds": 4.6
+	},
+	"plugins/files/test/upload.test.ts": {
+		"seconds": 1
+	},
+	"plugins/files/test/uploads.test.tsx": {
+		"seconds": 1.9
+	},
+	"plugins/files/test/viewer-load.test.tsx": {
+		"seconds": 3
+	},
+	"plugins/files/test/viewer-pick.test.ts": {
+		"seconds": 0
+	},
+	"plugins/git/test/backend.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/git/test/git-parse.test.ts": {
+		"seconds": 0
+	},
+	"plugins/git/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/git/test/new-folders.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/again-when.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/harness/test/agent-make.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/harness/test/agent-parts.test.ts": {
+		"seconds": 0.5
+	},
+	"plugins/harness/test/agent-tools.test.ts": {
+		"seconds": 4.3
+	},
+	"plugins/harness/test/archive-card.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/archive-tool.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/harness/test/codemode-settings.test.tsx": {
+		"seconds": 3.9
+	},
+	"plugins/harness/test/codemode-switch.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/harness/test/codemode-tools.test.ts": {
+		"seconds": 2.1
+	},
+	"plugins/harness/test/codemode.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/harness/test/cold-signal.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/harness/test/compose.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/contract.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/harness/test/effects.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/harness/test/get-thing.test.ts": {
+		"seconds": 5.4
+	},
+	"plugins/harness/test/group-tools.test.ts": {
+		"seconds": 2.7
+	},
+	"plugins/harness/test/hide-tools.test.ts": {
+		"seconds": 2.5
+	},
+	"plugins/harness/test/installed-tool.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/harness/test/invite-tools.test.ts": {
+		"seconds": 3.4
+	},
+	"plugins/harness/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/move-card.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/move-tool.test.ts": {
+		"seconds": 2.4
+	},
+	"plugins/harness/test/open-card.test.tsx": {
+		"seconds": 3
+	},
+	"plugins/harness/test/open-tool.test.ts": {
+		"seconds": 2.5
+	},
+	"plugins/harness/test/remove-card.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/remove-tool.test.ts": {
+		"seconds": 2.1
+	},
+	"plugins/harness/test/rename-card.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/rename-tool.test.ts": {
+		"seconds": 2.1
+	},
+	"plugins/harness/test/reports.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/harness/test/request-tools.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/harness/test/runtime.test.ts": {
+		"seconds": 23.4
+	},
+	"plugins/harness/test/senders.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/harness/test/sessions-reload.test.ts": {
+		"seconds": 1
+	},
+	"plugins/harness/test/settings.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/harness/test/share-tools.test.ts": {
+		"seconds": 2.7
+	},
+	"plugins/harness/test/thing-harness.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/harness/test/thing-tools.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/harness/test/tool-names.test.ts": {
+		"seconds": 0
+	},
+	"plugins/harness/test/worker.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/home/test/connected-act.test.tsx": {
+		"seconds": 2.3
+	},
+	"plugins/home/test/contract-web.test.tsx": {
+		"seconds": 6.1
+	},
+	"plugins/home/test/flight.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/home/test/floor.test.tsx": {
+		"seconds": 0.8
+	},
+	"plugins/home/test/global-things.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/home/test/home-app.test.ts": {
+		"seconds": 126
+	},
+	"plugins/home/test/intro-blocks.test.ts": {
+		"seconds": 0
+	},
+	"plugins/home/test/intro.test.tsx": {
+		"seconds": 2.2
+	},
+	"plugins/home/test/models-act.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/home/test/provider-choice.test.tsx": {
+		"seconds": 3.7
+	},
+	"plugins/home/test/provider-mark.test.tsx": {
+		"seconds": 1.7
+	},
+	"plugins/home/test/radius-rows.component.test.tsx": {
+		"seconds": 7.6
+	},
+	"plugins/home/test/radius-rows.test.ts": {
+		"seconds": 20.7
+	},
+	"plugins/home/test/server.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/home/test/wires.test.tsx": {
+		"seconds": 7
+	},
+	"plugins/host-bridge/test/app-page.test.ts": {
+		"seconds": 5.3
+	},
+	"plugins/host-bridge/test/build.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/host-bridge/test/conformance.test.ts": {
+		"seconds": 0
+	},
+	"plugins/host-bridge/test/controls.test.ts": {
+		"seconds": 8
+	},
+	"plugins/host-bridge/test/file-drag.test.ts": {
+		"seconds": 0
+	},
+	"plugins/host-bridge/test/frames.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/host-bridge/test/handshake.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/host-bridge/test/link-page-framed.test.ts": {
+		"seconds": 7.6
+	},
+	"plugins/host-bridge/test/phone-bar.test.ts": {
+		"seconds": 21.5
+	},
+	"plugins/host-bridge/test/pi-look-up.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/host-bridge/test/required-only.test.ts": {
+		"seconds": 3.5
+	},
+	"plugins/host-bridge/test/route.test.ts": {
+		"seconds": 16.7
+	},
+	"plugins/host-bridge/test/safe-areas.test.ts": {
+		"seconds": 6.2
+	},
+	"plugins/host-bridge/test/schemas.test.ts": {
+		"seconds": 0
+	},
+	"plugins/host-bridge/test/server.test.ts": {
+		"seconds": 9.7
+	},
+	"plugins/host-bridge/test/signed-in.test.ts": {
+		"seconds": 14.5
+	},
+	"plugins/host-bridge/test/signed-out.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/host-bridge/test/transport.test.ts": {
+		"seconds": 9.9
+	},
+	"plugins/host-bridge/test/web.test.ts": {
+		"seconds": 10.9
+	},
+	"plugins/host-bridge/test/wire.test.ts": {
+		"seconds": 0
+	},
+	"plugins/html-widgets/test/frame.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/html-widgets/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/html-widgets/test/plans.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/html-widgets/test/send-row.test.tsx": {
+		"seconds": 1.4
+	},
+	"plugins/html-widgets/test/server.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/html-widgets/test/state-bridge.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/html-widgets/test/store.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/html-widgets/test/widget-view.component.test.tsx": {
+		"seconds": 5.6
+	},
+	"plugins/html-widgets/test/widget-view.test.ts": {
+		"seconds": 12
+	},
+	"plugins/html-widgets/test/worker.test.ts": {
+		"seconds": 6
+	},
+	"plugins/layout/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/layout/test/pane-commands.test.tsx": {
+		"seconds": 4.2
+	},
+	"plugins/layout/test/pane-edits.test.tsx": {
+		"seconds": 4
+	},
+	"plugins/layout/test/pane-focus.test.tsx": {
+		"seconds": 6.1
+	},
+	"plugins/layout/test/pane-headers.test.tsx": {
+		"seconds": 2.7
+	},
+	"plugins/layout/test/pane-kept.test.tsx": {
+		"seconds": 3
+	},
+	"plugins/layout/test/pane-layout.component.test.tsx": {
+		"seconds": 6.7
+	},
+	"plugins/layout/test/pane-layout.test.ts": {
+		"seconds": 46.5
+	},
+	"plugins/layout/test/pane-scopes.test.tsx": {
+		"seconds": 2.1
+	},
+	"plugins/layout/test/tree.test.ts": {
+		"seconds": 0
+	},
+	"plugins/markdown-documents/test/comments.component.test.tsx": {
+		"seconds": 17.8
+	},
+	"plugins/markdown-documents/test/comments.test.ts": {
+		"seconds": 6.1
+	},
+	"plugins/markdown-documents/test/document-view.component.test.tsx": {
+		"seconds": 3.3
+	},
+	"plugins/markdown-documents/test/document-view.test.ts": {
+		"seconds": 7.1
+	},
+	"plugins/markdown-documents/test/documents.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/markdown-documents/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/markdown-documents/test/send-row.test.tsx": {
+		"seconds": 3.4
+	},
+	"plugins/markdown-documents/test/send.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/markdown-documents/test/server.test.ts": {
+		"seconds": 1.2
+	},
+	"plugins/markdown-documents/test/source-range.test.ts": {
+		"seconds": 0
+	},
+	"plugins/markdown-documents/test/worker.test.ts": {
+		"seconds": 3.7
+	},
+	"plugins/mcp/test/agent-tools.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/mcp/test/command-line.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/contract.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/mcp/test/file-board.test.ts": {
+		"seconds": 1.2
+	},
+	"plugins/mcp/test/file-config.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/file-kill.test.ts": {
+		"seconds": 5.9
+	},
+	"plugins/mcp/test/file-report.test.ts": {
+		"seconds": 4
+	},
+	"plugins/mcp/test/file-servers.test.ts": {
+		"seconds": 9.9
+	},
+	"plugins/mcp/test/file-session-reload.test.ts": {
+		"seconds": 3.6
+	},
+	"plugins/mcp/test/file-session.test.ts": {
+		"seconds": 12.5
+	},
+	"plugins/mcp/test/file-sign-in.test.ts": {
+		"seconds": 2
+	},
+	"plugins/mcp/test/files-agent-tools.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/mcp/test/files-page.test.ts": {
+		"seconds": 30.9
+	},
+	"plugins/mcp/test/files-settings.test.tsx": {
+		"seconds": 10.2
+	},
+	"plugins/mcp/test/https-sign-in.test.ts": {
+		"seconds": 7.5
+	},
+	"plugins/mcp/test/keyed-line.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/mcp-files.test.ts": {
+		"seconds": 0.5
+	},
+	"plugins/mcp/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/own.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/mcp/test/pending-settles.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/pi-file-config.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/pi-file-keeper.test.ts": {
+		"seconds": 0.6
+	},
+	"plugins/mcp/test/pi-file.test.ts": {
+		"seconds": 10.7
+	},
+	"plugins/mcp/test/policy.test.ts": {
+		"seconds": 1.7
+	},
+	"plugins/mcp/test/problems.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mcp/test/server-make.test.tsx": {
+		"seconds": 2
+	},
+	"plugins/mcp/test/server-settings.test.tsx": {
+		"seconds": 7.1
+	},
+	"plugins/mcp/test/server.test.ts": {
+		"seconds": 5.1
+	},
+	"plugins/mcp/test/sign-in-form.test.tsx": {
+		"seconds": 6.8
+	},
+	"plugins/mcp/test/sign-in.test.ts": {
+		"seconds": 2.3
+	},
+	"plugins/mcp/test/source.test.ts": {
+		"seconds": 2.4
+	},
+	"plugins/mcp/test/store.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/mcp/test/transport-draft.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/mcp/test/web.test.ts": {
+		"seconds": 9.2
+	},
+	"plugins/mcp/test/worker.test.ts": {
+		"seconds": 3.5
+	},
+	"plugins/mentions/test/mention-drag.test.tsx": {
+		"seconds": 4.9
+	},
+	"plugins/mentions/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mentions/test/rank.test.ts": {
+		"seconds": 0
+	},
+	"plugins/mentions/test/reported-list.test.tsx": {
+		"seconds": 6.9
+	},
+	"plugins/mentions/test/sent-value.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/mentions/test/sources.test.tsx": {
+		"seconds": 2.2
+	},
+	"plugins/mentions/test/things-type.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/mentions/test/things-web.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/mentions/test/web.component.test.tsx": {
+		"seconds": 18.4
+	},
+	"plugins/mentions/test/web.test.ts": {
+		"seconds": 34.6
+	},
+	"plugins/mentions/test/worker.test.ts": {
+		"seconds": 21.1
+	},
+	"plugins/mentions/test/workspace-web.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/mentions/test/workspace.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/model-tools/test/contract.test.ts": {
+		"seconds": 0
+	},
+	"plugins/model-tools/test/server.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/model-tools/test/web.test.tsx": {
+		"seconds": 2.7
+	},
+	"plugins/model-tools/test/worker.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/onboarding/test/global-steps.test.tsx": {
+		"seconds": 8.4
+	},
+	"plugins/onboarding/test/onboarding-app.test.tsx": {
+		"seconds": 44.8
+	},
+	"plugins/onboarding/test/onboarding-route.test.ts": {
+		"seconds": 0
+	},
+	"plugins/onboarding/test/plans.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/onboarding/test/server.test.ts": {
+		"seconds": 2
+	},
+	"plugins/onboarding/test/session-steps.test.tsx": {
+		"seconds": 18.7
+	},
+	"plugins/onboarding/test/steps.test.ts": {
+		"seconds": 0
+	},
+	"plugins/onboarding/test/tour-facts.test.tsx": {
+		"seconds": 4.1
+	},
+	"plugins/ports/test/forwards-settings-locked.test.tsx": {
+		"seconds": 6.6
+	},
+	"plugins/ports/test/forwards-settings.test.tsx": {
+		"seconds": 10.6
+	},
+	"plugins/ports/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ports/test/open-sheet.test.tsx": {
+		"seconds": 4.3
+	},
+	"plugins/ports/test/server.test.ts": {
+		"seconds": 3.4
+	},
+	"plugins/ports/test/settings-hosts.test.ts": {
+		"seconds": 22.7
+	},
+	"plugins/ports/test/tool-cards.component.test.tsx": {
+		"seconds": 3.9
+	},
+	"plugins/ports/test/tool-cards.test.ts": {
+		"seconds": 6.8
+	},
+	"plugins/ports/test/tool-switches.test.tsx": {
+		"seconds": 3.5
+	},
+	"plugins/ports/test/web.test.ts": {
+		"seconds": 5
+	},
+	"plugins/ports/test/worker.test.ts": {
+		"seconds": 8.1
+	},
+	"plugins/preferences/test/choice.test.tsx": {
+		"seconds": 5.8
+	},
+	"plugins/preferences/test/preferences.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/prompt/test/agent-tools.test.ts": {
+		"seconds": 3.2
+	},
+	"plugins/prompt/test/agents-files-found.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/agents-files-object.test.ts": {
+		"seconds": 5.7
+	},
+	"plugins/prompt/test/agents-files-server.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/prompt/test/agents-files-session.component.test.tsx": {
+		"seconds": 12
+	},
+	"plugins/prompt/test/agents-files-session.test.ts": {
+		"seconds": 4.7
+	},
+	"plugins/prompt/test/e2e.test.ts": {
+		"seconds": 4.7
+	},
+	"plugins/prompt/test/frontmatter.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/instructions-settings.test.tsx": {
+		"seconds": 9
+	},
+	"plugins/prompt/test/loads.test.ts": {
+		"seconds": 1.2
+	},
+	"plugins/prompt/test/location-lists.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/prompt/test/locks.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/prompt/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/offered.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/project-context.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/prompt/test/server.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/prompt/test/skill-expansion.test.ts": {
+		"seconds": 8
+	},
+	"plugins/prompt/test/skill-file.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/skill-mention-web.component.test.tsx": {
+		"seconds": 4.1
+	},
+	"plugins/prompt/test/skill-mention-web.test.ts": {
+		"seconds": 6.5
+	},
+	"plugins/prompt/test/skills-form.component.test.tsx": {
+		"seconds": 12.3
+	},
+	"plugins/prompt/test/skills-form.test.ts": {
+		"seconds": 5.4
+	},
+	"plugins/prompt/test/skills-found.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/prompt/test/skills-held.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/prompt/test/skills-object.test.ts": {
+		"seconds": 8.2
+	},
+	"plugins/prompt/test/skills-section.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/prompt/test/skills-server.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/prompt/test/switches-form.test.tsx": {
+		"seconds": 11.5
+	},
+	"plugins/prompt/test/template-args.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/template-completion.component.test.tsx": {
+		"seconds": 12.3
+	},
+	"plugins/prompt/test/template-completion.test.ts": {
+		"seconds": 9.9
+	},
+	"plugins/prompt/test/template-file.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/template-fill.test.ts": {
+		"seconds": 4
+	},
+	"plugins/prompt/test/templates-form.component.test.tsx": {
+		"seconds": 11.2
+	},
+	"plugins/prompt/test/templates-form.test.ts": {
+		"seconds": 4.8
+	},
+	"plugins/prompt/test/templates-found.test.ts": {
+		"seconds": 0
+	},
+	"plugins/prompt/test/templates-object.test.ts": {
+		"seconds": 5.4
+	},
+	"plugins/prompt/test/templates-server.test.ts": {
+		"seconds": 1
+	},
+	"plugins/prompt/test/web.test.ts": {
+		"seconds": 9.2
+	},
+	"plugins/prompt/test/worker.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/providers/test/account-catalog.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/providers/test/cache-warming.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/providers/test/check-config.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/check-schedule.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/compatible.test.ts": {
+		"seconds": 2.4
+	},
+	"plugins/providers/test/compose.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/config-sheets.test.tsx": {
+		"seconds": 67.7
+	},
+	"plugins/providers/test/config-value.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/configured-provider.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/providers/test/contract.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/contract.web.test.tsx": {
+		"seconds": 3.5
+	},
+	"plugins/providers/test/credential-flows.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/providers/test/credential-sign-ins.test.ts": {
+		"seconds": 2.6
+	},
+	"plugins/providers/test/end-to-end.test.ts": {
+		"seconds": 4.4
+	},
+	"plugins/providers/test/first-offered.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/google-ai-ultra.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/providers/test/held-provider.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/providers/test/hooks.test.tsx": {
+		"seconds": 1.7
+	},
+	"plugins/providers/test/key-commands.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/kinds.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/model-commands.test.tsx": {
+		"seconds": 8.9
+	},
+	"plugins/providers/test/model-expansion.test.ts": {
+		"seconds": 1.6
+	},
+	"plugins/providers/test/model-list.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/model-mention-web.component.test.tsx": {
+		"seconds": 4.8
+	},
+	"plugins/providers/test/model-mention-web.test.ts": {
+		"seconds": 9.1
+	},
+	"plugins/providers/test/model-offer.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/model-picker.component.test.tsx": {
+		"seconds": 16.3
+	},
+	"plugins/providers/test/model-picker.test.ts": {
+		"seconds": 25.2
+	},
+	"plugins/providers/test/model-provider-account.test.ts": {
+		"seconds": 1.6
+	},
+	"plugins/providers/test/model-provider-kit.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/providers/test/model-provider-models.test.ts": {
+		"seconds": 2
+	},
+	"plugins/providers/test/model-provider-settings.test.tsx": {
+		"seconds": 17.1
+	},
+	"plugins/providers/test/model-provider-sheets.test.ts": {
+		"seconds": 8.5
+	},
+	"plugins/providers/test/model-provider-store.test.ts": {
+		"seconds": 6.8
+	},
+	"plugins/providers/test/model-provider.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/providers/test/model-rows.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/providers/test/models-file-schema.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/models-file.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/providers/test/models-in-use.test.ts": {
+		"seconds": 4.7
+	},
+	"plugins/providers/test/models-keeper.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/plans.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/providers/test/prompt-cache-tiers.test.ts": {
+		"seconds": 1.7
+	},
+	"plugins/providers/test/provider-catalog.test.ts": {
+		"seconds": 3.8
+	},
+	"plugins/providers/test/provider-config.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/provider-marks.test.tsx": {
+		"seconds": 5.1
+	},
+	"plugins/providers/test/provider-setup.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/recovery.test.ts": {
+		"seconds": 3.6
+	},
+	"plugins/providers/test/reload.test.ts": {
+		"seconds": 11.6
+	},
+	"plugins/providers/test/restore-carry-over.test.ts": {
+		"seconds": 2
+	},
+	"plugins/providers/test/search.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/server.test.ts": {
+		"seconds": 1
+	},
+	"plugins/providers/test/session-models.test.ts": {
+		"seconds": 3.5
+	},
+	"plugins/providers/test/settings-editor.test.ts": {
+		"seconds": 10.7
+	},
+	"plugins/providers/test/setup-index.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/sign-in-form.test.ts": {
+		"seconds": 56.8
+	},
+	"plugins/providers/test/sign-in-make.test.tsx": {
+		"seconds": 3.5
+	},
+	"plugins/providers/test/sign-in-states.test.ts": {
+		"seconds": 10.5
+	},
+	"plugins/providers/test/store-configuration.test.ts": {
+		"seconds": 9.4
+	},
+	"plugins/providers/test/testing.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/providers/test/thinking-levels.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/tools.test.ts": {
+		"seconds": 2.5
+	},
+	"plugins/providers/test/turns.test.ts": {
+		"seconds": 0
+	},
+	"plugins/providers/test/warming-harness.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/providers/test/warming-worker.test.ts": {
+		"seconds": 12.2
+	},
+	"plugins/providers/test/worker.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/public-address/test/address-parts.test.tsx": {
+		"seconds": 1.8
+	},
+	"plugins/public-address/test/address-settings.test.tsx": {
+		"seconds": 15.9
+	},
+	"plugins/public-address/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/public-address/test/server.test.ts": {
+		"seconds": 1.7
+	},
+	"plugins/public-address/test/web.test.ts": {
+		"seconds": 5.3
+	},
+	"plugins/public-address/test/worker.test.ts": {
+		"seconds": 2.7
+	},
+	"plugins/radius/test/account-machines.test.tsx": {
+		"seconds": 20.5
+	},
+	"plugins/radius/test/account-remote.component.test.tsx": {
+		"seconds": 10.2
+	},
+	"plugins/radius/test/account-remote.test.ts": {
+		"seconds": 8.1
+	},
+	"plugins/radius/test/account-settings.test.tsx": {
+		"seconds": 8.1
+	},
+	"plugins/radius/test/address-parts.component.test.tsx": {
+		"seconds": 7.2
+	},
+	"plugins/radius/test/address-parts.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/radius/test/agent-cli.test.ts": {
+		"seconds": 0.5
+	},
+	"plugins/radius/test/channel.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/radius/test/commands.test.ts": {
+		"seconds": 1.7
+	},
+	"plugins/radius/test/credential.test.ts": {
+		"seconds": 2.8
+	},
+	"plugins/radius/test/device-agent-rows.test.tsx": {
+		"seconds": 16.2
+	},
+	"plugins/radius/test/device-agent.test.ts": {
+		"seconds": 0
+	},
+	"plugins/radius/test/device-carrier.test.ts": {
+		"seconds": 7.4
+	},
+	"plugins/radius/test/e2e.test.ts": {
+		"seconds": 2.4
+	},
+	"plugins/radius/test/forward-origin.test.ts": {
+		"seconds": 0
+	},
+	"plugins/radius/test/gateway-models.test.ts": {
+		"seconds": 6.7
+	},
+	"plugins/radius/test/gateway.test.ts": {
+		"seconds": 0
+	},
+	"plugins/radius/test/identity.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/radius/test/machine-forwards.test.ts": {
+		"seconds": 6.9
+	},
+	"plugins/radius/test/machine-settings.component.test.tsx": {
+		"seconds": 9.1
+	},
+	"plugins/radius/test/machine-settings.test.ts": {
+		"seconds": 3
+	},
+	"plugins/radius/test/machine.test.ts": {
+		"seconds": 10.2
+	},
+	"plugins/radius/test/mcp-sync-stops.test.ts": {
+		"seconds": 12.2
+	},
+	"plugins/radius/test/mcp-sync.test.ts": {
+		"seconds": 27.8
+	},
+	"plugins/radius/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/radius/test/models-kit.test.ts": {
+		"seconds": 8.9
+	},
+	"plugins/radius/test/models-lists.test.ts": {
+		"seconds": 7.7
+	},
+	"plugins/radius/test/models-page.test.ts": {
+		"seconds": 8.1
+	},
+	"plugins/radius/test/models-settings.test.tsx": {
+		"seconds": 17.6
+	},
+	"plugins/radius/test/my-link.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/radius/test/no-device-agent.test.tsx": {
+		"seconds": 3.1
+	},
+	"plugins/radius/test/pi-relay.test.ts": {
+		"seconds": 1.5
+	},
+	"plugins/radius/test/policy-part-reload.test.ts": {
+		"seconds": 6.9
+	},
+	"plugins/radius/test/profile-row.test.tsx": {
+		"seconds": 5.1
+	},
+	"plugins/radius/test/provider-sync.test.ts": {
+		"seconds": 6.7
+	},
+	"plugins/radius/test/radius-models.test.ts": {
+		"seconds": 10.1
+	},
+	"plugins/radius/test/relay-dial.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/radius/test/relay-origins.test.ts": {
+		"seconds": 0
+	},
+	"plugins/radius/test/remote-forward.test.ts": {
+		"seconds": 2
+	},
+	"plugins/radius/test/remote-http.test.ts": {
+		"seconds": 10.8
+	},
+	"plugins/radius/test/remote-identities.test.ts": {
+		"seconds": 14.1
+	},
+	"plugins/radius/test/remote-link.test.ts": {
+		"seconds": 17.8
+	},
+	"plugins/radius/test/remote-socket.test.ts": {
+		"seconds": 4.9
+	},
+	"plugins/radius/test/remote.test.ts": {
+		"seconds": 46
+	},
+	"plugins/radius/test/restore-carry-over.test.ts": {
+		"seconds": 6.2
+	},
+	"plugins/radius/test/roster-sync.test.ts": {
+		"seconds": 5.8
+	},
+	"plugins/radius/test/server.test.ts": {
+		"seconds": 16.9
+	},
+	"plugins/radius/test/sync.test.ts": {
+		"seconds": 15.8
+	},
+	"plugins/radius/test/this-device-part.test.tsx": {
+		"seconds": 6
+	},
+	"plugins/radius/test/web.test.ts": {
+		"seconds": 23.9
+	},
+	"plugins/runner/test/runner-e2e.test.ts": {
+		"seconds": 29.2
+	},
+	"plugins/runner/test/runner.test.ts": {
+		"seconds": 23.7
+	},
+	"plugins/runner/test/worker.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/search/test/database.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/search/test/history-query.test.ts": {
+		"seconds": 0
+	},
+	"plugins/search/test/message-search.test.tsx": {
+		"seconds": 10.4
+	},
+	"plugins/search/test/server-install.test.ts": {
+		"seconds": 2.8
+	},
+	"plugins/search/test/server-reload.test.ts": {
+		"seconds": 3.6
+	},
+	"plugins/search/test/server.test.ts": {
+		"seconds": 2.5
+	},
+	"plugins/search/test/session-search.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/search/test/worker-reload.test.ts": {
+		"seconds": 4.7
+	},
+	"plugins/search/test/worker.test.ts": {
+		"seconds": 15.7
+	},
+	"plugins/secrets/test/contract.server.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/secrets/test/encrypted-value-store.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/secrets/test/file-vault.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/secrets/test/macos-vault.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/secrets/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/secrets/test/one-password.test.ts": {
+		"seconds": 0.5
+	},
+	"plugins/secrets/test/recovery-key-row.test.tsx": {
+		"seconds": 2.3
+	},
+	"plugins/secrets/test/recovery-key.test.ts": {
+		"seconds": 0
+	},
+	"plugins/secrets/test/restore-carry-over.test.ts": {
+		"seconds": 24.4
+	},
+	"plugins/secrets/test/restore.test.ts": {
+		"seconds": 3.2
+	},
+	"plugins/secrets/test/secret-encryption.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/secrets/test/secrets.test.ts": {
+		"seconds": 13.3
+	},
+	"plugins/secrets/test/server.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/secrets/test/staged-recovery-key.test.ts": {
+		"seconds": 5
+	},
+	"plugins/secrets/test/vault-backends.test.ts": {
+		"seconds": 0
+	},
+	"plugins/secrets/test/vault-kit.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/secrets/test/vault-migration-restore.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/secrets/test/vault-migration.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/secrets/test/vault-recovery.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/secrets/test/vault-settings-view.component.test.tsx": {
+		"seconds": 5.1
+	},
+	"plugins/secrets/test/vault-settings-view.test.ts": {
+		"seconds": 14.7
+	},
+	"plugins/secrets/test/vault-settings.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/sessions/test/agent-conversation.test.ts": {
+		"seconds": 4.5
+	},
+	"plugins/sessions/test/agent-thing.test.ts": {
+		"seconds": 2.6
+	},
+	"plugins/sessions/test/agent-things.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/sessions/test/archive-own.test.ts": {
+		"seconds": 2.8
+	},
+	"plugins/sessions/test/change-location.test.tsx": {
+		"seconds": 42.3
+	},
+	"plugins/sessions/test/chat.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/sessions/test/conversation-choice.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/sessions/test/defaults-commands.test.tsx": {
+		"seconds": 7.8
+	},
+	"plugins/sessions/test/defaults-form.component.test.tsx": {
+		"seconds": 7.1
+	},
+	"plugins/sessions/test/defaults-form.test.ts": {
+		"seconds": 6.9
+	},
+	"plugins/sessions/test/defaults-policy-reload.test.ts": {
+		"seconds": 5.2
+	},
+	"plugins/sessions/test/defaults-policy.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/sessions/test/facts.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/sessions/test/first-login.test.tsx": {
+		"seconds": 1.5
+	},
+	"plugins/sessions/test/follow-folder.component.test.tsx": {
+		"seconds": 2.9
+	},
+	"plugins/sessions/test/follow-folder.test.ts": {
+		"seconds": 13
+	},
+	"plugins/sessions/test/global-defaults.test.ts": {
+		"seconds": 4.3
+	},
+	"plugins/sessions/test/holding.test.ts": {
+		"seconds": 2.1
+	},
+	"plugins/sessions/test/image-references.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/sessions/test/image-size.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sessions/test/lists.test.ts": {
+		"seconds": 1.1
+	},
+	"plugins/sessions/test/location-page.test.tsx": {
+		"seconds": 6.6
+	},
+	"plugins/sessions/test/location-picker.test.ts": {
+		"seconds": 14.1
+	},
+	"plugins/sessions/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sessions/test/naming.test.ts": {
+		"seconds": 6.3
+	},
+	"plugins/sessions/test/own-agent.test.ts": {
+		"seconds": 1.5
+	},
+	"plugins/sessions/test/pane-conversations.test.tsx": {
+		"seconds": 7.8
+	},
+	"plugins/sessions/test/place-folders.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/sessions/test/plans.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/sessions/test/presence.test.ts": {
+		"seconds": 2.5
+	},
+	"plugins/sessions/test/read-mark-samples.test.ts": {
+		"seconds": 0.5
+	},
+	"plugins/sessions/test/recent.test.ts": {
+		"seconds": 3.3
+	},
+	"plugins/sessions/test/references.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/sessions/test/reporter.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sessions/test/request-delivery.test.ts": {
+		"seconds": 16.5
+	},
+	"plugins/sessions/test/route.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/sessions/test/session-access.test.ts": {
+		"seconds": 1
+	},
+	"plugins/sessions/test/session-agent.test.tsx": {
+		"seconds": 6.5
+	},
+	"plugins/sessions/test/session-commands.test.tsx": {
+		"seconds": 14.5
+	},
+	"plugins/sessions/test/session-control.test.ts": {
+		"seconds": 5.8
+	},
+	"plugins/sessions/test/session-expansion.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/sessions/test/session-location.component.test.tsx": {
+		"seconds": 11.1
+	},
+	"plugins/sessions/test/session-location.test.ts": {
+		"seconds": 7.9
+	},
+	"plugins/sessions/test/session-mark.component.test.tsx": {
+		"seconds": 4.5
+	},
+	"plugins/sessions/test/session-mark.test.ts": {
+		"seconds": 10.1
+	},
+	"plugins/sessions/test/session-mention-web.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/sessions/test/session-removed.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/sessions/test/session-tools.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/sessions/test/session.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/sessions/test/start-pass.test.ts": {
+		"seconds": 3
+	},
+	"plugins/sessions/test/status.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sessions/test/store.test.ts": {
+		"seconds": 3.5
+	},
+	"plugins/sessions/test/sweep.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/sessions/test/time-ago.test.tsx": {
+		"seconds": 5.5
+	},
+	"plugins/sessions/test/tools.test.ts": {
+		"seconds": 2.7
+	},
+	"plugins/sessions/test/walk.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/sessions/test/web.test.ts": {
+		"seconds": 10.2
+	},
+	"plugins/sessions/test/worker.test.ts": {
+		"seconds": 25.2
+	},
+	"plugins/shell-env/test/env-watch.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/shell-env/test/login-shell-env.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/shell-env/test/registry-watch.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/shell-env/test/run-program.test.ts": {
+		"seconds": 1.3
+	},
+	"plugins/shell-env/test/server.test.ts": {
+		"seconds": 0.9
+	},
+	"plugins/sign-in/test/base-routes.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sign-in/test/browser-label.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sign-in/test/device-link-panel.test.tsx": {
+		"seconds": 14.9
+	},
+	"plugins/sign-in/test/device-link.test.ts": {
+		"seconds": 1.2
+	},
+	"plugins/sign-in/test/flow.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/sign-in/test/invite.test.ts": {
+		"seconds": 31.1
+	},
+	"plugins/sign-in/test/link-page.test.ts": {
+		"seconds": 18.4
+	},
+	"plugins/sign-in/test/links.test.ts": {
+		"seconds": 8.4
+	},
+	"plugins/sign-in/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/sign-in/test/mine.test.ts": {
+		"seconds": 0.8
+	},
+	"plugins/sign-in/test/owner.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/sign-in/test/people.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/sign-in/test/plans.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/sign-in/test/providers.test.ts": {
+		"seconds": 0.6
+	},
+	"plugins/sign-in/test/relayed.test.ts": {
+		"seconds": 1.6
+	},
+	"plugins/sign-in/test/sign-ins.test.ts": {
+		"seconds": 9
+	},
+	"plugins/sign-in/test/sign-out.test.ts": {
+		"seconds": 6.3
+	},
+	"plugins/ssh/test/agent.test.ts": {
+		"seconds": 0.5
+	},
+	"plugins/ssh/test/askpass.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/ssh/test/config-hosts.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/e2e.test.ts": {
+		"seconds": 5.1
+	},
+	"plugins/ssh/test/fingerprint.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/host-connections.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/ssh/test/managed-key.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/master.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/ssh/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/password.e2e.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/restore-carry-over.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/ssh/test/route.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/ssh/test/runtime.test.ts": {
+		"seconds": 0.6
+	},
+	"plugins/ssh/test/server.test.ts": {
+		"seconds": 5.3
+	},
+	"plugins/ssh/test/socket-folder.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/ssh-connection.test.ts": {
+		"seconds": 0
+	},
+	"plugins/ssh/test/ssh-host-make.test.tsx": {
+		"seconds": 5.4
+	},
+	"plugins/ssh/test/ssh-host-settings.test.tsx": {
+		"seconds": 36.9
+	},
+	"plugins/ssh/test/tester.test.ts": {
+		"seconds": 8
+	},
+	"plugins/ssh/test/web.test.ts": {
+		"seconds": 21
+	},
+	"plugins/subagents/test/agent-tools.test.ts": {
+		"seconds": 2.2
+	},
+	"plugins/subagents/test/card.test.ts": {
+		"seconds": 0
+	},
+	"plugins/subagents/test/contract.test.ts": {
+		"seconds": 0
+	},
+	"plugins/subagents/test/conversation-commands.test.tsx": {
+		"seconds": 6
+	},
+	"plugins/subagents/test/list.test.tsx": {
+		"seconds": 10.5
+	},
+	"plugins/subagents/test/models.test.ts": {
+		"seconds": 20.1
+	},
+	"plugins/subagents/test/page.component.test.tsx": {
+		"seconds": 24.7
+	},
+	"plugins/subagents/test/page.test.ts": {
+		"seconds": 41.6
+	},
+	"plugins/subagents/test/rows.test.tsx": {
+		"seconds": 6.8
+	},
+	"plugins/subagents/test/server.test.ts": {
+		"seconds": 0.7
+	},
+	"plugins/subagents/test/states.component.test.tsx": {
+		"seconds": 8.5
+	},
+	"plugins/subagents/test/states.test.ts": {
+		"seconds": 17.2
+	},
+	"plugins/subagents/test/switch.test.tsx": {
+		"seconds": 17.4
+	},
+	"plugins/subagents/test/tool-gate.test.ts": {
+		"seconds": 0.6
+	},
+	"plugins/subagents/test/worker.test.ts": {
+		"seconds": 12.9
+	},
+	"plugins/terminals/test/attach-refusal.test.tsx": {
+		"seconds": 5.9
+	},
+	"plugins/terminals/test/attach-socket.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/attach.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/terminals/test/call-line.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/terminals/test/color-levels.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/color-space.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/ghostty.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/host.test.ts": {
+		"seconds": 31.4
+	},
+	"plugins/terminals/test/kept-terminals.test.ts": {
+		"seconds": 0.3
+	},
+	"plugins/terminals/test/keyboard-input.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/list-width.test.tsx": {
+		"seconds": 3.1
+	},
+	"plugins/terminals/test/machine-terminals-part.component.test.tsx": {
+		"seconds": 4.1
+	},
+	"plugins/terminals/test/machine-terminals-part.test.ts": {
+		"seconds": 3.8
+	},
+	"plugins/terminals/test/machine-terminals.test.ts": {
+		"seconds": 5
+	},
+	"plugins/terminals/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/output-pump.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/output-ring.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/pane-controls.test.tsx": {
+		"seconds": 4.1
+	},
+	"plugins/terminals/test/pane-screens.test.tsx": {
+		"seconds": 0.8
+	},
+	"plugins/terminals/test/pane-watching.test.ts": {
+		"seconds": 9.3
+	},
+	"plugins/terminals/test/pane.test.ts": {
+		"seconds": 156.2
+	},
+	"plugins/terminals/test/plain-text.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/screen.test.tsx": {
+		"seconds": 2.3
+	},
+	"plugins/terminals/test/server.test.ts": {
+		"seconds": 1.9
+	},
+	"plugins/terminals/test/side-commands.test.tsx": {
+		"seconds": 7.2
+	},
+	"plugins/terminals/test/store.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/terminals/test/terminal-keys.test.ts": {
+		"seconds": 4.1
+	},
+	"plugins/terminals/test/terminal-palette.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/terminal-route.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/terminal-theme.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/terminals-object.test.ts": {
+		"seconds": 17.2
+	},
+	"plugins/terminals/test/terminals-pane.test.tsx": {
+		"seconds": 11.9
+	},
+	"plugins/terminals/test/tool-cards.test.tsx": {
+		"seconds": 8.5
+	},
+	"plugins/terminals/test/tool-text.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/terminals/test/tool-wait.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/tools-object.test.ts": {
+		"seconds": 10.9
+	},
+	"plugins/terminals/test/tools.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/typed-change.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/unseen.test.ts": {
+		"seconds": 0
+	},
+	"plugins/terminals/test/viewer.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/terminals/test/worker.test.ts": {
+		"seconds": 7.6
+	},
+	"plugins/things/test/account-rows.test.tsx": {
+		"seconds": 3.6
+	},
+	"plugins/things/test/add-offers.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/things/test/add-thing.component.test.tsx": {
+		"seconds": 8.2
+	},
+	"plugins/things/test/add-thing.test.ts": {
+		"seconds": 34.6
+	},
+	"plugins/things/test/app-cannot-show.component.test.tsx": {
+		"seconds": 6.6
+	},
+	"plugins/things/test/app-cannot-show.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/things/test/confirm-popover.test.tsx": {
+		"seconds": 6.2
+	},
+	"plugins/things/test/contract.web.test.tsx": {
+		"seconds": 3.3
+	},
+	"plugins/things/test/from-label.component.test.tsx": {
+		"seconds": 2.3
+	},
+	"plugins/things/test/from-label.test.ts": {
+		"seconds": 3.2
+	},
+	"plugins/things/test/group-home.test.ts": {
+		"seconds": 11.5
+	},
+	"plugins/things/test/group-manage.component.test.tsx": {
+		"seconds": 3.7
+	},
+	"plugins/things/test/group-manage.test.ts": {
+		"seconds": 15.5
+	},
+	"plugins/things/test/group-members.test.ts": {
+		"seconds": 12.9
+	},
+	"plugins/things/test/group-view.component.test.tsx": {
+		"seconds": 2.4
+	},
+	"plugins/things/test/group-view.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/things/test/hosted-view.test.tsx": {
+		"seconds": 4.5
+	},
+	"plugins/things/test/invite-every-page.test.ts": {
+		"seconds": 5.7
+	},
+	"plugins/things/test/invite-host.test.ts": {
+		"seconds": 5.4
+	},
+	"plugins/things/test/invite-machines.component.test.tsx": {
+		"seconds": 3.4
+	},
+	"plugins/things/test/invite-machines.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/things/test/invite-sheet.component.test.tsx": {
+		"seconds": 12.7
+	},
+	"plugins/things/test/invite-sheet.test.ts": {
+		"seconds": 8.2
+	},
+	"plugins/things/test/link-rows.test.tsx": {
+		"seconds": 4.3
+	},
+	"plugins/things/test/lists-page.test.ts": {
+		"seconds": 31.2
+	},
+	"plugins/things/test/make-group.test.tsx": {
+		"seconds": 4
+	},
+	"plugins/things/test/make-sheet.component.test.tsx": {
+		"seconds": 12
+	},
+	"plugins/things/test/make-sheet.test.ts": {
+		"seconds": 20.7
+	},
+	"plugins/things/test/manage-dialog.test.ts": {
+		"seconds": 6.2
+	},
+	"plugins/things/test/move-dialog.component.test.tsx": {
+		"seconds": 4.2
+	},
+	"plugins/things/test/move-dialog.test.ts": {
+		"seconds": 6.1
+	},
+	"plugins/things/test/names.test.ts": {
+		"seconds": 10.8
+	},
+	"plugins/things/test/page-follow.test.ts": {
+		"seconds": 7.3
+	},
+	"plugins/things/test/page-hosting.test.ts": {
+		"seconds": 17.8
+	},
+	"plugins/things/test/page-view.component.test.tsx": {
+		"seconds": 8.7
+	},
+	"plugins/things/test/page-view.test.ts": {
+		"seconds": 60.7
+	},
+	"plugins/things/test/person-view.component.test.tsx": {
+		"seconds": 1.5
+	},
+	"plugins/things/test/person-view.test.ts": {
+		"seconds": 15.4
+	},
+	"plugins/things/test/pi-overviews.component.test.tsx": {
+		"seconds": 8.2
+	},
+	"plugins/things/test/pi-overviews.test.ts": {
+		"seconds": 27.3
+	},
+	"plugins/things/test/pick-row.component.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/things/test/pick-row.test.ts": {
+		"seconds": 5.6
+	},
+	"plugins/things/test/picker-shell.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/things/test/policy-lines-reload.test.ts": {
+		"seconds": 8.4
+	},
+	"plugins/things/test/read-states.test.tsx": {
+		"seconds": 10.9
+	},
+	"plugins/things/test/row-sheet.test.tsx": {
+		"seconds": 4.5
+	},
+	"plugins/things/test/settings-back.test.tsx": {
+		"seconds": 3.3
+	},
+	"plugins/things/test/settings-blocked.test.tsx": {
+		"seconds": 7.2
+	},
+	"plugins/things/test/settings-face.component.test.tsx": {
+		"seconds": 5
+	},
+	"plugins/things/test/settings-face.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/things/test/settings-file-policy.test.tsx": {
+		"seconds": 8.1
+	},
+	"plugins/things/test/settings-fixed.component.test.tsx": {
+		"seconds": 3.8
+	},
+	"plugins/things/test/settings-fixed.test.ts": {
+		"seconds": 9.7
+	},
+	"plugins/things/test/settings-home.component.test.tsx": {
+		"seconds": 3.3
+	},
+	"plugins/things/test/settings-home.test.ts": {
+		"seconds": 6.7
+	},
+	"plugins/things/test/settings-kept.test.tsx": {
+		"seconds": 13
+	},
+	"plugins/things/test/settings-kind-face.component.test.tsx": {
+		"seconds": 4.4
+	},
+	"plugins/things/test/settings-kind-face.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/things/test/settings-manage.component.test.tsx": {
+		"seconds": 4.2
+	},
+	"plugins/things/test/settings-manage.test.ts": {
+		"seconds": 4.8
+	},
+	"plugins/things/test/settings-opens-inert.component.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/things/test/settings-opens-inert.test.ts": {
+		"seconds": 3.9
+	},
+	"plugins/things/test/settings-opens-with.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/things/test/settings-place-at-least.test.tsx": {
+		"seconds": 11.1
+	},
+	"plugins/things/test/settings-rows.component.test.tsx": {
+		"seconds": 3.7
+	},
+	"plugins/things/test/settings-rows.test.ts": {
+		"seconds": 12.1
+	},
+	"plugins/things/test/settings-view.test.ts": {
+		"seconds": 8.7
+	},
+	"plugins/things/test/share-adding.component.test.tsx": {
+		"seconds": 8.3
+	},
+	"plugins/things/test/share-adding.test.ts": {
+		"seconds": 21
+	},
+	"plugins/things/test/share-back.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/things/test/share-exits.test.ts": {
+		"seconds": 10.8
+	},
+	"plugins/things/test/share-menu.component.test.tsx": {
+		"seconds": 13.8
+	},
+	"plugins/things/test/share-menu.test.ts": {
+		"seconds": 29
+	},
+	"plugins/things/test/share-names.component.test.tsx": {
+		"seconds": 7.8
+	},
+	"plugins/things/test/share-names.test.ts": {
+		"seconds": 8.6
+	},
+	"plugins/things/test/share-rules.test.ts": {
+		"seconds": 0
+	},
+	"plugins/things/test/share-touch.test.ts": {
+		"seconds": 4.3
+	},
+	"plugins/things/test/share-world.test.ts": {
+		"seconds": 17.7
+	},
+	"plugins/things/test/share-writes.test.tsx": {
+		"seconds": 4.6
+	},
+	"plugins/things/test/share.component.test.tsx": {
+		"seconds": 14.2
+	},
+	"plugins/things/test/share.test.ts": {
+		"seconds": 11.1
+	},
+	"plugins/things/test/sheet-frame.test.tsx": {
+		"seconds": 4
+	},
+	"plugins/things/test/target-commands.test.tsx": {
+		"seconds": 7.9
+	},
+	"plugins/things/test/text-row.test.ts": {
+		"seconds": 6.5
+	},
+	"plugins/things/test/thing-part.component.test.tsx": {
+		"seconds": 3.4
+	},
+	"plugins/things/test/thing-part.test.ts": {
+		"seconds": 7.8
+	},
+	"plugins/things/test/thing-row-sheet.component.test.tsx": {
+		"seconds": 3.6
+	},
+	"plugins/things/test/thing-row-sheet.test.ts": {
+		"seconds": 11.1
+	},
+	"plugins/things/test/thing-settings.test.tsx": {
+		"seconds": 4.8
+	},
+	"plugins/things/test/title-in-place.test.tsx": {
+		"seconds": 2.9
+	},
+	"plugins/things/test/title-scope.test.tsx": {
+		"seconds": 1.8
+	},
+	"plugins/things/test/view-host.test.ts": {
+		"seconds": 17
+	},
+	"plugins/things/test/workspace-settings.component.test.tsx": {
+		"seconds": 7.7
+	},
+	"plugins/things/test/workspace-settings.test.ts": {
+		"seconds": 9.3
+	},
+	"plugins/tools/test/agent-tools.test.ts": {
+		"seconds": 20.8
+	},
+	"plugins/tools/test/code-block.test.tsx": {
+		"seconds": 2.9
+	},
+	"plugins/tools/test/coding-cards.component.test.tsx": {
+		"seconds": 22.3
+	},
+	"plugins/tools/test/coding-cards.test.ts": {
+		"seconds": 51.3
+	},
+	"plugins/tools/test/coding-words.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/tools/test/contract.test.ts": {
+		"seconds": 0
+	},
+	"plugins/tools/test/e2e.test.ts": {
+		"seconds": 2.2
+	},
+	"plugins/tools/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/tools/test/output-paths.test.ts": {
+		"seconds": 0
+	},
+	"plugins/tools/test/policy-e2e.test.ts": {
+		"seconds": 1.8
+	},
+	"plugins/tools/test/policy-reload.test.ts": {
+		"seconds": 4.2
+	},
+	"plugins/tools/test/server.test.ts": {
+		"seconds": 1.4
+	},
+	"plugins/tools/test/web-matrix.test.ts": {
+		"seconds": 3.1
+	},
+	"plugins/tools/test/web.component.test.tsx": {
+		"seconds": 10.9
+	},
+	"plugins/tools/test/web.test.ts": {
+		"seconds": 17.6
+	},
+	"plugins/tools/test/worker.test.ts": {
+		"seconds": 2.9
+	},
+	"plugins/transcript/test/activity-row.test.tsx": {
+		"seconds": 1.5
+	},
+	"plugins/transcript/test/answer-chips.component.test.tsx": {
+		"seconds": 7.1
+	},
+	"plugins/transcript/test/answer-chips.test.ts": {
+		"seconds": 8.1
+	},
+	"plugins/transcript/test/answer-markdown.component.test.tsx": {
+		"seconds": 9.4
+	},
+	"plugins/transcript/test/answer-markdown.test.ts": {
+		"seconds": 19.5
+	},
+	"plugins/transcript/test/answer-mentions.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/arrivals.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/attach-drop.test.tsx": {
+		"seconds": 4.7
+	},
+	"plugins/transcript/test/attach.test.ts": {
+		"seconds": 57.8
+	},
+	"plugins/transcript/test/call-row.test.tsx": {
+		"seconds": 1.5
+	},
+	"plugins/transcript/test/call-step.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/call-words.test.tsx": {
+		"seconds": 1.1
+	},
+	"plugins/transcript/test/cards.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/chat-access.component.test.tsx": {
+		"seconds": 12
+	},
+	"plugins/transcript/test/chat-access.test.ts": {
+		"seconds": 6.9
+	},
+	"plugins/transcript/test/chat-mode.test.tsx": {
+		"seconds": 3.5
+	},
+	"plugins/transcript/test/chip-scopes.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/codemode-card.test.ts": {
+		"seconds": 3.3
+	},
+	"plugins/transcript/test/committed-rows.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/transcript/test/compact-command.test.tsx": {
+		"seconds": 2.6
+	},
+	"plugins/transcript/test/composer-buttons.component.test.tsx": {
+		"seconds": 6.7
+	},
+	"plugins/transcript/test/composer-buttons.test.ts": {
+		"seconds": 11.1
+	},
+	"plugins/transcript/test/composer-footer.test.ts": {
+		"seconds": 6.7
+	},
+	"plugins/transcript/test/composer-held-files.test.tsx": {
+		"seconds": 5.6
+	},
+	"plugins/transcript/test/composer-keys.test.tsx": {
+		"seconds": 4.3
+	},
+	"plugins/transcript/test/composer-notice.test.tsx": {
+		"seconds": 3.1
+	},
+	"plugins/transcript/test/composer-parts.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/composer-sends.test.tsx": {
+		"seconds": 1.6
+	},
+	"plugins/transcript/test/composer.component.test.tsx": {
+		"seconds": 57.8
+	},
+	"plugins/transcript/test/composer.test.ts": {
+		"seconds": 71.7
+	},
+	"plugins/transcript/test/content.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/context-view.test.tsx": {
+		"seconds": 9.5
+	},
+	"plugins/transcript/test/conversation-figures.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/conversation-model.test.ts": {
+		"seconds": 0.2
+	},
+	"plugins/transcript/test/conversation-paging.test.ts": {
+		"seconds": 5.2
+	},
+	"plugins/transcript/test/draft.test.tsx": {
+		"seconds": 5
+	},
+	"plugins/transcript/test/edge-row.test.tsx": {
+		"seconds": 3.3
+	},
+	"plugins/transcript/test/figures.test.ts": {
+		"seconds": 17.3
+	},
+	"plugins/transcript/test/gesture.test.ts": {
+		"seconds": 2.2
+	},
+	"plugins/transcript/test/hold-states.test.tsx": {
+		"seconds": 5.8
+	},
+	"plugins/transcript/test/keep-row.test.tsx": {
+		"seconds": 2
+	},
+	"plugins/transcript/test/live-rows.test.tsx": {
+		"seconds": 2.3
+	},
+	"plugins/transcript/test/live-store.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/long-run.test.ts": {
+		"seconds": 20.2
+	},
+	"plugins/transcript/test/mark-read.component.test.tsx": {
+		"seconds": 2.6
+	},
+	"plugins/transcript/test/mark-read.test.ts": {
+		"seconds": 0.4
+	},
+	"plugins/transcript/test/markdown.test.tsx": {
+		"seconds": 11.6
+	},
+	"plugins/transcript/test/marker-row.component.test.tsx": {
+		"seconds": 1.7
+	},
+	"plugins/transcript/test/marker-row.test.ts": {
+		"seconds": 16.3
+	},
+	"plugins/transcript/test/mention-chip.component.test.tsx": {
+		"seconds": 6.2
+	},
+	"plugins/transcript/test/mention-chip.test.ts": {
+		"seconds": 28.9
+	},
+	"plugins/transcript/test/mention-copy.component.test.tsx": {
+		"seconds": 4.9
+	},
+	"plugins/transcript/test/mention-copy.test.ts": {
+		"seconds": 19.1
+	},
+	"plugins/transcript/test/mention-marks.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/menu-commands.test.tsx": {
+		"seconds": 4.9
+	},
+	"plugins/transcript/test/message-reveal.test.tsx": {
+		"seconds": 18.5
+	},
+	"plugins/transcript/test/message-sender.test.tsx": {
+		"seconds": 1.4
+	},
+	"plugins/transcript/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/model-choice.component.test.tsx": {
+		"seconds": 0.7
+	},
+	"plugins/transcript/test/model-choice.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/named-mention.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/nested-row.test.tsx": {
+		"seconds": 1.6
+	},
+	"plugins/transcript/test/path-mentions.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/picture-urls.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/picture-viewer.test.ts": {
+		"seconds": 68.7
+	},
+	"plugins/transcript/test/plain-list.test.tsx": {
+		"seconds": 3
+	},
+	"plugins/transcript/test/quote-text.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/results-row.test.tsx": {
+		"seconds": 2.8
+	},
+	"plugins/transcript/test/reveals.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/row-cache.test.ts": {
+		"seconds": 0
+	},
+	"plugins/transcript/test/rows.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/script-detail.test.ts": {
+		"seconds": 14.3
+	},
+	"plugins/transcript/test/senders.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/session-parts.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/session-view.component.test.tsx": {
+		"seconds": 9.7
+	},
+	"plugins/transcript/test/session-view.test.ts": {
+		"seconds": 29.6
+	},
+	"plugins/transcript/test/shown.test.tsx": {
+		"seconds": 4.9
+	},
+	"plugins/transcript/test/step-code.test.tsx": {
+		"seconds": 3.2
+	},
+	"plugins/transcript/test/steps-route.test.ts": {
+		"seconds": 0.1
+	},
+	"plugins/transcript/test/steps-shown.test.tsx": {
+		"seconds": 4.7
+	},
+	"plugins/transcript/test/steps-view.test.tsx": {
+		"seconds": 1.4
+	},
+	"plugins/transcript/test/thought-row.test.tsx": {
+		"seconds": 0.7
+	},
+	"plugins/transcript/test/transcript-context.test.tsx": {
+		"seconds": 4.2
+	},
+	"plugins/transcript/test/transcript-view.component.test.tsx": {
+		"seconds": 29.4
+	},
+	"plugins/transcript/test/transcript-view.test.ts": {
+		"seconds": 351.3
+	},
+	"plugins/transcript/test/uploads-swap.test.ts": {
+		"seconds": 17.1
+	},
+	"plugins/transcript/test/uploads.test.tsx": {
+		"seconds": 3.7
+	},
+	"plugins/transcript/test/virtual-list-swap.test.ts": {
+		"seconds": 6.6
+	},
+	"plugins/translations/test/catalogs.test.ts": {
+		"seconds": 0
+	},
+	"plugins/translations/test/web.component.test.tsx": {
+		"seconds": 2
+	},
+	"plugins/translations/test/web.test.ts": {
+		"seconds": 3.7
+	},
+	"plugins/vcs/test/anchors.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/changes-pane.component.test.tsx": {
+		"seconds": 39.6
+	},
+	"plugins/vcs/test/changes-route.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/load.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/messages.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/patch.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/send.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/tree-model.test.ts": {
+		"seconds": 0
+	},
+	"plugins/vcs/test/vcs-object.test.ts": {
+		"seconds": 10.7
+	},
+	"plugins/vcs/test/word-diff.test.ts": {
+		"seconds": 0
+	},
+	"test/accepted-installs.test.ts": {
+		"seconds": 0.1
+	},
+	"test/access.test.ts": {
+		"seconds": 0
+	},
+	"test/acme.test.ts": {
+		"seconds": 1.1
+	},
+	"test/action.test.tsx": {
+		"seconds": 12.6
+	},
+	"test/admin-plugins.test.ts": {
+		"seconds": 48.4
+	},
+	"test/admit-by-session-access.test.ts": {
+		"seconds": 0.1
+	},
+	"test/agent-names.test.ts": {
+		"seconds": 0.1
+	},
+	"test/agent-tool-names.test.ts": {
+		"seconds": 1.7
+	},
+	"test/agent-tool-pages.test.tsx": {
+		"seconds": 4
+	},
+	"test/agent-tools-kinds.test.ts": {
+		"seconds": 0
+	},
+	"test/answer-cache.test.ts": {
+		"seconds": 0
+	},
+	"test/api-surface.test.ts": {
+		"seconds": 7.6
+	},
+	"test/api.test.ts": {
+		"seconds": 0.7
+	},
+	"test/app-links.test.ts": {
+		"seconds": 38.7
+	},
+	"test/applied-plugins.test.ts": {
+		"seconds": 0
+	},
+	"test/apply-not-done.test.ts": {
+		"seconds": 0
+	},
+	"test/apply-records.test.ts": {
+		"seconds": 0.1
+	},
+	"test/apply.test.ts": {
+		"seconds": 119.4
+	},
+	"test/applying.test.ts": {
+		"seconds": 1.2
+	},
+	"test/assert-operands.test.ts": {
+		"seconds": 3.8
+	},
+	"test/assets.test.ts": {
+		"seconds": 2.9
+	},
+	"test/base-code-changes.test.ts": {
+		"seconds": 0.6
+	},
+	"test/base-code.test.ts": {
+		"seconds": 4.1
+	},
+	"test/base-routes.test.ts": {
+		"seconds": 0
+	},
+	"test/bases.test.ts": {
+		"seconds": 7.5
+	},
+	"test/boot.test.ts": {
+		"seconds": 6
+	},
+	"test/browser.test.ts": {
+		"seconds": 40.5
+	},
+	"test/build-release.test.ts": {
+		"seconds": 13.5
+	},
+	"test/built-in-manifests.test.ts": {
+		"seconds": 0
+	},
+	"test/changelog.test.ts": {
+		"seconds": 0
+	},
+	"test/check-machine-paths.test.ts": {
+		"seconds": 6.2
+	},
+	"test/check-value.test.ts": {
+		"seconds": 7.1
+	},
+	"test/checkout.test.ts": {
+		"seconds": 0.4
+	},
+	"test/chord-scope.test.ts": {
+		"seconds": 0.1
+	},
+	"test/closing-link.test.ts": {
+		"seconds": 0
+	},
+	"test/code-colors.test.tsx": {
+		"seconds": 5.7
+	},
+	"test/code-language.test.ts": {
+		"seconds": 0
+	},
+	"test/code-lines.test.ts": {
+		"seconds": 12
+	},
+	"test/command-hooks.test.tsx": {
+		"seconds": 3.7
+	},
+	"test/command-scope.test.tsx": {
+		"seconds": 7.1
+	},
+	"test/command.test.ts": {
+		"seconds": 515.4
+	},
+	"test/committed-callbacks.test.tsx": {
+		"seconds": 2.2
+	},
+	"test/component-packed.test.ts": {
+		"seconds": 84.5
+	},
+	"test/component-runner.test.ts": {
+		"seconds": 94.1
+	},
+	"test/component-tests.test.ts": {
+		"seconds": 195.4
+	},
+	"test/components.test.ts": {
+		"seconds": 0
+	},
+	"test/config/config-origin.test.ts": {
+		"seconds": 0
+	},
+	"test/config/config-reader.test.ts": {
+		"seconds": 8.5
+	},
+	"test/config/display.test.ts": {
+		"seconds": 0
+	},
+	"test/config/follow.test.ts": {
+		"seconds": 1.1
+	},
+	"test/config/formats.test.ts": {
+		"seconds": 0
+	},
+	"test/config/observation.test.ts": {
+		"seconds": 0
+	},
+	"test/config/os-policy.test.ts": {
+		"seconds": 0
+	},
+	"test/config/pi-config.test.ts": {
+		"seconds": 0
+	},
+	"test/config/places.test.ts": {
+		"seconds": 0
+	},
+	"test/config/publisher.test.ts": {
+		"seconds": 0
+	},
+	"test/config/report.test.ts": {
+		"seconds": 1
+	},
+	"test/config/trust.test.ts": {
+		"seconds": 0
+	},
+	"test/config/types.test.ts": {
+		"seconds": 0
+	},
+	"test/config/walk.test.ts": {
+		"seconds": 0.1
+	},
+	"test/config/watch-plan.test.ts": {
+		"seconds": 0.9
+	},
+	"test/current-workers.test.ts": {
+		"seconds": 0.1
+	},
+	"test/daemons.test.ts": {
+		"seconds": 0.1
+	},
+	"test/drawn-page.test.ts": {
+		"seconds": 109.5
+	},
+	"test/engines.test.ts": {
+		"seconds": 16.8
+	},
+	"test/entry-points.test.ts": {
+		"seconds": 0.1
+	},
+	"test/excluded-names.test.ts": {
+		"seconds": 0.1
+	},
+	"test/failure-lines.test.ts": {
+		"seconds": 0
+	},
+	"test/faux-model-provider-kit.test.ts": {
+		"seconds": 8.1
+	},
+	"test/files.test.ts": {
+		"seconds": 0.2
+	},
+	"test/follow-links.test.ts": {
+		"seconds": 32
+	},
+	"test/followed-value.test.ts": {
+		"seconds": 0
+	},
+	"test/format-bytes.test.ts": {
+		"seconds": 0
+	},
+	"test/full-paths.test.ts": {
+		"seconds": 0
+	},
+	"test/headers.test.ts": {
+		"seconds": 0.3
+	},
+	"test/held-apply.test.tsx": {
+		"seconds": 6.6
+	},
+	"test/held-hooks.test.tsx": {
+		"seconds": 26.2
+	},
+	"test/held.test.ts": {
+		"seconds": 7
+	},
+	"test/home-isolation.test.ts": {
+		"seconds": 6.4
+	},
+	"test/hook-fresh.test.ts": {
+		"seconds": 11.3
+	},
+	"test/hook-identity.component.test.tsx": {
+		"seconds": 5.4
+	},
+	"test/hook-identity.test.ts": {
+		"seconds": 9.1
+	},
+	"test/host-exports.test.ts": {
+		"seconds": 0.4
+	},
+	"test/host-name.test.ts": {
+		"seconds": 0
+	},
+	"test/host-packages.test.ts": {
+		"seconds": 5.5
+	},
+	"test/hot-swap-alone.test.ts": {
+		"seconds": 958
+	},
+	"test/hot-swap-controls.test.ts": {
+		"seconds": 374
+	},
+	"test/hot-swap-idle.test.ts": {
+		"seconds": 29
+	},
+	"test/hot-swap-together.test.ts": {
+		"seconds": 33.8
+	},
+	"test/identities.test.ts": {
+		"seconds": 4.6
+	},
+	"test/idle-plugins-view.test.ts": {
+		"seconds": 0.1
+	},
+	"test/ids.test.ts": {
+		"seconds": 0.1
+	},
+	"test/install-pieces.test.ts": {
+		"seconds": 0.3
+	},
+	"test/install.test.ts": {
+		"seconds": 0.2
+	},
+	"test/installable-page.test.ts": {
+		"seconds": 7.6
+	},
+	"test/installable.test.ts": {
+		"seconds": 1.7
+	},
+	"test/kept-servers.test.ts": {
+		"seconds": 36.7
+	},
+	"test/key-bindings.test.ts": {
+		"seconds": 0
+	},
+	"test/key-dispatch.component.test.tsx": {
+		"seconds": 15.5
+	},
+	"test/key-dispatch.test.ts": {
+		"seconds": 7.3
+	},
+	"test/key-events.test.ts": {
+		"seconds": 0
+	},
+	"test/key-names.test.ts": {
+		"seconds": 0
+	},
+	"test/launch-home.test.ts": {
+		"seconds": 0.1
+	},
+	"test/link.test.ts": {
+		"seconds": 0
+	},
+	"test/links.test.ts": {
+		"seconds": 0
+	},
+	"test/local-pipe.test.ts": {
+		"seconds": 0
+	},
+	"test/local-socket.test.ts": {
+		"seconds": 0.4
+	},
+	"test/login-command.test.ts": {
+		"seconds": 0.1
+	},
+	"test/loopback.test.ts": {
+		"seconds": 0
+	},
+	"test/mutation-paths.test.ts": {
+		"seconds": 1.4
+	},
+	"test/named.test.ts": {
+		"seconds": 0
+	},
+	"test/no-root.test.ts": {
+		"seconds": 4.5
+	},
+	"test/observed-plugins.test.ts": {
+		"seconds": 1.4
+	},
+	"test/open-request-waves.test.ts": {
+		"seconds": 42.6
+	},
+	"test/optional-off.test.ts": {
+		"seconds": 115.3
+	},
+	"test/page-assert.test.ts": {
+		"seconds": 4.6
+	},
+	"test/page-build.test.ts": {
+		"seconds": 0
+	},
+	"test/page-errors-collector.test.ts": {
+		"seconds": 0
+	},
+	"test/page-errors-server.test.ts": {
+		"seconds": 0.5
+	},
+	"test/page-errors-store.test.ts": {
+		"seconds": 0.1
+	},
+	"test/page-errors.test.ts": {
+		"seconds": 10.4
+	},
+	"test/page-head-scripts.test.ts": {
+		"seconds": 17.8
+	},
+	"test/page-history.test.ts": {
+		"seconds": 0
+	},
+	"test/page-moves.test.tsx": {
+		"seconds": 6
+	},
+	"test/page-plugins-server.test.ts": {
+		"seconds": 1
+	},
+	"test/page-plugins.test.ts": {
+		"seconds": 8.4
+	},
+	"test/page-remount.test.ts": {
+		"seconds": 7.5
+	},
+	"test/page-slot.test.tsx": {
+		"seconds": 13.3
+	},
+	"test/page-storage.test.ts": {
+		"seconds": 24.8
+	},
+	"test/page-tools.test.ts": {
+		"seconds": 4.5
+	},
+	"test/page-world.test.ts": {
+		"seconds": 3.9
+	},
+	"test/pi-roam-code.test.ts": {
+		"seconds": 0
+	},
+	"test/placed-folder.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-api-boundary.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin-changes.test.ts": {
+		"seconds": 23
+	},
+	"test/plugin-check.test.ts": {
+		"seconds": 0.3
+	},
+	"test/plugin-commands.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin-copy.test.ts": {
+		"seconds": 1.6
+	},
+	"test/plugin-failures.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin-files.test.ts": {
+		"seconds": 0.6
+	},
+	"test/plugin-kit.test.ts": {
+		"seconds": 0.7
+	},
+	"test/plugin-manifest.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-policy-server.test.ts": {
+		"seconds": 7.9
+	},
+	"test/plugin-policy-view.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-policy.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-roots.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-rows.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-scaffold.test.ts": {
+		"seconds": 1.6
+	},
+	"test/plugin-selection.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin-sources/accepted-installs.test.ts": {
+		"seconds": 7.1
+	},
+	"test/plugin-sources/candidates.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-sources/commands.test.ts": {
+		"seconds": 0.4
+	},
+	"test/plugin-sources/disk.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin-sources/effective.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-sources/hosts.test.ts": {
+		"seconds": 2
+	},
+	"test/plugin-sources/publish.test.ts": {
+		"seconds": 14.8
+	},
+	"test/plugin-sources/restart.test.ts": {
+		"seconds": 5.9
+	},
+	"test/plugin-sources/source.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin-sources/sources-base.test.ts": {
+		"seconds": 2.5
+	},
+	"test/plugin-sources/staging.test.ts": {
+		"seconds": 4.9
+	},
+	"test/plugin-sources/unshadowing.test.ts": {
+		"seconds": 8.9
+	},
+	"test/plugin-sources/update-check.test.ts": {
+		"seconds": 0.8
+	},
+	"test/plugin-sources/versions.test.ts": {
+		"seconds": 0
+	},
+	"test/plugin-switches.test.ts": {
+		"seconds": 0.1
+	},
+	"test/plugin.test.ts": {
+		"seconds": 0
+	},
+	"test/plugins-judgement.test.ts": {
+		"seconds": 2.9
+	},
+	"test/plugins.test.ts": {
+		"seconds": 0.2
+	},
+	"test/popstate-back.test.tsx": {
+		"seconds": 1.7
+	},
+	"test/principal-key.test.ts": {
+		"seconds": 0
+	},
+	"test/public-href.test.tsx": {
+		"seconds": 3.6
+	},
+	"test/qr-code.test.ts": {
+		"seconds": 0.3
+	},
+	"test/quiet-reports.test.ts": {
+		"seconds": 0.1
+	},
+	"test/radius-boundary.test.ts": {
+		"seconds": 0.1
+	},
+	"test/radius-provider.test.ts": {
+		"seconds": 0
+	},
+	"test/read-tracker-page.test.ts": {
+		"seconds": 5
+	},
+	"test/read-tracker.test.tsx": {
+		"seconds": 3.7
+	},
+	"test/recheck.test.ts": {
+		"seconds": 0.1
+	},
+	"test/release-local.test.ts": {
+		"seconds": 0.1
+	},
+	"test/release-lock.test.ts": {
+		"seconds": 0
+	},
+	"test/remount-swap.test.tsx": {
+		"seconds": 6.9
+	},
+	"test/remount.test.tsx": {
+		"seconds": 3
+	},
+	"test/renamed-env.test.ts": {
+		"seconds": 0
+	},
+	"test/required-plugins.test.ts": {
+		"seconds": 0.5
+	},
+	"test/root-set.test.ts": {
+		"seconds": 0.1
+	},
+	"test/route-recovery.test.ts": {
+		"seconds": 0.3
+	},
+	"test/route.component.test.tsx": {
+		"seconds": 4.6
+	},
+	"test/route.test.ts": {
+		"seconds": 0.1
+	},
+	"test/schemas.test.ts": {
+		"seconds": 0
+	},
+	"test/selection-hook.test.ts": {
+		"seconds": 1.6
+	},
+	"test/selection-store.test.ts": {
+		"seconds": 3.3
+	},
+	"test/sentence.test.tsx": {
+		"seconds": 2.6
+	},
+	"test/server-code.test.ts": {
+		"seconds": 1.1
+	},
+	"test/server-home.test.ts": {
+		"seconds": 1.4
+	},
+	"test/server-lease.test.ts": {
+		"seconds": 0
+	},
+	"test/server-listen-host.test.ts": {
+		"seconds": 3.7
+	},
+	"test/server.test.ts": {
+		"seconds": 37.4
+	},
+	"test/service-worker.test.ts": {
+		"seconds": 0.1
+	},
+	"test/sheet.component.test.tsx": {
+		"seconds": 2.1
+	},
+	"test/sheet.test.ts": {
+		"seconds": 39.4
+	},
+	"test/shipped-docs.test.ts": {
+		"seconds": 3.1
+	},
+	"test/sign-out.test.ts": {
+		"seconds": 12.5
+	},
+	"test/signed-out.test.ts": {
+		"seconds": 6
+	},
+	"test/skeleton.test.ts": {
+		"seconds": 12.8
+	},
+	"test/source-command.test.ts": {
+		"seconds": 0
+	},
+	"test/stall-watch.test.ts": {
+		"seconds": 0
+	},
+	"test/start-check.test.ts": {
+		"seconds": 15.4
+	},
+	"test/start-failures.test.ts": {
+		"seconds": 6.4
+	},
+	"test/start-result.test.ts": {
+		"seconds": 0
+	},
+	"test/stored-slots.test.tsx": {
+		"seconds": 4
+	},
+	"test/supervisor.test.ts": {
+		"seconds": 1
+	},
+	"test/switches-e2e.test.ts": {
+		"seconds": 7.6
+	},
+	"test/tar-gz.test.ts": {
+		"seconds": 0
+	},
+	"test/target-names.test.tsx": {
+		"seconds": 5.9
+	},
+	"test/terminal-menu.test.ts": {
+		"seconds": 0.5
+	},
+	"test/test-changes.test.ts": {
+		"seconds": 0
+	},
+	"test/test-harness.test.ts": {
+		"seconds": 16.8
+	},
+	"test/test-plan.test.ts": {
+		"seconds": 1.5
+	},
+	"test/test-temp.test.ts": {
+		"seconds": 36.9
+	},
+	"test/testing-bases.test.ts": {
+		"seconds": 1.1
+	},
+	"test/testing-helpers.test.ts": {
+		"seconds": 0.8
+	},
+	"test/testing-home.test.ts": {
+		"seconds": 1.2
+	},
+	"test/testing-register.test.ts": {
+		"seconds": 1
+	},
+	"test/testing.test.ts": {
+		"seconds": 7.5
+	},
+	"test/text-editor.component.test.tsx": {
+		"seconds": 10.5
+	},
+	"test/text-editor.test.ts": {
+		"seconds": 11.3
+	},
+	"test/things/access-rules.test.ts": {
+		"seconds": 0.9
+	},
+	"test/things/admission.test.ts": {
+		"seconds": 1.8
+	},
+	"test/things/agent-script.test.ts": {
+		"seconds": 2.4
+	},
+	"test/things/all-people.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/app-order.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/archive.test.ts": {
+		"seconds": 1.6
+	},
+	"test/things/archived-lists.test.ts": {
+		"seconds": 11.1
+	},
+	"test/things/callers.test.ts": {
+		"seconds": 0
+	},
+	"test/things/calls.test.ts": {
+		"seconds": 0.2
+	},
+	"test/things/checks.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/cleanup.test.ts": {
+		"seconds": 0.7
+	},
+	"test/things/collect.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/contract.server.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/contract.test.ts": {
+		"seconds": 0
+	},
+	"test/things/contract.worker.test.ts": {
+		"seconds": 0
+	},
+	"test/things/deadlines.test.ts": {
+		"seconds": 0.2
+	},
+	"test/things/declaration-shapes.test.ts": {
+		"seconds": 0
+	},
+	"test/things/declaration.test.ts": {
+		"seconds": 0
+	},
+	"test/things/default-app-object.test.ts": {
+		"seconds": 0.9
+	},
+	"test/things/destination.test.ts": {
+		"seconds": 0
+	},
+	"test/things/elevations.test.ts": {
+		"seconds": 1.9
+	},
+	"test/things/entries.test.ts": {
+		"seconds": 0.2
+	},
+	"test/things/expiries.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/fold.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/group-object.test.ts": {
+		"seconds": 3.1
+	},
+	"test/things/held-make.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/here-ticks.test.ts": {
+		"seconds": 0.6
+	},
+	"test/things/hosted-route.test.ts": {
+		"seconds": 0
+	},
+	"test/things/interface-accepts.test.ts": {
+		"seconds": 1.6
+	},
+	"test/things/interface.test.ts": {
+		"seconds": 0
+	},
+	"test/things/invites-no-secret.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/invites.test.ts": {
+		"seconds": 2
+	},
+	"test/things/jobs.test.ts": {
+		"seconds": 4.7
+	},
+	"test/things/keep-from-file.test.ts": {
+		"seconds": 6.9
+	},
+	"test/things/kept.test.ts": {
+		"seconds": 1.6
+	},
+	"test/things/keyed-make.test.ts": {
+		"seconds": 1.9
+	},
+	"test/things/kind-face.test.ts": {
+		"seconds": 0
+	},
+	"test/things/kind-facts.test.ts": {
+		"seconds": 0
+	},
+	"test/things/kind-forms.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/kind.test.ts": {
+		"seconds": 0
+	},
+	"test/things/line-infos.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/list-objects.test.ts": {
+		"seconds": 3.3
+	},
+	"test/things/list-rows.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/lists-page.test.tsx": {
+		"seconds": 1.1
+	},
+	"test/things/lists.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/locate.test.ts": {
+		"seconds": 1.8
+	},
+	"test/things/locked-table.test.ts": {
+		"seconds": 0
+	},
+	"test/things/make-policy.test.ts": {
+		"seconds": 0.7
+	},
+	"test/things/make-workspace-tool.test.ts": {
+		"seconds": 2.4
+	},
+	"test/things/make.test.ts": {
+		"seconds": 2.8
+	},
+	"test/things/makes.test.ts": {
+		"seconds": 0
+	},
+	"test/things/making-rules.test.ts": {
+		"seconds": 1.9
+	},
+	"test/things/me-object.test.ts": {
+		"seconds": 0.2
+	},
+	"test/things/messages.test.ts": {
+		"seconds": 0
+	},
+	"test/things/modal-route-view.test.tsx": {
+		"seconds": 2.6
+	},
+	"test/things/move-read.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/move-workspace.test.ts": {
+		"seconds": 2.6
+	},
+	"test/things/my-marks.test.ts": {
+		"seconds": 0.8
+	},
+	"test/things/overridden-start.test.tsx": {
+		"seconds": 2.3
+	},
+	"test/things/override-state.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/owner-access.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/page-holds.test.ts": {
+		"seconds": 0
+	},
+	"test/things/page-messages.test.ts": {
+		"seconds": 0
+	},
+	"test/things/page-view.component.test.tsx": {
+		"seconds": 3.3
+	},
+	"test/things/page-view.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/pending-makes.test.ts": {
+		"seconds": 7.5
+	},
+	"test/things/people.test.ts": {
+		"seconds": 0.6
+	},
+	"test/things/person-object.test.ts": {
+		"seconds": 0.9
+	},
+	"test/things/persons-removed.test.ts": {
+		"seconds": 1.4
+	},
+	"test/things/pi-lists.test.ts": {
+		"seconds": 0.7
+	},
+	"test/things/pi-relays.test.ts": {
+		"seconds": 0.7
+	},
+	"test/things/picker.test.ts": {
+		"seconds": 5.1
+	},
+	"test/things/plan-check.test.ts": {
+		"seconds": 0
+	},
+	"test/things/plans.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/plugin-groups.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/plugin-info-object.test.ts": {
+		"seconds": 0.2
+	},
+	"test/things/policy-answers.test.ts": {
+		"seconds": 3.2
+	},
+	"test/things/policy-compile.test.ts": {
+		"seconds": 0
+	},
+	"test/things/policy-inputs.test.ts": {
+		"seconds": 0
+	},
+	"test/things/policy-locks.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/policy-push-lifetime.test.ts": {
+		"seconds": 32.3
+	},
+	"test/things/policy-push.test.ts": {
+		"seconds": 8.7
+	},
+	"test/things/policy-store.test.ts": {
+		"seconds": 0.2
+	},
+	"test/things/policy-values.test.ts": {
+		"seconds": 0
+	},
+	"test/things/policy.test.ts": {
+		"seconds": 0
+	},
+	"test/things/presence-paths.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/previews-judged.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/public-addresses.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/pulse-reads.test.ts": {
+		"seconds": 0
+	},
+	"test/things/recommended.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/removal.test.ts": {
+		"seconds": 1.6
+	},
+	"test/things/request-answer.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/request-elevation.test.ts": {
+		"seconds": 13.6
+	},
+	"test/things/request-inbox.test.ts": {
+		"seconds": 1.5
+	},
+	"test/things/request-lifecycle.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/request-raise.test.ts": {
+		"seconds": 1
+	},
+	"test/things/request-rules.test.ts": {
+		"seconds": 0
+	},
+	"test/things/request-server.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/request-session.test.ts": {
+		"seconds": 5
+	},
+	"test/things/request-thing.test.ts": {
+		"seconds": 1.3
+	},
+	"test/things/request-type.test.ts": {
+		"seconds": 0
+	},
+	"test/things/request-workspace.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/requires.test.ts": {
+		"seconds": 1.8
+	},
+	"test/things/restores.test.ts": {
+		"seconds": 1.5
+	},
+	"test/things/role-at.test.ts": {
+		"seconds": 1.1
+	},
+	"test/things/role-persons.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/role-places.test.ts": {
+		"seconds": 1.2
+	},
+	"test/things/roles-world.test.ts": {
+		"seconds": 0.9
+	},
+	"test/things/roster-grants.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/row-facts.test.ts": {
+		"seconds": 2
+	},
+	"test/things/row-tokens.test.ts": {
+		"seconds": 0
+	},
+	"test/things/rules.test.ts": {
+		"seconds": 0
+	},
+	"test/things/rung-table.test.ts": {
+		"seconds": 0
+	},
+	"test/things/rungs.test.ts": {
+		"seconds": 0
+	},
+	"test/things/runs-facts.test.ts": {
+		"seconds": 0.7
+	},
+	"test/things/runs-pass.test.ts": {
+		"seconds": 1.2
+	},
+	"test/things/selection-list.test.ts": {
+		"seconds": 1.4
+	},
+	"test/things/selection-spec.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/server.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/session-elevations.test.ts": {
+		"seconds": 1.3
+	},
+	"test/things/store.test.ts": {
+		"seconds": 1.3
+	},
+	"test/things/summaries.test.ts": {
+		"seconds": 0.4
+	},
+	"test/things/summary.test.ts": {
+		"seconds": 0
+	},
+	"test/things/target-chunks.test.ts": {
+		"seconds": 0
+	},
+	"test/things/target-names-view.test.ts": {
+		"seconds": 0.8
+	},
+	"test/things/text-client.test.ts": {
+		"seconds": 39.8
+	},
+	"test/things/texts.component.test.tsx": {
+		"seconds": 1.1
+	},
+	"test/things/texts.test.ts": {
+		"seconds": 5.6
+	},
+	"test/things/thing-as.test.ts": {
+		"seconds": 1.2
+	},
+	"test/things/thing-by-key.test.ts": {
+		"seconds": 0
+	},
+	"test/things/thing-interface.test.ts": {
+		"seconds": 0.5
+	},
+	"test/things/thing-page.test.ts": {
+		"seconds": 11.3
+	},
+	"test/things/thing-place.test.ts": {
+		"seconds": 0.8
+	},
+	"test/things/thing-records.test.ts": {
+		"seconds": 0.6
+	},
+	"test/things/thing-rung.test.ts": {
+		"seconds": 0
+	},
+	"test/things/thing-server.test.ts": {
+		"seconds": 1.6
+	},
+	"test/things/thing-text.test.ts": {
+		"seconds": 23
+	},
+	"test/things/thing-value.test.ts": {
+		"seconds": 0.9
+	},
+	"test/things/tree.test.ts": {
+		"seconds": 0.9
+	},
+	"test/things/view-order.test.ts": {
+		"seconds": 0.1
+	},
+	"test/things/views.test.tsx": {
+		"seconds": 2
+	},
+	"test/things/workspace-object.test.ts": {
+		"seconds": 3.7
+	},
+	"test/things/workspace-roles.test.ts": {
+		"seconds": 1.2
+	},
+	"test/things/workspace.test.ts": {
+		"seconds": 0
+	},
+	"test/things/world-differential.test.ts": {
+		"seconds": 2.3
+	},
+	"test/things/world-rows.test.ts": {
+		"seconds": 0.3
+	},
+	"test/things/world-views.test.ts": {
+		"seconds": 5.8
+	},
+	"test/things/world.test.ts": {
+		"seconds": 22.7
+	},
+	"test/this-device-home.test.ts": {
+		"seconds": 9.2
+	},
+	"test/timed-out.test.ts": {
+		"seconds": 26.6
+	},
+	"test/topology.test.ts": {
+		"seconds": 1.4
+	},
+	"test/use-move-read.test.tsx": {
+		"seconds": 2
+	},
+	"test/use-view-order.test.tsx": {
+		"seconds": 1.3
+	},
+	"test/view-host.test.ts": {
+		"seconds": 4.8
+	},
+	"test/viewport.test.ts": {
+		"seconds": 4.4
+	},
+	"test/web.test.ts": {
+		"seconds": 12.9
+	},
+	"test/with-ticks.test.ts": {
+		"seconds": 0
+	},
+	"test/worker-cache.test.ts": {
+		"seconds": 1.4
+	},
+	"test/worker-failures.test.ts": {
+		"seconds": 5.2
+	},
+	"test/worker-sleep.test.ts": {
+		"seconds": 15.4
+	},
+	"test/worker.test.ts": {
+		"seconds": 0.1
+	}
+}

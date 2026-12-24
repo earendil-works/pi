@@ -10,6 +10,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, owner } from "@earendil-works/pi-roam/v1/testing";
+import { IDLE } from "./page-tools.ts";
 
 const CODE_PROBE = fileURLToPath(new URL("plugins/code-probe/", import.meta.url));
 
@@ -122,9 +123,7 @@ describe("the page's code colors in a browser", { skip: BROWSER_SKIP }, () => {
 						`performance.getEntriesByType("resource").some((entry) => entry.name.includes("/lazy/json."))`,
 					);
 					// The warm-up's last grammar fetched: two idle moments later its work is done.
-					await browser.evaluate(
-						"new Promise((resolve) => requestIdleCallback(() => requestIdleCallback(resolve)))",
-					);
+					await browser.evaluate(`${IDLE}.then(() => ${IDLE})`);
 					// What it fetched, and how much that is gzipped (a server compressing its answers).
 					const bytes = await browser.evaluate<{ name: string; bytes: number; gzipped: number }[]>(`Promise.all(
 						performance.getEntriesByType("resource").filter((entry) => entry.name.includes("/lazy/")).map(async (entry) => {

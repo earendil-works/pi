@@ -1,7 +1,7 @@
 {
 	"name": "@earendil-works/chord",
 	"version": "1.11.0",
-	"description": "Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, workers, web and terminal clients",
+	"description": "Object runtime for apps across processes: contracts, documents, a store, links, plugins with hot reload, HTTP, web and terminal clients",
 	"type": "module",
 	"main": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -86,11 +86,6 @@
 			"types": "./dist/node/compression.d.ts",
 			"import": "./dist/node/compression.js"
 		},
-		"./workers/child": {
-			"source": "./src/node/workers/child.ts",
-			"types": "./dist/node/workers/child.d.ts",
-			"import": "./dist/node/workers/child.js"
-		},
 		"./plugins": {
 			"source": "./src/node/plugins/index.ts",
 			"types": "./dist/node/plugins/index.d.ts",
@@ -100,16 +95,6 @@
 			"source": "./src/node/plugins/runtime.ts",
 			"types": "./dist/node/plugins/runtime.d.ts",
 			"import": "./dist/node/plugins/runtime.js"
-		},
-		"./app": {
-			"source": "./src/node/app/index.ts",
-			"types": "./dist/node/app/index.d.ts",
-			"import": "./dist/node/app/index.js"
-		},
-		"./app/files": {
-			"source": "./src/node/app/files-entry.ts",
-			"types": "./dist/node/app/files-entry.d.ts",
-			"import": "./dist/node/app/files-entry.js"
 		},
 		"./web": {
 			"source": "./src/web/index.ts",
@@ -195,9 +180,11 @@
 		}
 	},
 	"devDependencies": {
+		"@types/jsdom": "30.0.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"@types/ws": "8.18.2",
+		"jsdom": "31.0.1",
 		"miniflare": "5.20261208.1",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",

@@ -1,5 +1,5 @@
 // The view cookie of a Radius Pi's origin (`https://<label>.rdtun.com`): the origin lets a browser in only with it. A
-// grant (`radius-open`, RadiusConnection.swift) is exchanged for it as p2-mac's `ViewCookie.exchange` does: the grant's
+// grant (`radius-open`, RadiusConnection.swift) is exchanged for it: the grant's
 // address without its `path`, asked as a tab's own load (the origin gives a tab its `SameSite=Lax` cookie, a frame a
 // partitioned one), so the origin answers 204 with the cookie instead of redirecting to a page. The exchange keeps no
 // cookie itself (an ephemeral session that sets and accepts none): the app takes it from the answer and puts it into

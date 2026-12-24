@@ -31,6 +31,7 @@ import {
 import { hrefIs } from "./plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "./plugins/framing-host/link-base.ts";
 import { paging } from "./test-app-page.ts";
+import { eventually } from "./until.ts";
 
 const PROBE = "roam-app-link-probe.app";
 
@@ -74,11 +75,24 @@ for (const [form, viewport] of [
 					await recordFrames(page);
 					await page.open(pathTo([pi, A, C], `?app=${PROBE}`));
 					await page.browser.wait(`document.querySelector("[data-link-probe]") !== null`);
-					const before = (await sentHolds(page)).length;
+					// Anna can't edit Global's defaults. Once that answer comes, the commands ask where she can
+					// edit some, even if the probe is drawn already (`open-request-waves.test.ts`, `annasLoad`).
+					const before = await eventually(
+						() => sentHolds(page),
+						(holds) =>
+							holds.some(
+								({ contract, params }) =>
+									contract === "pi.things.role-places" && params.includes('"makes":"pi.sessions.defaults"'),
+							),
+					);
 					await shown(page, N);
 					await page.browser.click("[data-link-probe-bump]");
 					await page.browser.wait(`document.querySelector("[data-link-probe]").dataset.linkProbeBumps === "1"`);
-					assert.deepEqual((await sentHolds(page)).slice(before), [], "the links and their renders send no hold");
+					assert.deepEqual(
+						(await sentHolds(page)).slice(before.length),
+						[],
+						"the links and their renders send no hold",
+					);
 				},
 				{ plugins: PLUGINS, viewport },
 			);

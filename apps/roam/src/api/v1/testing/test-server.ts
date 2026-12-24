@@ -3,10 +3,11 @@
 
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
 	type ChordStore,
 	createHost,
+	type Facet,
 	type Host,
 	memoryLinkPair,
 	type PluginFacet,
@@ -16,6 +17,7 @@ import {
 import type { Context } from "@earendil-works/chord/context";
 import {
 	type AppApi,
+	CodeCache,
 	testPlugin as chordTestPlugin,
 	createPlugins,
 	discoverPlugins,
@@ -23,7 +25,6 @@ import {
 	type PluginsState,
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
-import { BuildMemo } from "@earendil-works/chord/surfaces";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import {
@@ -44,6 +45,7 @@ import { WebSocket } from "ws";
 import { callerKey, KINDS, type PiRoamPrincipal, SERVER, workerPrincipal } from "../../../app.ts";
 import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../../../config/places.ts";
+import { aboutExcluded } from "../../../excluded-names.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, version, WORKER } from "../../../install.ts";
@@ -56,6 +58,7 @@ import {
 	IDLE_MS,
 	SERVER_MODULE,
 	SERVER_MODULES,
+	type ServerEnd,
 	type ServerError,
 	serverCoreFacet,
 	startServer,
@@ -65,9 +68,11 @@ import { startCheck } from "../../../start-check.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
+import { fixedBuiltIns } from "./checkout.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
-import { HOST_EXPORTS } from "./host-exports.ts";
+import { CHECKOUT_EXPORTS, HOST_EXPORTS } from "./host-exports.ts";
 import { testSignIns } from "./identities.ts";
+import { PageBuildMemo } from "./page-build.ts";
 import { testAdmin } from "./test-config.ts";
 import { TEST_MODEL_PROVIDER } from "./test-model-provider.ts";
 import { TEST_PLACES } from "./test-places.ts";
@@ -378,8 +383,8 @@ export type TestServerOptions = {
 	/** A copy of the built-in plugins that the test edits and applies; Pi Roam's own by default. */
 	readonly builtIn?: string;
 	/**
-	 * A checkout records its bases by default. For applies that only exercise plugins, "installed" skips recording
-	 * and comparing base files, as in a release. A release always skips it. A restart keeps this choice.
+	 * By default ("installed"), skip recording and comparing base files, as in a release. In a checkout, ask for
+	 * "recorded" to test a base comparison or a restart needed. A restart keeps this choice.
 	 */
 	readonly bases?: "recorded" | "installed";
 	/**
@@ -417,6 +422,13 @@ export type TestServerOptions = {
 	 * default.
 	 */
 	readonly sharedRoot?: string;
+	/**
+	 * As under a supervisor (`pi-roam start`): Restart is offered, and what the server asks its supervisor for is told
+	 * here, nothing ending. By default none runs it.
+	 */
+	readonly supervised?: (end: ServerEnd) => void;
+	/** Core facets loaded beside the base's: a harness's own (a component test's page and its files). */
+	readonly facets?: readonly { readonly name: string; readonly facet: Facet<PiRoamPrincipal> }[];
 };
 
 /** A test's server: Pi Roam's real one, on its own data directory. */
@@ -473,7 +485,7 @@ export type TestServer = {
 	count(name: string): number;
 	/**
 	 * Builds the changed plugins and rolls them out through the base's one apply path, as `pi-roam apply` does: the
-	 * rollout, the base files that need a restart, whether every base was compared, and the apply's record.
+	 * rollout and the apply's record. Reading `comparison` or `restartNeeded` on either requires recorded bases.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/**
@@ -498,7 +510,7 @@ export type TestServer = {
  * beside them. In a checkout its page's base is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
-	return startTestServer(options, undefined, context);
+	return startTestServer(options, undefined, options.dataDir === undefined ? SERVER_CODE : undefined, context);
 }
 
 /** This device's home for a test in its temporary root `root`: `<root>/home`, made if it isn't there (a restart's). */
@@ -509,15 +521,21 @@ async function homeIn(root: string): Promise<FolderPath> {
 	return home;
 }
 
+const job = process.env.PI_ROAM_TEST_JOB;
+
+// Chord's CodeCache publishes by atomic rename (node/plugins/code-cache.ts), keyed by plugin, facet and source digest.
+// Like NODE_COMPILE_CACHE, it trusts this run's private folder: V8 rejects truncated or incompatible code, not every bit flip.
+const SERVER_CODE = INSTALLED || job === undefined ? undefined : new CodeCache(join(dirname(job), "server-v8"));
+
 /**
- * The process's build memo (Chord's `BuildMemo`): the page base built by the process's first test server
- * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
+ * The process's build memo (Chord's `BuildMemo`): the page base the first server builds or reads from the run's
+ * temporary folder serves every later one. Its contract: a test process never edits the checkout (tests
  * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
  * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
  * rerun them. One per test process (the harness is never reloaded: module-level by design). None in a release: there
  * the page's sources lie under `node_modules`, which the exit check below does not read.
  */
-export const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
+export const MEMO = INSTALLED ? undefined : new PageBuildMemo(job === undefined ? undefined : dirname(job));
 
 // The contract's tripwire: a kept base's recorded input outside node_modules that changed or is gone at the process's
 // exit fails it, naming the files (a test or a person edited a page source in the checkout). It checks those inputs
@@ -532,10 +550,23 @@ process.once("exit", () => {
 	process.exitCode = 1;
 });
 
+/** A plugin-only apply must not pass a base assertion by comparing nothing. Guard the test's answer, not the server's record. */
+function pluginApply(result: ApplyResult): ApplyResult {
+	const skipped = () => {
+		throw new Error('testServer: no base files compared; use bases: "recorded" in a checkout');
+	};
+	// Not enumerable: copying the answer (`{ ...result, steps }`) reads neither.
+	const field = { get: skipped, enumerable: false };
+	const fields = { comparison: field, restartNeeded: field };
+	const record = Object.defineProperties({ ...result.record }, fields);
+	return Object.defineProperties({ ...result, record }, fields);
+}
+
 /** `testServer` in the temporary root `owned` (a restart's), else a new one. */
 async function startTestServer(
 	options: TestServerOptions,
 	owned: string | undefined,
+	codeCache: CodeCache | undefined,
 	context: Context,
 ): Promise<TestServer> {
 	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
@@ -557,8 +588,16 @@ async function startTestServer(
 	const recorder = options.recording === "recorded" ? new InMemoryTelemetryContext() : undefined;
 	try {
 		const ours = new Set(await Promise.all(BASE_TEST_PLUGINS.map((dir) => realpath(dir))));
+		let shareNames = options.sharedRoot === undefined;
 		for (const plugin of options.plugins ?? []) {
 			const dir = await pluginDirectory(plugin);
+			// Always exercise resolution for a linked copy, a hot swap or the host packages probe itself.
+			if (
+				dir !== resolve(plugin) ||
+				dir === join(ROOT, "src/api/v1/testing/hot-swap/plugin") ||
+				dir === join(ROOT, "test/plugins/packages-probe")
+			)
+				shareNames = false;
 			if (ours.has(await realpath(dir))) await linkShipped(dir, shippedLinks);
 			else await symlink(dir, join(tested, basename(dir)), "dir");
 		}
@@ -569,6 +608,7 @@ async function startTestServer(
 			await linkShipped(dir, shippedLinks);
 			if ((await manifestName(dir)) === CHROME) chromeShipped = true;
 		}
+		const fixed = fixedBuiltIns(options);
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
@@ -580,6 +620,7 @@ async function startTestServer(
 				throw error;
 			},
 		);
+		const recorded = !INSTALLED && options.bases === "recorded";
 		const server = await startServer(
 			{
 				// The Pi's own plugin root is `inOneDirectory`'s (`userRoot`), then the shared one when given: one stack.
@@ -590,16 +631,14 @@ async function startTestServer(
 				config,
 				home,
 				policy,
-				// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
+				// Even when this job guards the checkout, a plugin added to shippedLinks must reach the next apply.
 				shipped: [plugins, { path: shippedLinks }],
+				...(fixed === undefined ? {} : { fixedBuiltIns: fixed }),
 				...(options.builtIn === undefined && INSTALLED ? { installed: true } : {}),
 				tested: [tested],
 				omitted,
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
-				bases:
-					INSTALLED || options.bases === "installed"
-						? { kind: "installed" }
-						: { kind: "recorded", bootstrap: SERVER_MODULE },
+				bases: recorded ? { kind: "recorded", bootstrap: SERVER_MODULE } : { kind: "installed" },
 				port: 0,
 				// The Pi Roam this process runs: what a plugin's Pi Roam peer range is judged against, and what `new`
 				// writes.
@@ -608,23 +647,28 @@ async function startTestServer(
 				workerIdleMs: idleMs,
 				...(recorder === undefined ? {} : { telemetry: recorder }),
 				memo: MEMO,
+				...(codeCache === undefined ? {} : { codeCache }),
 				...(FACET_CACHE === undefined ? {} : { facetCache: FACET_CACHE }),
 				...(api === undefined ? {} : { api }),
-				hostExports: HOST_EXPORTS,
+				hostExports: fixed !== undefined && shareNames ? CHECKOUT_EXPORTS : HOST_EXPORTS,
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
+					...(options.facets ?? []),
 					// A copy of the chrome among `shipped` serves it itself.
 					...(options.leaveOut?.includes("chrome") === true && !chromeShipped
 						? [{ name: "pi.test-locale-choice", facet: NO_LANGUAGE_PICK }]
 						: []),
 				],
-				onStop: () => {},
-				supervised: false,
+				onStop: options.supervised ?? (() => {}),
+				supervised: options.supervised !== undefined,
 				failedStarts: [],
 				modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 				onError: (error) => {
 					if (error.kind === "apply_waiting") waiting.push(error.error);
 					else if (error.kind === "page_error") pageErrors.push(error.error);
+					// What waits for a plugin the test left out is expected, as for one switched off (the server's reporter
+					// drops those): Chord says it once a server lived five seconds, however long the case.
+					else if (error.kind === "host" && aboutExcluded(error.error, omitted)) return;
 					else errors.push(error);
 				},
 			},
@@ -685,10 +729,13 @@ async function startTestServer(
 					.filter((metric) => metric.name === name)
 					.reduce((sum, metric) => sum + metric.value, 0);
 			},
-			apply: (ctx) => server.runtime.apply(ctx),
+			apply: async (ctx) => {
+				const result = await server.runtime.apply(ctx);
+				return recorded ? result : pluginApply(result);
+			},
 			restart: async (ctx) => {
 				await stop(ctx);
-				const next = await startTestServer({ ...options, dataDir }, root, ctx);
+				const next = await startTestServer({ ...options, dataDir }, root, codeCache, ctx);
 				handedOver = true;
 				return next;
 			},

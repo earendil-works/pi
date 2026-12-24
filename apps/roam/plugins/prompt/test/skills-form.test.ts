@@ -2,7 +2,7 @@
 // session's Settings: the skills its agent gets under the switches, under "Skills for this session", each its name,
 // its description and its file's full path, project ones first; a skill file left out listed with why; as the real
 // server finds them, the session working on This device in a folder of the case's own, the user's skills in This
-// device's home. The desktop's run and the project's and Global's lists are `skills-form.test.tsx`'s (ERNDL-1768).
+// device's home. The desktop's run and the project's and Global's lists are `skills-form.component.test.tsx`'s (ERNDL-1768).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -176,7 +176,7 @@ function noErrors(w: SkillsWorld): void {
 
 describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
 	// One run, the phone's, as the real server finds the files: the desktop's and the other places' are
-	// `skills-form.test.tsx`'s (ERNDL-1768).
+	// `skills-form.component.test.tsx`'s (ERNDL-1768).
 	for (const [form, viewport] of [["phone", PHONE]] as const) {
 		it(`lists the session's skills under the switches: name, description, file; then those left out (${form})`, async () => {
 			const w = await skillsWorld(viewport);

@@ -51,6 +51,9 @@ export async function foundSkills(at: Where, context: Context): Promise<FoundSki
 		}
 		skills.push({ name: name ?? folderName(path), description, path, source, disableModelInvocation });
 	}
+	// The walks run side by side and add links as the machine answers: by path, the same links are the same list, else
+	// `coversSkills` asks for new watchers at every look.
+	linked.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 	return { kind: "found", skills, skipped, roots: roots.map(({ path }) => path), linked };
 }
 

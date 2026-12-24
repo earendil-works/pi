@@ -1,7 +1,7 @@
 // Reload suite, row "base code (the app's client entry, Chord, React)" (design §21 "What a user sees during a
 // reload"): the page reloads, the only case losing what is on screen; calls in flight end with the link; page state is
 // lost, server state unchanged. The base bundle's entry changes on disk, the watcher flags base code, and the app
-// restarts its hosts (the kit's answer to base code: an apply names the changed files as restart needed)
+// restarts its hosts (an app's answer to base code: an apply names the changed files as restart needed)
 // on the same data directory and port.
 
 import { realpathSync } from "node:fs";

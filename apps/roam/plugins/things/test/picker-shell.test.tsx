@@ -1,12 +1,11 @@
-// `PickerShell` (`picker-shell.tsx`) on page stand-ins (page audit round 2, things-b P7): a popover open on a wide
+// `PickerShell` (`picker-shell.tsx`) in a page (page audit round 2, things-b P7): a popover open on a wide
 // viewport closes when the viewport narrows to the phone's form, so widening again doesn't open it unasked; the popover
 // is a modal command scope while open (a press from outside it starts there), its choices afresh at each opening.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type Command, PickerShell, plugin, useCommand } from "@earendil-works/pi-roam/v1/web";
 import { commandsAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
@@ -17,13 +16,11 @@ function shows(): boolean {
 }
 
 describe("PickerShell", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["things"], viewport: DESKTOP });
 	});
-
-	afterEach(() => page.close(context));
 
 	it("closes its popover when the viewport narrows; widening again opens nothing", async () => {
 		page.render(
@@ -42,9 +39,9 @@ describe("PickerShell", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-test-trigger]") !== null));
 		await page.user.click(document.querySelector("[data-test-trigger]")!);
 		await waitFor(() => assert.ok(shows(), "the popover opens"));
-		page.behavior.setViewport(PHONE);
+		await page.setViewport(PHONE);
 		await waitFor(() => assert.ok(!shows(), "gone on the phone's form"));
-		page.behavior.setViewport(DESKTOP);
+		await page.setViewport(DESKTOP);
 		await waitFor(() => assert.ok(document.querySelector("[data-test-trigger]") !== null));
 		assert.ok(!shows(), "no popover opened unasked");
 		assert.deepEqual(page.errors, []);

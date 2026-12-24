@@ -1,14 +1,3 @@
-// Session workers compile the same checkout at each fresh Pi. Share their bytecode within one test run, not the Pi's
-// other caches (a provider's model catalog, for one). The runner owns and removes the target, each Pi its link alone.
+// Server-only tests can share the same run-local Node bytecode cache as page tests.
 
-import { mkdir, symlink } from "node:fs/promises";
-import { join } from "node:path";
-
-/** Links a fresh Pi's worker compile cache to this run's before its first fork. Outside the runner nothing is shared. */
-export async function warmWorkers(cacheDir: string): Promise<void> {
-	const shared = process.env.PI_ROAM_TEST_WORKER_CACHE;
-	if (shared === undefined) return;
-	await mkdir(cacheDir, { recursive: true, mode: 0o700 });
-	// A junction needs no privilege to create symbolic links on Windows. Never replace a Pi's existing cache.
-	await symlink(shared, join(cacheDir, "node"), process.platform === "win32" ? "junction" : "dir");
-}
+export { warmWorkers } from "../src/api/v1/testing/worker-cache.ts";

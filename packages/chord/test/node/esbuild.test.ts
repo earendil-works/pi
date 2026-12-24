@@ -88,7 +88,7 @@ describe.skipIf(process.platform !== "linux")("esbuild's idle stop", () => {
 
 	it("restarts the idle time with every build: one running past an earlier build's idle time completes", async () => {
 		// The review's reproduction: a build, 1.5 s, then a build whose load takes past the 2 s; it was a direct esbuild
-		// build in p2's server (stopped with the service), now every build in the process is counted.
+		// build in an app's server (stopped with the service), now every build in the process is counted.
 		await tiny();
 		vi.advanceTimersByTime(1500);
 		const loaded = Promise.withResolvers<void>();

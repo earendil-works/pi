@@ -29,6 +29,8 @@ export const messages = subagentsPlugin.messages({
 		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${COUNTS.format(counts)}`,
 		filter: "Filter by name",
 		groupFailed: "Failed",
+		// Under a failed one whose failure came with no words and a reason the page has none for.
+		failedOther: "Ended without an answer",
 		groupRunning: "Running",
 		groupDone: "Done",
 		archiveDone: "Archive all",

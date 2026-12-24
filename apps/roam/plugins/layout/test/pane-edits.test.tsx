@@ -1,4 +1,4 @@
-// What the pane layout hands its host (`PaneLayoutProps.onChange`, `PaneEdit`), on page stand-ins with the layout's
+// What the pane layout hands its host (`PaneLayoutProps.onChange`, `PaneEdit`), in a page of its own with the layout's
 // real page facet: edits by ids, which the host applies to its whole tree (`applyPaneEdit`), the tree holding a pane
 // the host doesn't list (`h`, hidden: its plugin away). A tab shown (desktop) and a chip pressed (phone) keep the
 // hidden pane, and so does a divider stepped from the keyboard (the contexts report's C3). A divider dragged while the
@@ -10,9 +10,8 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	applyPaneEdit,
 	groupOf,
@@ -92,17 +91,18 @@ async function drawn(selector: string): Promise<HTMLElement> {
 	});
 }
 
-/** `element`'s box, as jsdom has none: `left` and `width` along the row, the rest fixed. */
-function boxed(element: Element, left: number, width: number): void {
-	element.getBoundingClientRect = () => new DOMRect(left, 0, width, 100);
+/** The point `share` along `element` from its left, halfway down it. */
+function pointIn(element: Element, share: number): { readonly x: number; readonly y: number } {
+	const box = element.getBoundingClientRect();
+	return { x: box.left + box.width * share, y: box.top + box.height / 2 };
 }
 
 describe("the layout's edits", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
+	afterEach(() => closePage());
 
 	it("keeps a hidden pane when a tab is shown and a divider is stepped (desktop)", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const seen: Seen = { edits: [], tree: TREE };
 		page.render(<Host seen={seen} />);
 		await page.user.click(await drawn("[data-pane-tab='p3'] [role='tab']"));
@@ -117,11 +117,12 @@ describe("the layout's edits", () => {
 	});
 
 	it("keeps a hidden pane when a chip is pressed (phone)", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: PHONE }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: PHONE });
 		const seen: Seen = { edits: [], tree: TREE };
 		page.render(<Host seen={seen} />);
+		const chip = await drawn("[data-pane-chip='p3'] [role='tab']");
 		assert.equal(document.querySelectorAll("[data-pane-chip='h']").length, 0, "no chip of the hidden pane");
-		await page.user.click(await drawn("[data-pane-chip='p3'] [role='tab']"));
+		await page.user.click(chip);
 		await waitFor(() => assert.equal(groupOf(seen.tree, "p3" as PaneId)?.active, "p3"));
 		assert.deepEqual(seen.edits, [{ kind: "activate", pane: "p3" }]);
 		assert.deepEqual(panesOf(seen.tree), ["p1", "h", "p3", "p2"]);
@@ -129,20 +130,20 @@ describe("the layout's edits", () => {
 	});
 
 	it("applies a divider's drag at release to the tree as it is then: a pane added during the drag stays", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const seen: Seen = { edits: [], tree: TREE };
 		page.render(<Host seen={seen} />);
 		const keys = await drawn("[data-keys]");
 		await page.user.click(keys);
 		const divider = await drawn("[data-pane-divider]");
-		boxed(divider.parentElement!, 0, 1000);
-		await page.user.pointer([
-			{ keys: "[MouseLeft>]", target: divider, coords: { clientX: 500, clientY: 50 } },
-			{ target: divider, coords: { clientX: 700, clientY: 50 } },
-		]);
+		const { mouse } = page.user;
+		await mouse.move(divider);
+		await mouse.down();
+		await mouse.move(pointIn(divider.parentElement!, 0.7));
 		await page.user.keyboard("a");
 		await waitFor(() => assert.ok(panesOf(seen.tree).includes("p4" as PaneId), "p4 added"));
-		await page.user.pointer({ keys: "[/MouseLeft]", target: divider, coords: { clientX: 700, clientY: 50 } });
+		assert.equal(seen.edits.length, 0, "no edit before the release");
+		await mouse.up();
 		await waitFor(() => assert.equal(seen.edits.length, 1));
 		assert.equal(seen.edits[0]?.kind, "resize");
 		assert.deepEqual(panesOf(seen.tree), ["p1", "h", "p3", "p2", "p4"], "p4 kept, h kept");
@@ -151,21 +152,25 @@ describe("the layout's edits", () => {
 	});
 
 	it("drops a tab before the drawn tab under the pointer, a hidden tab before it counting for nothing", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const seen: Seen = { edits: [], tree: TREE };
 		page.render(<Host seen={seen} />);
-		const p1 = await drawn("[data-pane-tab='p1']");
 		const p3 = await drawn("[data-pane-tab='p3']");
-		boxed(p1, 0, 100);
-		boxed(p3, 100, 100);
+		const band = p3.closest("[data-pane-group]")!.querySelectorAll<HTMLElement>("[data-pane-tab]");
+		assert.deepEqual(
+			[...band].map((tab) => tab.dataset.paneTab),
+			["p1", "p3"],
+			"the band's drawn tabs",
+		);
 		const dragged = await drawn("[data-pane-tab='p2'] [role='tab']");
 		// The point is on g1's band, left of p3's middle: p2 goes before p3 (drawn: p1, p3; stored: p1, h, p3).
-		document.elementFromPoint = () => p3;
-		await page.user.pointer([
-			{ keys: "[MouseLeft>]", target: dragged, coords: { clientX: 600, clientY: 10 } },
-			{ target: p3, coords: { clientX: 120, clientY: 10 } },
-			{ keys: "[/MouseLeft]", target: p3, coords: { clientX: 120, clientY: 10 } },
-		]);
+		const { mouse } = page.user;
+		await mouse.move(dragged);
+		await mouse.down();
+		await mouse.move(pointIn(p3, 0.2));
+		await drawn("[data-pane-ghost]");
+		assert.equal(seen.edits.length, 0, "no edit before the release");
+		await mouse.up();
 		await waitFor(() => assert.equal(seen.edits.length, 1));
 		assert.deepEqual(
 			seen.edits,
@@ -180,24 +185,24 @@ describe("the layout's edits", () => {
 	// stayed. The pressed element captures the pointer, so the page keeps both.
 	for (const what of ["a tab's", "a divider's"] as const)
 		it(`captures the pointer for ${what} drag until its release`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 			page.render(<Host seen={{ edits: [], tree: TREE }} />);
 			const target =
 				what === "a tab's" ? await drawn("[data-pane-tab='p2'] [role='tab']") : await drawn("[data-pane-divider]");
-			boxed(target.closest("[data-pane-layout]")!, 0, 1000);
 			const pointerIds: number[] = [];
 			target.addEventListener("pointerdown", (event) => pointerIds.push(event.pointerId));
-			await page.user.pointer({ keys: "[MouseLeft>]", target, coords: { clientX: 500, clientY: 10 } });
+			await page.user.mouse.move(target);
+			await page.user.mouse.down();
 			const [pointerId] = pointerIds;
 			assert.ok(pointerId !== undefined && target.hasPointerCapture(pointerId), "captured while pressed");
-			await page.user.pointer({ keys: "[/MouseLeft]", target, coords: { clientX: 500, clientY: 10 } });
+			await page.user.mouse.up();
 			assert.equal(target.hasPointerCapture(pointerId), false, "released with the pointer");
 			assert.deepEqual(page.errors, []);
 		});
 
 	// Opus, ERNDL-1790 round 1: a tree with no tab at all drew nothing, so a host starting empty took no outside drop.
 	it("draws a tree with no tab at all as its one empty group", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		page.render(
 			<PaneLayout
 				focused={undefined}
@@ -216,33 +221,27 @@ describe("the layout's edits", () => {
 
 	for (const what of ["a tab's", "a divider's"] as const)
 		it(`hands nothing for ${what} drag released after the layout unmounted`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 			const seen: Seen = { edits: [], tree: TREE };
 			page.render(<Host seen={seen} />);
 			const keys = await drawn("[data-keys]");
 			await page.user.click(keys);
 			const divider = await drawn("[data-pane-divider]");
-			boxed(divider.parentElement!, 0, 1000);
 			const p1 = await drawn("[data-pane-tab='p1']");
-			boxed(p1, 0, 100);
-			document.elementFromPoint = () => p1;
 			const target = what === "a tab's" ? await drawn("[data-pane-tab='p2'] [role='tab']") : divider;
-			await page.user.pointer([
-				{ keys: "[MouseLeft>]", target, coords: { clientX: 500, clientY: 10 } },
-				{ target, coords: { clientX: 20, clientY: 10 } },
-			]);
+			const { mouse } = page.user;
+			await mouse.move(target);
+			await mouse.down();
+			await mouse.move(pointIn(p1, 0.2));
 			// The drag is under way: its ghost follows the pointer, or its sizes show.
-			await waitFor(() =>
-				assert.ok(
-					what === "a tab's"
-						? document.querySelector("[data-pane-ghost]") !== null
-						: document.querySelector<HTMLElement>("[data-share]")?.dataset.share !== "0.500",
-					"dragging",
-				),
-			);
+			await waitFor(() => {
+				if (what === "a tab's") return assert.ok(document.querySelector("[data-pane-ghost]") !== null, "dragging");
+				const share = document.querySelector<HTMLElement>("[data-share]")?.dataset.share;
+				assert.ok(share !== undefined && share !== "0.500", `dragging: ${share}`);
+			});
 			await page.user.keyboard("u");
 			await waitFor(() => assert.equal(document.querySelectorAll("[data-pane-layout]").length, 0, "unmounted"));
-			await page.user.pointer({ keys: "[/MouseLeft]", target: keys, coords: { clientX: 20, clientY: 10 } });
+			await mouse.up();
 			assert.deepEqual(seen.edits, [], "no edit after the unmount");
 			assert.deepEqual(panesOf(seen.tree), panesOf(TREE));
 			assert.deepEqual(page.errors, []);

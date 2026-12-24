@@ -7,6 +7,7 @@
 // restore, a waiting one, a reached one twice, no restore), then closes its `Scrollers` and removes its main area. A
 // waiting restore whose pane moves inside the main area goes on. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
+// roam-test: service worker (releasing the old code after an update)
 
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";

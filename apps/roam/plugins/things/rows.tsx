@@ -400,9 +400,9 @@ function PickDropdownRow<V extends string>({
 	const picker = (
 		<Dropdown.Root<V>
 			items={options}
-			onOpenChange={(open) => {
+			onOpenChange={(open, details) => {
 				if (open) setOpenedAt(value);
-				popup.onOpenChange(open);
+				popup.onOpenChange(open, details);
 			}}
 			onValueChange={(next, details) => {
 				// While open, only an item press commits. Base UI also reports a reset to the initial

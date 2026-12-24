@@ -1,10 +1,12 @@
 // The probe on a session's worker (see `contract.ts`): a plugin under test of the end-to-end tests (`testServer`'s
 // `plugins`), of a root of its own, so it reaches Pi Roam only through its API, as a third party's plugin does.
 
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";
+import { getCompileCacheDir } from "node:module";
 import { join } from "node:path";
 import { constants, type NodeGCPerformanceDetail, type PerformanceEntry, PerformanceObserver } from "node:perf_hooks";
+import { promisify } from "node:util";
 import { constant, contribute, defineFacet, sleep, until, type Writable } from "@earendil-works/pi-roam/v1";
 import {
 	CodemodeSandbox,
@@ -86,6 +88,12 @@ export default defineFacet((host) => {
 				const sandbox = new CodemodeSandbox(worker === undefined ? {} : { workerUrl: worker });
 				const result = await sandbox.execute(code, { timeoutMs: 30_000 });
 				return result.ok ? { ok: true, text: String(result.value) } : { ok: false, text: result.error.message };
+			},
+			compileCache: async () => {
+				const print = 'process.stdout.write(process.env.NODE_COMPILE_CACHE ?? "")';
+				const { stdout } = await promisify(execFile)(process.execPath, ["-e", print]);
+				const scripts = decodeURIComponent(runtime.value.codemode.worker?.href ?? "");
+				return { worker: getCompileCacheDir() ?? "", command: stdout, scripts };
 			},
 			lateLoads: async () => ({
 				oauth: await oauthAsks(await loadProvider("anthropic")),

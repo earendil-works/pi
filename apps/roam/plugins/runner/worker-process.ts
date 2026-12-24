@@ -5,8 +5,8 @@
 // and is killed after it; a running one's exit then is a lost link (its session may start again), not a crash. The
 // server's close, which ends the start's context before it closes the links, stops every worker, starting or running.
 //
-// It ships reloads one after another, knows what the worker runs from what the worker says, and decides a rollout as
-// Chord's workers do (`sameStart` before `ready`, `runsAll` after), keeping no plugin code for it. Each report to the
+// It ships reloads one after another, knows what the worker runs from what the worker says, and decides a rollout
+// from that (Chord's `sameStart` before `ready`, `runsAll` after), keeping no plugin code for it. Each report to the
 // base names this process by its number (the server's clock at its fork), so the owner's `pi.control.plugins` shows
 // each running worker's failures.
 
@@ -150,7 +150,8 @@ export class WorkerProcess {
 		// `fork` hands its options to `spawn`, which takes `windowsHide`; Node's types leave it out of `ForkOptions`.
 		const options: ForkOptions & Pick<SpawnOptions, "windowsHide"> = {
 			execArgv: [...runtime.worker.execArgv],
-			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "node") },
+			// The worker's alone: it takes the variable out of its environment first (`src/worker.ts`).
+			env: { ...process.env, NODE_COMPILE_CACHE: join(runtime.cacheDir, "workers") },
 			detached: true,
 			windowsHide: true,
 			serialization: "advanced",

@@ -99,7 +99,7 @@ const Where = described(
 const Tools = described(
 	union([ToolsAllowlist, nul()]),
 	"An allowlist from list's tools: direct tools, codemode, and whole code-mode namespaces (all their tools). Left " +
-		"out or null: all of yours; []: none, it can only answer and use these subagent tools",
+		'out or null: all of yours; []: none at all, it can only answer (for text you don\'t trust); ["codemode"]: only messages',
 );
 
 /** `spawn`'s arguments. */
@@ -706,7 +706,7 @@ async function list(call: Call, args: Static<typeof ListArgs>): Promise<Static<t
 						? granted(own.tools ?? null, tools, own.reply !== undefined)
 						: own.tools === undefined || own.tools === null
 							? null
-							: [...own.tools, ...KEPT, ...(own.reply === undefined ? [] : [REPLY_TOOL])],
+							: [...own.tools, ...keptWith(own.tools), ...(own.reply === undefined ? [] : [REPLY_TOOL])],
 				archived: own.archived === true,
 			},
 		];
@@ -715,17 +715,20 @@ async function list(call: Call, args: Static<typeof ListArgs>): Promise<Static<t
 	return { agents, tools: [...tools.direct, ...tools.codemode, ...tools.namespaces] };
 }
 
-/**
- * What every subagent keeps whatever its allowlist (`plugins/harness/tool-allowlist.ts`): code mode with the subagent
- * tools it may call.
- */
+/** Code mode with the subagent tools a subagent may call. */
 const KEPT = [CODEMODE_TOOL_NAME, subagentTool("send"), subagentTool("answer"), subagentTool("list")];
+
+/**
+ * What a subagent with allowlist `allowed` keeps besides what it names (`plugins/harness/tool-allowlist.ts`): `KEPT`,
+ * nothing with an empty one.
+ */
+const keptWith = (allowed: readonly string[] | null): readonly string[] => (allowed?.length === 0 ? [] : KEPT);
 
 /** A tool the main agent may give, as `list` shows it: its name and its description's first sentence. */
 type Offered = { readonly name: string; readonly about: string };
 
 /**
- * The tools the main agent may give (the subagent tools' namespace it never gives: every subagent keeps it): its direct
+ * The tools the main agent may give (the subagent tools' namespace it never gives: a subagent given any tool keeps what it may call): its direct
  * tools, code mode (`codemode`, its own tool) and its code-mode namespaces with a tool not kept to the main conversation,
  * one line each.
  */
@@ -752,8 +755,8 @@ async function offered(
 
 /**
  * What a subagent with allowlist `allowed` gets of the `tools` the main agent offers, by name, as the harness makes its
- * filter (`plugins/harness/tool-allowlist.ts`): `null` everything; else the names it gives that are offered, and code
- * mode with the subagent tools always (with a one-shot's `reply`).
+ * filter (`plugins/harness/tool-allowlist.ts`): `null` everything; `[]` nothing; else the names it gives that are
+ * offered, and code mode with the subagent tools (each with a one-shot's `reply`).
  */
 function granted(
 	allowed: readonly string[] | null,
@@ -764,7 +767,7 @@ function granted(
 		allowed === null
 			? names.map(({ name }) => name)
 			: names.flatMap(({ name }) => (allowed.includes(name) ? [name] : []));
-	return [...given(tools.direct), ...KEPT, ...given(tools.namespaces), ...(reply ? [REPLY_TOOL] : [])];
+	return [...given(tools.direct), ...keptWith(allowed), ...given(tools.namespaces), ...(reply ? [REPLY_TOOL] : [])];
 }
 
 /** The selectors of allowlist `allowed` that name a tool, code mode or a namespace of the main agent's `tools`. */

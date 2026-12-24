@@ -1,4 +1,4 @@
-// A pane kept mounted (`Pane.keepMounted`, `pane-splits.tsx`, `pane-chips.tsx`) on page stand-ins with the layout's
+// A pane kept mounted (`Pane.keepMounted`, `pane-splits.tsx`, `pane-chips.tsx`) in a page of its own with the layout's
 // real page facet, on a desktop (one group's tabs) and on a phone (chips): one group of `k`, kept mounted, and `p`, not.
 // Each pane's content holds state of its own (a field's text). Showing `p` keeps `k`'s content mounted, hidden (the same
 // element, its text kept, never taken out of the document: a frame moved there loads anew), and showing `k` again shows
@@ -8,9 +8,8 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	applyPaneEdit,
 	closePanes,
@@ -106,12 +105,12 @@ const FORMS = [
 ] as const;
 
 describe("a pane kept mounted", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
+	afterEach(() => closePage());
 
 	for (const [form, viewport, tab] of FORMS) {
 		it(`stays mounted, hidden, while another pane shows, and an unkept one doesn't: ${form}`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport });
 			page.render(<Host />);
 			const kept = await field("k");
 			await page.user.type(kept, "kept");
@@ -145,16 +144,20 @@ describe("a pane kept mounted", () => {
 		});
 
 		it(`goes when it is closed while hidden: ${form}`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport });
 			page.render(<Host />);
 			await field("k");
 			await page.user.click(document.querySelector(tab("p"))!);
-			await field("p");
+			const other = await field("p");
 			assert.ok(document.querySelector("[data-pane-kept='k']") !== null, "k is kept, hidden");
+			// A tab not in use has its × only under the pointer, which shows no other pane.
+			if (viewport === DESKTOP) await page.user.hover(document.querySelector(tab("k"))!);
+			assert.ok(document.querySelector("[data-pane-kept='k']") !== null, "k is still kept, hidden");
+			assert.ok(other.isConnected && drawn(other), "p still shows");
 			await page.user.click(document.querySelector("[data-pane-close='k']")!);
 			await waitFor(() => assert.ok(document.querySelector("[data-text='k']") === null, "k is unmounted"));
 			assert.ok(document.querySelector("[data-pane-kept]") === null, "its element is gone");
-			assert.ok(drawn(await field("p")), "p still shows");
+			assert.ok(document.querySelector("[data-text='p']") === other && drawn(other), "p shows, the same mount");
 			assert.deepEqual(page.errors, []);
 		});
 	}

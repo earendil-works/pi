@@ -6,8 +6,9 @@
 // the user she adds (Save only once something changed), stored, the one server error the unreachable host's terminals
 // list reports taken out; read only (seen from a place below), the same as words with nothing to press; Anna as a
 // Participant (Use only) sees nothing of it. The sections, the save and the read-only face at a desktop's width:
-// `ssh-host-settings.test.tsx` (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make also
-// without an sshd).
+// `ssh-host-settings.test.tsx` (ERNDL-1768). At a desktop's width, a password host moved to a real sshd: Trust drops the
+// password typed before it, and Save sends the new one with the address and its key, in one write. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN` (the make and
+// the move also without an sshd).
 
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -17,6 +18,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -26,7 +28,7 @@ import {
 	pageWorld,
 	SHOTS,
 } from "@earendil-works/pi-roam/v1/testing";
-import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { LOOKS, recordFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 import { SshAccess } from "../access.ts";
 import { SshHost, type SshHostId } from "../contract.ts";
@@ -57,6 +59,40 @@ function buildBox(w: PageWorld): Promise<SshHostId> {
 		const by = { kind: "person", person } as const;
 		return (await makeThing(things, SshHost, { workspace: w.team, name: "Build box", input, by }, ctx)).thing;
 	}, context);
+}
+
+/** Makes the SSH host "Build box" in `w`'s team as the page's person, signing in by a password, where nothing listens. */
+function passwordBox(w: PageWorld): Promise<SshHostId> {
+	return w.page.server.host.root(async (ctx) => {
+		const person = personOf(w);
+		const draft = { workspace: w.team, machine: "" as const };
+		const access = await ctx.get(SshAccess, {});
+		const handle = await access.stagePassword({ person, draft, use: "signIn", password: "before" }, ctx);
+		const input = {
+			address: { host: "127.0.0.1", port: 1 },
+			hostKeys: [HOST_KEY],
+			signIn: { kind: "password" as const, handle },
+		};
+		const by = { kind: "person", person } as const;
+		const things = await ctx.get(Things, {});
+		return (await makeThing(things, SshHost, { workspace: w.team, name: "Build box", input, by }, ctx)).thing;
+	}, context);
+}
+
+/** The password SSH host `box` signs in with, as the vault holds it. */
+async function passwordOf(w: PageWorld, box: SshHostId): Promise<string> {
+	const signIn = (await stored(w, box))?.signIn;
+	if (signIn?.kind !== "password") throw new Error("the host signs in by no password");
+	return w.page.server.host.root(
+		async (ctx) =>
+			withSecret(
+				await ctx.get(Secrets, {}),
+				{ thing: box, token: signIn.token },
+				(bytes) => Buffer.from(bytes).toString("utf8"),
+				ctx,
+			),
+		context,
+	);
 }
 
 /** SSH host `box`'s stored data in `w`'s store now. */
@@ -128,6 +164,71 @@ describe("making an SSH host", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROW
 			}
 		});
 	}
+});
+
+describe("an SSH host's Settings, moving it", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROWSER_SKIP }, () => {
+	it("saves a moved password host's new password with the Connection alone", async () => {
+		const sshd = await startSshd();
+		const w = await pageWorld({ plugins: [THINGS_PROBE], viewport: DESKTOP });
+		const { browser } = w.page;
+		/** Whether `selector`'s control can be pressed. */
+		const enabled = (selector: string) =>
+			browser.wait(`document.querySelector(${JSON.stringify(selector)})?.disabled === false`);
+		/**
+		 * The page's calls that stage a sign-in's password: a frame names its method by a number and carries its arguments
+		 * as text, and this method's alone say what the password is for.
+		 */
+		const staged = () =>
+			browser.evaluate<number>(
+				`window.sentFrames.filter((frame) => new TextDecoder().decode(new Uint8Array(frame)).includes('"use":"signIn"')).length`,
+			);
+		try {
+			await recordFrames(w.page);
+			const box = await passwordBox(w);
+			await w.probe("settings-thing", { t: box });
+			await w.shows("[data-ssh-settings] [data-ssh-port]");
+			// Nothing listens at the saved address: its problem comes in above the fields, once.
+			await w.shows("[data-ssh-settings] [data-ssh-details-toggle]");
+			await browser.click("[data-ssh-port]");
+			await browser.evaluate(`document.querySelector("[data-ssh-port]").select()`);
+			await browser.call("Input.insertText", { text: String(sshd.port) });
+			// Leaving Port checks the key the new host presents.
+			await browser.click("[data-ssh-user]");
+			await w.shows('[data-ssh-trust="new"]');
+			await enabled("[data-ssh-sign-in-replace]");
+			await browser.click("[data-ssh-sign-in-replace]");
+			await browser.type("[data-ssh-password]", "before trust");
+			// Checking again gets a fresh run. Trust must discard a password entered for the previous keys.
+			// The result went with the sign-in being replaced: the next Trust is the fresh run's.
+			await w.gone("[data-ssh-trust]");
+			await browser.click("[data-ssh-check-again]");
+			await w.shows('[data-ssh-trust="new"]');
+			await enabled("[data-ssh-trust]");
+			await browser.click('[data-ssh-trust="new"]');
+			await w.shows('[data-ssh-test="checked"]');
+			assert.equal(await browser.evaluate(`document.querySelector("[data-ssh-password]").value`), "");
+			assert.ok(await w.gone("[data-ssh-save-sign-in]"), "one Save: the Connection's");
+			assert.equal(await browser.evaluate(`document.querySelector("[data-ssh-save-address]").disabled`), true);
+			assert.equal(await staged(), 0, "no password staged before Save");
+			assert.equal((await stored(w, box))?.revision, 1, "nothing saved before Save");
+			await enabled("[data-ssh-password]");
+			await browser.type("[data-ssh-password]", "new");
+			await browser.enter();
+			const saved = await eventually(
+				() => stored(w, box),
+				(row) => row?.address.port === sshd.port,
+			);
+			assert.deepEqual(saved?.address, { host: "127.0.0.1", port: sshd.port });
+			assert.deepEqual(saved?.hostKeys, [sshd.hostKey], "the key trusted");
+			assert.equal(saved?.revision, 2, "one save: the address, its key and its sign-in together");
+			assert.equal(await passwordOf(w, box), "new", "the password typed after Trust");
+			assert.equal(await staged(), 1, "that one alone was staged");
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
+			await sshd.close();
+		}
+	});
 });
 
 describe("an SSH host's Settings", { skip: BROWSER_SKIP }, () => {

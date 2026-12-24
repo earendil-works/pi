@@ -5,7 +5,7 @@
 // recovers by itself after a backoff (1 s, doubling with each failure within the hour, up to 10 minutes), or at once
 // on `retry` or a rollout: a person's input that crashes the worker never keeps the session from everyone, and one that
 // crashes it on every start costs a fork per backoff. A running worker's lost link (either side's heartbeat, a
-// protocol error) is no crash: the next start forks again, as Chord's workers do. A stop suspends the session until
+// protocol error) is no crash: the next start forks again. A stop suspends the session until
 // `retry`: a rollout, a stop, a backoff's recovery and `close` recover the route, never lift a stop (the base holds
 // every restart against a start the route has not settled). A rollout also reaches a start that has not forked yet.
 //
@@ -66,7 +66,7 @@ const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
 /** How long a worker may take to be ready before it is killed. */
 export const START_MS = 60_000;
 
-/** How long after a session recovered from a lost link another one fails it (Chord's workers: 1 minute). */
+/** How long after a session recovered from a lost link another one fails it. */
 export const RECOVERY_MS = 60_000;
 
 /** How long a session's first failure waits before it recovers; each failure in a row doubles it. */

@@ -1,12 +1,11 @@
-// A settled call's card and its result (`rows/call-row.tsx`, `rows/results-row.tsx`) on page stand-ins, counting
+// A settled call's card and its result (`rows/call-row.tsx`, `rows/results-row.tsx`) in a page, counting
 // renders: a settled call's status is its result's, so a later run's start, and its end, render none of 20 settled
 // calls' cards or results, and they follow none of their calls' live slots.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { LiveStore } from "../live-store.ts";
@@ -73,36 +72,30 @@ describe("a settled call", () => {
 		const { live, flush } = liveStore();
 		// The rows read the shared parts' live store and session; the calls have no images.
 		const shared = { model: { live }, session: ids.session("session") } as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
-		// jsdom has no animations; the code snippets' scroller asks for them.
-		Element.prototype.getAnimations = () => [];
-		try {
-			page.render(
-				<TranscriptContext value={shared}>
-					{CALLS.map((call) => (
-						<CallRow key={call.toolCall} call={call} />
-					))}
-					<ResultsRow results={RESULTS} />
-					<Busy />
-				</TranscriptContext>,
-			);
-			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-call]").length, 20));
-			page.rendered("CallRow");
-			page.rendered("Result");
-			live.set({ "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } });
-			flush();
-			await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "true"));
-			assert.deepEqual(page.rendered("CallRow"), [], "no card at a run's start");
-			assert.deepEqual(page.rendered("Result"), [], "no result at a run's start");
-			live.set({ "pi.live": {} });
-			flush();
-			await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "false"));
-			assert.deepEqual(page.rendered("CallRow"), [], "no card at its end");
-			assert.deepEqual(page.rendered("Result"), [], "no result at its end");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<TranscriptContext value={shared}>
+				{CALLS.map((call) => (
+					<CallRow key={call.toolCall} call={call} />
+				))}
+				<ResultsRow results={RESULTS} />
+				<Busy />
+			</TranscriptContext>,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-call]").length, 20));
+		page.rendered("CallRow");
+		page.rendered("Result");
+		live.set({ "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } });
+		flush();
+		await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "true"));
+		assert.deepEqual(page.rendered("CallRow"), [], "no card at a run's start");
+		assert.deepEqual(page.rendered("Result"), [], "no result at a run's start");
+		live.set({ "pi.live": {} });
+		flush();
+		await waitFor(() => assert.equal(document.querySelector("[data-busy]")?.textContent, "false"));
+		assert.deepEqual(page.rendered("CallRow"), [], "no card at its end");
+		assert.deepEqual(page.rendered("Result"), [], "no result at its end");
+		assert.deepEqual(page.errors, []);
 	});
 
 	// Page audit round 2 (transcript-b P7): every settled card and result kept two live listeners for its life.
@@ -115,25 +108,20 @@ describe("a settled call", () => {
 			return subscribe(key, listener);
 		};
 		const shared = { model: { live }, session: ids.session("session") } as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
-		Element.prototype.getAnimations = () => [];
-		try {
-			page.render(
-				<TranscriptContext value={shared}>
-					{CALLS.map((call) => (
-						<CallRow key={call.toolCall} call={call} />
-					))}
-					<ResultsRow results={RESULTS} />
-				</TranscriptContext>,
-			);
-			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-call]").length, 20));
-			assert.deepEqual(
-				followed.filter((key) => key.startsWith("slot:") || key.startsWith("nested:")),
-				[],
-			);
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<TranscriptContext value={shared}>
+				{CALLS.map((call) => (
+					<CallRow key={call.toolCall} call={call} />
+				))}
+				<ResultsRow results={RESULTS} />
+			</TranscriptContext>,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-call]").length, 20));
+		assert.deepEqual(
+			followed.filter((key) => key.startsWith("slot:") || key.startsWith("nested:")),
+			[],
+		);
+		assert.deepEqual(page.errors, []);
 	});
 });

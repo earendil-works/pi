@@ -8,10 +8,9 @@
 // track (onboarding-app.tsx).
 
 import { Button, CopyButton, Input } from "@earendil-works/elanor-react";
-import type { RadiusAccount, RemoteStatus } from "@earendil-works/pi-roam/v1/radius";
+import type { RemoteStatus } from "@earendil-works/pi-roam/v1/radius";
 import {
 	ErrorLine,
-	type Held,
 	RowList,
 	SwitchRow,
 	useAction,
@@ -28,24 +27,20 @@ import type { StepProps } from "../step-props.ts";
 import { useRadius } from "./radius.tsx";
 import styles from "./session-steps.module.css";
 
-/** What the step reads of the Radius thing: its sign-in, whether remote access is on, and how it stands. */
-const RADIUS = ["account", "remote", "remoteStatus"] as const;
+/** What the step reads of the Radius thing: its sign-in. */
+const ACCOUNT = ["account"] as const;
 
-/** The Radius thing as the step holds it. */
-type RadiusHeld = Held<typeof RadiusAccount.contract, typeof RADIUS>;
+/** What the step reads of it once signed in: whether remote access is on, and how it stands. */
+const REMOTE = ["remote", "remoteStatus"] as const;
 
 /** The anywhere step's control (see the file's head). */
 export function AnywhereStep({ pi }: StepProps) {
-	const radius = useRadius({ pi, read: RADIUS });
+	const radius = useRadius({ pi, read: ACCOUNT });
 	if (radius.kind === "loading") return null;
 	const held = radius.kind === "ready" ? radius.held : undefined;
 	return (
 		<div className={styles.anywhere} data-tour-anywhere="">
-			{held === undefined ? null : held.data.account.status === "signedIn" ? (
-				<Remote held={held} />
-			) : (
-				<SignIn pi={pi} />
-			)}
+			{held === undefined ? null : held.data.account.status === "signedIn" ? <Remote pi={pi} /> : <SignIn pi={pi} />}
 		</div>
 	);
 }
@@ -96,9 +91,13 @@ function SignInButton({ press }: { readonly press: SignInPressState }) {
 }
 
 /** Signed in: Remote sessions, then how to reach the Pi while it is on (see the file's head). */
-function Remote({ held }: { readonly held: RadiusHeld }) {
+function Remote({ pi }: { readonly pi: StepProps["pi"] }) {
 	const { t } = useMessages(messages);
+	const radius = useRadius({ pi, read: REMOTE });
+	const held = radius.kind === "ready" ? radius.held : undefined;
 	const action = useAction(held);
+	// The step holds the same thing: ready with it.
+	if (held === undefined) return null;
 	const setRemote = held.can.manage?.setRemote;
 	const { remote, remoteStatus } = held.data;
 	return (

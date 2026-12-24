@@ -83,7 +83,7 @@ describe.skipIf(CHROMIUM === undefined)("a rollout across hosts", () => {
 			await editAndApply(app, "counter", counterPlugin({ code: "v2", placement: "worker", native: true }));
 			// A second page signs in while the old code drains.
 			const late = new ReloadPage(second);
-			await late.signInAgain(app, ["alpha"]);
+			await late.signIn(app, ["alpha"]);
 			const call = await late.call("alpha", "code");
 			await hand.open("running");
 			expect(await page.result(running)).toEqual(ok("v2:12"));

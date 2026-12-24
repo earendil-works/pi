@@ -268,9 +268,7 @@ function RequestSummary({
 }
 
 function RoleDecision({ view }: { readonly view: RequestView }) {
-	const { t } = useMessages(page);
-	if (view.outcome === null) return <Text className={styles.reason}>{t("requestRoleElectorate")}</Text>;
-	if (view.outcome.kind !== "resolved" || checkValue(AskRole.answer, view.outcome.result) !== undefined) return null;
+	if (view.outcome?.kind !== "resolved" || checkValue(AskRole.answer, view.outcome.result) !== undefined) return null;
 	// The server only projects the actual grant to readers with Share where it was given.
 	const grant = view.outcome.result as Static<typeof AskRole.answer>;
 	const respondent = view.answers?.find(({ answer }) => answer !== null)?.name;

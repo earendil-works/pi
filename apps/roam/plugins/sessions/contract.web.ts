@@ -11,6 +11,8 @@ import type { SessionStatus } from "./status.ts";
 
 /** Where a session's conversation works, on the page (`conversation-location.ts`). */
 export { useConversationLocation } from "./conversation-location.ts";
+/** What a person reads of a run that failed, never its reason's code (`failure-words.ts`). */
+export { type RunFailed, useFailureWords } from "./failure-words.ts";
 /** A session's default folder, offered as a preset when choosing its current location. */
 export { useSessionPreset } from "./location-preset.ts";
 /** The nearest session defaults at or above a workspace on the page (`nearest-defaults.ts`). */
@@ -39,13 +41,13 @@ const sessionsWeb = plugin("pi.sessions");
 
 /**
  * What `SessionMark` takes: the status it draws (a row's `markOf`, or any status a list knows: a subagent's run) and,
- * for a failed one, its reason (a row's `reasonOf`).
+ * for a failed one, its reason (a row's `reasonOf`; a run's is said in words, any other text as given).
  */
 export type SessionMarkProps = { readonly status: SessionStatus; readonly reason?: string | undefined };
 
 /**
- * A status mark (`session-mark.tsx`): `status` drawn, a failed one with `reason` as its name and tooltip, its
- * accessible name the status; an empty slot for an idle one.
+ * A status mark (`session-mark.tsx`): `status` drawn, a failed one with why (`reason`'s words) as its name and tooltip,
+ * its accessible name the status; an empty slot for an idle one.
  */
 export const SessionMark = sessionsWeb.component<SessionMarkProps>("session-mark");
 

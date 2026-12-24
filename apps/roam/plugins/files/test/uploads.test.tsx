@@ -1,17 +1,17 @@
-// The Files pane's uploads on page stand-ins (`uploads.ts`), with a `Files` of the test's own (the machine's answers
+// The Files pane's uploads in a page (`uploads.ts`), with a `Files` of the test's own (the machine's answers
 // as plain functions): two uploads of one name into one folder never both send (the second asks first, as for a name
 // already there; its Replace waits until the first settled), and the pane's end cancels every upload under way.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
+import type { Context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import type { FilesAccess } from "../machine-files.ts";
 import { type Uploads, useUploads } from "../uploads.ts";
 
-const pi = ids.workspace("pi");
+const _pi = ids.workspace("pi");
 
 /** A call that never answers: it ends only with its context, refused with its reason. */
 function untilAborted(ctx: Context): Promise<never> {
@@ -72,14 +72,10 @@ function Uploading({ files, picked }: { readonly files: FilesAccess; readonly pi
 const states = () => [...document.querySelectorAll<HTMLElement>("li")].map((item) => item.dataset.state);
 
 describe("the Files pane's uploads", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns({ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" } }, context);
-	});
-
-	afterEach(async () => {
-		await page.close(context);
+		page = await componentPage({ builtIns: [], as: "owner" });
 	});
 
 	// Page audit: both checks saw the name absent, both sent, and the later landing replaced the first unasked.

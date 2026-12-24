@@ -2,7 +2,7 @@
 // message and first frame, the same key again counted; new errors sent within a second, batched; counts at most every
 // ten seconds; at most 20 new keys a minute, the rest counted as dropped; messages, stacks and component stacks cut;
 // one error object taken once (a boundary's report of a render error React reported); nothing sent before the page
-// connects; keys forgotten when the page takes a new script set.
+// connects; keys forgotten when the page takes a new script set; the browser's note about its ResizeObserver no error.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
@@ -82,6 +82,27 @@ describe("sending", () => {
 		assert.deepEqual(
 			later.map(({ errors }) => errors.map(({ message }) => message)),
 			[["TypeError: early"]],
+		);
+	});
+});
+
+describe("the browser's own events", () => {
+	/** An `error` event with no error object, as the browser fires for what no code threw. */
+	const event = (message: string) =>
+		({ error: null, message, filename: "https://pi.test/w/a", lineno: 0, colno: 0 }) as unknown as ErrorEvent;
+
+	it("sends nothing for its note that sizes changed while sizes were told, and sends any other", () => {
+		collector.uncaught(event("ResizeObserver loop completed with undelivered notifications."));
+		mock.timers.tick(COUNTS_MS);
+		assert.equal(sent.length, 0);
+		collector.uncaught(event("Script error."));
+		// Code that throws the same words is an error like any.
+		const error = new Error("ResizeObserver loop completed with undelivered notifications.");
+		collector.uncaught({ ...event(error.message), error } as unknown as ErrorEvent);
+		mock.timers.tick(NEW_MS);
+		assert.deepEqual(
+			sent.flatMap(({ errors }) => errors.map(({ message }) => message)),
+			["Script error.", "Error: ResizeObserver loop completed with undelivered notifications."],
 		);
 	});
 });

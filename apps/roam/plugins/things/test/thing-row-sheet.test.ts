@@ -1,6 +1,6 @@
 // A thing row's sheet (its ⋯'s) on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an `override`
-// kind's thing from above, in a browser on the real store, at a phone's width (the desktop's on page stand-ins:
-// `thing-row-sheet.stand-ins.test.tsx`): its note says in the kind's words what Disable here means (AGENTS.md files:
+// kind's thing from above, in a browser on the real store, at a phone's width (the desktop's in a component test:
+// `thing-row-sheet.component.test.tsx`): its note says in the kind's words what Disable here means (AGENTS.md files:
 // none read here and below; things-decisions 235); Disable here moves it to Disabled here (1), its switch stored;
 // Enable brings it back; its own Settings face has Override here and the Hide switch. Override here only where `makes`
 // offers the kind, at 400 and 1300 px: Global's Session defaults in a session (they shape only sessions made below
@@ -18,7 +18,7 @@ import { eventually } from "../../../test/until.ts";
 // Mario, 2026-12-08 (things-decisions 235): an override kind's thing from above can be hidden; its sheet says what that
 // means in the kind's words.
 describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () => {
-	// The desktop's run: `thing-row-sheet.stand-ins.test.tsx`.
+	// The desktop's run: `thing-row-sheet.component.test.tsx`.
 	for (const viewport of [{ width: 400, height: 844, phone: true }]) {
 		it(`says what hiding it means in its kind's words, hides it, and Show brings it back (${viewport.width} px)`, async () => {
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });

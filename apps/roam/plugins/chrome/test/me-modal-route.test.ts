@@ -13,10 +13,11 @@
 // the row above Sign-ins, makes a device link at a press (the test Pi has no host name; on loopback, so it says to open
 // it in another browser on this device, with no QR code), which signs another browser in, whose sign-in then shows in Sign-ins "with Sign-in link"; Tab to a sign-in's Sign out shows its tooltip; Escape closes its question, returning focus without the tooltip, then closes the modal. A
 // narrower window swaps it for the sheet at the same section. The profile: the name typed in place (Escape in its
-// field takes the edit back alone; Enter saves it, the head following), the field bounded, their groups. On page
-// stand-ins (`me-modal-route.stand-ins.test.tsx`): the head, the groups and sections, the start, an old preference's
+// field takes the edit back alone; Enter saves it, the head following), the field bounded, their groups. In component
+// tests (`me-modal-route.component.test.tsx`): the head, the groups and sections, the start, an old preference's
 // piece, the profile's and the preferences' rows, Sign out's one request. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
+// roam-test: service worker (signing another browser out)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

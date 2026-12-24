@@ -676,9 +676,9 @@ there is refused ("one lives there already").
 A subagent's tools allowlist (`SessionSettings.conversations[key].tools`, the main agent's choice on A) becomes the
 conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools installed now and again when they change
 (a namespace's tools only by its name, whole: an exact name selects only a tool the model calls, never a namespace's
-member; the subagent tools a subagent may call, `pi__subagents__tools__send`, `__answer` and `__list`, always, with
-code mode and its section, so every subagent can message the main agent and its siblings; else code mode only when the
-allowlist names `codemode` or a code-mode namespace). No allowlist (`null`) is every tool the main agent has. Either way
+member; with any tool given, the subagent tools a subagent may call, `pi__subagents__tools__send`, `__answer` and
+`__list`, with code mode and its section, so it can message the main agent and its siblings; an empty allowlist gives
+nothing, no code mode either, so what a subagent reads reaches others only through its answer). No allowlist (`null`) is every tool the main agent has. Either way
 a tool kept to the main conversation (`scope: "main"`: the subagents' spawn, update and stop, the agent to agent tools,
 a kind's own tools so scoped) is never granted (`mainOnlyTool`), and the main agent's list of what it may give
 (`pi__subagents__tools__list`) leaves out a namespace whose tools all are;

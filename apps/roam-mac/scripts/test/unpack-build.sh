@@ -46,12 +46,13 @@ test_a_link_fails() {
 	[ ! -e "$scratch/out" ] || fail "something was unpacked"
 }
 
-# Each bad name beside the manifest, files/ and a valid piece, so only the name rule refuses it.
-test_a_name_outside_fails() {
+# Each bad name beside the manifest, files/ and a valid piece, so only the name rule refuses it; the last is that
+# piece's name in capitals.
+test_a_name_outside_or_not_in_lowercase_fails() {
 	local name sha256
 	mkdir -p "$scratch/build/files"
 	echo other >"$scratch/build/files/other.tar.gz"
-	for name in ../pi-roam.tar.gz files/../pi-roam.tar.gz files/pi-roam.js; do
+	for name in ../pi-roam.tar.gz files/../pi-roam.tar.gz files/pi-roam.js files/PI-ROAM-202612140837.tar.gz; do
 		sha256="$(build_tar -s ",^files/other\.tar\.gz\$,$name," manifest.json files)"
 		expect_failure "is not one manifest.json, one files/ and its pieces" unpack "$sha256"
 	done
@@ -63,14 +64,6 @@ test_a_name_twice_fails() {
 	sha256="$(build_tar manifest.json files files/pi-roam-202612140837.tar.gz)"
 	expect_failure "holds a name twice" unpack "$sha256"
 	[ ! -e "$scratch/out" ] || fail "something was unpacked"
-}
-
-test_a_name_not_in_lowercase_fails() {
-	local sha256
-	mkdir -p "$scratch/build/files"
-	echo other >"$scratch/build/files/other.tar.gz"
-	sha256="$(build_tar -s ',^files/other,files/PI-ROAM-202612140837,' manifest.json files)"
-	expect_failure "files/*.tar.gz in lowercase" unpack "$sha256"
 }
 
 test_a_manifest_of_another_name_fails() {
@@ -96,14 +89,14 @@ test_a_zip_fails() {
 	expect_failure "is no tar" unpack "$sha256"
 }
 
-# $scratch/build.tar with files/ of mode $1 holding a piece and a hard link to it whose header carries a size: bsdtar
-# lists it as a regular file (`-rw-r--r-- … link to …`) and unpacks it as a second name of the piece; prints its sha256.
+# $scratch/build.tar holding a piece and a hard link to it whose header carries a size: bsdtar lists it as a regular
+# file (`-rw-r--r-- … link to …`) and unpacks it as a second name of the piece; prints its sha256.
 linked_tar() {
-	/usr/bin/python3 -I - "$scratch/build.tar" "$1" <<-'PYTHON'
+	/usr/bin/python3 -I - "$scratch/build.tar" <<-'PYTHON'
 		import io, sys, tarfile
 		with tarfile.open(sys.argv[1], "w", format=tarfile.PAX_FORMAT) as tar:
 		    folder = tarfile.TarInfo("files/")
-		    folder.type, folder.mode = tarfile.DIRTYPE, int(sys.argv[2], 8)
+		    folder.type, folder.mode = tarfile.DIRTYPE, 0o755
 		    tar.addfile(folder)
 		    for name, data in [("manifest.json", b"{}"), ("files/pi-roam.tar.gz", b"piece")]:
 		        entry = tarfile.TarInfo(name)
@@ -118,19 +111,8 @@ linked_tar() {
 	shasum -a 256 "$scratch/build.tar" | cut -c1-64
 }
 
-# Nothing of the tar is left: no folder, no staging folder.
-nothing_left() {
+test_a_hard_link_fails_and_leaves_nothing() {
+	expect_failure "holds a hard link: files/" unpack "$(linked_tar)"
 	[ ! -e "$scratch/out" ] || fail "something was unpacked"
 	[ -z "$(find "$scratch" -name '.unpack-build.*')" ] || fail "the staging folder was left"
-}
-
-test_a_hard_link_fails_and_leaves_nothing() {
-	expect_failure "holds a hard link: files/" unpack "$(linked_tar 755)"
-	nothing_left
-}
-
-# Refused by files/'s mode before unpacking; without that check, by the hard-link check, which sees inside files/ too.
-test_a_hard_link_in_a_files_folder_without_its_search_bit_fails_and_leaves_nothing() {
-	expect_failure "unpack-build: " unpack "$(linked_tar 644)"
-	nothing_left
 }

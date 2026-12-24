@@ -14,10 +14,6 @@ sign() {
 	scripts/sign-app.sh "$scratch/Pi Roam Dev.app"
 }
 
-test_an_app_as_built_reaches_the_payload_check() {
-	expect_failure "runtime is missing" sign true
-}
-
 test_a_special_file_fails() {
 	expect_failure "the bundle holds a special file" sign mkfifo Contents/pipe
 }

@@ -15,7 +15,7 @@ export function useKeyboardUp(touch: boolean): boolean {
 	const [up, setUp] = useState(false);
 	useEffect(() => {
 		const viewport = window.visualViewport;
-		// Older WebViews and jsdom lack visualViewport: undefined, not the DOM types' null.
+		// Older WebViews lack visualViewport: undefined, not the DOM types' null.
 		if (!touch || !viewport) return;
 		// The tallest height at this width: a turn of the phone is a new width, and its first height the new tallest.
 		let width = 0;

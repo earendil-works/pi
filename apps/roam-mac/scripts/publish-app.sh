@@ -4,10 +4,10 @@
 # DMG and its deltas first (`PUT <channel>/files/<file>?sha=<commit>` with the file's sha256, which dl checks while
 # storing; a file over 64 MiB in parts, `put_parts`, as no request body may pass the earendil.com zone's 100 MB), then
 # the feed (`PUT <feed URL>?sha=<commit>`), which dl checks (every enclosure an uploaded file of the channel with its
-# length) and which moves the channel. Every request carries a GitHub Actions OIDC token of its own for dl's origin as
-# audience (tokens last minutes), so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is tried
-# again with a new one (`request`). Then it checks that the channel now has this commit at the feed's newest version
-# (another run's newer publish fails it), and that dl serves the feed byte for byte.
+# length) and which moves the channel. Its requests are scripts/dl-request.sh's: each with a GitHub Actions OIDC token
+# of its own for dl's origin, so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is tried again
+# with a new one. Then it checks that the channel now has this commit at the feed's newest version (another run's newer
+# publish fails it), and that dl serves the feed byte for byte.
 #
 # A failure before the feed leaves the channel as it was: files no feed lists yet are replaced by a re-run. In a re-run
 # after the feed was published, the publish-app job's channel check (scripts/channel.sh) finds the channel at this run's
@@ -29,12 +29,12 @@ folder="$(cd "$1" && pwd)"
 feed="$2"
 sha="$3"
 cd "$(dirname "$0")/.."
+source scripts/dl-request.sh
+agent=pi-release/publish
 [[ "$feed" =~ ^(https?://[^/]+)/.+/[A-Za-z0-9._-]+\.xml$ ]] || fail "$feed is no feed URL"
 audience="${BASH_REMATCH[1]}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "$sha is no full commit SHA"
-for name in ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN; do
-	[ -n "${!name:-}" ] || fail "$name is not set: the job needs id-token: write"
-done
+check_token_request
 archives="$folder/archives"
 feed_name="${feed##*/}"
 prefix="${feed%/*}/files/"
@@ -45,56 +45,12 @@ newest="$(/usr/bin/python3 -I scripts/appcast-feed.py "$archives/$feed_name" | a
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-# A field of the JSON answer $2.
-field() { plutil -extract "$1" raw -o - - <<<"$2" 2>/dev/null || true; }
-
-# A fresh OIDC token for dl.
-token() {
-	local answer value
-	answer="$(curl -sSf --max-time 60 -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-		"$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$audience")" || fail "no OIDC token from GitHub"
-	value="$(field value "$answer")"
-	[ -n "$value" ] || fail "no OIDC token from GitHub"
-	echo "$value"
-}
-
-# Sends request $1 (a method) to URL $2 with file $3 as its body (none for "") and the headers after it, and prints
-# dl's answer. Each attempt has a token and an answer of its own; an answer of 5xx or none (a lost connection, also one
-# lost after dl stored the file or moved the channel, which the same request again confirms) is tried again, 3
-# attempts 10 s apart; any other failure fails at once with dl's answer.
-request() {
-	local url="$2" body="$3" attempt bearer status header
-	# What the messages name: not the commit, which every request of this run has.
-	local name="$1 ${2%\?sha=*}" arguments=(-X "$1")
-	shift 3
-	for header in "$@"; do arguments+=(-H "$header"); done
-	# None still says so, Content-Length: 0, as proxies may refuse a POST without one.
-	if [ -n "$body" ]; then arguments+=(--upload-file "$body"); else arguments+=(--data-binary ""); fi
-	for attempt in 1 2 3; do
-		bearer="$(token)"
-		rm -f "$work/answer"
-		status="$(curl -sS --max-time 900 -A 'pi-release/publish' -o "$work/answer" -w '%{http_code}' \
-			-H "Authorization: Bearer $bearer" "${arguments[@]}" "$url")" || status=none
-		case "$status" in
-			2??) cat "$work/answer" && return ;;
-			5?? | none) [ "$attempt" = 3 ] || { echo "publish-app: $name answered $status; again" >&2 && sleep 10; } ;;
-			*) fail "$name: $status $(cat "$work/answer")" ;;
-		esac
-	done
-	fail "$name answered $status 3 times: $(cat "$work/answer" 2>/dev/null || true)"
-}
-
-# PUTs file $1 to URL $2 with its sha256 and prints dl's answer.
-put() {
-	request PUT "$2?sha=$sha" "$1" "x-content-sha256: $(shasum -a 256 "$1" | cut -c1-64)"
-}
-
 # A file larger than this goes up in parts (earendil-pkg's README, "Large files, in parts"): 64 MiB, dl's part size.
 parts_above=67108864
 
 # Uploads file $1 to URL $2 in parts: declares its size and sha256 (`POST <URL>?uploads&size=&sha=`), PUTs each part
 # dl's answer asks for (`?uploadId=&partNumber=`), then completes it with their etags (`POST <URL>?uploadId=`), which
-# stores the file if the parts make up that sha256. Each request is `request`'s, tried again as it says; a complete
+# stores the file if the parts make up that sha256. Each request is dl-request.sh's, tried again as it says; a complete
 # tried again is safe. A file the published feed lists with this sha256 already needs no parts. An upload this leaves
 # behind, failing, dl drops after a day.
 put_parts() {
@@ -137,7 +93,7 @@ done <"$folder/upload"
 answer="$(put "$archives/$feed_name" "$feed")"
 [ "$(field sha "$answer")" = "$sha" ] && [ "$(field version "$answer")" = "$newest" ] ||
 	fail "the channel has $(field sha "$answer") at $(field version "$answer"), not $sha at $newest: $answer"
-curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish' -H 'Cache-Control: no-cache' \
+curl -sSf --retry 3 --max-time 120 -A "$agent" -H 'Cache-Control: no-cache' \
 	-o "$work/served.xml" "$feed" || fail "cannot read $feed"
 cmp -s "$work/served.xml" "$archives/$feed_name" || fail "$feed is not the feed published"
 echo "publish-app: $feed has $sha, version $newest"

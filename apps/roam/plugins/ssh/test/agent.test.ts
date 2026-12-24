@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { alive } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import { Agent, type AgentPaths, agentPaths } from "../agent.ts";
 import { SshHost } from "../contract.ts";
@@ -31,16 +32,6 @@ afterEach(async () => {
 	await rm(dataDir, { recursive: true, force: true });
 	await rm(paths.dir, { recursive: true, force: true });
 });
-
-/** Whether process `pid` runs. */
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
-}
 
 /** The pid in the agent's pid file. */
 async function pidOf(): Promise<number> {

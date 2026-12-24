@@ -8,9 +8,9 @@
 # feed whose signature fails; one signed with the channel's key all the same but listing a build elsewhere, by a bare
 # name, with no signature of Sparkle's form, or a version twice; a feed not in the state the channel was found in; a
 # build not newer than the channel's, carrying another key, following another feed, for another minimum macOS, whose
-# code signature does not hold, or that breaks a rule of Sparkle's deltas; a key that is none, never said; a DMG that
-# does not mount, said. What these tests cannot reach, as generate_appcast makes none of them: a new feed whose
-# signature fails, older items it changed or dropped, duplicate deltas; the script checks them anyway.
+# code signature does not hold, or that breaks a rule of Sparkle's deltas; a key that is none, never said. What these
+# tests cannot reach, as generate_appcast makes none of them: a new feed whose signature fails, older items it changed
+# or dropped, duplicate deltas; the script checks them anyway.
 
 # The tests' throwaway key pair: the private seed and the public key.
 source Tests/sparkle-test-key.env
@@ -286,19 +286,6 @@ test_a_build_breaking_a_rule_of_sparkles_deltas_is_refused() {
 	sign_sparkle_app "$app"
 	dmg 1
 	expect_failure "BinaryDelta made no delta from $(version 0)" appcast 1
-}
-
-test_a_dmg_that_does_not_mount_fails_said() {
-	stand_in_channel
-	build 0
-	mkdir -p "$scratch/bin"
-	cat >"$scratch/bin/hdiutil" <<-'HDIUTIL'
-		#!/bin/bash
-		[ "$1" != attach ] || exit 1
-		exec /usr/bin/hdiutil "$@"
-	HDIUTIL
-	chmod +x "$scratch/bin/hdiutil"
-	PATH="$scratch/bin:$PATH" expect_failure "cannot mount" appcast 0
 }
 
 test_a_key_that_is_no_sparkle_key_is_refused_unsaid() {

@@ -39,7 +39,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { harnessBuiltIns } from "../../../test/support.ts";
+import { harnessBuiltIns, runningProcess } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { McpFileStatus, type PlaceStatus } from "../file-status.ts";
@@ -132,14 +132,7 @@ async function machineFile(servers: Record<string, object>): Promise<void> {
 
 /** The process ids of the fake servers still running. */
 async function alive(): Promise<number[]> {
-	return (await readdir(pids)).map(Number).filter((pid) => {
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	});
+	return (await readdir(pids)).map(Number).filter(runningProcess);
 }
 
 /** Waits until `count` fake servers run, and answers their ids. */
@@ -265,10 +258,12 @@ describe("an mcp.json server in a session", () => {
 		await echo();
 		const [first] = await running(1);
 		await h.restart(context);
-		assert.deepEqual(await alive(), [], "the old worker's program ended with it");
+		// The new worker starts its program on its own: it may already be running.
+		assert.ok(!(await alive()).includes(first!), "the old worker's program ended with it");
 		await echo();
 		const [second] = await running(1);
 		assert.notEqual(second, first);
+		assert.equal((await readdir(pids)).length, 2, "one start per worker");
 	});
 
 	it("leaves no program after the harness's close", async () => {

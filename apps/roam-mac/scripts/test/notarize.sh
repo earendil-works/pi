@@ -1,17 +1,17 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch): test-scripts.sh sources it first
-# scripts/notarize.sh submit waits for the verdict through a failed status request: a wait that fails is followed by
-# `notarytool info`, and waited on again while the submission is in progress or info fails; any other status ends the
-# wait, and only Accepted passes. A stand-in `xcrun` plays the notary service from answer files, a stand-in `sleep`
-# keeps the pauses short.
+# scripts/notarize.sh submit's wait for the verdict. A stand-in `xcrun` plays the notary service from answer files, a
+# stand-in `sleep` records its pauses and keeps them short. Not tested: the upload and `staple`, which need Apple.
 
-# Stand-ins on $scratch/bin: `xcrun notarytool` answers each `wait` and `info` with the next line of
-# $scratch/waits and $scratch/infos (the last one again once they run out): `ok` or a network error for a wait, a
-# status or `fail` for info. `sleep` records its argument and sleeps 0.1 s.
+# Stand-ins on $scratch/bin: `xcrun notarytool` answers each `wait`, `info` and `log` with the next line of
+# $scratch/waits, $scratch/infos and $scratch/logs (the last one again once they run out), from the words of $1, the
+# comma-separated $2 (`_` for a space) and the words of $3 (default `ok`): `ok` or a network error for a wait and a log,
+# a status or `fail` for info; and lib.sh's `sleep`.
 stand_ins() {
-	mkdir -p "$scratch/bin"
+	stand_in_sleep
 	printf '%s\n' "$1" | tr ' ' '\n' >"$scratch/waits"
 	printf '%s\n' "$2" | tr '_' ' ' | tr ',' '\n' >"$scratch/infos"
+	printf '%s\n' "${3:-ok}" | tr ' ' '\n' >"$scratch/logs"
 	cat >"$scratch/bin/xcrun" <<-STANDIN
 		#!/bin/bash
 		# The next line of \$1 under $scratch; the last one stays.
@@ -33,16 +33,14 @@ stand_ins() {
 				[ "\$status" != fail ] || { echo "Error: offline" >&2 && exit 1; }
 				printf '{"id":"sub-1","status":"%s","message":"m"}\n' "\$status"
 				;;
-			log) echo '{"issues":null}' >"\${!#}" ;;
+			log)
+				[ "\$(next logs)" = ok ] || { echo "Error: offline" >&2 && exit 1; }
+				echo '{"issues":null}' >"\${!#}"
+				;;
 			*) exit 2 ;;
 		esac
 	STANDIN
-	cat >"$scratch/bin/sleep" <<-STANDIN
-		#!/bin/bash
-		echo "\$1" >>"$scratch/slept"
-		/bin/sleep 0.1
-	STANDIN
-	chmod +x "$scratch/bin/"*
+	chmod +x "$scratch/bin/xcrun"
 	: >"$scratch/zip"
 }
 
@@ -50,6 +48,11 @@ stand_ins() {
 submit() {
 	PATH="$scratch/bin:$PATH" APPLE_NOTARY_KEY="$(echo secret | base64)" APPLE_NOTARY_KEY_ID=K APPLE_NOTARY_ISSUER=I \
 		scripts/notarize.sh submit "$scratch/zip"
+}
+
+# Fails unless the pauses were $1 (space-separated, each followed by a space; empty: none).
+slept() {
+	[ "$(tr '\n' ' ' <"$scratch/slept" 2>/dev/null)" = "$1" ] || fail "slept: $(cat "$scratch/slept" 2>/dev/null)"
 }
 
 test_a_failed_wait_is_waited_on_again_until_the_verdict() {
@@ -61,17 +64,45 @@ test_a_failed_wait_is_waited_on_again_until_the_verdict() {
 	grep -qF 'waiting again for sub-1 (In Progress): Error' <<<"$said" || fail "no wait again in progress: $said"
 	grep -qF 'submission sub-1 is Accepted' <<<"$said" || fail "not accepted: $said"
 	! grep -qF "$(echo secret | base64)" <<<"$said" || fail "the key was printed"
-	[ "$(tr '\n' ' ' <"$scratch/slept")" = "30 30 " ] || fail "slept $(cat "$scratch/slept")"
+	slept "30 30 "
+}
+
+test_the_verdict_is_kept_not_asked_again() {
+	stand_ins "fail" "Accepted,fail"
+	expect_success_saying "submission sub-1 is Accepted" submit
+	slept ""
+}
+
+test_a_failed_status_after_the_wait_is_asked_again() {
+	stand_ins "ok" "fail,Accepted"
+	expect_success_saying "submission sub-1 is Accepted" submit
+	slept "30 "
+}
+
+test_a_failed_log_request_is_tried_again() {
+	stand_ins "ok" "Accepted" "fail ok"
+	expect_success_saying "issues" submit
+	slept "30 "
+}
+
+test_five_rounds_without_a_status_end_the_wait() {
+	stand_ins "fail" "fail"
+	expect_failure "no status for sub-1 in 5 rounds in a row" submit
+	slept "30 30 30 30 "
 }
 
 test_an_invalid_submission_ends_the_wait_and_fails() {
 	stand_ins "fail" "Invalid"
 	expect_failure "submission sub-1 is Invalid, not Accepted" submit
-	[ ! -e "$scratch/slept" ] || fail "waited again: $(cat "$scratch/slept")"
+	slept ""
 }
 
-test_a_submission_still_in_progress_at_the_deadline_fails() {
+test_a_submission_still_in_progress_at_the_deadline_fails_its_pauses_within_it() {
+	local pause
 	stand_ins "fail" "In_Progress"
 	NOTARIZE_WAIT_SECONDS=2 expect_failure "sub-1 is still in progress" submit
 	[ -s "$scratch/slept" ] || fail "never waited again"
+	while read -r pause; do
+		[ "$pause" -le 2 ] || fail "paused $pause s past the deadline"
+	done <"$scratch/slept"
 }

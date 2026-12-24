@@ -1,32 +1,18 @@
 // The view order on the page (`use-view-order.ts`) and a workspace's row facts: the order reads the workspace's `info`
 // (its kind and what it opens with), never its `activity`, so a turn's facts (when last touched, what it asks of its
-// viewers) make no new pick: the page host and an app's `HostedView`, keyed on the pick, render nothing again. Run with
-// `node --import @earendil-works/pi-roam/v1/testing/page` (testing.md, "The page, stand-ins").
+// viewers) make no new pick: the page host and an app's `HostedView`, keyed on the pick, render nothing again.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, plugin, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, type StandInPlace } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { defineFacet, plugin, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ids, Place } from "@earendil-works/pi-roam/v1/testing";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useWorkspace, workspaceView } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { useViewOrder, type ViewPick } from "../src/things/use-view-order.ts";
 
 const probe = plugin("view-order-probe");
-const pi = ids.workspace("pi");
-const webshop = ids.workspace("webshop");
-
-/** Pi > webshop, a project with a workspace view any place has. */
-const TREE: StandInPlace = {
-	workspace: pi,
-	kind: ids.kind("pi.things.pi"),
-	name: "Root",
-	children: [
-		{ workspace: webshop, kind: ids.kind("pi.coding.project"), name: "webshop", facts: { attention: "none" } },
-	],
-};
-
 const Wide = () => null;
 
 const facet = defineFacet((_host, self) => {
@@ -56,32 +42,28 @@ function Facts({ workspace }: { readonly workspace: WorkspaceId }) {
 const ACTIVITY = ["activity"] as const;
 
 describe("the view order and a workspace's row facts", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => {
-		picks.length = 0;
-		return page?.close(context);
-	});
-
 	it("keeps its pick, the same object, across the workspace's row facts", async () => {
-		page = await pageStandIns({ tree: TREE, facets: [{ name: "view-order-probe", facet }] }, context);
+		const page = await componentPage({ builtIns: [], facets: [{ name: "view-order-probe", facet }] });
+		const { team } = page;
 		page.render(
 			<>
-				<Pick workspace={webshop} />
-				<Facts workspace={webshop} />
+				<Pick workspace={team} />
+				<Facts workspace={team} />
 			</>,
 		);
 		await page.screen.findByText("view");
-		await page.screen.findByText("none at 0");
+		const shown = await page.screen.findByText(/^none at \d+$/);
+		const made = Number(shown.textContent!.slice("none at ".length));
 		// The pick drawn is recorded by its effect, which may run after the text shows.
 		await waitFor(() => assert.equal(picks.at(-1)?.kind, "view"));
 		const recorded = picks.length;
 		const first = picks.at(-1);
-		page.behavior.setFacts(webshop, { attention: "working" });
-		await page.screen.findByText("working at 0");
-		page.behavior.setFacts(webshop, { touchedAt: ids.epochMs(1000) });
-		await page.screen.findByText("working at 1000");
-		page.behavior.setFacts(webshop, { attention: "none" });
-		await page.screen.findByText("none at 1000");
+		await page.things.setFacts({ row: team, kind: Place.name, attention: "working" });
+		await page.screen.findByText(`working at ${made}`);
+		await page.things.setFacts({ row: team, kind: Place.name, touchedAt: ids.epochMs(made + 1000) });
+		await page.screen.findByText(`working at ${made + 1000}`);
+		await page.things.setFacts({ row: team, kind: Place.name, attention: "none" });
+		await page.screen.findByText(`none at ${made + 1000}`);
 		const anew = picks.length - recorded;
 		assert.equal(anew, 0, `the same view picked anew ${anew} times for three fact changes`);
 		assert.ok(picks.at(-1) === first);

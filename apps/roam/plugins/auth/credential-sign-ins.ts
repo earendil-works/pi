@@ -555,6 +555,10 @@ function noticeOf(event: AuthEvent): Notice | undefined {
 				type: "device_code",
 				userCode: event.userCode,
 				verificationUri: event.verificationUri,
+				// Any plugin's flow tells it: a blank one is none, so the page opens the plain address.
+				...(event.verificationUriComplete === undefined || event.verificationUriComplete === ""
+					? {}
+					: { verificationUriComplete: event.verificationUriComplete }),
 				...(event.intervalSeconds === undefined ? {} : { intervalSeconds: event.intervalSeconds }),
 				...(event.expiresInSeconds === undefined ? {} : { expiresInSeconds: event.expiresInSeconds }),
 			};

@@ -92,7 +92,8 @@ describe("who has a board open", () => {
 			);
 			await viewer.look({ viewport: VIEWPORT, cursor: { x: 30, y: 40 } }, ctx);
 			const [moved] = await until(ref.here!, (rows) => rows[0]?.cursor?.x === 30, within("its cursor moved", ctx));
-			assert.equal(moved?.since, row?.since, "listed since its first look");
+			assert.ok(row?.since !== undefined, "the first look has a start time");
+			assert.equal(moved?.since, row.since, "listed since its first look");
 			await viewer.leave(ctx);
 			await until(ref.here!, (rows) => rows.length === 0, within("left", ctx));
 		});

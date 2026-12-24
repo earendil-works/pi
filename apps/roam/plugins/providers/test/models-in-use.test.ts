@@ -46,6 +46,7 @@ import {
 	withChordHost,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { InterfaceHeld, SessionObjects, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import { alive, publishPid, startedPid } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 import { CacheWarming } from "../cache-warming.ts";
 import {
@@ -875,6 +876,7 @@ describe("a request whose configuration moves while its key resolves", () => {
 					context,
 				);
 				const before = await account.bound({ model }, context);
+				assert.ok(before?.revision !== undefined, "the model is bound before the key changes");
 				const code = recordingCode();
 				const inUse = new ModelsInUse(
 					() => choosing(held.thing, model),
@@ -901,7 +903,7 @@ describe("a request whose configuration moves while its key resolves", () => {
 					context,
 				);
 				await writeFile(join(dir, "ready"), "ready");
-				assert.equal((await account.bound({ model }, context))?.revision, before?.revision, "the same definition");
+				assert.equal((await account.bound({ model }, context))?.revision, before.revision, "the same definition");
 				const answer = await pending;
 				assert.equal(answer.stopReason, "stop", answer.errorMessage);
 				assert.equal(code.seen[0]?.apiKey, "test-two");
@@ -924,8 +926,6 @@ type Requests = {
 	readonly dir: string;
 	/** Sends one request of `model` through the worker's providers, as the harness does. */
 	ask(model: ModelId): Promise<AssistantMessage>;
-	/** Waits until the key's command wrote `name` into the case's folder. */
-	wrote(name: string): Promise<void>;
 };
 
 /**
@@ -964,16 +964,7 @@ async function requesting(chosen: (models: readonly ModelId[]) => ModelId, fn: (
 					messages: [{ role: "user", content: "hi", timestamp: 0 }],
 				});
 			};
-			const wrote = (name: string) =>
-				eventually(
-					() =>
-						readFile(join(dir, name)).then(
-							() => true,
-							() => false,
-						),
-					(seen) => seen,
-				).then(() => {});
-			await fn({ session, held, store, account, code, inUse, dir, ask, wrote });
+			await fn({ session, held, store, account, code, inUse, dir, ask });
 		} finally {
 			cancel();
 			await rm(dir, { recursive: true, force: true });
@@ -983,7 +974,7 @@ async function requesting(chosen: (models: readonly ModelId[]) => ModelId, fn: (
 
 /** A key command that writes its pid into `dir`/started, waits for `dir`/ready, then prints `key`. */
 const slowKey = (dir: string, key: string) =>
-	`!echo $$ > '${dir}/started'; while ! test -f '${dir}/ready'; do sleep 0.02; done; rm -f '${dir}/started'; echo ${key}`;
+	`!${publishPid(join(dir, "started"))}; while ! test -f '${dir}/ready'; do sleep 0.02; done; rm -f '${dir}/started'; echo ${key}`;
 
 describe("the worker's requests across changes (design §5's harness and availability cases)", () => {
 	it("a failing key command: its problem shown, the provider still available, the next request after a repair works and clears it", async () => {
@@ -1042,15 +1033,14 @@ describe("the worker's requests across changes (design §5's harness and availab
 	it("a route change while its key's command runs: the command stopped, the request sent once more to the new address", async () => {
 		await requesting(
 			(models) => models[0]!,
-			async ({ held, store, code, dir, ask, wrote }) => {
+			async ({ held, store, code, dir, ask }) => {
 				const model = (await held.ref.models.watch(context)).value.rows[0]!.model;
 				await store.setKeyValue(
 					{ provider: held.thing, keyValue: slowKey(dir, "k"), revision: NO_CONFIG },
 					context,
 				);
 				const pending = ask(model);
-				await wrote("started");
-				const pid = Number(await readFile(join(dir, "started"), "utf8"));
+				const pid = await startedPid(join(dir, "started"));
 				await store.setConnection(
 					{ provider: held.thing, owner: true, patch: { baseUrl: "https://proxy.example/v1" } },
 					context,
@@ -1071,7 +1061,7 @@ describe("the worker's requests across changes (design §5's harness and availab
 	it("a model removed while its key's command runs: the request ends, nothing sent", async () => {
 		await requesting(
 			() => own.model("mine"),
-			async ({ held, store, code, dir, ask, wrote }) => {
+			async ({ held, store, code, dir, ask }) => {
 				await store.setModel(
 					{ provider: held.thing, owner: true, model: own.model("mine"), definition: { id: "mine" } },
 					context,
@@ -1081,7 +1071,7 @@ describe("the worker's requests across changes (design §5's harness and availab
 					context,
 				);
 				const pending = ask(own.model("mine"));
-				await wrote("started");
+				await startedPid(join(dir, "started"));
 				await store.setModel(
 					{ provider: held.thing, owner: true, model: own.model("mine"), definition: null },
 					context,
@@ -1097,15 +1087,14 @@ describe("the worker's requests across changes (design §5's harness and availab
 	it("Use taken back while its key's command runs: no auth, the command stopped", async () => {
 		await requesting(
 			(models) => models[0]!,
-			async ({ session, held, store, code, dir, ask, wrote }) => {
+			async ({ session, held, store, code, dir, ask }) => {
 				const model = (await held.ref.models.watch(context)).value.rows[0]!.model;
 				await store.setKeyValue(
 					{ provider: held.thing, keyValue: slowKey(dir, "k"), revision: NO_CONFIG },
 					context,
 				);
 				const pending = ask(model);
-				await wrote("started");
-				const pid = Number(await readFile(join(dir, "started"), "utf8"));
+				const pid = await startedPid(join(dir, "started"));
 				await s.things.setRole(
 					{
 						workspace: session,
@@ -1133,16 +1122,6 @@ describe("the worker's requests across changes (design §5's harness and availab
 async function revisionOf(provider: ProviderId) {
 	const store = await s.host.get(ModelProviderStore, {}, context);
 	return (await store.configs.one.page({ provider }, 1, context)).items[0]?.revision ?? NO_CONFIG;
-}
-
-/** Whether process `pid` still runs. */
-function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
 }
 
 /** Who writes the cases' roles. */

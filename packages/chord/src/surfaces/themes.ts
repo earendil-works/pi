@@ -1,6 +1,6 @@
 // Looks and themes (slice 11 §4b, decision "Looks and themes", `docs/theming/`): a theme is data in one registry,
 // `Themes`, that plugins contribute to on any host kind; a page writes the active theme as CSS custom properties on
-// `:root`, a terminal looks colours up by role. A theme names a colour for each role (the kit's base roles, and roles
+// `:root`, a terminal looks colours up by role. A theme names a colour for each role (Chord's base roles, and roles
 // an app adds), with `web` extras (more CSS variables: radii, fonts) and `tui` overrides (a colour per role for
 // terminals). The user picks one dark and one light theme (`ThemeChoice`); the system's mode chooses between them.
 
@@ -8,7 +8,7 @@ import type { Principal } from "../data/index.ts";
 import { defineFacet, type Facet } from "../host/index.ts";
 import { defineRegistry, type Registry } from "../registries/index.ts";
 
-/** The roles every theme names: the kit's base set. Apps add their own roles; themes fill at least these. */
+/** The roles every theme names: Chord's base set. Apps add their own roles; themes fill at least these. */
 export const BASE_ROLES = ["accent", "bg", "fg", "muted", "error", "warning", "success"] as const;
 
 /** A base role. */
@@ -26,12 +26,12 @@ export type Theme = {
 	readonly tui?: Readonly<Record<string, string>>;
 };
 
-/** The themes plugins contribute, in plugin-name order; served on every client and on the server by the kit. */
+/** The themes plugins contribute, in plugin-name order; served on every client and on the server by `themesFacet`. */
 export const Themes: Registry<Theme, readonly Theme[]> = defineRegistry<Theme, readonly Theme[]>("chord.themes", {
 	version: 1,
 });
 
-/** The kit's facet serving `Themes` on a host: the contributions as they are, in plugin-name order. */
+/** The facet serving `Themes` on a host: the contributions as they are, in plugin-name order. */
 export function themesFacet<P extends Principal>(): Facet<P> {
 	return defineFacet<P>((host) => host.serve(Themes, { compose: (table) => table.map(({ value }) => value) }));
 }

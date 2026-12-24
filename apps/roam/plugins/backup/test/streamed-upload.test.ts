@@ -1,4 +1,4 @@
-// One slot's body streamed through the server (`streamed-upload.ts`), ported from p2's tests with it: the target reads
+// One slot's body streamed through the server (`streamed-upload.ts`): the target reads
 // the chunks as they arrive, each taken before the next is sent; a target that answers without the body is ready at
 // once; an upload whose worker stops sending is dropped after its idle time, the target's read failing.
 

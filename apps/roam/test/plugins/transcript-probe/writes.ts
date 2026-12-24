@@ -2,20 +2,23 @@
 // harness: the main conversation written as Durable would (a fixture of entries, a streaming answer and a run in
 // `pi.live`, messages by their senders, a follow-up queued through Durable while a run goes on, a compaction, a stop, a
 // failure, the probe's own entry kind, a chat message, tool calls with their results or live slots, a script's calls). The probe's
-// worker facet writes through the session's open harness; page stand-ins' conversations (`test/conversation-stand-in.ts`,
-// `probe`) through a Durable harness of their own, in memory. Test code: no plugin's files.
+// worker facet writes through the session's open harness; a server test's
+// conversations (`test/memory-conversations.ts`) through a Durable harness in memory. Test code: no plugin's files.
 
 import type { Harness } from "@earendil-works/pi-durable";
 import {
 	AssistantEntry,
+	CompactionEntry,
 	type Context,
 	epochOf,
 	type Implementation,
 	type JsonObject,
+	ResetEntry,
+	SystemEntry,
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-roam/v1";
-import { type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey, type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/pi-roam/v1/worker";
 import { ProbeNote, type TranscriptProbe } from "./contract.ts";
@@ -32,6 +35,66 @@ export type ProbeWrites = Omit<Implementation<typeof TranscriptProbe>, "letAnswe
  */
 export function probeWrites(durable: (context: Context) => Promise<Harness>, now: () => number): ProbeWrites {
 	return {
+		queueReplies: async (_args, context) => {
+			const harness = await durable(context);
+			const root = await harness.root(context);
+			const { ask, reply, content, status } = requestEntries();
+			await root.submit({ type: "write", entry: ask }, context);
+			await harness.commit(async (tx) => {
+				const live = await tx.doc(LiveDoc, MAIN);
+				live.run = { taskId: 1 as never, inputs: [], turns: 0 };
+			}, context);
+			const queued = await root.submit({ type: "input", entry: reply, content, whenBusy: "steer" }, context);
+			const statusNotice = await root.submit({ type: "input", entry: status, content, whenBusy: "steer" }, context);
+			return { reply: queued.id, status: statusNotice.id };
+		},
+		placeReplies: async (queued, context) => {
+			const harness = await durable(context);
+			const root = await harness.root(context);
+			const { reference, ask, reply, content, status } = requestEntries();
+			await harness.abortSubmission(queued.reply, context, root.id);
+			await harness.abortSubmission(queued.status, context, root.id);
+			await harness.commit(async (tx) => {
+				await tx.appendEntry(root.id, { kind: ask.kind, data: { request: true, toolCall: "another-call" } });
+				await tx.appendEntry(root.id, {
+					...reply,
+					model: [{ role: "user", content, timestamp: 1 }],
+				});
+				await tx.appendEntry(root.id, { kind: reply.kind, data: { ...reference, status: "declined" } });
+				await tx.appendEntry(root.id, { ...status, model: [{ role: "user", content, timestamp: 2 }] });
+				await tx.appendEntry(root.id, {
+					kind: reply.kind,
+					data: { ...reference, status: "resolved", answer: { text: 10 } },
+				});
+			}, context);
+			return null;
+		},
+		revealWindow: async (_args, ctx) => revealWindow(await durable(ctx), ctx),
+		markers: async ({ entries }, ctx) =>
+			(await durable(ctx)).commit(async (tx) => {
+				const ids = [];
+				for (const { kind, text } of entries) {
+					const timestamp = now();
+					const entry =
+						kind === "reset"
+							? await tx.appendEntry(ResetEntry, MAIN, {
+									head: "self",
+									...(text === undefined ? {} : { model: [{ role: "user", timestamp, content: text }] }),
+								})
+							: await tx.appendEntry(CompactionEntry, MAIN, {
+									data: { reason: kind },
+									model: [
+										{ role: "user", timestamp, content: kind === "manual" ? [{ type: "text", text }] : text },
+									],
+								});
+					ids.push(entry.id);
+				}
+				return ids;
+			}, ctx),
+		fork: async ({ at }, ctx) => {
+			const root = await (await durable(ctx)).root(ctx);
+			return conversationKey((await root.fork(at, { ownership: { kind: "ownerless" } }, ctx)).id);
+		},
 		seed: async ({ count, images = 0, callsPerTurn = 2, from }, ctx) => {
 			const harness = await durable(ctx);
 			const shot = images > 0 ? png(200_000) : "";
@@ -174,8 +237,7 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 		},
 		queue: async ({ text, from }, ctx) => {
 			const root = await (await durable(ctx)).root(ctx);
-			await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
-			return null;
+			return (await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx)).id;
 		},
 		compaction: async ({ step, task }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
@@ -406,4 +468,50 @@ async function result(
 		],
 		data: { diagnostics: code === undefined ? [] : [{ severity: "error", code, message: code }] },
 	});
+}
+
+/** A request the server has no longer, with a follow-up reply and its status notice. */
+function requestEntries() {
+	const reference = { request: "request-only-on-disk", toolCall: "call-only-on-disk" };
+	const ask = { kind: "pi.things.request", data: reference };
+	const reply = {
+		kind: "pi.things.reply",
+		data: { ...reference, status: "resolved", answer: { text: "<em>Tuesday</em>" } },
+	};
+	const content = 'Question status update (JSON): {"serverOnly": "never display"}';
+	const status = { kind: "pi.things.request-status", data: { request: reference.request, status: "resolved" } };
+	return { reference, ask, reply, content, status };
+}
+
+/** A message, a note, a purged request, and two gaps of system entries around another message before the live tail. */
+async function revealWindow(harness: Harness, ctx: Context) {
+	const root = await harness.root(ctx);
+	const [first, second] = await harness.commit(async (tx) => {
+		const first = await tx.appendEntry(AssistantEntry, MAIN, { model: [answer("The outgoing answer.", 1)] });
+		const second = await tx.appendEntry(AssistantEntry, MAIN, {
+			model: [answer("The destination note.", Date.now(), [{ id: "step-1", name: "read", arguments: {} }])],
+		});
+		return [first.id, second.id] as const;
+	}, ctx);
+	await root.submit(
+		{
+			type: "write",
+			entry: { kind: "pi.things.request", data: { request: "purged-request", toolCall: "earlier-call" } },
+		},
+		ctx,
+	);
+	const ask = (await root.entries({ order: "descending" }, 1, undefined, ctx)).items[0]!.id;
+	return harness.commit(async (tx) => {
+		const blank = async (timestamp: number) =>
+			(await tx.appendEntry(SystemEntry, MAIN, { model: [{ role: "system", content: "", timestamp }] })).id;
+		await blank(3);
+		const invisible = await blank(4);
+		for (let i = 5; i < 250; i++) await blank(i);
+		const middle = await tx.appendEntry(AssistantEntry, MAIN, {
+			model: [answer("A committed message midway through the gap.", 250)],
+		});
+		for (let i = 251; i < 510; i++) await blank(i);
+		const tail = await tx.appendEntry(AssistantEntry, MAIN, { model: [answer("The live tail.", 1_000_000_000_000)] });
+		return { first, second, ask, invisible, middle: middle.id, tail: tail.id };
+	}, ctx);
 }

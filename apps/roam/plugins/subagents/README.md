@@ -32,8 +32,9 @@ send, answer and list:
 - `spawn({ name, task, context?, model?, location?, tools?, wait? | once?, schema? })`: starts a subagent working on
   `task` at once. `context: "fresh"` (default) starts with the task alone, `"fork"` from your conversation as it was
   before this turn. `model` and `location` (`{ folder, machine? }`) left out: yours (the model as it is now). `tools`:
-  an allowlist of direct tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none but code
-  mode with send, answer and list.
+  an allowlist of direct tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none at all,
+  not even code mode: it can only answer, for a subagent that reads text from strangers (`["codemode"]`: send, answer
+  and list alone). Any other list comes with code mode and send, answer and list.
   Answers its name and exactly the tools it got.
 - `send({ to, message, wait? })`: a message to a subagent, or `to: "main"`; it reaches the receiver at its next step,
   also mid-turn. The main agent's send restores an archived subagent.
@@ -74,8 +75,9 @@ effect, the agents don't get these three tools, and a call of one is refused.
 - **The bar**, right above the session's composer while it has subagents not archived: "Subagents · 3 running" (or
   their count, "· 1 failed", or one subagent's name). A press opens the list.
 - **The list**: the subagents grouped Failed, Running and Done, each with its name, its model where it differs from
-  the main one's, its time or how long it runs, and a failed one's reason; Archive on each (Archive all for Done), a
-  name filter past eight, and the archived ones in a fold at the end, each with Restore. A press opens its tab.
+  the main one's, its time or how long it runs, and why a failed one failed (the words that came with it, "Rate
+  limited", else its reason in words, never a code); Archive on each (Archive all for Done), a name filter past eight,
+  and the archived ones in a fold at the end, each with Restore. A press opens its tab.
 - **A subagent's tab**, beside the conversation: its transcript over its own composer ("Message reviewer…") with its
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
   says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,
@@ -100,7 +102,8 @@ switches it, nor `manage`, which keeps the value it had; no place hides or overr
 - A spawn's model must be one the session's model providers offer; a subagent never runs on another model than the
   one asked for.
 - Namespaces are granted whole: a single tool inside a namespace can't be named. Code mode with send, answer and list
-  (and a one-shot's `reply`) is always kept; the namespace itself is never given.
+  comes with any tool given, and a one-shot's `reply` always; the namespace itself is never given. An allowlist that is
+  empty, or names nothing on offer, gives no tools.
 - Archiving stops a subagent's work as a person's Stop does and withdraws what stays queued. The main conversation's
   Stop never reaches a subagent. A person's Stop of a subagent is reported to each sender once: "The user stopped this
   subagent."

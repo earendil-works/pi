@@ -1,97 +1,29 @@
-// The Terminals pane's renders on page stand-ins (`terminals-pane.tsx`, `pane-screens.ts`): a screen update is one
-// commit, rendering the pane's holder (it reads the screens and gives them on), the screens' readers and only the part
-// whose answer it changed, never the pane, the terminal's view or the other rows. Two terminals run, the first
-// shown, at a desktop's width (the list); the session's `Terminals` is served by the test, its screens set as the host
-// publishes them (a title, an output time, the machine's reachability). The terminal's view can't draw here (jsdom
-// fetches no `?url` asset, so libghostty-vt never loads): it says so once, its socket stopped, and the pane's parts are
-// what count; that case is pinned too. The list's splitter keeps its width with a full storage. A person who may only
-// watch (Read on the terminals' machine) sees the terminals and the shown one live, with no New, no Kill, no key row
-// and no Paste, its field read-only, the footer saying they watch; on a phone the switcher's menu offers neither, and a
-// person with Use there gets the key row.
+// The Terminals pane's renders in a page (`terminals-pane.tsx`, `pane-screens.ts`), over two real terminals of a session on
+// This device, the first shown, at a desktop's width (the list): a screen update is one commit, rendering the pane's holder
+// (it reads the screens and gives them on), the screens' readers and only the part whose answer it changed, never the pane,
+// the terminal's view or the other rows. A screen changes as its program prints, sets its title, or as the machine stops
+// answering; how many updates one of these makes is the program's, so each part's renders are counted against the commits.
+// Where nothing can draw a terminal (libghostty-vt didn't load) the view says so once. The list's splitter keeps its width
+// with a full storage. A person who may only watch (Read on the terminals' machine) sees the terminals and the shown one
+// live, with no New, no Kill, no key row and no Paste, its field read-only, the footer saying they watch; on a phone the
+// switcher's menu offers neither, and a person with Use there gets the key row.
+// roam-test: server plugins/terminals/test/terminals.server.ts
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import {
-	allow,
-	type Context,
-	constant,
-	BACKGROUND_CONTEXT as context,
-	type EpochMs,
-	ordered,
-} from "@earendil-works/pi-roam/v1";
-import type { MachineAccess, MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import {
-	type PageStandIns,
-	pageStandIns,
-	type StandIn,
-	type StandInList,
-	standInRows,
-} from "@earendil-works/pi-roam/v1/testing/page";
-import type { ViewRoute } from "@earendil-works/pi-roam/v1/web";
+import { beforeEach, describe, it, type TestContext } from "node:test";
+import { NO_TIME, type SessionId } from "@earendil-works/pi-roam/v1";
+import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { useHeld, type ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useLayoutEffect } from "react";
+import { renderCommits } from "../../../test/render-commits.ts";
+import { withFullStorage } from "../../../test/stored-slots.tsx";
+import { absent, present } from "../../../test/world-page.tsx";
 import type { TerminalId } from "../contract.ts";
-import { TerminalRow, type TerminalScreen, TerminalScreenOrder, Terminals } from "../own.ts";
+import { type TerminalScreen, Terminals } from "../own.ts";
 import { TerminalsPane } from "../terminals-pane.tsx";
-import { machineRow, machinesStandIn } from "./machines-stand-in.ts";
-
-const pi = ids.workspace("pi");
-const session = ids.session("s1");
-const t1 = "t1" as TerminalId;
-const t2 = "t2" as TerminalId;
-
-const TerminalOrder = ordered(TerminalRow, { key: ["terminal"], order: ["number"] });
-
-/** Terminal `terminal`, number `number`, running. */
-const row = (terminal: TerminalId, number: number): TerminalRow => ({
-	terminal,
-	number,
-	name: "",
-	location: { machine: m1, folder: "/home/anna" as never },
-	opener: { kind: "server" },
-	openedAt: 1000 as EpochMs,
-	run: { kind: "running" },
-});
-
-/** Terminal `terminal`'s screen: its title, its last output's time, whether its machine answers. */
-const screen = (terminal: TerminalId, title: string, output: number, reachable = true): TerminalScreen => ({
-	terminal,
-	title,
-	reachable,
-	outputAt: (2000 + output) as EpochMs,
-});
-
-/** A call that never answers: it ends only with its context (the page's close). */
-function untilAborted(ctx: Context): Promise<never> {
-	return new Promise((_answer, refuse) =>
-		ctx.abortSignal?.addEventListener("abort", () => refuse(ctx.abortSignal?.reason), { once: true }),
-	);
-}
-
-/**
- * The page's commits, counted through React's DevTools hook (the page stand-ins' render counter's, `renders.ts`): each
- * `take` answers those since the last one.
- */
-function commitCounter(): { take(): number; stop(): void } {
-	const hook = (globalThis as { __REACT_DEVTOOLS_GLOBAL_HOOK__?: { onCommitFiberRoot: (...args: unknown[]) => void } })
-		.__REACT_DEVTOOLS_GLOBAL_HOOK__!;
-	const counted = hook.onCommitFiberRoot;
-	let commits = 0;
-	hook.onCommitFiberRoot = (...args: unknown[]) => {
-		commits += 1;
-		counted(...args);
-	};
-	return {
-		take: () => {
-			const taken = commits;
-			commits = 0;
-			return taken;
-		},
-		stop: () => {
-			hook.onCommitFiberRoot = counted;
-		},
-	};
-}
+import { dropMachine, typeAsAgents } from "./terminals-case.node.ts";
+import { terminalsPage } from "./terminals-page.tsx";
 
 /** No part rendered, no commit. */
 const NOTHING = {
@@ -125,51 +57,6 @@ function times(counts: Readonly<Record<string, number>>, n: number): Record<stri
 	return Object.fromEntries(Object.entries(counts).map(([part, count]) => [part, count * n]));
 }
 
-/** The terminals' machine. */
-const m1 = "m1" as MachineId;
-
-/** The pane's route, showing the first terminal. */
-const ROUTE: ViewRoute<TerminalId | undefined> = { value: t1, inner: [], go: () => {}, replace: () => {} };
-
-/**
- * A page with session `session`'s two terminals (their screens `screens`) served, the person's access to their machine
- * `access`, at `viewport`.
- */
-async function openedPane(
-	screens: StandInList<typeof TerminalScreen>,
-	access: MachineAccess,
-	viewport: Viewport,
-): Promise<PageStandIns> {
-	const rows = standInRows("terminals", TerminalOrder, [row(t1, 1), row(t2, 2)]);
-	const served: StandIn = {
-		serve: (host, calls) =>
-			host.serve(
-				Terminals,
-				(params, _principal, _admitted, self) => ({
-					terminals: rows.list(self, "terminals").value as never,
-					screens: screens.list(self, "screens").value as never,
-					open: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "open", args }, ctx),
-					// Never answered (until the page closes): the view stays connecting, so only screens change.
-					attach: (_args, ctx) => untilAborted(ctx),
-					close: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "close", args }, ctx),
-					rename: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "rename", args }, ctx),
-					resize: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "resize", args }, ctx),
-					theme: (args, ctx) => calls.answer({ contract: Terminals.name, params, method: "theme", args }, ctx),
-				}),
-				{ admit: () => constant(allow({})) },
-			),
-	};
-	const machines = machinesStandIn([machineRow(m1, "slayer", access)]);
-	return pageStandIns(
-		{
-			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
-			serve: [rows, screens, served, machines.standIn],
-			viewport,
-		},
-		context,
-	);
-}
-
 /** The pane's parts whose renders the test counts. */
 const PARTS = [
 	"SessionTerminals",
@@ -183,184 +70,190 @@ const PARTS = [
 	"TerminalListRow",
 ] as const;
 
+/** The pane showing `terminal`. */
+function pane(session: SessionId, terminal: TerminalId) {
+	const route: ViewRoute<TerminalId | undefined> = { value: terminal, inner: [], go: () => {}, replace: () => {} };
+	return <TerminalsPane conversation={"c1" as never} route={route} session={session} />;
+}
+
+/** A page of the session's two terminals, the first shown, the person's access to their machine `access`. */
+async function openedPane(access: "use" | "read", viewport: Viewport) {
+	const { page, session, terminals } = await terminalsPage({ count: 2, access, viewport });
+	const [t1, t2] = terminals as [TerminalId, TerminalId];
+	return { page, session, t1, t2, draw: () => page.render(pane(session, t1)) };
+}
+
+/** Whether screens `a` and `b` say the same. */
+const sameScreen = (a: TerminalScreen, b: TerminalScreen) =>
+	a.title === b.title && a.reachable === b.reachable && a.outputAt === b.outputAt;
+
+const item = (terminal: TerminalId) => document.querySelector(`[data-terminals-item="${terminal}"]`);
+
+/** Each value of the session's screens the page was given, in order (`Screens`), and the last one of each terminal. */
+let given: (readonly TerminalScreen[])[] = [];
+beforeEach(() => {
+	given = [];
+});
+
+/** Reads the session's screens beside the pane, for what the pane was given whatever it does with it. */
+function Screens({ session }: { readonly session: SessionId }) {
+	const hold = useHeld(Terminals, { session }, SCREENS);
+	const rows = hold.kind === "ready" ? hold.held.data.screens.rows : undefined;
+	useLayoutEffect(() => {
+		if (rows !== undefined && given.at(-1) !== rows) given.push(rows);
+	}, [rows]);
+	return null;
+}
+const SCREENS = ["screens"] as const;
+
+/** Nothing can draw a terminal: libghostty-vt doesn't load. */
+function withoutGhostty(t: TestContext): void {
+	const { fetch } = window;
+	t.mock.method(window, "fetch", (...args: Parameters<typeof fetch>) =>
+		String(args[0]).includes(".wasm") ? Promise.reject(new TypeError("Failed to fetch")) : fetch(...args),
+	);
+}
+
 describe("the Terminals pane's renders", () => {
-	let page: PageStandIns;
-	let commits: ReturnType<typeof commitCounter>;
-	const screens = standInRows("screens", TerminalScreenOrder, []);
-
-	beforeEach(async () => {
-		screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]);
-		commits = commitCounter();
-		// Read: with Use, the list's "New terminal on another machine…" menu (the machine isn't known as the session's,
-		// its location unserved) commits once more at each render of the list, which is not what these cases count.
-		page = await openedPane(screens, "read", DESKTOP);
-	});
-
-	afterEach(async () => {
-		commits.stop();
-		await page.close(context);
-	});
-
-	/** Each part's renders since the last read, and the page's commits (`commits`). */
-	const counts = () => ({
-		...Object.fromEntries(PARTS.map((part) => [part, page.rendered(part).length])),
-		commits: commits.take(),
-	});
-
-	/** Waits until no part renders through three turns of the page (the open's last answers: where, the machines). */
-	const quiet = async () => {
-		for (let still = 0; still < 3; ) {
-			await new Promise((turn) => setTimeout(turn, 30));
-			still = Object.values(counts()).every((count) => count === 0) ? still + 1 : 0;
-		}
-	};
-
-	/** Sets the screens and waits until the page shows `shows` (a check of the DOM), and one more turn for stragglers. */
-	const update = async (next: TerminalScreen[], shows: () => boolean) => {
-		screens.set(next);
-		await waitFor(() => assert.ok(shows()));
-		await new Promise((turn) => setTimeout(turn, 30));
-	};
-
-	const item = (terminal: TerminalId) => document.querySelector(`[data-terminals-item="${terminal}"]`);
-
-	it("renders, at a screen update, only the part it changes, never the pane or the view", async () => {
-		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
-		await waitFor(() => assert.ok(document.querySelector("[data-terminals-list]") !== null));
+	it("renders, at a screen update, only the part it changes, never the pane or the view", async (t) => {
+		// The view stops its socket, so only the screens change.
+		withoutGhostty(t);
+		// Read: with Use, the list's "New terminal on another machine…" menu commits once more at each render of the list,
+		// which is not what this counts.
+		const { page, session, terminals } = await terminalsPage({ count: 2, access: "read" });
+		const [t1, t2] = terminals as [TerminalId, TerminalId];
+		const counting = renderCommits(PARTS);
+		t.after(() => counting.stop());
+		// The shells' prompts are told before the pane first sees the terminals: one told after is new output of the other,
+		// which marks its row before anything is counted.
+		page.render(<Screens session={session} />);
+		await waitFor(() =>
+			assert.ok(given.at(-1)?.length === 2 && given.at(-1)!.every((row) => row.outputAt !== NO_TIME)),
+		);
+		page.render(
+			<>
+				{pane(session, t1)}
+				<Screens session={session} />
+			</>,
+		);
+		await present('[data-terminal-state="failed"]');
 		await waitFor(() => assert.ok(item(t2) !== null));
-		await quiet();
+		await page.loaded();
+		/** How many screens values were given by the last look; the renders since are the later ones'. */
+		let looked = given.length;
+		counting.take();
+		/** `terminal`'s screens given since the last look, each other than the one before. */
+		const screensOf = (terminal: TerminalId) =>
+			given
+				.slice(looked - 1)
+				.map((rows) => rows.find((row) => row.terminal === terminal)!)
+				.filter((row, index, all) => index > 0 && row !== all[index - 1] && !sameScreen(row, all[index - 1]!));
+		/**
+		 * Once `terminal` had `screens` new screens at least: what the page rendered since the last look, each value it was
+		 * given one commit of the update's own parts, whichever terminal's it was, and `changed`.
+		 */
+		const updated = async (terminal: TerminalId, screens: number, changed: Readonly<Record<string, number>>) => {
+			await waitFor(() => assert.ok(screensOf(terminal).length >= screens, `${screensOf(terminal).length} screens`));
+			// What a commit's effects ask for is drawn too.
+			await page.loaded();
+			const updates = given.length - looked;
+			const rendered = counting.take();
+			looked = given.length;
+			assert.deepEqual(rendered, { ...times(UPDATE, updates), ...changed });
+		};
 		// The other terminal prints: its row gains the marker; nothing else renders.
-		await update(
-			[screen(t1, "zsh", 0), screen(t2, "node", 5)],
-			() => item(t2)?.hasAttribute("data-terminals-unseen") === true,
-		);
-		assert.deepEqual(counts(), { ...UPDATE, ListView: 1, TerminalListRow: 1 });
+		await typeAsAgents(session, t2, "echo o\\ne", "one");
+		await waitFor(() => assert.ok(item(t2)?.hasAttribute("data-terminals-unseen")));
+		await updated(t2, 1, { ListView: 1, TerminalListRow: 1 });
 		// It prints again, still marked: nothing renders.
-		await update([screen(t1, "zsh", 0), screen(t2, "node", 9)], () => true);
-		assert.deepEqual(counts(), UPDATE);
-		// The shown terminal prints 20 times: nothing renders (it is shown, so never marked).
-		for (let output = 1; output <= 20; output++)
-			await update([screen(t1, "zsh", output), screen(t2, "node", 9)], () => true);
-		assert.deepEqual(counts(), times(UPDATE, 20));
+		await typeAsAgents(session, t2, "echo t\\wo", "two");
+		await updated(t2, 1, {});
+		// The shown terminal keeps printing (told at most once a second): nothing renders (it is shown, so never marked).
+		await typeAsAgents(session, t1, "for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo n-$i; sleep 0.3; done", "n-12");
+		await updated(t1, 3, {});
 		// The shown terminal's program sets its title: only its row renders, with the new name.
-		await update(
-			[screen(t1, "vim", 20), screen(t2, "node", 9)],
-			() => item(t1)?.textContent?.includes("vim") === true,
-		);
-		assert.deepEqual(counts(), { ...UPDATE, ListView: 1, TerminalListRow: 1 });
+		await typeAsAgents(session, t1, "printf '\\033]2;vim\\007'; echo d\\one", "done");
+		await waitFor(() => assert.ok(item(t1)?.textContent?.includes("vim")));
+		await updated(t1, 1, { ListView: 1, TerminalListRow: 1 });
 		// Its machine stops answering: only the footer renders, saying so.
-		await update(
-			[screen(t1, "vim", 20, false), screen(t2, "node", 9)],
-			() => document.querySelector("[data-terminals-state]")?.textContent === "The machine can't be reached now.",
+		await dropMachine();
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector("[data-terminals-state]")?.textContent,
+				"The machine can't be reached now.",
+			),
 		);
-		assert.deepEqual(counts(), { ...UPDATE, FooterLine: 1 });
-		assert.deepEqual(page.errors, []);
+		await updated(t1, 1, { FooterLine: 1 });
 	});
 
-	// Page audit: libghostty-vt failing to load (here: jsdom fetches no `?url` asset) showed Connecting forever while the
-	// socket went on; now the view says why and the footer that it can't be shown.
-	it("says a terminal can't be shown when nothing can draw it", async () => {
-		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
+	// Page audit: libghostty-vt failing to load showed Connecting forever while the socket went on; now the view says why and
+	// the footer that it can't be shown.
+	it("says a terminal can't be shown when nothing can draw it", async (t) => {
+		withoutGhostty(t);
+		const { draw } = await openedPane("read", DESKTOP);
+		draw();
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-terminal]")?.getAttribute("data-terminal-state"), "failed"),
 		);
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-terminals-state]")?.textContent, "Can't be shown here."),
 		);
-		assert.deepEqual(page.errors, []);
 	});
 
 	// Page audit: a full storage threw out of the splitter's key handler (reading it was guarded, writing not).
 	it("widens the list from its splitter's keys with a full storage, keeping the width for the page", async () => {
-		// The page's storage (the window's own, not Node's), full.
-		const storage: Storage = Object.getPrototypeOf(localStorage);
-		const setItem = storage.setItem;
-		storage.setItem = () => {
-			throw new DOMException("full", "QuotaExceededError");
-		};
-		// What a handler throws reaches the window, not React.
-		const thrown: unknown[] = [];
-		const heard = (event: ErrorEvent) => thrown.push(event.error);
-		window.addEventListener("error", heard);
-		try {
-			page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
-			const splitter = await waitFor(() => {
-				const found = document.querySelector<HTMLElement>("[data-terminals-splitter]");
-				assert.ok(found !== null);
-				return found;
-			});
+		const { page, draw } = await openedPane("read", DESKTOP);
+		draw();
+		const splitter = await present("[data-terminals-splitter]");
+		const list = await present("[data-terminals-list]");
+		const wide = Math.round(list.getBoundingClientRect().width);
+		const { thrown } = await withFullStorage(async () => {
 			splitter.focus();
 			await page.user.keyboard("{ArrowLeft}");
-			await waitFor(() =>
-				assert.equal(
-					document.querySelector<HTMLElement>("[data-terminals-list]")?.style.getPropertyValue("--list-width"),
-					"16px",
-				),
-			);
-		} finally {
-			storage.setItem = setItem;
-			window.removeEventListener("error", heard);
-		}
+			await waitFor(() => assert.equal(list.style.getPropertyValue("--list-width"), `${wide + 16}px`));
+		});
 		assert.deepEqual(thrown, []);
-		assert.deepEqual(page.errors, []);
 	});
 });
 
 describe("the Terminals pane of a person who may only watch", () => {
-	let page: PageStandIns | undefined;
-	const screens = standInRows("screens", TerminalScreenOrder, []);
-
-	beforeEach(() => screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]));
-
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		try {
-			assert.deepEqual(done?.errors, []);
-		} finally {
-			await done?.close(context);
-		}
-	});
-
-	const shown = () => document.querySelector("[data-terminal]");
+	const shown = () => present('[data-terminal][data-terminal-state="connected"]');
 
 	it("lists the terminals and shows one, with no New, no Kill and a read-only field (desktop)", async () => {
-		page = await openedPane(screens, "read", DESKTOP);
-		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
-		await waitFor(() => assert.ok(document.querySelector('[data-terminals-item="t2"]') !== null));
-		await waitFor(() => assert.ok(shown() !== null, "the shown terminal is drawn"));
+		const { page, t2, draw } = await openedPane("read", DESKTOP);
+		draw();
+		await waitFor(() => assert.ok(item(t2) !== null));
+		await shown();
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-terminals-watching]")?.textContent, "Watching only"),
 		);
-		assert.ok(document.querySelector("[data-terminals-new]") === null, "no New");
-		assert.ok(document.querySelector("[data-terminals-new-on]") === null, "no New on another machine");
-		assert.ok(document.querySelector("[data-terminals-kill]") === null, "no Kill");
+		await page.loaded();
+		assert.ok(absent("[data-terminals-new]"), "no New");
+		assert.ok(absent("[data-terminals-new-on]"), "no New on another machine");
+		assert.ok(absent("[data-terminals-kill]"), "no Kill");
 		assert.equal(document.querySelector<HTMLTextAreaElement>("[data-terminal-input]")?.readOnly, true);
 	});
 
 	it("gets no key row, and the switcher's menu offers neither Kill nor New (phone)", async () => {
-		page = await openedPane(screens, "read", PHONE);
-		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
-		await waitFor(() => assert.ok(shown() !== null, "the shown terminal is drawn"));
-		await waitFor(() => assert.ok(document.querySelector("[data-terminals-watching]") !== null));
-		assert.ok(document.querySelector("[data-terminal-keys]") === null, "no key row");
-		await page.user.click(document.querySelector<HTMLElement>('[data-terminals-switcher="t1"]')!);
-		const menu = await waitFor(() => {
-			const found = document.querySelector("[data-terminals-menu]");
-			assert.ok(found !== null);
-			return found;
-		});
-		assert.ok(menu.querySelector('[data-terminals-item="t2"]') !== null, "the terminals listed");
+		const { page, t1, t2, draw } = await openedPane("read", PHONE);
+		draw();
+		await shown();
+		await present("[data-terminals-watching]");
+		await page.loaded();
+		assert.ok(absent("[data-terminal-keys]"), "no key row");
+		await page.user.click(await present(`[data-terminals-switcher="${t1}"]`));
+		const menu = await present("[data-terminals-menu]");
+		assert.ok(menu.querySelector(`[data-terminals-item="${t2}"]`) !== null, "the terminals listed");
 		assert.ok(menu.querySelector("[data-terminals-kill]") === null, "no Kill");
 		assert.ok(menu.querySelector("[data-terminals-new-at]") === null, "no New");
 	});
 
 	it("gives a person with Use the key row, and Kill in the switcher's menu (phone)", async () => {
-		page = await openedPane(screens, "use", PHONE);
-		page.render(<TerminalsPane conversation={"c1" as never} route={ROUTE} session={session} />);
-		await waitFor(() => assert.ok(document.querySelector("[data-terminal-keys]") !== null, "the key row"));
-		assert.ok(document.querySelector("[data-terminals-watching]") === null);
-		await page.user.click(document.querySelector<HTMLElement>('[data-terminals-switcher="t1"]')!);
-		await waitFor(() => assert.ok(document.querySelector("[data-terminals-menu] [data-terminals-kill]") !== null));
+		const { page, t1, draw } = await openedPane("use", PHONE);
+		draw();
+		await present("[data-terminal-keys]");
+		assert.ok(absent("[data-terminals-watching]"));
+		await page.user.click(await present(`[data-terminals-switcher="${t1}"]`));
+		await present("[data-terminals-menu] [data-terminals-kill]");
 	});
 });

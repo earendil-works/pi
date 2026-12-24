@@ -1,5 +1,5 @@
 //! The agent as a Radius relay host: one outbound WebSocket (`pi-server.host.v5`) on which the relay announces every
-//! connection to this machine as a channel, as p2's brain (`apps/p2/plugins/radius/brain.ts`) handles them.
+//! connection to this machine as a channel.
 //!
 //! - Env channels (`ws`, the owner, no forward) get their own channel socket and run a pi-env session
 //!   (channel.rs).

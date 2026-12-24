@@ -17,8 +17,8 @@
 // the closed sheets; callbacks closing the next sheet five deep each see the operation before; each callback on its
 // own; an operation that threw leaves later callbacks coming; the person's Back during a stack's close leaves nothing
 // shown and nothing moving later, a reload in it goes to the base; a navigation asked during a stack's close goes after
-// it, from the base entry, and one over a first sheet still waiting ends it. In a browser, on the base probe
-// (`test/plugins/base-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
+// it, from the base entry, and one over a first sheet still waiting ends it. In a browser, on the navigation probe
+// (`test/plugins/navigation-probe/`), at the phone's and the desktop's width: `useSheet` with `SheetFrame` (a modal wide, a
 // full-screen drawer narrow), two components with one id, an inner close, Back closing the stack, Forward, the close
 // button, Escape, a reload on a stack's entry and a navigation from a sheet on the real history; an address replaced in
 // place while a sheet is open keeps the stack's entry, so a reload still returns to its base. Inside a stack's close (a
@@ -51,11 +51,11 @@ import {
 	PHONE,
 	SHOTS,
 } from "@earendil-works/pi-roam/v1/testing";
-import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { historyOf } from "../src/api/v1/web/page-history.ts";
 import { startHistoryOf } from "../src/api/v1/web/route.ts";
 import { SHEET_STATE, SheetCoordinator, sheetsOf } from "../src/api/v1/web/sheet.ts";
 import { HOLD_TRAVERSALS, TRACK_TRAVERSALS, TRAVERSALS_SETTLED, WITHHOLD_TRAVERSALS } from "./held-traversals.ts";
+import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected, eventually } from "./until.ts";
 
 /** A recorded window on `urls` (the last current) with its coordinator. */
@@ -632,7 +632,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 		it(`open and close through the history (${form})`, async () => {
 			const page = await openPage(
 				{
-					plugins: ["test/plugins/base-probe"],
+					plugins: ["test/plugins/navigation-probe"],
 					leaveOut: ["chrome"],
 					as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 					viewport,
@@ -729,7 +729,7 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 	it("an address replaced in place while a sheet is open keeps the sheet's entry: a reload returns to its base", async () => {
 		const page = await openPage(
 			{
-				plugins: ["test/plugins/base-probe"],
+				plugins: ["test/plugins/navigation-probe"],
 				leaveOut: ["chrome"],
 				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: DESKTOP,
@@ -777,7 +777,7 @@ describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () 
 		it(`closes, renews and refuses a late open (Back told ${told === "both" ? "both ways" : "by popstate alone"})`, async () => {
 			const page = await openPage(
 				{
-					plugins: ["test/plugins/base-probe"],
+					plugins: ["test/plugins/navigation-probe"],
 					leaveOut: ["chrome"],
 					as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 					viewport: PHONE,
@@ -828,11 +828,11 @@ describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () 
 });
 
 describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP }, () => {
-	/** The base probe's sheets page at the phone's width, settled. */
+	/** The navigation probe's sheets page at the phone's width, settled. */
 	const probe = async (fn: (page: OpenedPage) => Promise<void>) => {
 		const page = await openPage(
 			{
-				plugins: ["test/plugins/base-probe"],
+				plugins: ["test/plugins/navigation-probe"],
 				leaveOut: ["chrome"],
 				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: PHONE,
@@ -1050,7 +1050,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 	});
 });
 
-/** The base probe's sheets page, and a later visit to it with its own address. */
+/** The navigation probe's sheets page, and a later visit to it with its own address. */
 const SHEETS_PAGE = "/w/pi?probe=sheets";
 const VISITED = `${SHEETS_PAGE}&visited=B`;
 
@@ -1059,11 +1059,11 @@ const PROBE_READY = `document.querySelector("[data-open]") !== null`;
 
 // Astra, ERNDL-1271 follow-up round 5: the person's own moves around an open sheet, on the real history, no veto.
 describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, () => {
-	/** The base probe's sheets page (`SHEETS_PAGE`) at the phone's width, its history yet to come. */
+	/** The navigation probe's sheets page (`SHEETS_PAGE`) at the phone's width, its history yet to come. */
 	const onProbe = async (fn: (page: OpenedPage) => Promise<void>) => {
 		const page = await openPage(
 			{
-				plugins: ["test/plugins/base-probe"],
+				plugins: ["test/plugins/navigation-probe"],
 				leaveOut: ["chrome"],
 				as: { kind: "person", person: ids.person("anna"), name: "Anna" },
 				viewport: PHONE,

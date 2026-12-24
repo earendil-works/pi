@@ -1,8 +1,8 @@
 // A session row's status mark (`session-mark.tsx`, `SessionMark`; target §20) in a browser on the real store, at the
 // phone's and the desktop's widths, light and dark, in a Selection's rows and a level's children: each status drawn
 // (failed before working, working before unread, unread, idle as an empty slot) and named, the failure's reason as its
-// tooltip under a real pointer, each look's screenshot. Its rules on page stand-ins, in milliseconds (the names, nothing
-// interactive, a read mark turning unread to idle live, the registry read once a list): `session-mark.stand-ins.test.tsx`.
+// tooltip under a real pointer, each look's screenshot. Its rules in a component test (the names, nothing
+// interactive, a read mark turning unread to idle live, the registry read once a list): `session-mark.component.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -89,7 +89,7 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 				});
 				const expected = [
-					[failed, { status: "failed", name: "Failed: model_error", hidden: false }],
+					[failed, { status: "failed", name: "Failed: The model's answer failed", hidden: false }],
 					[failedUnread, { status: "failed", name: "Failed", hidden: false }],
 					[unread, { status: "unread", name: "Unread", hidden: false }],
 					[working, { status: "working", name: "Working", hidden: false }],
@@ -106,7 +106,7 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 					await w.page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
 					await w.shows("[data-session-mark-reason]");
-					assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "model_error");
+					assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "The model's answer failed");
 				}
 				await w.page.browser.screenshot(join(SHOTS, `session-mark-${look.replace(", ", "-")}.png`));
 			} finally {

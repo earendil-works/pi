@@ -2,6 +2,7 @@
 // and plain code until its block settles; and
 // the page's two faces of Shiki going on after the other loaded a language that rebuilt a grammar they kept states of;
 // and the compiled patterns the page keeps, at most their bound.
+// roam-test: service worker (serving and retrying the page's chunks)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

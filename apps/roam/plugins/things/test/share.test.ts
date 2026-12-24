@@ -1,6 +1,6 @@
 // Share as rows (`share-rows.tsx`, `share-why.tsx`, `add-people.tsx`, `private-switch.tsx`; target §11, §14, §18) in a
-// browser on the real store with the `ShareList` the World serves, at a phone's width (the desktop's on page stand-ins,
-// `share.stand-ins.test.tsx`), its sheets fitting the viewport: the Why line of a party's sheet for each kind of
+// browser on the real store with the `ShareList` the World serves, at a phone's width (the desktop's in a component test,
+// `share.component.test.tsx`), its sheets fitting the viewport: the Why line of a party's sheet for each kind of
 // setter; Add people (a person, a group, a session's agents, the role picked); a role on one thing; Private's question
 // naming who stops coming in, then the switch written; a refusal in words; a reader without Share reads every party's
 // role and why with no control. Every list is the live one: each step waits for the page to show what the store then
@@ -16,7 +16,7 @@ import { BROWSER_SKIP, ids, owner as machineOwner, PHONE, Place, pageWorld } fro
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { choose, fits, holder, openParty, person, pick, reads, rowOf, rows, sheetOf, why } from "./share-page.ts";
 
-// The desktop's runs: `share.stand-ins.test.tsx`.
+// The desktop's runs: `share.component.test.tsx`.
 for (const [form, viewport] of [["phone", PHONE]] as const) {
 	describe(`Share (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("says why: who set the deciding row, the system, a plugin, an invite link and its maker", async () => {

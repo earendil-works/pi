@@ -36,7 +36,7 @@ const notes = defineMessages("example.notes", {
 	},
 });
 
-// 2. A page: the kit's Translations registry, the notes plugin's web facet contributing its own catalogs, and a
+// 2. A page: Chord's Translations registry, the notes plugin's web facet contributing its own catalogs, and a
 //    translation pack overriding part of German, one of its messages broken.
 const page = createHost({ onError: console.error });
 await page.load(

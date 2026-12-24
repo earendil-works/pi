@@ -28,6 +28,7 @@ import {
 import type { Paged } from "../src/api/v1/testing/frames.ts";
 import { HELD_LINGER_CAP } from "../src/api/v1/web/held-store.ts";
 
+export { IDLE, PAINTED, PAINTED_AND_IDLE } from "../src/api/v1/testing/browser.ts";
 export {
 	gatedFrames,
 	gateFrames,
@@ -40,9 +41,6 @@ export {
 	sentFrames,
 	sentHolds,
 } from "../src/api/v1/testing/frames.ts";
-
-/** Resolves once the page has painted its next frame. */
-export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
 
 /** The things layer's components probe (`test/plugins/things-probe`): a page root drawing one component by `probe`. */
 export const THINGS_PROBE = "test/plugins/things-probe";

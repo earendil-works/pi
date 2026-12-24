@@ -23,7 +23,7 @@ function MarksProbe() {
 }
 
 /** The Selection's rows under `w`. */
-function Sessions({ w }: { readonly w: WorkspaceId }) {
+export function Sessions({ w }: { readonly w: WorkspaceId }) {
 	const rows = useSelection(AllSessions, { workspace: w });
 	if (rows.kind !== "ready") return <p data-state={rows.kind} />;
 	return (
@@ -41,7 +41,7 @@ function Sessions({ w }: { readonly w: WorkspaceId }) {
 const CHILDREN = ["children"] as const;
 
 /** `w`'s present children. */
-function Children({ w }: { readonly w: WorkspaceId }) {
+export function Children({ w }: { readonly w: WorkspaceId }) {
 	const held = useWorkspace(w, CHILDREN);
 	if (held.kind !== "ready") return <p data-state="loading" />;
 	const { children } = held.held.data;

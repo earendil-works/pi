@@ -6,6 +6,7 @@
 import { Tooltip } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { SessionMarkProps } from "./contract.web.ts";
+import { useFailureWords } from "./failure-words.ts";
 import { messages } from "./messages.ts";
 import styles from "./session-mark.module.css";
 
@@ -15,6 +16,7 @@ const HINT_DELAY_MS = 300;
 /** The mark: see the file's head (the component behind `SessionMark`'s token). */
 export function SessionMarkView({ status, reason }: SessionMarkProps) {
 	const { t } = useMessages(messages);
+	const why = useFailureWords(reason === undefined ? undefined : { reason }) ?? reason;
 	switch (status) {
 		case "idle":
 			return <span aria-hidden className={styles.slot} data-session-mark={status} />;
@@ -37,7 +39,7 @@ export function SessionMarkView({ status, reason }: SessionMarkProps) {
 		case "failed": {
 			const mark = (
 				<span
-					aria-label={reason === undefined ? t("markFailed") : t("markFailedWhy", reason)}
+					aria-label={why === undefined ? t("markFailed") : t("markFailedWhy", why)}
 					className={styles.slot}
 					data-session-mark={status}
 					role="img"
@@ -45,14 +47,14 @@ export function SessionMarkView({ status, reason }: SessionMarkProps) {
 					<span className={`${styles.dot} ${styles.failed}`} />
 				</span>
 			);
-			return reason === undefined ? (
+			return why === undefined ? (
 				mark
 			) : (
 				<Tooltip.Root>
 					<Tooltip.Trigger delay={HINT_DELAY_MS} render={mark} />
 					<Tooltip.Portal>
 						<Tooltip.Positioner side="top">
-							<Tooltip.Popup data-session-mark-reason>{reason}</Tooltip.Popup>
+							<Tooltip.Popup data-session-mark-reason>{why}</Tooltip.Popup>
 						</Tooltip.Positioner>
 					</Tooltip.Portal>
 				</Tooltip.Root>

@@ -12,6 +12,7 @@
 // 401, and it forgets the token and loads again signed out; of two tabs, the old one's refused token is forgotten only
 // while it is the one kept, and it loads again with the token the other tab kept. Those cases are skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (reload after the server refused a sign-in)
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -86,7 +87,7 @@ async function page(
 			sendOnHost: () => () => {},
 		},
 		"../api/v1/shared/report-sink.ts": { setReportSink: () => {} },
-		// No Chord host here to hold OffPlugins; quiet-reports.test.tsx covers that subscription.
+		// No Chord host here to hold OffPlugins; quiet-reports.test.ts covers that subscription.
 		"./quiet-reports.ts": {
 			QuietReports: class {
 				started() {}

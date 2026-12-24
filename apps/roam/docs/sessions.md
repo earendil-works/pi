@@ -101,8 +101,8 @@ then deletes A's row and its conversation and settings rows. A failing step leav
 can retry `deleted` with the same session id. Retrying starts from the first step, so every step must be safe to run
 again. Archiving runs none of these steps. Plugins absent when cleanup runs do not get a later call for that removal.
 
-The search plugin uses `SessionRemoved` to purge a session's indexed text. The registry and its step type are in the
-sessions server contract; their public API status and names are pending Mario's decision.
+A plugin that keeps rows by a session contributes such a step (`SessionRemoved`, `/v1/server/sessions`;
+[plugins.md](plugins.md) §7, "Rows of a session or a person go with it"): search, agent-to-agent and version control do.
 
 ### Models and locations
 
@@ -280,11 +280,18 @@ last acknowledged bookmark. A failed conversation does not block the others. Eac
 keeping the worker busy; a second failure leaves the work pending until another transcript or settings change,
 reconnect, or worker start.
 
-The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen a compatible
-index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent removal
-uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the cleanup
-retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss can
-roll back an index cleanup that the things store recorded as done.
+FTS5's default tokenizer reads a run of Chinese characters as a single word. `splitCjk`
+(`plugins/search/message-query.ts`) indexes Han, kana and Hangul characters individually and searches each term
+as a phrase. Punctuation or whitespace between these characters gets its own token, so `压缩` matches `上下文压缩`
+but skips `解压，缩小`. Searching for `压 缩` asks for the two characters separately. The index stores the split text and
+removes the breaks from its excerpts; an index from before the split is upgraded in place when it opens
+(`splitStoredText` in `plugins/search/database.ts`), so sessions nobody opens again stay searchable.
+
+The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen or upgrade a
+compatible index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent
+removal uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the
+cleanup retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss
+can roll back an index cleanup that the things store recorded as done.
 
 Durable and the index also recover independently. If a worker opens a conversation and finds the index bookmark
 beyond Durable's recovered end, `SearchDatabase.trim` removes just the stale tail and fences old batches. This cannot
@@ -431,8 +438,8 @@ out), is written in letter by letter by Elanor's `TextReveal` (`written-in.tsx`)
 rendered and never renders, so a token still renders only the component showing its text. Each text's handle is kept
 by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
-handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, it appears
-immediately after the last letter.
+handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, text appears
+as it arrives and the foot appears without a fade once the answer is complete.
 The list holds no room at its end: a row that gets shorter brings the rows below it up. A running
 line's thought keeps its room while the run goes on (it only grows, within its own few lines:
 `rows/activity-row.tsx`, `onlyGrows`), so a shorter thought after a longer one moves nothing below; the room goes with

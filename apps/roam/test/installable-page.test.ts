@@ -6,6 +6,7 @@
 // with a trailing slash, its app named), with its colours, and says it is offline; a full storage never takes a
 // stylesheet's online answer away.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the install, offline start and stylesheet cache)
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";

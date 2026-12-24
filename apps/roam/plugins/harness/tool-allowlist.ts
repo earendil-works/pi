@@ -3,9 +3,10 @@
 // Namespaces are granted whole, their tools behind code mode: a member's own name grants nothing, and a direct tool comes
 // only by its own name. Code mode comes when named, when a namespace it serves is named, or with the subagent tools
 // below. `null` (no allowlist) grants every tool the main agent has but those kept to the main conversation.
-// The subagent tools a subagent uses (send, answer, list) are never counted: every subagent keeps them, with code mode
-// for its scripts, so it can always message the main agent and its siblings. Not their whole namespace: the kind's
-// own make, config and switch come only with it named. A tool kept to the main conversation (`scope: "main"`: the main
+// The subagent tools a subagent uses (send, answer, list) are never counted: one given any tool keeps them, with code
+// mode for its scripts, so it can message the main agent and its siblings. Not their whole namespace: the kind's own
+// make, config and switch come only with it named. An empty allowlist is no tools at all: such a subagent can only answer
+// (a one-shot through `reply`), so text from strangers it reads reaches nobody but through its answer. A tool kept to the main conversation (`scope: "main"`: the main
 // agent's spawn, update and stop, the agent to agent tools, a kind's own tools so scoped) is never granted, also with
 // no allowlist: in a subagent it would only be refused, and its namespace would show in `api()`.
 
@@ -15,7 +16,7 @@ import type { ToolsAllowlist } from "./contract.ts";
 import { mainOnlyTool } from "./installed-tool.ts";
 import { REPLY_TOOL } from "./reply.ts";
 
-/** The tools every subagent keeps, whatever its allowlist: the subagents plugin's subagent tools it may call. */
+/** The tools a subagent given any keeps, whatever its allowlist: the subagents plugin's subagent tools it may call. */
 const KEPT = new Set(["pi__subagents__tools__send", "pi__subagents__tools__answer", "pi__subagents__tools__list"]);
 
 /**
@@ -30,11 +31,12 @@ export function allowedTools(
 ): { readonly tools: NonNullable<Extension["tools"]>[number][]; readonly codemode: boolean } {
 	if (allowed === null) return everythingBut(installed);
 	const names = new Set(allowed);
+	const messages = allowed.length > 0;
 	const namespaces = namespacesOf(installed.installed());
 	const withCodemode =
 		names.has(CODEMODE_TOOL_NAME) ||
 		[...namespaces.values()].some((namespace) => names.has(namespace.name)) ||
-		installed.tools().some(({ tool }) => KEPT.has(tool.name));
+		(messages && installed.tools().some(({ tool }) => KEPT.has(tool.name)));
 	const kept: NonNullable<Extension["tools"]>[number][] = [];
 	const taken = new Set<string>();
 	for (const { extension, tool } of installed.tools()) {
@@ -43,7 +45,7 @@ export function allowedTools(
 		const namespace = namespaces.get(tool.name)?.name;
 		const given =
 			tool.name === REPLY_TOOL ||
-			KEPT.has(tool.name) ||
+			(messages && KEPT.has(tool.name)) ||
 			// An exact name grants only a tool the model calls (a namespace's member is granted by its namespace alone).
 			(names.has(tool.name) && direct(tool)) ||
 			// A namespace grants the tools behind code mode in it, never a direct tool its extension also gives (`handoff` beside

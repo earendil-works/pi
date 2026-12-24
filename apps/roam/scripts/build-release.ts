@@ -53,7 +53,7 @@ export async function buildRelease(dist: string = join(ROAM, "dist")): Promise<B
 	await mkdir(dist, { recursive: true });
 	const options = bundleOptions(dist);
 	// One build per process, no chunk shared between them: a chunk the worker shared with the server would bring it
-	// esbuild's JS API, `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
+	// esbuild's JS API, `ws` and HTTP (about 1.5 MiB per worker, and its start).
 	const bundle = async (name: string, entry: string) =>
 		(await build({ ...options, entryPoints: { [name]: join(ROAM, entry) } })).metafile;
 	const [main, worker, codemode, supervisor, minimum] = await Promise.all([
@@ -334,7 +334,7 @@ const EAGER_IMPORTS = ["http", "https", "node:http", "node:https"];
 /** The modules of the server's that a worker's or the supervisor's bundle must not hold anywhere. */
 const SERVER_INPUTS = [
 	/\/node_modules\/esbuild\//,
-	/\/chord\/src\/node\/(http\/http|http\/upgrades|workers\/workers|workers\/base|plugins\/build)\.ts$/,
+	/\/chord\/src\/node\/(http\/http|http\/upgrades|plugins\/build)\.ts$/,
 ];
 
 /** What their start must not hold (a chunk loaded lazily may: `ws` in a provider SDK's chunk). */
@@ -342,8 +342,8 @@ const EAGER_INPUTS = [/\/node_modules\/ws\//];
 
 /**
  * Fails when the build of `output` (`worker.js`, `codemode-worker.js`, `supervisor.js`) imports or holds the server's
- * code anywhere, the chunks it loads lazily included (esbuild's JS API, Chord's HTTP component, the server side of its
- * workers or its plugin builds), or loads at its start (the entry and the chunks it imports statically) Node's HTTP or
+ * code anywhere, the chunks it loads lazily included (esbuild's JS API, Chord's HTTP component or its
+ * plugin builds), or loads at its start (the entry and the chunks it imports statically) Node's HTTP or
  * `ws`: every session worker would load them for nothing. A chunk loaded lazily may hold them (a provider SDK's,
  * loaded on the first request to its provider).
  */

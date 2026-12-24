@@ -111,6 +111,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 		{
 			plugins: [TEST_MODEL_PROVIDER],
 			...(copy === undefined ? {} : { shipped: [copy], leaveOut: ["terminals"] }),
+			ownServer: "its terminals outlive the server, and the case closes them once it stopped",
 			viewport,
 			as: async (server, ctx) => {
 				const anna = await server.host.root(async (rctx) => {
@@ -288,8 +289,8 @@ export function screenShows(w: TerminalsWorld, text: string): Promise<void> {
  * Counts, from now on, the page's attach sockets that open (`window.attachOpened`): the global `WebSocket` wrapped,
  * which the terminal's socket client makes each attempt's socket with. A socket made before stays uncounted.
  */
-export function countAttachOpens(w: TerminalsWorld): Promise<void> {
-	return w.page.browser.evaluate(`(() => {
+export function countAttachOpens(browser: Browser): Promise<void> {
+	return browser.evaluate(`(() => {
 		window.attachOpened = 0;
 		const Native = WebSocket;
 		window.WebSocket = class extends Native {

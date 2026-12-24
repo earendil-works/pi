@@ -1,8 +1,8 @@
 // The rail's foot (`rail-foot.tsx`) in the coding app in a browser, on a phone: ⚙ in the rail's drawer opens Pi's
 // Settings face in the app taking the drawer's entry (one replace); the gear from session settings to Global and back to
-// the session through the real drawer twice. Its rules on page stand-ins, in milliseconds (its controls in order, ⚙ in
-// one push and pressed there, none for a reader inert at Pi; the desktop's gear back to the session):
-// `rail-foot.stand-ins.test.tsx`.
+// the session through the real drawer twice. The foot alone (its controls in order, ⚙ in one push and pressed there, none
+// for a reader inert at Pi): `rail-foot.component.test.tsx`; the desktop's gear back to the session:
+// `rail-foot-app.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

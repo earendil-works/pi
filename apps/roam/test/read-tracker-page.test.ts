@@ -2,7 +2,7 @@
 // probe (`test/plugins/base-probe/`): a reader that reads `made` and uses nothing of its hold but its state is reported
 // once when it unmounts, and, while still mounted, when the page hides (the driver's `leave`, as the test helpers'
 // close does): each a `reportWarning` line the driver records in `warnings`, an error too unless the test allows them.
-// The rules themselves, case by case, on page stand-ins: `read-tracker.test.tsx`. Skipped without
+// The rules themselves, case by case, in component tests: `read-tracker.test.tsx`. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

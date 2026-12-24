@@ -1,0 +1,76 @@
+name: Pi Roam tests
+
+# Pi Roam's whole test suite, browser tests included, spread over shards (`npm test -- --shard <i>/<n>`,
+# apps/roam/docs/testing.md "Running the suite").
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A push to main is never cancelled, and each push's commit has a group of its own, as in ci.yml: every push gets its
+# own verdict. Started by hand on a branch, a newer run replaces the one before.
+concurrency:
+  group: pi-roam-tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  test:
+    name: test (${{ matrix.shard }}/32)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26
+          check-latest: true
+          cache: npm
+
+      - name: The machine
+        run: |
+          nproc; free -g; lscpu | grep 'Model name'
+          command -v chromium chromium-browser google-chrome || true
+          google-chrome --version || true
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
+
+      # Kept by a hash of the daemon's sources (packages/env/scripts/build-daemon.mjs): built once per change, not per shard.
+      - name: Restore the pi-env daemon
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pi-env-daemon
+          key: pi-env-daemon-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('packages/env/daemon/src/**', 'packages/env/daemon/Cargo.*', 'packages/env/daemon/build.rs', 'packages/env/daemon/rust-toolchain.toml', 'packages/env/package.json', 'packages/env/scripts/build-daemon.mjs') }}
+
+      - name: Build the pi-env daemon
+        run: npm --prefix packages/env run build:daemon
+
+      - name: Test
+        working-directory: apps/roam
+        env:
+          PI_ROAM_BROWSER_TESTS: '1'
+          SHARD: ${{ matrix.shard }}/32
+        run: |
+          export CHROMIUM_BIN="$(command -v google-chrome)"
+          time npm test -- --shard "$SHARD" --timings test/timings.github.json --logs "$RUNNER_TEMP/logs" --concurrency 4 --browser-concurrency 2
+
+      - name: Upload the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.shard }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 3

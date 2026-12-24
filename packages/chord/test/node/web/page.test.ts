@@ -13,9 +13,26 @@ import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { ThemeChoice } from "../../../src/index.ts";
 import { openNodeSqliteDatabase } from "../../../src/sqlite/node.ts";
 import { createSqliteTelemetry } from "../../../src/telemetry-sqlite/index.ts";
-import { NOTES_PLUGIN, tempDir } from "../app/support.ts";
+import { tempRoot } from "../plugins/support.ts";
 import { Browser, CHROMIUM, poll } from "./browser.ts";
 import { freePort, panelPlugin, signIn, versionedEntry, webApp } from "./support.ts";
+
+/** A plugin whose object on a project's worker writes its note through a local object there. */
+const NOTES_PLUGIN = {
+	"worker.ts": [
+		'import { defineFacet, hostKind, local, method, remote, str } from "@test/app/v1";',
+		'const Project = hostKind("project", { id: str() });',
+		'const Notes = remote("test.notes", { version: 1, params: { id: str() }, hostAddress: ({ id }) => Project({ id }), methods: { write: method(str()) } });',
+		'const Store = local("test.store", { version: 1, params: {}, members: { write: method(str()) } });',
+		"export default defineFacet((host) => {",
+		"	host.serve(Store, () => ({ write: async () => null }));",
+		"	host.serve(Notes, (_params, _principal, self) => {",
+		"		const store = self.get(Store, {});",
+		"		return { write: (text, ctx) => store.write(text, ctx) };",
+		"	});",
+		"});",
+	].join("\n"),
+};
 
 describe.skipIf(CHROMIUM === undefined)("a page", () => {
 	let browser: Browser;
@@ -160,7 +177,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 	});
 
 	it("records a click as the root of one trace through the server into the worker, stored by the server", async () => {
-		const telemetry = await createSqliteTelemetry(await openNodeSqliteDatabase(join(await tempDir(), "t.sqlite")));
+		const telemetry = await createSqliteTelemetry(await openNodeSqliteDatabase(join(await tempRoot(), "t.sqlite")));
 		const entry = fileURLToPath(new URL("../fixtures/web/telemetry.ts", import.meta.url));
 		const { app } = await webApp(entry, await freePort(), {
 			plugins: { notes: NOTES_PLUGIN },
@@ -171,7 +188,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await signIn(browser, app.ownerLink());
 			await browser.evaluate("document.getElementById('write').click()");
 			await browser.wait("globalThis.written === 1");
-			// The page sends every few seconds, the worker every second, the server writes every second.
+			// The page sends every few seconds; the store writes every second.
 			let spans: Awaited<ReturnType<typeof telemetry.findTraces>>["traces"][number]["spans"] = [];
 			await poll(async () => {
 				await telemetry.flush();

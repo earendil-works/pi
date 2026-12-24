@@ -219,7 +219,7 @@ export function processConditions(execArgv: readonly string[], nodeOptions: stri
 }
 
 /** The conditions of `--conditions=<name>`, `--conditions <name>`, `-C <name>` and `-C=<name>` in `args`. */
-export function conditionsOf(args: readonly string[]): string[] {
+function conditionsOf(args: readonly string[]): string[] {
 	const conditions: string[] = [];
 	for (let i = 0; i < args.length; i++) {
 		const flag = args[i]!;

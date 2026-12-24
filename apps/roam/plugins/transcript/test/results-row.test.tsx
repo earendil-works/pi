@@ -1,22 +1,15 @@
-// What a turn's calls made for the reader (`rows/results-row.tsx`) and `PathChip` (`answer-chips.tsx`) on page
-// stand-ins: the results in place, in order, with no heading; a settled script's call's result at its place, by its
+// What a turn's calls made for the reader (`rows/results-row.tsx`) and `PathChip` (`answer-chips.tsx`) in a
+// page: the results in place, in order, with no heading; a settled script's call's result at its place, by its
 // tool's card, with its subject, its script's list read once for all its results; `PathChip` the chip of what the path reader found the path names,
 // opening it as an answer's chip does (the session's side), its words as plain text until then and outside a
 // transcript. The written file's result in a browser: `plugins/files/test/pane.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import {
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	type JsonValue,
-	plugin,
-	str,
-	Translations,
-} from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { defineFacet, type JsonValue, plugin, str, Translations } from "@earendil-works/pi-roam/v1";
 import { defineMentionType, type MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { DescriptionIcon, type EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { mentionType, type PathCheck } from "@earendil-works/pi-roam/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
@@ -97,17 +90,10 @@ const shared = {
 } as unknown as TranscriptShared;
 
 describe("a turn's results", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
+	let page: ComponentPage | undefined;
 
-	async function opened(): Promise<PageStandIns> {
-		page = await pageStandIns(
-			{ builtIns: BUILT_INS, facets: [{ name: "roam-results-probe", facet: cards }] },
-			context,
-		);
+	async function opened(): Promise<ComponentPage> {
+		page = await componentPage({ builtIns: BUILT_INS, facets: [{ name: "roam-results-probe", facet: cards }] });
 		return page;
 	}
 
@@ -203,11 +189,7 @@ describe("a turn's results", () => {
 });
 
 describe("PathChip", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
+	let page: ComponentPage | undefined;
 
 	/**
 	 * The paths' reader: every path placed as the thing named by it; a check finds `notes.md` the thing `t-notes`,
@@ -243,10 +225,7 @@ describe("PathChip", () => {
 	// The token's implementation from this source: the contexts a transcript provides are this module's (the built-in
 	// facet's bundle has its own copies); the token itself, drawn by the built-in, below and in the browser.
 	it("is a chip at once, asking nothing; a press opens what it names, offers several, or says none was found", async () => {
-		page = await pageStandIns(
-			{ builtIns: BUILT_INS, facets: [{ name: "roam-results-probe", facet: cards }] },
-			context,
-		);
+		page = await componentPage({ builtIns: BUILT_INS, facets: [{ name: "roam-results-probe", facet: cards }] });
 		const opens: unknown[] = [];
 		const side: SessionSide = { area: "area", open: (...args: unknown[]) => void opens.push(args) };
 		const read = paths();
@@ -295,7 +274,7 @@ describe("PathChip", () => {
 	});
 
 	it("is its words outside a transcript, as the transcript's token", async () => {
-		page = await pageStandIns({ builtIns: BUILT_INS }, context);
+		page = await componentPage({ builtIns: BUILT_INS });
 		page.render(<PathChip path="notes.md" />);
 		await waitFor(() => assert.equal(document.querySelector("[data-path-written]")?.textContent, "notes.md"));
 		assert.deepEqual(page.errors, []);

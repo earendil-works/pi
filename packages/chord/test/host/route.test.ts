@@ -1079,7 +1079,7 @@ forEachCodec(() => {
 	});
 });
 
-// ERNDL-1296 round 4 (D176): the workers component's resolve of a failed address throws its failure synchronously, so
+// ERNDL-1296 round 4 (D176): a worker runner's resolve of a failed address may throw its failure synchronously, so
 // that no rejection unwinds for a rollout's recovery to land in. The route must treat that throw exactly as a
 // rejection: each case runs both ways with the same expectations.
 describe("a resolve that throws synchronously is handled as its rejection (D176)", () => {

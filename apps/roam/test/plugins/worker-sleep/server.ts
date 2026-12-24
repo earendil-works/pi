@@ -1,5 +1,6 @@
 // The worker sleep probe's server facet: the mailbox, one request per gated call's key, kept in memory on the server
 // (it outlives the workers, not the server; a real inbox stores its requests).
+// roam-test: keeps state (each session's mailbox; `src/api/v1/testing/kept-servers.ts`)
 
 import { allow, constant, defineFacet, deny, type SessionId } from "@earendil-works/pi-roam/v1";
 import { Mailbox } from "./contract.ts";

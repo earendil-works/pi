@@ -3,6 +3,7 @@
 // that never render again); after every apply each host (the page, the server, a session's worker) runs the current
 // generation and keeps at most the current and the previous generation. A retained generation fails with the report
 // (its retaining path) as the message. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (live updates on the idle page)
 
 import { describe, it } from "node:test";
 import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
