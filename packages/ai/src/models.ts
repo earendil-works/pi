@@ -929,14 +929,17 @@ class ModelsImpl implements MutableModels {
 		requestModel: TModel;
 		requestOptions: Omit<TOptions, "transformHeaders"> & ProviderRequestOptions<TModel>;
 	}> {
-		this.requireProvider(model);
+		const provider = this.requireProvider(model);
 		const resolution = await this.getAuth(model, {
 			apiKey: options?.apiKey,
 			env: options?.env,
 			signal: options?.signal,
 		});
 		if (!resolution) {
-			throw new ModelsError("auth", `Provider is not configured: ${model.provider}`);
+			throw new ModelsError(
+				"auth",
+				`No credentials found for provider ${provider.name} (${model.provider}): set an API key or log in first`,
+			);
 		}
 		const auth = resolution.auth;
 
