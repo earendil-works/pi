@@ -3,7 +3,8 @@
 // from everything that can throw on the page, so no plugin and no boundary has to: React's root handlers (a render
 // error, caught by a boundary or not, with its component stack), the window's `error` and `unhandledrejection` (event
 // handlers, timers, promises nobody awaited), and `reportError` (`/v1`'s report sink: what page code caught and
-// reported). One error object is taken once: a boundary that catches a render error and reports it is one error.
+// reported). One error object is taken once: a boundary that catches a render error and reports it is one error. The
+// browser's note about an unfinished `ResizeObserver` round, an `error` event no code threw, is none.
 //
 // Bounds, so a page in a loop of errors sends little: an error is keyed by its kind, message and first frame, the same
 // key again only counted; a new key goes out within `NEW_MS` (batched), counts of known keys at most every `COUNTS_MS`;
@@ -104,6 +105,7 @@ export class PageErrorCollector {
 		const error: unknown = event.error;
 		// A script's error the browser hides (another origin's) has no error, only where it was.
 		if (error === null || error === undefined) {
+			if (event.message === RESIZE_NOTE) return;
 			const frame = { fn: "", url: event.filename, line: event.lineno, column: event.colno };
 			this.#keep("uncaught", cut(event.message), event.filename === "" ? [] : [frame], []);
 			return;
@@ -210,6 +212,12 @@ export class PageErrorCollector {
 		if (more) this.#scheduleCounts();
 	}
 }
+
+/**
+ * The browser's note that a size changed while sizes were being told: it tells the rest a frame later, and no code
+ * failed.
+ */
+const RESIZE_NOTE = "ResizeObserver loop completed with undelivered notifications.";
 
 /** A minute, in ms. */
 const MINUTE = 60_000;

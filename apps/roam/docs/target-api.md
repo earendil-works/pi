@@ -9439,15 +9439,16 @@ rows loaded so far.
 **Errors Pi's page hits while it runs** reach the server too, beyond a facet's load: what a component throws while it
 renders (a boundary catching it or not), what an event handler or a timer throws, a promise nobody awaited, and what
 page code reports (`reportError`). The page's entry collects them (`src/web/page-errors.ts`: React's root handlers with
-the component stack, the window's `error` and `unhandledrejection`, `reportError`'s sink; one error object once) and
-sends raw frames over `pi.page-errors` (the base's; every signed-in person's page, people only, the owner flag from
-the admission): an error keyed by kind, message and first frame, a new one within a second, counts at most every ten
-seconds, at most 20 new ones a minute (the rest counted dropped), a message cut at 2,000 characters, 20 frames, 10
-component frames; its keys forgotten when the page takes a new script set. The server (`src/page-errors-store.ts`, in
-memory: a restart forgets them) maps each frame through the published scripts' source maps (Chord's web surface's
-`pagePosition`, a plugin's own script or the combined file) and gives the error to the plugin of its first frame in a
-plugin's script (a frame of the base passed over; none at all: the page's own), names its component (the innermost of
-that plugin's in the component stack, by its source name), and keeps one entry per plugin, kind, message and place
+the component stack, the window's `error` and `unhandledrejection`, `reportError`'s sink; one error object once; not the
+browser's own note about an unfinished `ResizeObserver` round) and sends raw frames over `pi.page-errors` (the base's;
+every signed-in person's page, people only, the owner flag from the admission): an error keyed by kind, message and
+first frame, a new one within a second, counts at most every ten seconds, at most 20 new ones a minute (the rest counted
+dropped), a message cut at 2,000 characters, 20 frames, 10 component frames; its keys forgotten when the page takes a
+new script set. The server (`src/page-errors-store.ts`, in memory: a restart forgets them) maps each frame through the
+published scripts' source maps (Chord's web surface's `pagePosition`, a plugin's own script or the combined file) and
+gives the error to the plugin of its first frame in a plugin's script (a frame of the base passed over; none at all: the
+page's own), names its component (the innermost of that plugin's in the component stack, by its source name), and keeps
+one entry per plugin, kind, message and place
 (`PageError`: where, component, the mapped stack, how often and in how many pages, first and last, who sent it first
 with their name and whether they were an owner: text anyone signed in sends), the newest 20 a plugin; an apply's page
 step publishing a plugin's script anew clears that plugin's; each reporter at most 60 reports a minute; each new entry
