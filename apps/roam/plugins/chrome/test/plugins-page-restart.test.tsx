@@ -12,7 +12,7 @@ import { waitFor } from "@testing-library/dom";
 import { devicePolicy } from "../../../test/component-world.node.ts";
 import { back, gone, present } from "../../../test/world-page.tsx";
 import { pluginsApp } from "./plugins-app.tsx";
-import { applied, dependencyUpdated, nativeSource, nothingToApply, pairSource } from "./plugins-case.node.ts";
+import { applied, dependencyUpdated, nativeSource, pairSource } from "./plugins-case.node.ts";
 
 /** A device policy a restart would bring in: it denies a plugin. */
 const DENIES = { plugins: { deny: ["acme.polls"] } };
@@ -103,7 +103,6 @@ describe("the owner's Plugins page", () => {
 		await present("[data-chrome-plugins-list]");
 		await page.loaded();
 		// Nothing to apply: the restart's reason is the sheet's last.
-		await nothingToApply();
 		await devicePolicy("pi.json", DENIES);
 		await present(NEEDED);
 		const at = navigation.currentEntry!.index;

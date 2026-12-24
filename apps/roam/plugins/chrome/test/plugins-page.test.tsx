@@ -28,7 +28,6 @@ import {
 	dependencyUpdated,
 	installedRepository,
 	nativeSource,
-	nothingToApply,
 	ownCopy,
 	pageErrors,
 	pagesKeep,
@@ -223,7 +222,6 @@ describe("the owner's Plugins page", () => {
 		const page = await pluginsApp();
 		await hookOf("polls");
 		await page.loaded();
-		await nothingToApply();
 		await waitFor(() => assert.equal(applyOffered(), undefined, "no Apply"));
 		await rootFiles({ "polls/server.ts": EDITED, "folders/server.ts": EDITED });
 		await waitFor(() => assert.equal(applyOffered(), "Apply 2 changes"));
@@ -244,7 +242,6 @@ describe("the owner's Plugins page", () => {
 		const page = await pluginsApp();
 		await hookOf("polls");
 		await page.loaded();
-		await nothingToApply();
 		const unbuilt = await unbuiltRepository();
 		await dependencyUpdated(native);
 		await dependencyUpdated(pair, { "one/server.ts": EDITED });
@@ -294,7 +291,6 @@ describe("the owner's Plugins page", () => {
 		const page = await pluginsApp();
 		await hookOf("polls");
 		await page.loaded();
-		await nothingToApply();
 		// One that doesn't build can't turn on; the open pages keep Polls' page code.
 		await rootFiles({ "off/server.ts": "nothing that builds ((" });
 		await pagesKeep();
@@ -325,7 +321,6 @@ describe("the owner's Plugins page", () => {
 	it("says the server's status", async () => {
 		const page = await pluginsApp();
 		await page.loaded();
-		await nothingToApply();
 		await statusSays("No changes pending");
 		await rootFiles({ "polls/server.ts": "nothing that builds ((", "folders/server.ts": "nor this ((" });
 		await applied();

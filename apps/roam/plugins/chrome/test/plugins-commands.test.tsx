@@ -13,7 +13,7 @@ import { menuClosed, menuRows, openMenu, pickRow } from "../../../test/command-m
 import { onPlatform } from "../../../test/platform.ts";
 import { here, present } from "../../../test/world-page.tsx";
 import { PLUGINS_PAGE } from "../plugins-chip.tsx";
-import { nothingToApply, rootFiles } from "./plugins-case.node.ts";
+import { rootFiles } from "./plugins-case.node.ts";
 import { commandsPage } from "./plugins-commands-page.tsx";
 
 describe("the owner's plugin commands", () => {
@@ -22,7 +22,6 @@ describe("the owner's plugin commands", () => {
 	it("opens the Plugins page; offers no Apply with nothing to apply, no Restart unsupervised", async () => {
 		const page = await commandsPage();
 		await page.loaded();
-		await nothingToApply();
 		await waitFor(() => assert.ok(document.querySelector('[data-plugins-chip="changed"]') === null));
 		await openMenu(page, "Plugins");
 		assert.ok(!menuRows().includes("Apply plugin changes"), menuRows().join(", "));

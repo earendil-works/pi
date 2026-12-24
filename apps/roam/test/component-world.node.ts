@@ -46,11 +46,7 @@ export async function devicePolicy(file: string, content: object): Promise<void>
 	await writeFile(join(policyFolder(), file), JSON.stringify(content), { mode: 0o600 });
 }
 
-/**
- * Has the server build and publish its page, as it did for whoever has it open: a component test's document is no page
- * of the server's. For what reads the published scripts, and before an Apply: one that builds the page's part of a
- * plugin for the first time can leave the plugin marked changed (Chord's `running-records.ts`).
- */
+/** Has the server build and publish its page: a component test's document is no page of the server's. */
 export async function pageBuilt(): Promise<void> {
 	const { status } = await fetch(`http://127.0.0.1:${caseServer().port}/`);
 	if (status !== 200) throw new Error(`the server's page answers ${status}`);

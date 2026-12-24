@@ -9,6 +9,10 @@
 - `buildFailure(built)` (`@earendil-works/chord/plugins`): the error a load reports for a facet whose build failed, for an app that shows a failed build no host loaded.
 - `watchStore(member).subscribe(changed, onFirstFailure?)` (`@earendil-works/chord/react`): a reader that tells loading from failure can ask to re-read `member.value` once if a JSON member fails before its first value. The watch still waits for recovery; `changed` and `useWatch` are unchanged.
 
+### Fixed
+
+- A plugin no longer shows as changed (`dirty`) with no file edited: a facet whose build copied a file from a folder watched only since another facet that copied from it runs (an installed root's contract, both facets' first sets made in one apply, or a page asked for as a worker starts) is built again at once instead of counting as differing until the next apply.
+
 ## [1.11.0] - 2026-12-21
 
 ### Breaking Changes

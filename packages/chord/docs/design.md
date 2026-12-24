@@ -4197,7 +4197,10 @@ Order: the server, then every running worker by the same rules, then the clients
     listed yet, a link not read yet) or that changed while the build ran counts as differing, also one that came back (a
     link switched and restored: the layout keeps each names set and each link target as one object until it changes, so
     the start and the end compare by identity): at most one extra rebuild, never a resolution blessed that the build did
-    not make (a `foo.ts` removed while esbuild took `foo/index.ts`, back before the rollout). The limit: a change undone
+    not make (a `foo.ts` removed while esbuild took `foo/index.ts`, back before the rollout). A directory of its view the
+    start did not list but the end does (a copied file's, in an installed root's plugin or outside the roots: watched
+    only since another facet that copied from it runs) is no change anyone made: the build is made again at once, its
+    start listing it, so nothing is left to apply. The limit: a change undone
     again between two scans, seen by esbuild alone, is not seen. Nothing in `node_modules` or `.git` is part of a view
     (never watched: a plugin linked into `node_modules` is never compared). Plugin folders never nest (discovery refuses
     overlapping plugins), so a folder's files are its plugin's alone.

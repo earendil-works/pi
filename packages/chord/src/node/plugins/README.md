@@ -292,7 +292,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   layout stood when the build started (after the trees' first scans and its folder's first listing) and still stands
   after a rescan of them at its end (`PluginWatcher.built`): a part the start did not show, or that changed while the
   build ran (also one that came back: the layout's names sets and link targets compare by identity), counts as
-  differing, at most one extra rebuild (a change undone again between two scans, seen by esbuild alone, is the limit).
+  differing, at most one extra rebuild (a change undone again between two scans, seen by esbuild alone, is the limit). A
+  directory of the view first listed while the build ran is no change: the build is made again at once, with it listed.
   Plugin folders never nest (discovery refuses overlapping plugins), so a folder's files are its plugin's alone. A
   plugin is **dirty** while one of its facets' records differs from disk (a file's bytes, a link's target, a listing,
   the folder's files: any file added or removed in it, assets too), was built as another plugin record (`samePlugin`:

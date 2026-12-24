@@ -37,23 +37,9 @@ export async function rootFileMoved(from: string, to: string): Promise<void> {
 	await fs.rename(join(pluginsRoot(), from), join(pluginsRoot(), to));
 }
 
-/** Applies the changes there are, as the owner's Apply does, their page open. */
+/** Applies the changes there are, as the owner's Apply does. */
 export async function applied(): Promise<void> {
-	await pageBuilt();
 	await caseServer().apply(context);
-}
-
-/**
- * Leaves nothing to apply but what the case changes from now on, once its page is open. Chord counts a plugin whose
- * folder it hadn't seen whole when a first build of it started as changed (`running-records.ts`: at most one extra
- * rebuild): on a busy machine, the harness's own test places. An apply settles it.
- */
-export async function nothingToApply(): Promise<void> {
-	await pageBuilt();
-	const server = caseServer();
-	if (server.plugins.value.dirty.length > 0) await server.apply(context);
-	if (server.plugins.value.dirty.length > 0)
-		throw new Error(`still changed: ${server.plugins.value.dirty.join(", ")}`);
 }
 
 /** Copies plugin folder `folder` of the root to the Pi's own root, which comes first: the root's is shadowed at the next apply. */
