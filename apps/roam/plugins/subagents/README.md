@@ -74,8 +74,9 @@ effect, the agents don't get these three tools, and a call of one is refused.
 - **The bar**, right above the session's composer while it has subagents not archived: "Subagents · 3 running" (or
   their count, "· 1 failed", or one subagent's name). A press opens the list.
 - **The list**: the subagents grouped Failed, Running and Done, each with its name, its model where it differs from
-  the main one's, its time or how long it runs, and a failed one's reason; Archive on each (Archive all for Done), a
-  name filter past eight, and the archived ones in a fold at the end, each with Restore. A press opens its tab.
+  the main one's, its time or how long it runs, and why a failed one failed (the words that came with it, "Rate
+  limited", else its reason in words, never a code); Archive on each (Archive all for Done), a name filter past eight,
+  and the archived ones in a fold at the end, each with Restore. A press opens its tab.
 - **A subagent's tab**, beside the conversation: its transcript over its own composer ("Message reviewer…") with its
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
   says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,

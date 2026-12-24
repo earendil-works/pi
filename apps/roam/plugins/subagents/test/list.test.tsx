@@ -1,6 +1,6 @@
 // The subagents' list (`agent-list.tsx`, `agents.ts`) in a page with the session's real agents: a row's Archive and
-// Archive all wait while one is under way; Archive all archives every done one; the groups (failed first, its
-// reason); a row's press opens its subagent; a name filter typed stays shown while it filters.
+// Archive all wait while one is under way; Archive all archives every done one; the groups (failed first); what a failed
+// row says for each way a run fails; a row's press opens its subagent; a name filter typed stays shown while it filters.
 
 // roam-test: plugins test/plugins/transcript-answer
 
@@ -57,7 +57,7 @@ describe("the subagents' list", () => {
 		await waitFor(() => assert.ok(archiveButton() === null, "archived"));
 	});
 
-	it("archives every done one with Archive all; a failed one first, under its heading, with its reason", async () => {
+	it("archives every done one with Archive all; a failed one first, under its heading", async () => {
 		const { page, agents, writer } = await opened(4);
 		await writer.failed({ conversation: agents[0]!, detail: "Rate limited" }, context);
 		await writer.run({ conversation: agents[1]!, running: true }, context);
@@ -70,8 +70,6 @@ describe("the subagents' list", () => {
 				["failed:agent-1", "running:agent-2", "done:agent-4,agent-3"],
 			),
 		);
-		// The row currently shows the reason code, not the detail ("Rate limited") the worker reports beside it.
-		assert.ok(text('[data-subagents-row="agent-1"]').includes("model_error"), "its reason");
 		const first = page.calls.hold(AgentKind, "archiveAgent");
 		await page.user.click(await present("[data-subagents-archive-done]"));
 		await first.made;
@@ -86,6 +84,39 @@ describe("the subagents' list", () => {
 			{ conversation: agents[3], archived: true },
 			{ conversation: agents[2], archived: true },
 		]);
+	});
+
+	it("says why one failed: the words that came with it, its reason's where none did, never a code", async () => {
+		const { agents, writer } = await opened(10);
+		const failures = [
+			["model_error", "Rate limited", "Rate limited"],
+			["model_error", "", "The model's answer failed"],
+			["no_model", "Model acme/one is not available", "Model acme/one is not available"],
+			["faulted", undefined, "An internal error ended it"],
+			// These two come with a code and with a bare count.
+			["orphaned", "missing_task", "Couldn't be continued"],
+			["turn_limit", "3 turns", "Reached its turn limit"],
+			["interrupted", undefined, "Interrupted while the model answered"],
+			["restart_limit", undefined, "Interrupted too often"],
+			["nothing_to_answer", undefined, "Nothing to answer"],
+			["reset", undefined, "Its context was cleared before it answered"],
+		] as const;
+		for (const [at, [reason, detail]] of failures.entries())
+			await writer.failed(
+				{ conversation: agents[at]!, reason, ...(detail === undefined ? {} : { detail }) },
+				context,
+			);
+		const said = () =>
+			failures.map((_, at) => text(`[data-subagents-row="agent-${at + 1}"] [data-subagents-failure]`));
+		await waitFor(() =>
+			assert.deepEqual(
+				said(),
+				failures.map(([, , words]) => words),
+			),
+		);
+		// One a later Pi reports, which this page has no words for.
+		await writer.failed({ conversation: agents[0]!, reason: "a_new_reason" }, context);
+		await waitFor(() => assert.equal(said()[0], "Ended without an answer"));
 	});
 
 	it("opens a row's subagent with its press", async () => {

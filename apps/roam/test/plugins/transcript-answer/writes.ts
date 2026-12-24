@@ -4,7 +4,7 @@
 // its live slots in `pi.live`). The writer's worker facet writes through the session's open harness. Test code: no
 // plugin's files.
 
-import type { Harness } from "@earendil-works/pi-durable";
+import type { Harness, RunFailureReason } from "@earendil-works/pi-durable";
 import {
 	AssistantEntry,
 	type Context,
@@ -98,11 +98,16 @@ export function answerWrites(
 			}, ctx);
 			return null;
 		},
-		failed: async ({ conversation, detail }, ctx) => {
+		failed: async ({ conversation, reason = "model_error", detail }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, conversationId(conversation));
 				delete live.run;
-				live.runFailure = { taskId: 1 as never, inputs: [], reason: "model_error", detail };
+				live.runFailure = {
+					taskId: 1 as never,
+					inputs: [],
+					reason: reason as RunFailureReason,
+					...(detail === undefined ? {} : { detail }),
+				};
 			}, ctx);
 			return null;
 		},

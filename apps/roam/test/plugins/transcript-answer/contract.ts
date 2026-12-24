@@ -60,8 +60,8 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 		 * conversation busy (after `turns` rounds, one unless given), then idle.
 		 */
 		run: method(obj({ conversation: ConversationKey, running: bool(), turns: opt(int({ min: 0 })) })),
-		/** Leaves a model failure on `conversation`, with its error text, as Durable does. */
-		failed: method(obj({ conversation: ConversationKey, detail: str() })),
+		/** Leaves a failure on `conversation` as Durable does: its `reason` (a model error unless given) and its text, if any. */
+		failed: method(obj({ conversation: ConversationKey, reason: opt(str()), detail: opt(str()) })),
 		/**
 		 * Appends a run's step to the main conversation: a message saying `text` with a call of tool `tool`, in a commit
 		 * of its own, as a run commits it before the tool runs (no result follows).
