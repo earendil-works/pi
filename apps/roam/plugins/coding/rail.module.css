@@ -533,7 +533,7 @@
 	padding-block-end: 0;
 }
 
-/* Only Global has a label, after Archive. Unlabelled things below the root follow the other rows flush. */
+/* Only Global has a label, after the root's places. Unlabelled things below the root follow the other rows flush. */
 .things:has(> .groupLabel) {
 	margin-block-start: var(--rail-group-gap);
 }

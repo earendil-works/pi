@@ -1,19 +1,20 @@
-// The coding plugin's own rail section, Places (target §20, "The rail"): a contribution to `CodingRailSections` like
-// any plugin's. Rows draw through `RailRowView`, so a replaced row look applies here too. The tree is plain recursion:
-// each open level is a component holding what it draws, so a fold unmounts it and lets go of it; what opens below a row
-// is nested one step (`Nested`: its rows indent by their own padding, so their fills span the rail's width). A level
-// leaves out the reader's pinned sessions while the Pinned section shows them (`rail-pinned.tsx`). A level's things
-// (things on) follow its places at its rows' indent (Pi's under its label, "Global"); an open place with nothing to
-// show says so there (where its sessions all show in Pinned: how many). Every fold that is no place's (the root's
-// Archive, a group of things, the inherited and the disabled things) is one `FoldLine`, which toggles; every fold is
-// kept per person on this device (`rail-folds.ts`). `FoldLine` uses Elanor's Button on the rail's grid. The
-// `SideNavigation` collapsible puts all it holds in one clamped label (no lead column for the icon, no
-// count before the chevron) and its panel pads its top, insets its links by its own measure and animates its height,
-// against the rows' grid and their 28 px nesting. The root's Archive is read only while open, as the app's list (its
-// screen the app's, not the history entry's: switching sessions keeps what More loaded and opens no new list); its
-// rows' Restore and Delete go through one hold per distinct place among the loaded rows, shared with the tree. An
-// archived row can't be opened (nobody reaches an archived workspace), so a click on it restores it and opens it, as
-// a pick in the menu's Restore session… does; where its place gives no Move, it is plain text.
+// The coding plugin's own rail sections, Places and Archive (target §20, "The rail"): contributions to
+// `CodingRailSections` like any plugin's, so another's section can stand between the two. Rows draw through
+// `RailRowView`, so a replaced row look applies here too. The tree is plain recursion: each open level is a component
+// holding what it draws, so a fold unmounts it and lets go of it; what opens below a row is nested one step (`Nested`:
+// its rows indent by their own padding, so their fills span the rail's width). A level leaves out the reader's pinned
+// sessions while the Pinned section shows them (`rail-pinned.tsx`). A level's things (things on) follow its places at
+// its rows' indent (Pi's under its label, "Global"); an open place with nothing to show says so there (where its
+// sessions all show in Pinned: how many). Every fold that is no place's (the root's Archive, a group of things, the
+// inherited and the disabled things) is one `FoldLine`, which toggles; every fold is kept per person on this device
+// (`rail-folds.ts`). `FoldLine` uses Elanor's Button on the rail's grid. The `SideNavigation` collapsible puts all it
+// holds in one clamped label (no lead column for the icon, no count before the chevron) and its panel pads its top,
+// insets its links by its own measure and animates its height, against the rows' grid and their 28 px nesting. The
+// root's Archive is read only while open, as the app's list (its screen the app's, not the history entry's: switching
+// sessions keeps what More loaded and opens no new list); its rows' Restore and Delete go through one hold per distinct
+// place among the loaded rows, shared with the tree. An archived row can't be opened (nobody reaches an archived
+// workspace), so a click on it restores it and opens it, as a pick in the menu's Restore session… does; where its place
+// gives no Move, it is plain text.
 
 import { Button, IconButton, SideNavigation, Text } from "@earendil-works/elanor-react";
 import {
@@ -71,17 +72,19 @@ import type {
 	ThingRow,
 } from "./rail-model.ts";
 
-/** The tree from the rail's root, with Archive after its places. */
+/** The tree from the rail's root. */
 export function PlacesSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	// Toggling Things changes the rail model but shouldn't redraw every loaded Archive row.
-	const archive = useMemo(() => <ArchiveFold root={root} />, [root]);
 	return (
 		<nav data-coding-places={root}>
-			<OwnLevel model={model} path={model.rootPath} workspace={root}>
-				{archive}
-			</OwnLevel>
+			<OwnLevel model={model} path={model.rootPath} workspace={root} />
 		</nav>
 	);
+}
+
+/** The root's Archive, below every other section. */
+export function ArchiveSection({ root }: { readonly root: WorkspaceId }) {
+	// Toggling Things changes the rail model but shouldn't redraw every loaded Archive row.
+	return useMemo(() => <ArchiveFold root={root} />, [root]);
 }
 
 /** The root's Archive fold. */
@@ -295,26 +298,17 @@ function ArchivedItem({ row, root }: { readonly row: ArchivedRow; readonly root:
 	);
 }
 
-/**
- * An open level no row holds (the root, an inert level): it holds its `Workspace` with its children. `children`: what
- * follows its places (Archive at the root).
- */
+/** An open level no row holds (the root, an inert level): it holds its `Workspace` with its children. */
 function OwnLevel({
 	workspace,
 	path,
 	model,
-	children,
 }: {
 	readonly workspace: WorkspaceId;
 	readonly path: readonly WorkspaceId[];
 	readonly model: RailModel;
-	readonly children?: ReactNode;
 }) {
-	return (
-		<LevelOf answer={model.source.useLevel(workspace, path)} model={model}>
-			{children}
-		</LevelOf>
-	);
+	return <LevelOf answer={model.source.useLevel(workspace, path)} model={model} />;
 }
 
 type PlaceLevelProps = {
@@ -341,53 +335,26 @@ function PathLevel({ row, model }: PlaceLevelProps) {
 	return <LevelOf answer={model.source.usePathLevel(row.workspace, row.path)} model={model} />;
 }
 
-/**
- * An open level as its source answers it: nothing while on its way, "Not available" refused, its words failed;
- * `children` follow its places.
- */
-function LevelOf({
-	answer,
-	model,
-	children,
-}: {
-	readonly answer: LevelAnswer<HeldLevel>;
-	readonly model: RailModel;
-	readonly children?: ReactNode;
-}) {
+/** An open level as its source answers it: nothing while on its way, "Not available" refused, its words failed. */
+function LevelOf({ answer, model }: { readonly answer: LevelAnswer<HeldLevel>; readonly model: RailModel }) {
 	const { t } = useMessages(messages);
-	const notice =
-		answer.kind === "unavailable" ? (
-			<Text className={styles.quiet}>{answer.why ?? t("notAvailable")}</Text>
-		) : answer.kind === "failed" ? (
-			<ErrorLine text={answer.error} />
-		) : null;
-	if (answer.kind !== "ready" && children === undefined) return notice;
-	// Only the root has trailing children. Keep their parent mounted so Archive keeps focus as
-	// the answer changes. Until ready, draw an empty list without holding the root's things.
-	const level = answer.kind === "ready" ? answer.value : { path: model.rootPath, present: false, children: undefined };
-	return (
-		<>
-			{notice}
-			<TreeLevel level={level} model={model}>
-				{children}
-			</TreeLevel>
-		</>
-	);
+	switch (answer.kind) {
+		case "loading":
+			return null;
+		case "unavailable":
+			return <Text className={styles.quiet}>{answer.why ?? t("notAvailable")}</Text>;
+		case "failed":
+			return <ErrorLine text={answer.error} />;
+		case "ready":
+			return <TreeLevel level={answer.value} model={model} />;
+	}
 }
 
 /**
  * The tree holds the full list too, so it sees a pinned session's facts. Keep the visible children by identity:
  * a change to a row the level doesn't show must not draw it or sort its rows again.
  */
-function TreeLevel({
-	level,
-	model,
-	children: after,
-}: {
-	readonly level: HeldLevel;
-	readonly model: RailModel;
-	readonly children?: ReactNode;
-}) {
+function TreeLevel({ level, model }: { readonly level: HeldLevel; readonly model: RailModel }) {
 	const pins = useRailPins();
 	const { children: all, path, present } = level;
 	const visible = useMemo(
@@ -402,29 +369,23 @@ function TreeLevel({
 	const children = same ? kept : visible;
 	const held = useMemo(() => ({ path, present, children }), [path, present, children]);
 	const inPinned = (all?.length ?? 0) - (children?.length ?? 0);
-	return (
-		<LevelView held={held} inPinned={inPinned} model={model}>
-			{after}
-		</LevelView>
-	);
+	return <LevelView held={held} inPinned={inPinned} model={model} />;
 }
 
 /**
  * The rows of a held level (see the file's head): a present level's content first (unless the rail shows no things),
- * its sessions, its places, `children` (Archive at the root), then a present level's foot (`LevelFoot`, or its empty
- * note alone with no things shown). One tree whether the level is present or not, so a level turning inert keeps its
- * rows mounted. Rendered again only for its own level's change.
+ * its sessions, its places, then a present level's foot (`LevelFoot`, or its empty note alone with no things shown).
+ * One tree whether the level is present or not, so a level turning inert keeps its rows mounted. Rendered again only
+ * for its own level's change.
  */
 const LevelView = memo(function LevelView({
 	held,
 	inPinned,
 	model,
-	children,
 }: {
 	readonly held: HeldLevel;
 	readonly inPinned: number;
 	readonly model: RailModel;
-	readonly children?: ReactNode;
 }) {
 	const level = model.level(held);
 	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
@@ -436,7 +397,6 @@ const LevelView = memo(function LevelView({
 				{level.sessions.map(item)}
 				{level.places.map(item)}
 			</SideNavigation.List>
-			{children}
 			{things ? (
 				<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />
 			) : held.present ? (

@@ -161,12 +161,12 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 				const box = (selector) => document.querySelector(selector).getBoundingClientRect();
 				return [
 					box("[data-coding-places] [data-coding-item]").top - box("[data-coding-pinned-item]").bottom,
-					box("[data-coding-things-label]").top - box("[data-coding-archive-fold]").bottom,
+					box("[data-coding-things-label]").top - box("[data-coding-level='${w.pi}'] > ul").bottom,
 					box("${nested}").top - box("[data-coding-item='${w.deployFix}']").bottom,
 				];
 			})()`);
 			assert.ok(Math.abs(tree - 12) < 0.5, `Pinned to the tree: ${tree}px`);
-			assert.ok(Math.abs(global - 12) < 0.5, `Archive to Global: ${global}px`);
+			assert.ok(Math.abs(global - 12) < 0.5, `The root's rows to Global: ${global}px`);
 			assert.ok(Math.abs(inside) < 0.5, `Session to unlabelled things: ${inside}px`);
 			assert.deepEqual(browser.errors, []);
 		} finally {

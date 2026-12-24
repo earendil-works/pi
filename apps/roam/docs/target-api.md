@@ -7753,20 +7753,20 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   their count (counting things, not groups), its rows nested below it, each with the place it comes from at its end
   where that isn't Pi (most come from Global: the fold says they are inherited), grouped the same inside it; the
   disabled ones behind another for a Hide holder, "Disabled" with their count, by name, ungrouped; a fixed one's menu
-  starting with "Fixed: it comes with this place"; after the root's places, before its things, the root's Archive, a
-  fold line like a group of things' (its icon, "Archive", a caret) opening in place every archived place and session
-  below the root that a restore brings back (`useArchived(root)`, section 14), the newest archived first, a page at a
-  time with More: each its name and, where it isn't right below the root, its place ("Deploy fix · in p3", the place's
-  own hold, one per distinct place among the loaded rows), drawn as a live row (its kind's icon, a session's none, its
-  name, how long ago it was archived where a session's last activity shows), with a menu for a Move holder at that
-  place: Restore and Delete (its one question, `ConfirmSheet`), on ⋯ or a right click on a desktop, on ⋯ as the row's
-  sheet on a phone; on a desktop the line's own Delete too, beside ⋯ in the time's place while the line is hovered or
-  holds the focus. An inert level is text, expanded by itself. Every row opens something: its link is its target by id
-  from the app drawing the rail (`useLinks().href`, an arrival address the page resolves by the target's `Locate` and
-  replaces with its full path: one step), a thing let in its view in the app, a thing only managed its Settings face in
-  the app (`~settings`). A row's link dragged carries the row's mention (`RailModel.mentionOf`: a place's workspace, a
-  session's session, a mentionable kind's thing; section 18, "Mentions on a drag"), so dropped on a conversation's view
-  it goes in as a chip.
+  starting with "Fixed: it comes with this place". **Archive** is a section of its own below the tree and every other
+  section (order 90), a fold line like a group of things' (its icon, "Archive", a caret) opening in place every
+  archived place and session below the root that a restore brings back (`useArchived(root)`, section 14), the newest
+  archived first, a page at a time with More: each its name and, where it isn't right below the root, its place
+  ("Deploy fix · in p3", the place's own hold, one per distinct place among the loaded rows), drawn as a live row (its
+  kind's icon, a session's none, its name, how long ago it was archived where a session's last activity shows), with a
+  menu for a Move holder at that place: Restore and Delete (its one question, `ConfirmSheet`), on ⋯ or a right click
+  on a desktop, on ⋯ as the row's sheet on a phone; on a desktop the line's own Delete too, beside ⋯ in the time's
+  place while the line is hovered or holds the focus. An inert level is text, expanded by itself. Every row opens
+  something: its link is its target by id from the app drawing the rail (`useLinks().href`, an arrival address the
+  page resolves by the target's `Locate` and replaces with its full path: one step), a thing let in its view in the
+  app, a thing only managed its Settings face in the app (`~settings`). A row's link dragged carries the row's mention
+  (`RailModel.mentionOf`: a place's workspace, a session's session, a mentionable kind's thing; section 18, "Mentions
+  on a drag"), so dropped on a conversation's view it goes in as a chip.
 
   On a desktop, a right click or ⋯ opens a row's menu. On a focused row, Shift+F10 or the ContextMenu key opens
   ⋯'s menu anchored at the row. Escape returns focus to the row's link. The row listens for the coding plugin's
@@ -7824,7 +7824,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Rows are 32 px high on a desktop and 40 px on a phone. At the default text size, the phone drawer's
   footer buttons measure 32 × 32 CSS px with 8 px between them.
   There are no gaps between rows in the same group. The gap between the last
-  row of Pinned and the tree is 12 px, as is the gap between Archive and Global. The Pinned and Global labels use
+  row of Pinned and the tree is 12 px, as is the gap between the root's last row and Global; sections stand 8 px apart. The Pinned and Global labels use
   Elanor's type, a row's text colour (secondary), height and padding. Each row is one grid at every depth: its lead
   (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as
   Elanor's disclosure does, while hovered or focused, and always on a device without hover; a session none, its

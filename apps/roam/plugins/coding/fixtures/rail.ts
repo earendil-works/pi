@@ -413,6 +413,7 @@ export const FIXTURE_GROUPING: KindGrouping = kindGrouping({
 export const BUILT_IN_SECTIONS: readonly CodingRailSection[] = [
 	{ slot: "body", part: "pi.coding.pinned-section", order: 10, component: Stub },
 	{ slot: "body", part: "pi.coding.places", order: 50, component: Stub },
+	{ slot: "body", part: "pi.coding.archive-section", order: 90, component: Stub },
 ];
 
 /** A plugin's section, Projects and sessions, before Places, under its own title. */

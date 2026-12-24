@@ -222,10 +222,10 @@ for (const viewport of [DESKTOP, PHONE]) {
 			);
 			assert.deepEqual(
 				Array.from(sections, (section) => section.dataset.codingSection),
-				["pi.coding.pinned-section", "pi.coding.places"],
+				["pi.coding.pinned-section", "pi.coding.places", "pi.coding.archive-section"],
 			);
 			assert.equal(document.querySelectorAll("[data-coding-inbox-entry]").length, 1);
-			await present(`${rail} [data-coding-level='${pi}'] > ul + [data-coding-archive] [data-coding-archive-fold]`);
+			await present(`${rail} [data-coding-section='pi.coding.archive-section'] [data-coding-archive-fold]`);
 			assert.ok(absent(`${rail} [data-coding-search]`));
 			assert.ok(absent(`${rail} [data-coding-pinned-label]`), "no label without pins");
 			assert.ok(absent(`${rail} h3`), "no headings");
@@ -471,7 +471,8 @@ describe("a redesigned rail", () => {
 	it("replaces RailView through Components with replaces, the sections drawn over the model", async () => {
 		const { page, pi } = await codingPage({ facets: REDESIGNED }, ({ pi }) => ({ address: at([pi]) }));
 		const rail = `[data-test-my-rail='${pi}']`;
-		await present(`${rail} [data-coding-places] [data-coding-archive]`);
+		await present(`${rail} [data-coding-places]`);
+		await present(`${rail} > [data-test-my-section="pi.coding.archive-section"] [data-coding-archive]`);
 		await present(`${rail} > [data-test-my-section="pi.coding.search"]`);
 		await present(`${rail} > [data-test-my-section="pi.coding.places"]`);
 		await page.loaded();

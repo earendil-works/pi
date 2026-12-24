@@ -1566,9 +1566,9 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 ### I want my own group in the coding rail
 
-Contribute your group to `CodingRailSections` (`/v1/web/coding`) at `slot: "body"`, named by its `part` and drawn by
-its `component`. The rail draws groups by `order`. The coding plugin gives Pinned order 10 and Places (the tree) order
-50. Set `order` to put your group above, between or below those two.
+Contribute your group to `CodingRailSections` (`/v1/web/coding`) at `slot: "body"`, named by its `part` and drawn by its
+`component`. The rail draws groups by `order`. The coding plugin gives Pinned order 10, Places (the tree) order 50 and
+Archive order 90. Set `order` to put your group above, between or below them.
 
 The rail draws `title` above your group even when the group draws nothing. If your group can be empty, omit `title`
 and draw the label yourself, as Pinned does. Draw nothing while the group is empty.

@@ -563,9 +563,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1592 a level's things come after its sessions and places",
 		file: `${C}/rail-sections.tsx`,
-		find: "\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n",
+		find: "\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n",
 		replace:
-			"\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n",
+			"\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n",
 		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 

@@ -355,7 +355,7 @@ describe("the rail model's sections and switch", () => {
 	it("keeps the registry's order", () => {
 		assert.deepEqual(
 			modelOf("pluginSection").sections.map((section) => section.part),
-			["pi.coding.pinned-section", PROJECTS.part, "pi.coding.places"],
+			["pi.coding.pinned-section", PROJECTS.part, "pi.coding.places", "pi.coding.archive-section"],
 		);
 		assert.deepEqual(modelOf("noSections").sections, []);
 	});

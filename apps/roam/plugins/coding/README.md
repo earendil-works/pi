@@ -56,7 +56,7 @@ return workspace;
   **Inbox** is a button in the rail's foot, left of Things; a blue dot on it means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
   **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
-  place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
+  place's sessions newest first, then its places by name. Below it, the root's **Archive** lists archived places and
   sessions with Restore and Delete.
 - **Content first**: a place's things with a view of their own (a document, a board, a widget) show at its top,
   above the sessions, unless the things switch shows none; configuration (instructions, session defaults) only with

@@ -272,7 +272,7 @@ function useRowFocus(
 					target ??
 					rows.slice(at + 1).find((e) => e.isConnected) ??
 					rows.slice(0, at).findLast((e) => e.isConnected) ??
-					places?.querySelector<HTMLElement>("[data-coding-archive-fold]");
+					rail.querySelector<HTMLElement>("[data-coding-archive-fold]");
 				next?.focus();
 			});
 		};
