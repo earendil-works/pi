@@ -59,7 +59,7 @@ Options for add:
   --header <KEY=VALUE>    HTTP header (repeatable)
   --bearer-token-env-var <NAME>
                           Send "Authorization: Bearer \${NAME}"
-  --oauth-client-id <id>  Pre-registered OAuth client id
+  --oauth-client-id <id>  Pre-registered OAuth client id (may be \${NAME} or !command)
   --oauth-client-secret <secret>
                           OAuth client secret (may be \${NAME} or !command)
   --oauth-callback-port <port>

@@ -109,6 +109,13 @@ function sharedServerFields() {
 const mcpOAuthJson = obj(
 	{
 		...mcpOAuthProperties,
+		clientId: opt(
+			annotated(mcpOAuthProperties.clientId.schema, {
+				description:
+					"Pre-registered client id. May reference environment variables (${NAME}) or run a command " +
+					"(!cmd). Without it, the application registers a client with the authorization server.",
+			}),
+		),
 		clientSecret: opt(
 			annotated(mcpOAuthProperties.clientSecret.schema, {
 				description: "May reference environment variables (${NAME}) or run a command (!cmd).",

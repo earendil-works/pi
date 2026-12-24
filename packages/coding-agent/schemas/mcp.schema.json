@@ -251,7 +251,7 @@
       "properties": {
         "clientId": {
           "type": "string",
-          "description": "Pre-registered client id. Without it, the application registers a client with the authorization server."
+          "description": "Pre-registered client id. May reference environment variables (${NAME}) or run a command (!cmd). Without it, the application registers a client with the authorization server."
         },
         "clientSecret": {
           "type": "string",

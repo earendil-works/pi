@@ -236,12 +236,13 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 	oauthSettings(): McpOAuthSettings {
 		const oauth = "url" in this.entry.config ? this.entry.config.oauth : undefined;
 		if (!oauth) return {};
+		const resolveOAuthValue = (value: string | undefined, field: "clientId" | "clientSecret") =>
+			value === undefined
+				? undefined
+				: resolveConfigValueOrThrow(value, `MCP server "${this.entry.name}" oauth.${field}`);
 		return {
-			clientId: oauth.clientId,
-			clientSecret:
-				oauth.clientSecret === undefined
-					? undefined
-					: resolveConfigValueOrThrow(oauth.clientSecret, `MCP server "${this.entry.name}" oauth.clientSecret`),
+			clientId: resolveOAuthValue(oauth.clientId, "clientId"),
+			clientSecret: resolveOAuthValue(oauth.clientSecret, "clientSecret"),
 			callbackPort: oauth.callbackPort,
 			callbackUrl: oauth.callbackUrl,
 			scope: oauth.scope,

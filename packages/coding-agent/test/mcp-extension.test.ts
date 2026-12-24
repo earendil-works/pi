@@ -957,18 +957,71 @@ for await (const line of createInterface({ input: process.stdin })) {
 		}
 	});
 
-	it("resolves the OAuth client secret lazily", async () => {
+	// #10613
+	it("resolves the OAuth client ID and secret lazily", async () => {
 		const { connection } = connect(
 			{
 				name: "fake",
-				config: { url: "http://unused.invalid", oauth: { clientSecret: "!exit 1" } },
+				config: { url: "http://unused.invalid", oauth: { clientId: "!exit 1", clientSecret: "!exit 1" } },
 				source: "test",
 			},
 			[() => createTransport()],
 		);
 		expect(await connection.callTool("echo", {}, {})).toEqual({ content: [{ type: "text", text: "ok" }] });
-		expect(() => connection.oauthSettings()).toThrow("oauth.clientSecret");
+		expect(() => connection.oauthSettings()).toThrow("oauth.clientId");
 		await connection.close();
+
+		const { connection: missingSecret } = connect(
+			{
+				name: "fake",
+				config: { url: "http://unused.invalid", oauth: { clientId: "client", clientSecret: "!exit 1" } },
+				source: "test",
+			},
+			[() => createTransport()],
+		);
+		expect(() => missingSecret.oauthSettings()).toThrow("oauth.clientSecret");
+		await missingSecret.close();
+
+		vi.stubEnv("PI_TEST_MCP_CLIENT_ID", "env-client-id");
+		vi.stubEnv("PI_TEST_MCP_CLIENT_SECRET", "env-client-secret");
+		const { connection: resolved } = connect(
+			{
+				name: "fake",
+				config: {
+					url: "http://unused.invalid",
+					oauth: {
+						// biome-ignore lint/suspicious/noTemplateCurlyInString: literal config value reference
+						clientId: "${PI_TEST_MCP_CLIENT_ID}",
+						// biome-ignore lint/suspicious/noTemplateCurlyInString: literal config value reference
+						clientSecret: "${PI_TEST_MCP_CLIENT_SECRET}",
+					},
+				},
+				source: "test",
+			},
+			[() => createTransport()],
+		);
+		expect(resolved.oauthSettings()).toMatchObject({
+			clientId: "env-client-id",
+			clientSecret: "env-client-secret",
+		});
+		await resolved.close();
+
+		const { connection: commandResolved } = connect(
+			{
+				name: "fake",
+				config: {
+					url: "http://unused.invalid",
+					oauth: { clientId: "!echo cmd-client-id", clientSecret: "!echo cmd-client-secret" },
+				},
+				source: "test",
+			},
+			[() => createTransport()],
+		);
+		expect(commandResolved.oauthSettings()).toMatchObject({
+			clientId: "cmd-client-id",
+			clientSecret: "cmd-client-secret",
+		});
+		await commandResolved.close();
 	});
 
 	// #10526: listing every resource can take long (a large drive), so connecting must not wait for it.

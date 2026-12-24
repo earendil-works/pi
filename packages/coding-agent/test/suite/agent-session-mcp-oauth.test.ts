@@ -286,4 +286,18 @@ describe("AgentSession MCP OAuth", () => {
 		// The session still waits for a sign-in, and reconnects when the next turn starts.
 		expect(getMessageText(await callWhoami(harness))).toBe("token access-1");
 	});
+
+	// #10613
+	it("expands environment variable references in oauth.clientId during sign-in", async () => {
+		vi.stubEnv("PI_TEST_OAUTH_CLIENT_ID", "pre-registered-id");
+		const { harness, server, notifications, opened } = await setup("follow", {
+			// biome-ignore lint/suspicious/noTemplateCurlyInString: literal config value reference
+			clientId: "${PI_TEST_OAUTH_CLIENT_ID}",
+		});
+		await harness.session.prompt("/mcp login issues");
+		expect(notifications.at(-1)).toBe('Signed in to MCP server "issues" (1 tools).');
+		expect(server.registrations).toEqual([]);
+		expect(opened[0].searchParams.get("client_id")).toBe("pre-registered-id");
+		expect(server.tokenRequests[0]?.get("client_id")).toBe("pre-registered-id");
+	});
 });

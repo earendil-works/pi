@@ -203,7 +203,8 @@ describe("generated configuration schemas", () => {
 			{
 				url: "https://example.com/mcp",
 				oauth: {
-					clientId: "client",
+					// biome-ignore lint/suspicious/noTemplateCurlyInString: literal config value reference
+					clientId: "${CLIENT_ID}",
 					// biome-ignore lint/suspicious/noTemplateCurlyInString: literal config value reference
 					clientSecret: "${SECRET}",
 					callbackUrl: "http://127.0.0.1:8080/cb",
