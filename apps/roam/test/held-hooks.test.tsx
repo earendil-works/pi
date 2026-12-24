@@ -371,7 +371,7 @@ function ListText() {
 describe("a held list whose first run fails", () => {
 	// The audit's trace: the journal is held and live (a reader of none of its lists), then a reader of its list comes,
 	// which follows the list from then on: the list's first run fails on a live reference.
-	it("shows the list once its retry heals it, and every change after", async () => {
+	it("shows the first failure, the list once its retry heals it, and every change after", async () => {
 		page = await componentPage({ builtIns: [] });
 		({ team } = page);
 		journal = await page.make(Journal, { name: "Plans", input: { failsOnce: true } });
@@ -383,8 +383,9 @@ describe("a held list whose first run fails", () => {
 				<ListText />
 			</>,
 		);
-		// The source attaches again after its backoff (1 s): the hold hears of the healed list. That it says "failed" until
-		// then is not so on a real page: the reader keeps loading (a second one says it at once).
+		// The first reader sees the failure without another render or a second reader to prompt it.
+		await waitFor(() => assert.ok(document.body.textContent === "named Plansfailed"));
+		// The source attaches again after its backoff (1 s).
 		await waitFor(() => assert.ok(document.body.textContent === "named Plansready one"));
 		const writer = await page.host.get(Journal.contract, { workspace: team, thing: journal }, context);
 		await writer.add!({ text: "two" }, context);

@@ -16,6 +16,7 @@ export {
 export {
 	Constant,
 	type Dependent,
+	FIRST_FAILURE,
 	NONE_START,
 	notReady,
 	openWhenValued,

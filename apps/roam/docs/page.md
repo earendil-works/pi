@@ -204,8 +204,9 @@ switch (hold.kind) {
 - **`read` names the state members the component shows.** Its hold follows the followed ones (`listOf`,
   `whileFollowed`), so the first answer carries them, and `held.data` has each one's value whenever the hold is ready:
   no loading branch for them. A member `read` names that the reader's grant doesn't give makes the hold `unavailable`;
-  one that failed on its own makes it `failed`. A member only some readers have stays out of `read`: watch it through
-  its tick, `useWatch(held.can.read?.member)`.
+  one that failed on its own makes it `failed`, even a list whose first read failed. The hold keeps following it and
+  shows the list when it recovers. A member only some readers have stays out of `read`: watch it through its tick,
+  `useWatch(held.can.read?.member)`.
 - **Read what this component renders; a hook takes its caller's read list; pass narrow parts down.** `read` is also
   what renders the holder again: every change of a member it names renders it, used or not. A hook that holds for its
   callers takes their `read` (never a list of its own "in case"); a child gets the part it shows (`held.data.info`,

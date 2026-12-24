@@ -25,6 +25,8 @@ import {
 	str,
 } from "../../../src/index.ts";
 import { watchStore } from "../../../src/react/stores.ts";
+import { Replica } from "../../../src/remote/replica.ts";
+import { Batch } from "../../../src/state/internal.ts";
 import { expectCollected, fakeTimers, flushed } from "../../support.ts";
 
 const Notes = local("test.notes", { version: 1, params: {}, members: { text: str(), write: method(str()) } });
@@ -134,13 +136,13 @@ const RowSource = local("stores.source", { version: 1, params: {}, members: { ro
 const Screen = local("stores.screen", { version: 1, params: {}, members: { list: listOf(Row), more: method() } });
 
 /** A host serving `Screen` over the failing-first source; `attaches` counts its attaches, `addRow` adds a row. */
-async function listHost() {
+async function listHost(failures = 1) {
 	let attaches = 0;
 	let observer: FollowObserver<unknown> | undefined;
 	const first: RowValue[] = [{ id: "a", name: "a", hidden: false }];
 	const attach = async (given: FollowObserver<unknown>): Promise<FollowAttachment<RowValue[]>> => {
 		attaches++;
-		if (attaches === 1) throw new Error("first attach failed");
+		if (attaches <= failures) throw new Error("first attach failed");
 		observer = given;
 		return { value: first, detach: () => {} };
 	};
@@ -300,6 +302,104 @@ describe("a watch store over a member whose first outcome is a failure (ERNDL-17
 		await advance();
 		expect([calls, store.snapshot()]).toEqual([0, 1]);
 		await host.close(context);
+	});
+});
+
+describe("a store subscriber asking to hear of a failure before the first value", () => {
+	fakeTimers();
+
+	it("tells each reader once, even one arriving after the failure, then both see the recovery and changes", async () => {
+		const { host, attaches, addRow } = await listHost(2);
+		const screen = await host.get(Screen, {}, context);
+		const store = watchStore(screen.list);
+		const changes: [number, number] = [0, 0];
+		const first = vi.fn();
+		const second = vi.fn();
+		const leave = store.subscribe(() => changes[0]++, first);
+		await advance();
+		expect(first).toHaveBeenCalledOnce();
+		expect(() => screen.list.value).toThrow("first attach failed");
+		const leaveSecond = store.subscribe(() => changes[1]++, second);
+		expect(second).not.toHaveBeenCalled();
+		await advance();
+		expect(second).toHaveBeenCalledOnce();
+		await advance(1_000);
+		expect(attaches()).toBe(2);
+		expect(changes).toEqual([0, 0]);
+		expect(store.snapshot()).toBeUndefined();
+		await advance(2_000);
+		expect([changes, idsOf(store.snapshot())]).toEqual([[1, 1], ["a"]]);
+		addRow();
+		await advance();
+		expect([changes, idsOf(store.snapshot())]).toEqual([
+			[2, 2],
+			["a", "b"],
+		]);
+		expect(first).toHaveBeenCalledOnce();
+		expect(second).toHaveBeenCalledOnce();
+		leave();
+		leaveSecond();
+		screen.release();
+		await host.close(context);
+	});
+
+	it("notifies outside the batch, unless unsubscribed first, with one follow per reader", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const member = new Replica(batch, { kind: "none" });
+		const store = watchStore(member);
+		const notified: boolean[] = [];
+		const left = vi.fn();
+		const leave = store.subscribe(
+			() => {},
+			() => notified.push(batch.running),
+		);
+		const stop = store.subscribe(left, left);
+		await advance();
+		expect([member.followers, notified]).toEqual([2, []]);
+		batch.commit(() => member.fail(new Error("first")), context);
+		stop();
+		const stopLate = store.subscribe(left, left);
+		stopLate();
+		await advance();
+		expect([member.followers, notified]).toEqual([1, [false]]);
+		expect(left).not.toHaveBeenCalled();
+		leave();
+		await advance();
+		expect(member.followers).toBe(0);
+	});
+
+	it("reports a throwing notification without losing the watch waiting for recovery", async () => {
+		const report = vi.fn();
+		const batch = new Batch(report, undefined);
+		const member = new Replica(batch, { kind: "failed", error: new Error("first") });
+		const changed = vi.fn();
+		const error = new Error("notification failed");
+		const leave = watchStore(member).subscribe(changed, () => {
+			throw error;
+		});
+		await advance();
+		expect(report).toHaveBeenCalledExactlyOnceWith({ kind: "listener_error", error });
+		batch.commit(() => member.adopt(1, [["r", 1]], false), context);
+		await advance();
+		expect(changed).toHaveBeenCalledOnce();
+		leave();
+	});
+
+	it("skips a failure healed before delivery, and reports a failure after a value only as a change", async () => {
+		const batch = new Batch(() => {}, undefined);
+		const member = new Replica(batch, { kind: "failed", error: new Error("first") });
+		const store = watchStore(member);
+		const changes = vi.fn();
+		const failed = vi.fn();
+		const leave = store.subscribe(changes, failed);
+		batch.commit(() => member.adopt(1, [["r", 1]], false), context);
+		await advance();
+		expect([changes.mock.calls.length, store.snapshot()]).toEqual([1, 1]);
+		batch.commit(() => member.fail(new Error("after a value")), context);
+		await advance();
+		expect([changes.mock.calls.length, store.snapshot()]).toEqual([2, undefined]);
+		expect(failed).not.toHaveBeenCalled();
+		leave();
 	});
 });
 

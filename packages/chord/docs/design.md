@@ -3029,8 +3029,12 @@ The rule: a followed member (`listOf`, `whileFollowed`, section 5) runs only whi
   - **What a UI shows meanwhile:** a UI binding (`useWatch`, `watchStore`, `TuiScope.watch`) keeps its watch while its
     component is mounted (D5) and shows the member once it heals. While it waits its snapshot is `undefined`: only a
     read of the member shows its failure (it throws it); `ref.state` is the object's state, `live` in these cases. A
-    failure that arrives during the wait is not pushed to it, since a watch starts at a value (`WatchHandle.value` is
-    `T`). Reading `.value` follows nothing: it throws `not_ready` or the failure. A writable's or a registry value's
+    watch pushes no failure during the wait, since it starts at a value (`WatchHandle.value` is `T`). Reading `.value`
+    follows nothing: it throws `not_ready` or the failure. A UI that distinguishes these two can ask to read again:
+    `watchStore(member).subscribe(changed, onFirstFailure)` tells `onFirstFailure` once per subscription if the JSON
+    source fails before its first value, even if already failed. The waiting subscriber schedules that notification
+    outside the batch, only if still subscribed and still failed without a value at delivery. No extra follow, no
+    change to `changed`, `useWatch` or the watch itself. A writable's or a registry value's
     store follows it without a watch (decision "Registries drop what a reload retired"): notified in a microtask
     after the batches that gave its followers a call (those before it runs fold into one notification: the store
     reads the latest), and once more when the source ends; attached also while the registry has no value (so a store

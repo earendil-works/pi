@@ -359,6 +359,7 @@ class HoldsWatch {
 	/** Follows every source's state and read members until the returned call. */
 	readonly subscribe = (changed: () => void): (() => void) => {
 		let stopped = false;
+		const followed = followedNames(this.#Type);
 		const members = new Map<string, { readonly member: Member; readonly end: () => void }>();
 		const resync = () => {
 			if (stopped) return;
@@ -372,7 +373,11 @@ class HoldsWatch {
 					if (watched?.member === member) continue;
 					watched?.end();
 					members.delete(slot);
-					if (member !== undefined) members.set(slot, { member, end: watchStore(member).subscribe(changed) });
+					// A followed member can fail before it has a value: read its error while the watch waits for recovery.
+					if (member !== undefined) {
+						const end = watchStore(member).subscribe(changed, followed.has(name) ? changed : undefined);
+						members.set(slot, { member, end });
+					}
 				}
 			});
 		};
