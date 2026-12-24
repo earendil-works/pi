@@ -56,11 +56,47 @@
 }
 
 /* In the frame (out of a talk, and on the anywhere step): right under the card's room or the phone, kept in sight at
- * the window's bottom while the tour scrolls (a window too short for it all). */
+ * the window's bottom while the tour scrolls (a window too short for it all). The column's width, so its fade (below)
+ * spans what scrolls under it. */
 .tour > .bar {
 	position: sticky;
 	inset-inline: auto;
 	flex-shrink: 0;
+	align-self: stretch;
+	inline-size: auto;
+	margin-inline: 0;
+}
+
+/* What scrolls under the bar fades into it instead of being cut at its edge. Shown only while there is more below:
+ * a scroll timeline fades it out over the scroll's last stretch, and with nothing to scroll (an inactive timeline)
+ * it stays hidden. Without scroll timelines it is always shown. */
+.tour > .bar::before {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 100%;
+	block-size: 3rem;
+	pointer-events: none;
+	background: linear-gradient(to bottom, transparent, var(--semantic-color-background-canvas));
+}
+
+@supports (animation-timeline: scroll()) {
+	.tour > .bar::before {
+		opacity: 0;
+		animation: tour-bar-fade linear both;
+		animation-timeline: scroll(nearest block);
+		animation-range: calc(100% - 3rem) 100%;
+	}
+}
+
+@keyframes tour-bar-fade {
+	from {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
 }
 
 /* The bar over all a step change glides, the phone growing past it too, and never fading: its new look at once. */
