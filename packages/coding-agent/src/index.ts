@@ -252,6 +252,7 @@ export type {
 	ResolvedResource,
 } from "./core/package-manager.ts";
 export { DefaultPackageManager } from "./core/package-manager.ts";
+export { type ResolveProjectTrustedOptions, resolveProjectTrusted } from "./core/project-trust.ts";
 export type { ResourceCollision, ResourceDiagnostic, ResourceLoader } from "./core/resource-loader.ts";
 export { DefaultResourceLoader, loadProjectContextFiles } from "./core/resource-loader.ts";
 // SDK for programmatic usage
@@ -400,8 +401,11 @@ export {
 } from "./core/tools/index.ts";
 export { formatReadLineRange } from "./core/tools/render-utils.ts";
 export {
+	getProjectTrustOptions,
+	getProjectTrustParentPath,
 	hasTrustRequiringProjectResources,
 	type ProjectTrustDecision,
+	type ProjectTrustOption,
 	ProjectTrustStore,
 	type ProjectTrustStoreEntry,
 	type ProjectTrustUpdate,

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "../src/core/trust-manager.ts";
+import { getProjectTrustOptions, getProjectTrustParentPath, resolveProjectTrusted } from "../src/index.ts";
 
 describe("ProjectTrustStore", () => {
 	let tempDir: string;
@@ -34,6 +35,31 @@ describe("ProjectTrustStore", () => {
 		expect(store.get(childDir)).toBe(false);
 		store.set(childDir, null);
 		expect(store.get(childDir)).toBe(true);
+	});
+
+	it("re-exports the trust helpers from the package entry point", async () => {
+		expect(typeof resolveProjectTrusted).toBe("function");
+		expect(getProjectTrustParentPath(cwd)).toBe(tempDir);
+		expect(getProjectTrustOptions(cwd).map((option) => option.label)).toContain("Trust");
+		expect(getProjectTrustOptions(cwd).map((option) => option.label)).toContain(`Trust parent folder (${tempDir})`);
+
+		const trusted = await resolveProjectTrusted({
+			cwd,
+			trustStore: new ProjectTrustStore(agentDir),
+			trustOverride: true,
+			projectTrustContext: {
+				cwd,
+				mode: "print",
+				hasUI: false,
+				ui: {
+					select: async () => "",
+					confirm: async () => false,
+					input: async () => "",
+					notify: () => {},
+				},
+			},
+		});
+		expect(trusted).toBe(true);
 	});
 
 	it("detects trust-requiring project resources", () => {
