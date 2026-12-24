@@ -199,24 +199,6 @@ export class ReloadPage {
 		for (const view of views) await this.browser.wait(`document.querySelector('[data-view="${view}"]')`);
 	}
 
-	/** Signs in as `signIn` does, and waits until each view (each holding the counter) registered its reference. */
-	async signInAgain(app: ReloadApp, views: readonly string[]): Promise<void> {
-		await this.signIn(app, []);
-		await this.#viewsShown(views);
-	}
-
-	/**
-	 * Waits until each view is on the page and has registered its reference: a component tracks it in an effect one
-	 * render after `useHold` returned it, so a call made right after the view appeared could find none (a test calling
-	 * at once needs this).
-	 */
-	async #viewsShown(views: readonly string[]): Promise<void> {
-		for (const view of views) {
-			await this.browser.wait(`document.querySelector('[data-view="${view}"]')`);
-			await this.browser.wait(`globalThis.reload.refs[${JSON.stringify(view)}] !== undefined`);
-		}
-	}
-
 	/** The text of `selector` within view `view`, `null` when absent. */
 	text(view: string, selector: string): Promise<string | null> {
 		return this.browser.evaluate<string | null>(
@@ -269,8 +251,12 @@ export class ReloadPage {
 		await this.browser.evaluate(`globalThis.reload.hold(${args.join(", ")})`);
 	}
 
-	/** Calls `method` with `args` on the reference tracked as `name`: the number of its answer. */
-	call(name: string, method: string, ...args: unknown[]): Promise<number> {
+	/**
+	 * Calls `method` with `args` on the reference tracked as `name`: the number of its answer. Waits until the page
+	 * tracks it: a component does so in an effect after the render that shows its object live.
+	 */
+	async call(name: string, method: string, ...args: unknown[]): Promise<number> {
+		await this.browser.wait(`globalThis.reload.refs[${JSON.stringify(name)}] !== undefined`);
 		const list = [JSON.stringify(name), JSON.stringify(method), ...args.map((arg) => JSON.stringify(arg))].join(", ");
 		return this.browser.evaluate<number>(`globalThis.reload.call(${list})`);
 	}
