@@ -122,8 +122,6 @@ describe("the build's guards", () => {
 			[["https"], [], "https"],
 			[[], ["../../node_modules/ws/lib/websocket.js"], "ws/lib/websocket.js"],
 			[[], [`${chord}/node/http/http.ts`], "http/http.ts"],
-			[[], [`${chord}/node/workers/workers.ts`], "workers/workers.ts"],
-			[[], [`${chord}/node/workers/base.ts`], "workers/base.ts"],
 			[[], [`${chord}/node/plugins/build.ts`], "plugins/build.ts"],
 		] as const) {
 			assert.throws(

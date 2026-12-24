@@ -259,7 +259,7 @@ Do not pass `context.abortSignal` to `fork`: `host.close` aborts it, which kills
 parent link closes. `resolve` returns the link before the worker has loaded (the worker connects first, W6): made
 later, the link would leave the worker's `hello` unread and the heartbeat would close it during a long `load` (slice
 10's spec review; the deadlock once feared here does not happen: 7a's barrier ends its first pass on a wait on another
-host). The workers component (§23) does this.
+host). An app's worker runner does this.
 
 | Call | Meaning |
 | --- | --- |
@@ -360,7 +360,7 @@ host.route(Session, {
   otherwise); it is never called for a link the route takes, and neither it nor the link's close listener may throw.
   A rejection (the started worker died before it returned its link) is no failure of the route: not reported
   (`resolve_failed`), not kept as the address's failure; the holders wait suspended. A starter whose start failed
-  for a reason of its own reports that itself (the workers component's `worker_failed`). "Still suspended" is at the
+  for a reason of its own reports that itself (the runner that forked it). "Still suspended" is at the
   moment the `resolve` completes. A suspension lifted meanwhile for a holder (a `retry`, or the last holder's release
   followed by a new hold) takes the link as usual, and a rejection then served nobody too: the address resolves again
   (D120: such a lift asks for a start; the new `resolve` ran under no suspension of its own, so its rejection is a
@@ -370,11 +370,11 @@ host.route(Session, {
   status; a rejection's message in its `error` attribute). A `resolve` that never settles is the app's (it bounds its own `fork`); getters still time out.
   `opened(incarnation)`, when returned, is called once at the link's handshake with the incarnation of the host at
   the other end (its calls' `ctx.incarnation`), before anything else that host sent is handled and before this host
-  sends on the link (the workers component records it in its state, §23); never for a link that closes before its
+  sends on the link (an app's runner may record it); never for a link that closes before its
   handshake.
 - **Failure and re-resolve** (slice 10 R2, owner, 2026-10-30; replaces the per-address backoff): a route has no
   timer. A rejected `resolve` (reported `resolve_failed`; a `resolve` that throws synchronously is the same rejection,
-  settled in the call that started it: the workers component's resolve of a failed address does that, D176) or a
+  settled in the call that started it: a runner's resolve of a failed address may do that, D176) or a
   returned link already closed fails the route's holders
   with its error (`failed`, not an endless `loading`); the route resolves again only for a new hold (a reference
   joining a held remote object on such an address, §7, counts as one), on
@@ -385,8 +385,8 @@ host.route(Session, {
   meanwhile holds on its own and fails `unavailable` (it joins no held object, §7). `RouteHandle.recover(address)` is
   `retry`, except that a suspended address is left as it is: a failed address resolves again now if held, a
   suspended one stays suspended (a rollout clearing failures keeps a stopped address stopped). A network route that wants to reconnect
-  keeps its own policy in its `resolve`. The workers component answers a failed address's `resolve` with its stored
-  failure at once: workers never restart by themselves (§23).
+  keeps its own policy in its `resolve`. An app's runner whose workers never restart by themselves answers a
+  failed address's `resolve` with its stored failure at once.
 - **A route's admission** (slice 14, `slice-14.md` §2.3; `host/route-admission.ts`): with `admit`, the route asks
   before anything starts. One decision per (principal key, address) with holds on the route, asked after
   `authorize`, shared by those holds, released with the last. `admit` declares what it reads as a type's admission
@@ -414,7 +414,7 @@ host.route(Session, {
   lives with its holds on the routing host and takes no fate in a reload; its references follow the reference
   rules (§7).
 - Chord closes a route link itself only at `host.close`, on the heartbeat and on a protocol error; stopping idle
-  workers is the app's (`host.activity`, the workers component, §23).
+  workers is the app's (`host.activity`).
 - Work arriving on a route's links runs under the context given to `host.route(Kind, options, context)` (slice 4b).
 
 ### Links
@@ -4255,7 +4255,7 @@ Order: the server, then every running worker by the same rules, then the clients
     A file a base read and a plugin uses marks both (an API re-exporting plugin files). One exception, latched: a file
     of the server's own code whose timestamps show an edit after the process started is recorded as differing whatever
     its bytes, since Node may have loaded other bytes than the scan read; `base` names it until the next restart, even
-    when its bytes are restored (the exact rule: `src/node/app/README.md`, "Plugins").
+    when its bytes are restored (the exact rule: `editedSince` in `src/node/surfaces/node-base.ts`).
   - **Every save before an apply counts:** an apply (`Plugins.apply`) first verifies: every target is scanned and every
     file a record names (running facets, base records, packages) is read and hashed whatever its stamp (in 64 KiB
     steps, so the event loop turns between steps of a large file), so a save whose event is not delivered yet, or was
@@ -4718,8 +4718,10 @@ await http.close(ctx);                                // before host.close: drai
   `json(limit?)` (1 MiB; 400, 413), `body(limit?)`.
 - **Patterns** (D8): exact segments, `:name`, a trailing `/*`; decoded segments with `/`, `\`, NUL, `.` or `..` are
   400; the most specific match wins segment by segment; a pattern from two contributions is a reported conflict, the
-  first by plugin name wins; `HEAD` falls back to `GET`; no route: 404. A route is a function or `{ handler, page?,
-  crossSite? }`. Wraps (D2) as below.
+  first by plugin name wins; `HEAD` falls back to `GET`; no route: 404. A route is a function or `{ handler, public?,
+  page?, crossSite? }`. **Denied by default:** a request without a principal answers 401 before any plugin code runs,
+  unless its route is `public` (or `crossSite`, always anonymous); there is no sign-in by loopback alone. Who signs in and
+  how is the app's, through `Authenticators`. Wraps (D2) as below.
 
 ```ts
 type HttpResponse = { readonly headers?: Readonly<Record<string, string | readonly string[]>> } & (    // D5
@@ -4749,7 +4751,7 @@ order; Fastify's lifecycle phases and encapsulation are the model). Wraps may ad
 route's checks, never instead of them.
 
 - **Sockets** (D6): `sockets: { "/terminal/:id": (socket, request, ctx) => … }`, a `ws` WebSocket after admission
-  and the authenticators (no principal: 403 before plugin code), `maxPayload` per contribution (1 MiB), pinged after
+  and the authenticators (no principal: 401 before plugin code, unless the socket is `public`), `maxPayload` per contribution (1 MiB), pinged after
   15 s of silence and terminated 15 s later. **Links:** `links.path` upgrades to `host.accept(webSocketLink(socket), {
   principal, admittedOrigin, limits })` (`admittedOrigin`: the upgrade's `request.origin`, which the link's calls read as
   `ctx.admittedOrigin`, §4); a client that stops reading is cut off past 4 MiB waiting; `links.opened(request, principal, close)`,
@@ -4789,6 +4791,12 @@ right once; the entry point loads no esbuild, so a worker entry may import it:
   complete sets (`createPluginRuntime`, no esbuild); a rollout step of the app's (`RolloutStep`) ships them
   (`{ kind: "reloaded", host, report } | { kind: "stopped", host } | { kind: "failed", host, error }` per worker).
 - The process link is the root's `TellingLink`, which tells who closed it (ERNDL-1309).
+- **A worker's exit is published after its link's work ended** (decision of that name), which the app's runner has to
+  do: when a worker process exits, close its link first (what it sent and was not handled yet is dropped; the calls it
+  made are aborted, so a transaction under a call's `ctx` not yet at its commit is refused), wait for
+  `store.settled()` (the commits those calls had already queued), and only then say the worker is gone and start a
+  successor. Then a plugin needs no stale-worker check of its own. Not covered: a call the server relayed to another
+  host (cancelled there when the cancel arrives), and work started outside the call's `ctx`.
 
 ### Web and TUI (slice 11)
 
@@ -4805,7 +4813,7 @@ Decision "Slice 11's points", "Slice 11, P3" to "P9", and "Tutorial gaps" (1) (p
   its file, in a package the base imports too, a template or conditional target every file it matches (decision "Lazy
   page modules"); built in the base child, which a surface's `close()` or its context's abort kills, or taken from a
   harness's build memo: decision "A build memo for test harnesses", a base kept for a test process's life by its
-  request, under the harness's contract that the checkout does not change meanwhile; the same memo keeps worker bases); at page load the kind's
+  request, under the harness's contract that the checkout does not change meanwhile); at page load the kind's
   current plugin set as one combined file named by its hash, later changed plugins one script each, each a script that
   registers itself (no eval); new scripts apply in place (`host.reload` in the page), their stylesheets (named by their
   content) loaded before and each plugin left with the stylesheet of the code it runs; pages learn of them through an

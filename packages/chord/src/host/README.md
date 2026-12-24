@@ -375,7 +375,7 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   anything starts (`false`: broken `forbidden`; a throw: broken with that error). `resolve(address, context)` returns `{
   link, principal, trusted?, codec?, opened?, refused? }`, the address's link (role `route`; `opened(incarnation)` is
   called once at its handshake with the incarnation of the host at the other end, before anything else that host sent is
-  handled: the workers component records it); it runs at most once at a time per address, later holds wait for it, and
+  handled: an app's worker runner may record it); it runs at most once at a time per address, later holds wait for it, and
   `context` is aborted only when the host closes (a link it returns later is refused). A `resolve` whose holds were all
   released meanwhile finishes and its link is kept. A `resolve` that completes while the address is still suspended
   serves nobody (ERNDL-1293): a link is refused (the route calls `refused()`, then closes the link; neither may throw,

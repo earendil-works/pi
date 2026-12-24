@@ -1,5 +1,5 @@
 // Process locks (decision "Process locks are kernel locks on macOS and the BSDs"): one live holder per name across
-// processes, as the workers component keeps one live worker per address and an app one server per data directory. The
+// processes, as an app keeps one live worker per address and one server per data directory. The
 // holder is whoever owns a kernel object that ends with its process (an abstract socket on Linux and Android, a named
 // pipe on Windows, an exclusive flock on a directory in the user temporary directory macOS fixes, or in
 // `/tmp/chord-lock-<uid>` on the BSDs), so a holder killed by a signal leaves nothing anyone has to clear. Here: the

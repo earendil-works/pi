@@ -5,19 +5,22 @@
 import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { join } from "node:path";
+import { json } from "node:stream/consumers";
 import { describe, expect, it } from "vitest";
 import { tokenOf } from "../../../src/node/tui/credentials.ts";
 import { tempRoot } from "../plugins/support.ts";
 
-/** A server answering every pairing request with `answer`. */
-async function pairingServer(answer: unknown): Promise<{ url: URL; close(): void }> {
-	const server = createServer((_request, response) => {
+/** A server answering every pairing request with `answer`, and what it was asked: each request's path and body. */
+async function pairingServer(answer: unknown): Promise<{ url: URL; asked: unknown[]; close(): void }> {
+	const asked: unknown[] = [];
+	const server = createServer(async (request, response) => {
+		asked.push([request.url, await json(request)]);
 		response.writeHead(200, { "content-type": "application/json" });
 		response.end(JSON.stringify(answer));
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	const { port } = server.address() as { port: number };
-	return { url: new URL(`http://127.0.0.1:${port}`), close: () => server.close() };
+	return { url: new URL(`http://127.0.0.1:${port}`), asked, close: () => server.close() };
 }
 
 describe("pairing", () => {
@@ -36,6 +39,21 @@ describe("pairing", () => {
 			expect(said).toEqual([]);
 			server.close();
 		}
+	});
+
+	it("asks with the device's label, then polls with the secret it got", async () => {
+		const server = await pairingServer({ code: "ABCD-EFGH", poll: "secret", status: "approved", token: "one" });
+		const said: string[] = [];
+		const say = (line: string) => void said.push(line);
+		await tokenOf({ kind: "pairing", label: "my laptop" }, server.url, say, new AbortController().signal);
+		expect(server.asked).toEqual([
+			["/_chord/pair", { label: "my laptop" }],
+			["/_chord/pair/poll", { poll: "secret" }],
+		]);
+		expect(said).toEqual([
+			expect.stringContaining(`Pairing code ABCD-EFGH: approve it at ${server.url}_chord/pair/`),
+		]);
+		server.close();
 	});
 
 	it("saves the token with mode 0600 in one step, and leaves a file already there alone", async () => {

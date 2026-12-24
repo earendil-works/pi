@@ -20,8 +20,8 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 		.sort();
 }
 
-// These packages install under apps/roam to resolve Pi Roam's version of the Marked peer, and Elanor's React at
-// Pi Roam's version while p2 pins another at the root.
+// These packages install under apps/roam to resolve Pi Roam's version of the Marked peer, and with it
+// Elanor's React and Markdown.
 const PINNED = [
 	"node_modules/@earendil-works/elanor-markdown/",
 	"node_modules/@earendil-works/elanor-react/",

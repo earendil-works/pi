@@ -4,10 +4,8 @@
 // in this process over memory links, started by the first hold of their address, each with its own store and plugin
 // runtime: how an app runs its worker processes is the app's.
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEachTest } from "../../../../vitest.support-hooks.ts";
 import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import { type Address, hostKind, str } from "../../src/contracts/index.ts";
 import { createHost, defineFacet, type Host, type HostOptions, type PluginFacet } from "../../src/host/index.ts";
@@ -43,10 +41,9 @@ import {
 } from "../../src/node/surfaces/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
 import { openStore, type Store, sqliteBackend } from "../../src/store/index.ts";
-import { themeChoiceFacet, themesFacet, translationsFacet } from "../../src/surfaces/index.ts";
-import { localeChoiceFacet } from "../../src/surfaces/locale-choice.ts";
+import { localeChoiceFacet, themeChoiceFacet, themesFacet, translationsFacet } from "../../src/surfaces/index.ts";
 import { type TelemetryIngestTarget, telemetryIngestFacet } from "../../src/telemetry-ingest/index.ts";
-import { settleFileEvents, writeFiles, writePlugin } from "./plugins/support.ts";
+import { settleFileEvents, tempRoot, writeFiles, writePlugin } from "./plugins/support.ts";
 
 /** The principals of these tests. */
 export type TestPrincipal =
@@ -63,19 +60,6 @@ const OWNER = { kind: "owner" } as const;
 
 /** The tests' API modules for the Node kinds. */
 const API: HostPackages = { "@test/app/v1": chord, "@test/app/v1/server": { Http } };
-
-const made: string[] = [];
-
-afterEachTest(async () => {
-	for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
-});
-
-/** A temporary directory removed after the test. */
-export async function tempDir(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), "chord-app-"));
-	made.push(dir);
-	return dir;
-}
 
 /** What a test app takes; everything has a default. */
 export type TestAppOptions = {
@@ -109,7 +93,7 @@ export type TestApp = {
 
 /** Starts a test app, its base bundles built and its startup's file events delivered. */
 export async function testApp(options: TestAppOptions = {}): Promise<TestApp> {
-	const base = await tempDir();
+	const base = await tempRoot();
 	const dataDir = options.dataDir ?? join(base, "data");
 	const root = options.root ?? join(base, "plugins");
 	await mkdir(dataDir, { recursive: true });
@@ -235,13 +219,13 @@ export class RunningApp {
 		);
 	}
 
+	#closing: Promise<void> | undefined;
+
 	/** Closes everything; a second call waits for the first. */
 	async close(_context: Context): Promise<void> {
 		this.#closing ??= closeAll(this.#parts);
 		await this.#closing;
 	}
-
-	#closing: Promise<void> | undefined;
 }
 
 /** What a running app is made of. */

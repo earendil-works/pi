@@ -433,7 +433,7 @@ host.serve(Transcript, (params, principal, { mode, granted }, self) => ({
 ## Reports from a worker
 
 A server object a worker reports to needs no check against a worker that is gone. When a worker exits, the app's
-workers component closes its link first (a report not handled yet is dropped, a running one is aborted: its
+worker runner closes its link first (a report not handled yet is dropped, a running one is aborted: its
 transaction under `ctx` does not commit), waits for the commits already queued, and only then shows the exit in its
 state and starts a successor. Write the report inside the call, under its `ctx`. For data you keep across runs of a
 worker (the last report of each), store `ctx.incarnation` with it and compare with the incarnation in the workers'

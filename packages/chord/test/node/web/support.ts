@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { pageScripts } from "../../../src/node/surfaces/index.ts";
-import { type TestAppOptions, tempDir, testApp } from "../test-app.ts";
+import { tempRoot } from "../plugins/support.ts";
+import { type TestAppOptions, testApp } from "../test-app.ts";
 import { Browser } from "./browser.ts";
 
 /** The fixture's web entry. */
@@ -33,7 +34,7 @@ export function panelPlugin(title: string, accent: string, id = "test"): Record<
 
 /** A web entry in a new directory importing the fixture's with `version` (`start(options)`, a literal): its path. */
 export async function versionedEntry(version: string, dir?: string, options = ""): Promise<string> {
-	const at = dir ?? (await tempDir());
+	const at = dir ?? (await tempRoot());
 	const text = `import { start } from ${JSON.stringify(MAIN)};\n(globalThis as Record<string, unknown>).version = ${JSON.stringify(version)};\nstart(${options});\n`;
 	await writeFile(join(at, "main.ts"), text);
 	return join(at, "main.ts");

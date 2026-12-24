@@ -73,7 +73,7 @@ const route = server.route(
 );
 await server.load([], context);
 
-// 2. A holder makes the route start S1's worker. While it boots, S1 is stopped: `suspend` (a workers component or a
+// 2. A holder makes the route start S1's worker. While it boots, S1 is stopped: `suspend` (an app's worker
 // runner does this in its `stop`).
 const notes = server.hold(Notes, { session: "S1" }, context);
 await settled();

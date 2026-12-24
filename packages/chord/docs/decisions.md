@@ -6231,10 +6231,11 @@ and "A watch waits through a first failure" (natives).
   launcher still pairs a device over `/_chord/pair`, which the app's server now answers itself (`src/node/tui/README.md`,
   "Pairing"). General features Pi Roam does not use yet stay too: telemetry ingest and its SQLite store, link compression,
   themes, preferences, host data's export and import, `installPlugin`, `cached` members.
-- **Superseded:** "The app kit, point 1" to "point 5", "App kit naming and export", "Sign-ins, not sessions", "Files v2",
+- **Superseded:** "The app kit, point 1" to "point 5" (deny by default, of point 3, stands: it is the HTTP component's, design
+  §23), "App kit naming and export", "Sign-ins, not sessions", "Files v2",
   "The kit's owner is a principal the app chooses", "The kit serves the reload control", and what the workers decisions say
   of `createWorkers` ("Workers start from the base code the server booted with", "A lost worker link is recovered from", "A
   worker's exit is published after its link's work ended", "worker errors in public"). They stay here as the reasons
-  behind what an app's runner has to get right.
+  behind what an app's runner has to get right; the exit order is in design §23 as the runner's duty.
 - (Tests: the web, terminal, React and reload suites run on `test/node/test-app.ts`, Chord's components wired by hand, its
   workers in-process hosts over memory links.)

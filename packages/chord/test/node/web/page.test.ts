@@ -13,7 +13,7 @@ import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import { ThemeChoice } from "../../../src/index.ts";
 import { openNodeSqliteDatabase } from "../../../src/sqlite/node.ts";
 import { createSqliteTelemetry } from "../../../src/telemetry-sqlite/index.ts";
-import { tempDir } from "../test-app.ts";
+import { tempRoot } from "../plugins/support.ts";
 import { Browser, CHROMIUM, poll } from "./browser.ts";
 import { freePort, panelPlugin, signIn, versionedEntry, webApp } from "./support.ts";
 
@@ -177,7 +177,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 	});
 
 	it("records a click as the root of one trace through the server into the worker, stored by the server", async () => {
-		const telemetry = await createSqliteTelemetry(await openNodeSqliteDatabase(join(await tempDir(), "t.sqlite")));
+		const telemetry = await createSqliteTelemetry(await openNodeSqliteDatabase(join(await tempRoot(), "t.sqlite")));
 		const entry = fileURLToPath(new URL("../fixtures/web/telemetry.ts", import.meta.url));
 		const { app } = await webApp(entry, await freePort(), {
 			plugins: { notes: NOTES_PLUGIN },
@@ -188,7 +188,7 @@ describe.skipIf(CHROMIUM === undefined)("a page", () => {
 			await signIn(browser, app.ownerLink());
 			await browser.evaluate("document.getElementById('write').click()");
 			await browser.wait("globalThis.written === 1");
-			// The page sends every few seconds, the worker every second, the server writes every second.
+			// The page sends every few seconds; the store writes every second.
 			let spans: Awaited<ReturnType<typeof telemetry.findTraces>>["traces"][number]["spans"] = [];
 			await poll(async () => {
 				await telemetry.flush();

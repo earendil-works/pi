@@ -15,12 +15,12 @@ import { createHttp } from "../../../src/node/http/index.ts";
 import { createPlugins, type RolloutResult } from "../../../src/node/plugins/index.ts";
 import { pageBootstrap, pageScripts, webSurface } from "../../../src/node/surfaces/index.ts";
 import { send } from "../http/support.ts";
-import { writePlugin } from "../plugins/support.ts";
-import { OWNER_HEADERS as headers, tempDir, testApp } from "../test-app.ts";
+import { tempRoot, writePlugin } from "../plugins/support.ts";
+import { OWNER_HEADERS as headers, testApp } from "../test-app.ts";
 
 /** A web entry in a new directory: its path. */
 async function entry(text = "globalThis.started = true;\n"): Promise<string> {
-	const dir = await tempDir();
+	const dir = await tempRoot();
 	await writeFile(join(dir, "style.css"), ":root { --brand: red; }\n");
 	await writeFile(join(dir, "main.ts"), `import "./style.css";\n${text}`);
 	return join(dir, "main.ts");
@@ -387,7 +387,7 @@ describe("a rollout publishes only what changed (ERNDL-1064)", () => {
 
 describe("an app serving the surface itself (routes: false)", () => {
 	it("contributes no routes, and gives the files, the page's assets and the base hash", async () => {
-		const root = join(await tempDir(), "plugins");
+		const root = join(await tempRoot(), "plugins");
 		await mkdir(join(root, "notes"), { recursive: true });
 		await writeFile(join(root, "notes", "package.json"), '{ "name": "notes" }');
 		await writeFile(join(root, "notes", "web.ts"), "export default { setup() {} };\n");

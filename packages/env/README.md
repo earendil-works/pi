@@ -121,7 +121,7 @@ stdout is: its sync line `PI-ENV <token>\n`, then frames, chunked anyhow; closin
 kept terminals, as stdin EOF does; a `close` returning a promise tells when the stream is gone. Both get a signal that aborts
 when the connection closes, so a start in flight (a detection, an upload) stops, and `await connection.close()`
 resolves once the start and the connection's transports have stopped. Framing, keepalive and lost-connection handling are the same for
-both. p2 uses it for a
+both. Pi Roam uses it for a
 machine running `pi-env agent`, reached through a relayed channel:
 
 ```ts
@@ -143,7 +143,7 @@ run through Git Bash as `NodeExecutionEnv` runs them there; argv commands run di
 
 `npm run build:daemon` builds the daemon with Cargo. Build it before running apps from a source checkout: `bin/` holds
 the released daemons only in the published package, so `localDaemon()` falls back to the newest build in
-`daemon/target` (p2's `@` file completion needs it). The tests talk to `daemon/target/debug/pi-env` over a pipe, or to
+`daemon/target` (`@` file completion in local sessions needs it). The tests talk to `daemon/target/debug/pi-env` over a pipe, or to
 the binary named by `PI_ENV_DAEMON` (CI tests the release builds this way). They run Durable's env conformance suite
 against `RemoteExecutionEnv` and compare random operation sequences and Durable's tools against `NodeExecutionEnv` on
 the same machine. `test/ssh-external.test.ts` runs the suite over a real SSH server when `PI_ENV_SSH_HOST` is set.

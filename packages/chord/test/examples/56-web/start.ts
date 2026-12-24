@@ -14,10 +14,12 @@ import {
 	createHost,
 	defineFacet,
 	hostKind,
+	localeChoiceFacet,
 	openStore,
 	sqliteBackend,
 	themeChoiceFacet,
 	themesFacet,
+	translationsFacet,
 } from "../../../src/index.ts";
 import { Authenticators, cookie, createHttp, Http, readCookie } from "../../../src/node/http/index.ts";
 import { type AppliedChanges, createPlugins, type Plugins } from "../../../src/node/plugins/index.ts";
@@ -108,33 +110,41 @@ export async function startBoard(dataDir: string, root: string, context: Context
 		{ name: "@board/sign-in", facet: signIn(token) },
 		{ name: "chord.themes", facet: themesFacet<BoardPrincipal>() },
 		{ name: "chord.themes.choice", facet: themeChoiceFacet<BoardPrincipal>() },
+		{ name: "chord.translations", facet: translationsFacet<BoardPrincipal>() },
+		{ name: "chord.locale.choice", facet: localeChoiceFacet<BoardPrincipal>() },
 		{ name: "chord.web", facet: web.facet },
 		{ name: "chord.tui", facet: tui.facet },
 	];
-	await plugins.load(host, { kind: "server", core, modules: { [api]: v1 } }, context);
-	const { port } = await http.listening(context);
-	const ownerTokenFile = join(dataDir, "owner-token");
-	await writeFile(ownerTokenFile, token, { mode: 0o600 });
-	const [built, terminal] = await Promise.all([web.build(), tui.build()]);
-	if (built.kind === "failed") throw built.error;
-	if (terminal.kind === "failed") throw terminal.error;
-	return {
-		host,
-		plugins,
-		web: { base: built.base },
-		tui: { base: terminal.base },
-		ownerLink: () => `http://127.0.0.1:${port}/sign-in/${token}`,
-		ownerTokenFile,
-		applyChanges: (context) =>
-			plugins.apply([plugins.step("server", host), web.step("web"), tui.step("tui")], context),
-		close: async (context) => {
-			// HTTP first: it drains the requests the host's close would cut off.
-			await http.close(context);
-			await host.close(context);
-			await store.close(context);
-			plugins.close();
-		},
+	// HTTP first: it drains the requests the host's close would cut off.
+	const close = async (context: Context): Promise<void> => {
+		await http.close(context);
+		await host.close(context);
+		await store.close(context);
+		plugins.close();
 	};
+	try {
+		await plugins.load(host, { kind: "server", core, modules: { [api]: v1 } }, context);
+		const { port } = await http.listening(context);
+		const ownerTokenFile = join(dataDir, "owner-token");
+		await writeFile(ownerTokenFile, token, { mode: 0o600 });
+		const [built, terminal] = await Promise.all([web.build(), tui.build()]);
+		if (built.kind === "failed") throw built.error;
+		if (terminal.kind === "failed") throw terminal.error;
+		return {
+			host,
+			plugins,
+			web: { base: built.base },
+			tui: { base: terminal.base },
+			ownerLink: () => `http://127.0.0.1:${port}/sign-in/${token}`,
+			ownerTokenFile,
+			applyChanges: (context) =>
+				plugins.apply([plugins.step("server", host), web.step("web"), tui.step("tui")], context),
+			close,
+		};
+	} catch (error) {
+		await close(context);
+		throw error;
+	}
 }
 
 /** The owner's sign-in with `token`: a bearer token, or the cookie the owner link sets. */

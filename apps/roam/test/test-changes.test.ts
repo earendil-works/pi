@@ -118,6 +118,7 @@ describe("the browser files a change runs", () => {
 			"packages/chord/src/node/surfaces/published.ts",
 			"packages/chord/src/surfaces/loaded.ts",
 			"packages/chord/src/web/scripts.ts",
+			"packages/chord/src/node/workers/crossed.ts",
 			"packages/chord/src/node/workers/runs.ts",
 			"apps/roam/plugins/runner/worker-process.ts",
 			"apps/roam/src/api/v1/testing/hot-swap/generations.ts",
@@ -150,7 +151,7 @@ describe("the browser files a change runs", () => {
 	});
 
 	it("are none for a change outside Pi Roam's code", () => {
-		const selection = browserSelection(["apps/roam/docs/testing.md", "apps/p2/src/x.ts"], BROWSER, source);
+		const selection = browserSelection(["apps/roam/docs/testing.md", "scripts/x.mjs"], BROWSER, source);
 		assert.equal(selection.files.size, 0);
 	});
 });

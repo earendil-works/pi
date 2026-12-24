@@ -5,11 +5,10 @@
 ### Breaking Changes
 
 - `@earendil-works/chord/workers/child` is now `@earendil-works/chord/workers`: `processLock`, `processLockState`, the crossing of errors and reload reports, and the comparison of what a worker runs. Import them from there.
+- `flushDir` is in `@earendil-works/chord/files` (it was in `@earendil-works/chord/app/files`).
 - The build memo (`BuildMemo`, `@earendil-works/chord/surfaces`) keeps base bundles only: `workerBase` is gone with the workers component.
 
 ### Added
-
-- `flushDir` moved to `@earendil-works/chord/files`.
 
 - `plugins.acceptInstall(accept, ctx)` (`@earendil-works/chord/plugins`, type `AcceptInstall`): an app accepts installs someone else ran (an author's own `npm install` in their folder, which Chord can't see: nothing under `node_modules` is watched). One discovery; for each install top a plugin of it (chosen or excluded) asks an install for, by the bytes that discovery read, `accept(top, sharers, ctx)` judges with every plugin sharing that top as it read them; each top it accepts is credited as `installDependencies` credits (the bytes read count as installed, its chosen sharers and every running facet that bundled from it dirty), then one verify, so the next apply builds them from `node_modules` as it is. The caller's abort or the component's close ends it while a judge runs: no judge starts after it, and the tops credited before it stay credited.
 - `packageHashOf(own, top)` (`@earendil-works/chord/plugins`): a `PluginPackage.hash` of `package.json` bytes an app read, to tell whether they are the bytes discovery read.

@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "../../../../src/context/index.ts";
 import { arr, bool, hostKind, method, obj, remote, str } from "../../../../src/contracts/index.ts";
 import type { RolloutResult } from "../../../../src/node/plugins/index.ts";
-import { writePlugin } from "../../plugins/support.ts";
-import { type TestApp, type TestAppOptions, tempDir, testApp } from "../../test-app.ts";
+import { tempRoot, writePlugin } from "../../plugins/support.ts";
+import { type TestApp, type TestAppOptions, testApp } from "../../test-app.ts";
 import { type Browser, poll } from "../../web/browser.ts";
 import { freePort, page } from "../../web/support.ts";
 import type { CallResult } from "./web-api.ts";
@@ -58,7 +58,7 @@ export async function startReloadApp(
 
 /** A base bundle entry in a new directory: the suite's, with `version` on `globalThis` (another base bundle). */
 export async function versionedMain(version: string, dir?: string): Promise<string> {
-	const at = dir ?? (await tempDir());
+	const at = dir ?? (await tempRoot());
 	const text = `import { start } from ${JSON.stringify(MAIN)};\n(globalThis as Record<string, unknown>).version = ${JSON.stringify(version)};\nstart();\n`;
 	await writeFile(join(at, "main.ts"), text);
 	return join(at, "main.ts");

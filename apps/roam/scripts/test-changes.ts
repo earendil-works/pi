@@ -70,7 +70,7 @@ const HOT_SWAP = [
 	/^packages\/chord\/src\/node\/surfaces\/(current|published|served|surface-build|web)\.ts$/,
 	/^packages\/chord\/src\/surfaces\/(client|loaded|registered|reloads|scripts)\.ts$/,
 	/^packages\/chord\/src\/web\/(page|scripts|styles)\.ts$/,
-	/^packages\/chord\/src\/node\/workers\/(control|runs)\.ts$/,
+	/^packages\/chord\/src\/node\/workers\/(crossed|runs)\.ts$/,
 	// The session runner, the probe, its test plugins and the lanes' shared helper.
 	/^apps\/roam\/plugins\/runner\//,
 	/^apps\/roam\/src\/api\/v1\/testing\/hot-swap\//,

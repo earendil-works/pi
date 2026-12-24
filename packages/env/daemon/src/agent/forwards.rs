@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// At most this many forwards, as p2 allows.
+/// At most this many forwards.
 const MAX_FORWARDS: usize = 50;
 const MAX_NAME: usize = 40;
 const ID_ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789";
@@ -23,7 +23,7 @@ pub struct Forward {
     pub name: Option<String>,
     /// Also open to anyone, without signing in, at its public origin.
     pub public: bool,
-    /// The opener's own label, such as `{"p2": …, "session": …}`; forwards are removed by it.
+    /// The opener's own label, such as `{"app": …, "session": …}`; forwards are removed by it.
     pub tag: Option<Value>,
 }
 
