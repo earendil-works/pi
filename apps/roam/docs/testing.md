@@ -173,7 +173,7 @@ A test edits a copy, never the checkout.
 | `// roam-test: heavy` | it launches copies of Pi Roam or applies with builds: only a few such files run at once |
 
 **On GitHub** the whole suite runs for every push to main, over 32 machines, in 5 to 6 minutes
-(`.github/workflows/pi-roam-tests.yml`); not on pull requests. For a branch start it by hand:
+(`.github/workflows/pi-roam-tests.yml`, a job of "CI"); not on pull requests. For a branch start it by hand:
 `gh workflow run pi-roam-tests.yml --ref <branch>`. When it is red, `gh run view <id> --log-failed` shows each failed
 job's log, and `gh run download <id> -p 'logs-*'` fetches all of them (kept for 3 days). A case that passes on your
 machine often fails there because the machine is slow: try `--slow-pages 6`. `scripts/github-timings.ts` rewrites

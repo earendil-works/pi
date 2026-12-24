@@ -58,14 +58,15 @@ test files of the code it changes and of the behaviour it touches (a page's brow
 `--changed`. The builder runs that set while building. Whoever lands it, after rebasing onto the newest main, runs
 the gating tests and the set again where the rebase touched its files; green, it pushes. A push that loses a race to
 another push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over
-touch the same files. **After landing, GitHub runs everything**, about 6 minutes: "Pi Roam tests" (the whole suite, its
-browser files too) and "CI" (the checks, Chord, Durable and the other packages). Nobody runs a whole suite on their own
-machine for it. Whoever pushed waits for both and fixes forward or reverts what is red at once, before new work:
+touch the same files. **After landing, GitHub runs everything**, about 6 minutes, as one workflow, "CI": the checks, Pi
+Roam's whole suite (its browser files too), Chord, Durable and the other packages. The Mac and Windows apps publish only
+a commit whose CI passed. Nobody runs a whole suite on their own machine for it. Whoever pushed waits for it and fixes
+forward or reverts what is red at once, before new work:
 
 ```sh
-sha=$(git rev-parse HEAD)   # the commit you pushed; its runs show up a few seconds after the push
-gh run list --commit "$sha" --event push --json databaseId,workflowName,status
-gh run watch <id> --exit-status   # once for "Pi Roam tests", once for "CI"; in the background, under a timeout
+sha=$(git rev-parse HEAD)   # the commit you pushed; its run shows up a few seconds after the push
+gh run list --workflow ci.yml --commit "$sha" --event push --json databaseId,status
+gh run watch <id> --exit-status   # in the background, under a timeout
 ```
 
 Reviewers read and probe; they don't rerun the suite ("Review"). Every command is in [testing.md](testing.md)
@@ -74,7 +75,7 @@ Reviewers read and probe; they don't rerun the suite ("Review"). Every command i
 | When | Run |
 | --- | --- |
 | every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/roam && npm run check` (which type-checks `bench/**` and every component test: one beside a page test of its name is `<name>.component.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the change's minimal set of test files |
-| after landing | nothing: wait for GitHub's "Pi Roam tests" and "CI" on your commit; their reds fixed forward or reverted |
+| after landing | nothing: wait for GitHub's "CI" on your commit; its reds fixed forward or reverted |
 | before landing, a change many tests depend on (the base, the harness, the test tools, the runner) | the whole suite on GitHub from a branch: `gh workflow run pi-roam-tests.yml --ref <branch>` |
 | landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |

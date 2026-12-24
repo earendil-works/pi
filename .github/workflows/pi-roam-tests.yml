@@ -1,17 +1,17 @@
 name: Pi Roam tests
 
 # Pi Roam's whole test suite, browser tests included, spread over shards (`npm test -- --shard <i>/<n>`,
-# apps/roam/docs/testing.md "Running the suite").
+# apps/roam/docs/testing.md "Running the suite"). ci.yml calls it for every push it runs for, so CI is green only with
+# the whole suite; by hand it runs for a branch before it lands.
 on:
+  workflow_call:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
-# A push to main is never cancelled, and each push's commit has a group of its own, as in ci.yml: every push gets its
-# own verdict. Started by hand on a branch, a newer run replaces the one before.
+# Called by ci.yml (its event, a push, is the event here) a run is never cancelled, and each commit has a group of its
+# own, as in ci.yml: every push gets its own verdict. Started by hand on a branch, a newer run replaces the one before.
 concurrency:
   group: pi-roam-tests-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'push' }}

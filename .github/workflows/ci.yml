@@ -110,6 +110,16 @@ jobs:
           npm run examples:write -- --out "$RUNNER_TEMP/hello"
           diff -r "$RUNNER_TEMP/hello" examples/hello
 
+  # Pi Roam's whole suite, browser tests included, over 32 machines: a job of this workflow, so whatever waits for CI
+  # (the release workflows, preview-packages.yml, whoever pushed) waits for it too. Not on pull requests: started by
+  # hand for a branch (pi-roam-tests.yml).
+  pi-roam-tests:
+    if: github.event_name == 'push'
+    # Workspace-relative as build-binaries.yml calls its own: actionlint refuses GitHub's `$/` form yet.
+    uses: ./.github/workflows/pi-roam-tests.yml # zizmor: ignore[self-repository]
+    permissions:
+      contents: read
+
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
   # test also runs on Pi Roam's floor (`engines.node`), which is also the release's pinned Node (pi-roam-release.yml's
   # NODE_VERSION), beside the current Node 26 above. When the two part, list both.
