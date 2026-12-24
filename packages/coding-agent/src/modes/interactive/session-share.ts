@@ -93,13 +93,14 @@ export async function shareSession(context: SessionShareContext): Promise<void> 
 			return;
 		}
 
+		const sessionId = context.session.sessionManager.getSessionId();
 		try {
 			await context.session.exportToHtml(htmlFile, { themeName: theme.name });
 		} catch (error: unknown) {
 			context.showError(`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
 			return;
 		}
-		await shareViaGist(htmlFile, context);
+		await shareViaGist(htmlFile, sessionId, context);
 	} finally {
 		try {
 			fs.rmSync(tempDir, { recursive: true, force: true });
@@ -170,7 +171,7 @@ async function tryShareViaRadius(tmpFile: string, context: SessionShareContext):
 	}
 }
 
-async function shareViaGist(tmpFile: string, context: SessionShareContext): Promise<void> {
+async function shareViaGist(tmpFile: string, sessionId: string, context: SessionShareContext): Promise<void> {
 	const loader = new BorderedLoader(context.ui, theme, "Creating gist...");
 	context.editorContainer.clear();
 	context.editorContainer.addChild(loader);
@@ -186,7 +187,11 @@ async function shareViaGist(tmpFile: string, context: SessionShareContext): Prom
 
 	try {
 		const result = await new Promise<{ stdout: string; stderr: string; code: number | null }>((resolve) => {
-			proc = spawn("gh", ["gist", "create", "--public=false", tmpFile]);
+			// Custom session IDs can contain project names. Keep those out of gist listings.
+			const description = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sessionId)
+				? `pi session ${sessionId}`
+				: "pi session";
+			proc = spawn("gh", ["gist", "create", "--public=false", "--desc", description, tmpFile]);
 			let stdout = "";
 			let stderr = "";
 			proc.stdout?.on("data", (data) => {
