@@ -13,7 +13,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
-import { FacetCache } from "@earendil-works/chord/plugins";
+import { CodeCache, FacetCache } from "@earendil-works/chord/plugins";
 import { BACKGROUND_CONTEXT as context, type PluginsPolicy, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
@@ -29,6 +29,12 @@ import { recording } from "./observer.ts";
 import { folders, followed, listing, plugin as sourcePlugin, staged, write } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns, pageHtml } from "./support.ts";
 import { eventually } from "./until.ts";
+
+/**
+ * The compiled code of the servers over a case's own directory, in the run's temporary folder: a server writes it in the
+ * background, also after its close, so it can't lie in a directory the case removes.
+ */
+const CODE = new CodeCache(join(tmpdir(), "pi-roam-policy-code"));
 
 /** A facet that does nothing. */
 const FACET = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => {});\n';
@@ -119,6 +125,7 @@ describe("the owner's plugin roots on a running server", () => {
 				supervised: false,
 				failedStarts: [],
 				modelCatalogOrigin: null,
+				codeCache: CODE,
 				onError: () => {},
 			},
 			context,
@@ -148,7 +155,6 @@ describe("the owner's plugin roots on a running server", () => {
 	// no root (no layer, no stack): both copies of one name were refused, and the apply took the only one running off.
 	it("refuses an apply whose listing a moved root no longer matches, what runs staying", async (t) => {
 		const { temp, clean } = folders();
-		t.after(clean);
 		const [dataDir, sharedRoot, old, empty] = [await temp(), await temp(), await temp(), await temp()];
 		const mine = join(dataDir, "plugins");
 		const replacement = join(dataDir, "new-link");
@@ -158,6 +164,7 @@ describe("the owner's plugin roots on a running server", () => {
 		await symlink(empty, replacement);
 		const server = await testServer({ dataDir, sharedRoot, leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		t.after(() => server.close(context));
+		t.after(clean);
 		const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
 		const running = async () =>
 			(await followed(plugins.applied, () => true)).kinds.server?.map(({ plugin, name }) => `${plugin} ${name}`);
@@ -196,7 +203,6 @@ describe("the owner's plugin roots on a running server", () => {
 	// after an owner's root moved left the refused roots in force: a preview threw, the disk back as it was.
 	it("keeps the installed discovery's roots through a refused one, for a preview of another source", async (t) => {
 		const { temp, clean } = folders();
-		t.after(clean);
 		const [dataDir, old, next, admin, dir] = [await temp(), await temp(), await temp(), await temp(), await temp()];
 		const mine = join(dataDir, "plugins");
 		const one = join(dir, "one");
@@ -209,6 +215,7 @@ describe("the owner's plugin roots on a running server", () => {
 			context,
 		);
 		t.after(() => server.close(context));
+		t.after(clean);
 		const { sources } = (await server.host.registry(ServerRuntime, context)).value.plugins;
 		await listing(sources);
 		const preview = await previewing(sources, await temp());
@@ -229,7 +236,6 @@ describe("the owner's plugin roots on a running server", () => {
 	for (const refusals of [1, 2]) {
 		it(`keeps an applied root change's roots through ${refusals} refused Apply, for a preview of another source`, async (t) => {
 			const { temp, clean } = folders();
-			t.after(clean);
 			const [dataDir, boot, current, admin, dir] = [
 				await temp(),
 				await temp(),
@@ -254,6 +260,7 @@ describe("the owner's plugin roots on a running server", () => {
 				context,
 			);
 			t.after(() => server.close(context));
+			t.after(clean);
 			const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
 			await listing(plugins.sources);
 			const preview = await previewing(plugins.sources, await temp());
@@ -282,7 +289,6 @@ describe("the owner's plugin roots on a running server", () => {
 	for (const served of [true, false]) {
 		it(`adopts an Apply's discovery though a worker's first set discovered again while it built (${served ? "page served" : "no page"})`, async (t) => {
 			const { temp, clean } = folders();
-			t.after(clean);
 			const [dataDir, boot, current, admin, dir] = [
 				await temp(),
 				await temp(),
@@ -318,6 +324,7 @@ describe("the owner's plugin roots on a running server", () => {
 				context,
 			);
 			t.after(() => server.close(context));
+			t.after(clean);
 			const runtime = (await server.host.registry(ServerRuntime, context)).value;
 			const { plugins } = runtime;
 			await listing(plugins.sources);

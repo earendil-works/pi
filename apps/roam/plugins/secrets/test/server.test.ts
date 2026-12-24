@@ -50,6 +50,10 @@ function runtime(dataDir: () => string): PluginFacet<PiRoamPrincipal> {
 	};
 }
 
+/**
+ * A host with the secrets facet, its vault's key beside `dataDir`, closed after the case. `after` steps run in their
+ * order and a running host writes the key: a case registers its folder's removal after this.
+ */
 async function testWorld(t: TestContext, dataDir: () => string): Promise<World> {
 	const running = await world(context, [runtime(dataDir), SECRETS]);
 	t.after(() => running.close(context));
@@ -59,10 +63,10 @@ async function testWorld(t: TestContext, dataDir: () => string): Promise<World> 
 describe("the secrets server facet", () => {
 	it("seeds the fixed file vault and makes its key available to the file custodian", async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-server-"));
-		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
 		const running = await testWorld(t, () => dataDir);
+		t.after(() => rm(root, { recursive: true, force: true }));
 
 		// The production facet serves its private encrypted-value store before public Secrets operations begin using it.
 		const values = await running.host.get(EncryptedValueStore, {}, context);
@@ -93,7 +97,6 @@ describe("the secrets server facet", () => {
 
 	it("reuses published vault selection when a crash interrupts the vault Thing make", async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-selection-make-"));
-		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
 		const path = join(root, "original.sqlite");
@@ -126,6 +129,7 @@ describe("the secrets server facet", () => {
 		});
 		const running = await world(context, [base, SECRETS], { at: path });
 		t.after(() => running.close(context));
+		t.after(() => rm(root, { recursive: true, force: true }));
 		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		await published.promise;
 		const original = await until(one.thing, (thing) => thing !== "", within("the original vault Thing", context));
@@ -166,10 +170,10 @@ describe("the secrets server facet", () => {
 
 	it("keeps the file vault fixed in Pi: it can't be removed, so it and its key stay", async (t) => {
 		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-server-"));
-		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
 		const running = await testWorld(t, () => dataDir);
+		t.after(() => rm(root, { recursive: true, force: true }));
 		const one = await running.host.get(OneThing, { kind: FileVaultKind.name }, context);
 		const vault = await until(one.thing, (thing) => thing !== "", within("the file vault", context));
 		const things = await thingsStore(running.host, context);
@@ -191,7 +195,6 @@ describe("the secrets server facet", () => {
 	it("does not commit the vault thing and refuses put when key provisioning fails", async (t) => {
 		t.mock.method(console, "error", () => {});
 		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-server-failure-"));
-		t.after(() => rm(root, { recursive: true, force: true }));
 		let attempts = 0;
 		const unavailable = join(root, "missing-parent", "data");
 		// Key custody is a prerequisite for the vault thing: provisioning failure must fail the make.
@@ -199,6 +202,7 @@ describe("the secrets server facet", () => {
 			attempts++;
 			return unavailable;
 		});
+		t.after(() => rm(root, { recursive: true, force: true }));
 
 		await eventually(
 			() => attempts,
