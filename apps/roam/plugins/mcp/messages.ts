@@ -23,8 +23,54 @@ export const messages = mcpPlugin.messages({
 		stdioLine:
 			"Pi starts the program on This device, as the account Pi runs as, and talks to it over its input and output.",
 		missingUrl: "Enter the server's address (http:// or https://).",
+		needsHttps: "This service only answers at an https:// address.",
 		missingCommand: "Enter the command that starts the server.",
 		badFolder: "The folder is a full path, starting with / (or a drive, C:\\, on Windows).",
+		// The person's own OAuth client: an app registered with the service (`McpOAuthClient`).
+		signInApp: "Sign-in app",
+		signInAppAutomatic: "Automatic",
+		signInAppOwn: "Your own app",
+		clientId: "Client ID",
+		clientIdPlaceholder: "From the service's app page",
+		clientSecret: "Client secret",
+		clientSecretOptional: "Optional",
+		clientSecretSet: "Set",
+		clientSecretNotSet: "Not set",
+		clientSecretRemove: "Remove",
+		returnPort: "Return port",
+		returnPortPlaceholder: "Any free port",
+		returnAddress: (address: string) => `Add this return address to your app: ${address}`,
+		returnAddressAnyPort: (address: string) =>
+			`Add this return address to your app: ${address}. Pi adds a free port to it at each sign-in. If the service only takes an exact address, set a return port.`,
+		returnAddressCopy: "Copy the return address",
+		missingClientId: "Enter the client ID of your app.",
+		badReturnPort: "The return port is a number from 1 to 65535.",
+		badClientSecret: "The client secret can't contain spaces.",
+		staleClientSecret: "Pi no longer has the client secret you entered. Enter it again.",
+		clientChanged:
+			"The server's address or client ID changed in the meantime. Check them, then enter the client secret again.",
+		// The walkthrough to a service's own app (`service-setup.tsx`), and each service's steps (`services.ts`).
+		setupTitle: (service: string) => `Set up ${service}`,
+		setupMake: "Press Make, then go to the server's Settings.",
+		setupSave: "Press Save first.",
+		setupSignInTitle: (service: string) => `Sign in to ${service}`,
+		setupFile: (file: string) => `Add this to the server's entry in this Pi's ${file}, with your Client ID in it:`,
+		setupFileAdmin: (file: string) =>
+			`Add this to the server's entry in the ${file} of this machine's administrator, with your Client ID in it:`,
+		setupCopyLines: "Copy the lines",
+		setupCopyLink: "Copy the link",
+		setupNeeded: (service: string) => `${service} needs its app set up first, in the server's Settings.`,
+		setupOpen: "Open its Settings",
+		slackCreate: "Create the Slack app",
+		slackWhy:
+			"Slack only lets Pi in through an app made in your Slack workspace. One app is enough for everyone there: if a colleague already made it, ask for its Client ID and skip step 1.",
+		slackCreateStep:
+			"Open Slack with the app filled in, pick your Slack workspace and press Create. Someone else can do it: send them the link, and they send you back the app's Client ID.",
+		slackClientIdStep: "On the app's Basic Information page, copy the Client ID. The secret isn't needed.",
+		slackSignInStep:
+			"Sign in, in the Slack workspace the app was made in: Slack asks you to approve. If your Slack workspace requires app approval, an admin approves it first.",
+		slackAccess:
+			"Pi asks Slack only for permission to read. Everyone whose agents use this server reads Slack as you, private channels and direct messages included.",
 		save: "Save",
 		alias: "Alias",
 		aliasPlaceholder: "Same as its name",
@@ -52,6 +98,8 @@ export const messages = mcpPlugin.messages({
 		connectFailed: "Pi couldn't connect to the server.",
 		signInNeeded: "The server asks you to sign in.",
 		signInAgainNeeded: "The server needs you to sign in again.",
+		clientRefused:
+			"The service refused this server's client ID or client secret. Enter the right ones, or sign in again.",
 		signInBrowser: "Sign in in the browser",
 		signInLoopback: "Use a local return address instead",
 		signInAction: "Sign in",
@@ -63,7 +111,7 @@ export const messages = mcpPlugin.messages({
 		signInRequestDecline: "Decline",
 		signInRequestUnavailable: "You can't sign in to this server here.",
 		signInRequestFailed: "Your reply didn't go through. Try again.",
-		addressChanged: "The server's address changed while you were signing in. Sign in again.",
+		addressChanged: "The server's address or sign-in app changed while you were signing in. Sign in again.",
 		stdioNeedsDevice: "Only people who may use This device can run a program on it.",
 		notConnected: "The server isn't connected.",
 		movingToSource: "Moving to the address its sign-in moved to.",

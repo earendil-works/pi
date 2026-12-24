@@ -25,8 +25,53 @@ export const catalog = {
 		stdioLine:
 			"Pi inicia el programa en Este dispositivo, con la cuenta con la que se ejecuta Pi, y se comunica con él a través de su entrada y su salida.",
 		missingUrl: "Introduce la dirección del servidor (http:// o https://).",
+		needsHttps: "Este servicio solo responde en una dirección https://.",
 		missingCommand: "Introduce el comando que inicia el servidor.",
 		badFolder: "La carpeta es una ruta completa que empieza por / (o por una unidad, C:\\, en Windows).",
+		signInApp: "App de inicio de sesión",
+		signInAppAutomatic: "Automática",
+		signInAppOwn: "Tu propia app",
+		clientId: "ID de cliente",
+		clientIdPlaceholder: "De la página de la app en el servicio",
+		clientSecret: "Secreto de cliente",
+		clientSecretOptional: "Opcional",
+		clientSecretSet: "Guardado",
+		clientSecretNotSet: "Sin definir",
+		clientSecretRemove: "Quitar",
+		returnPort: "Puerto de retorno",
+		returnPortPlaceholder: "Cualquier puerto libre",
+		returnAddress: (address: string) => `Añade esta dirección de retorno a tu app: ${address}`,
+		returnAddressAnyPort: (address: string) =>
+			`Añade esta dirección de retorno a tu app: ${address}. Pi le añade un puerto libre en cada inicio de sesión. Si el servicio solo acepta una dirección exacta, define un puerto de retorno.`,
+		returnAddressCopy: "Copiar la dirección de retorno",
+		missingClientId: "Introduce el ID de cliente de tu app.",
+		badReturnPort: "El puerto de retorno es un número del 1 al 65535.",
+		badClientSecret: "El secreto de cliente no puede contener espacios.",
+		staleClientSecret: "Pi ya no tiene el secreto de cliente que introdujiste. Vuelve a introducirlo.",
+		clientChanged:
+			"La dirección o el ID de cliente del servidor cambió mientras tanto. Compruébalos y vuelve a introducir el secreto de cliente.",
+		setupTitle: (service: string) => `Configurar ${service}`,
+		setupMake: "Pulsa Crear y abre luego los ajustes del servidor.",
+		setupSave: "Pulsa primero Guardar.",
+		setupSignInTitle: (service: string) => `Iniciar sesión en ${service}`,
+		setupFile: (file: string) =>
+			`Añade esto a la entrada del servidor en el ${file} de este Pi, con tu ID de cliente:`,
+		setupFileAdmin: (file: string) =>
+			`Añade esto a la entrada del servidor en el ${file} del administrador de esta máquina, con tu ID de cliente:`,
+		setupCopyLines: "Copiar las líneas",
+		setupCopyLink: "Copiar el enlace",
+		setupNeeded: (service: string) => `${service} necesita primero su app, en los ajustes del servidor.`,
+		setupOpen: "Abrir sus ajustes",
+		slackCreate: "Crear la app de Slack",
+		slackWhy:
+			"Slack solo deja entrar a Pi mediante una app creada en tu espacio de trabajo de Slack. Una app basta para todos allí: si alguien de tu equipo ya la creó, pídele su ID de cliente y salta el paso 1.",
+		slackCreateStep:
+			"Abre Slack con la app ya rellenada, elige tu espacio de trabajo de Slack y pulsa Create. Puede hacerlo otra persona: envíale el enlace y que te devuelva el ID de cliente de la app.",
+		slackClientIdStep: "En la página Basic Information de la app, copia el Client ID. El secreto no hace falta.",
+		slackSignInStep:
+			"Inicia sesión en el espacio de trabajo de Slack donde se creó la app: Slack te pide que la apruebes. Si tu espacio de trabajo de Slack exige aprobar las apps, un administrador la aprueba primero.",
+		slackAccess:
+			"Pi solo pide a Slack permiso para leer. Todas las personas cuyos agentes usan este servidor leen Slack como tú, incluidos los canales privados y los mensajes directos.",
 		save: "Guardar",
 		alias: "Alias",
 		aliasPlaceholder: "Igual que su nombre",
@@ -56,6 +101,8 @@ export const catalog = {
 		connectFailed: "Pi no pudo conectarse al servidor.",
 		signInNeeded: "El servidor te pide que inicies sesión.",
 		signInAgainNeeded: "El servidor necesita que vuelvas a iniciar sesión.",
+		clientRefused:
+			"El servicio rechazó el ID o el secreto de cliente de este servidor. Introduce los correctos o vuelve a iniciar sesión.",
 		signInBrowser: "Iniciar sesión en el navegador",
 		signInLoopback: "Usar en su lugar una dirección de retorno local",
 		signInAction: "Iniciar sesión",
@@ -67,7 +114,8 @@ export const catalog = {
 		signInRequestDecline: "Rechazar",
 		signInRequestUnavailable: "Aquí no puedes iniciar sesión en este servidor.",
 		signInRequestFailed: "Tu respuesta no llegó. Vuelve a intentarlo.",
-		addressChanged: "La dirección del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
+		addressChanged:
+			"La dirección del servidor o la app de inicio de sesión cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
 		stdioNeedsDevice: "Solo quien puede usar Este dispositivo puede ejecutar un programa en él.",
 		notConnected: "El servidor no está conectado.",
 		movingToSource: "Cambiando a la nueva dirección de su inicio de sesión.",

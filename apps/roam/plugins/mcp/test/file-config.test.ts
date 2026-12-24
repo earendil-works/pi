@@ -115,9 +115,15 @@ describe("a machine's mcp.json", () => {
 			["kept"],
 		);
 		const why = reasons(config.problems);
-		for (const name of ["webHeaders", "webOauth", "webAuth", "authed", "oauthed", "headed"]) {
+		for (const name of ["webHeaders", "webAuth", "authed", "headed"]) {
 			assert.match(why[name] ?? "", /doesn't choose where a credential goes/, name);
 		}
+		for (const name of ["webOauth", "oauthed"])
+			assert.match(
+				why[name] ?? "",
+				/doesn't choose the app a person signs in with; add the server in Settings/,
+				name,
+			);
 		assert.match(why.webVariable ?? "", /expands no variables.*\(in the address\)/);
 		assert.doesNotMatch(why.webVariable ?? "", /HOST/, "the address isn't repeated");
 		assert.match(why.placed ?? "", /"runOn" is refused/);

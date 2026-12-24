@@ -10,6 +10,22 @@ export class OAuthError extends Error {
 	}
 }
 
+/**
+ * The authorization server rejected the client the application configured (its `clientId` or `clientSecret`). The
+ * stored tokens stay: they refresh again once the configuration is right. The message is pi-mcp's own, without the
+ * server's words.
+ */
+export class OAuthClientRejectedError extends OAuthError {
+	constructor(code: string, errorUri?: string) {
+		super(
+			code,
+			`The authorization server rejected the configured OAuth client (${code}); check its client ID and secret, or sign in again`,
+			errorUri,
+		);
+		this.name = "OAuthClientRejectedError";
+	}
+}
+
 export class OAuthIssuerMismatchError extends Error {
 	/** `undefined` when no authorization server metadata was discovered. */
 	readonly expected: string | undefined;
@@ -32,6 +48,14 @@ export class OAuthInsecureEndpointError extends Error {
 		super(`Refusing to send OAuth credentials to non-HTTPS endpoint ${endpoint}`);
 		this.name = "OAuthInsecureEndpointError";
 		this.endpoint = endpoint;
+	}
+}
+
+/** The authorization server registers no clients dynamically: only one registered beforehand (`clientId`) signs in. */
+export class OAuthRegistrationUnsupportedError extends Error {
+	constructor() {
+		super("Authorization server does not support dynamic client registration");
+		this.name = "OAuthRegistrationUnsupportedError";
 	}
 }
 

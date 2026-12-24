@@ -1,7 +1,9 @@
-// The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one document per server keyed by its id.
-// Read by key, never listed: a document, not a table. It checks no caller and touches no secret: `McpSignIns` is its
-// one writer. A new address drops the sign-in (it was the old address's); a selected token whose address changed
-// meanwhile is refused. The alias names the server's tools only: a sign-in is the thing's, whatever its alias.
+// The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one document per server keyed by its id. Read
+// by key, never listed: a document, not a table. It checks no caller and touches no secret: `McpSignIns` is its one
+// writer. A new address or client ID drops the sign-in and the own client's secret (they were given for the old ones,
+// `sameApp`); a selected token or secret whose address or client ID changed meanwhile is refused. All of it is one
+// document, so a reader never sees a secret beside an address it wasn't entered for. The alias names the server's
+// tools only: a sign-in is the thing's, whatever its alias.
 //
 // `setTransport` is the one write of a live transport change, whoever asks (a person over the wire, a sign-in source,
 // the keeper of this Pi's `mcp.json`): it never makes a document (`make` does), writes nothing for the same transport,
@@ -59,7 +61,7 @@ import {
 import { McpServerId, McpServerKind, McpTransport } from "./contract.ts";
 import { KeyedLine } from "./keyed-line.ts";
 import { McpFile } from "./own.server.ts";
-import { runsOfTransport, sameTransport } from "./own.ts";
+import { clientIdOf, runsOfTransport, sameApp, sameTransport } from "./own.ts";
 import { PendingSettles } from "./pending-settles.ts";
 import { mcpPlugin } from "./plugin.ts";
 
@@ -83,21 +85,26 @@ export type SetTransportResult = Static<typeof SetTransportResult>;
 
 /** A transport as stored: the contract's, unbounded (the arguments' schemas bound it). */
 const StoredTransport = union([
-	obj({ kind: lit("http"), url: str() }),
+	obj({
+		kind: lit("http"),
+		url: str(),
+		oauth: opt(obj({ clientId: str(), callbackPort: opt(int()) })),
+	}),
 	obj({ kind: lit("stdio"), command: str(), args: arr(str()), folder: opt(FolderColumn) }),
 	nul(),
 ]);
 
 /**
- * An MCP server's stored data: its transport, its alias (`""`: its thing's name), the sign-in source it reaches it with
- * (`""`: none), its own sign-in's Secrets token (`""`: none) and the tokens replaced since (`retired`), still in Secrets
- * until removed.
+ * An MCP server's stored data: its transport, its alias (`""`: its thing's name), the sign-in source it reaches it
+ * with (`""`: none), its own sign-in's Secrets token (`""`: none), its own client's secret's (`clientSecretToken`,
+ * `""`: none) and the tokens replaced since (`retired`), still in Secrets until removed.
  */
 const Stored = obj({
 	transport: StoredTransport,
 	alias: str(),
 	source: str(),
 	token: str(),
+	clientSecretToken: str(),
 	retired: arr(str()),
 	life: str(),
 });
@@ -108,34 +115,50 @@ export const LEGACY_LIFE = "legacy";
 /** An MCP server's stored data (see `Stored`). */
 export type StoredServer = Static<typeof Stored>;
 
-/** Every MCP server's data, by its id; absent until made (`at` answers no transport). */
+/**
+ * Every MCP server's data, by its id; absent until made (`at` answers no transport). Version 2 added the person's own
+ * client (`transport`'s `oauth`, `clientSecretToken`): version 1's servers have none.
+ */
 const Servers = mcpPlugin.document("servers", {
 	schema: Stored,
-	version: 1,
+	version: 2,
 	keyed: true,
 	persist: true,
-	initial: (): StoredServer => ({ transport: null, alias: "", source: "", token: "", retired: [], life: LEGACY_LIFE }),
+	initial: (): StoredServer => ({
+		transport: null,
+		alias: "",
+		source: "",
+		token: "",
+		clientSecretToken: "",
+		retired: [],
+		life: LEGACY_LIFE,
+	}),
+	// Version 1's value is this one without `clientSecretToken`; its transports are this version's.
+	migrate: (old) => ({ ...(old as Omit<StoredServer, "clientSecretToken">), clientSecretToken: "" }),
 	// Each write replaces the whole value: only the latest is kept, and a load replays nothing.
 	checkpointWhen: () => true,
 });
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */
 		servers: keyed(Stored),
-		/** Writes a new MCP server `server`'s transport and the sign-in source it reaches it with (`""`: none). */
-		make: method(obj({ server: McpServerId, transport: McpTransport, source: str() })),
 		/**
-		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in): `gone`
-		 * when it has no document (deleted, or never made: nothing is made), no live thing (a make still under way), or
-		 * a document of another `life` than the one given (made again since it was read); `unchanged` for the same
-		 * transport while its thing's fact is that transport's (nothing written); else `written`. Marked, written and
-		 * settled on the server's line; refused (`forbidden`, the policy's reason) when device policy doesn't let the new
-		 * transport be written at the commit. A keeper's write commits only while its generation is the file's current
-		 * one (`staleConfig`).
+		 * Writes a new MCP server `server`'s transport, the sign-in source it reaches it with (`""`: none) and its own
+		 * client's secret, by its Secrets token (`""`: none).
+		 */
+		make: method(obj({ server: McpServerId, transport: McpTransport, source: str(), clientSecretToken: str() })),
+		/**
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address or client ID drops its
+		 * sign-in and its client's secret): `gone` when it has no document (deleted, or never made: nothing is made), no
+		 * live thing (a make still under way), or a document of another `life` than the one given (made again since it
+		 * was read); `unchanged` for the same transport while its thing's fact is that transport's (nothing written);
+		 * else `written`. Marked, written and settled on the server's line; refused (`forbidden`, the policy's reason)
+		 * when device policy doesn't let the new transport be written at the commit. A keeper's write commits only while
+		 * its generation is the file's current one (`staleConfig`).
 		 */
 		setTransport: method(
 			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter, life: opt(str()) }),
@@ -150,10 +173,19 @@ export const McpStore = mcpPlugin.local("store", {
 		setAlias: method(obj({ server: McpServerId, alias: str() })),
 		/**
 		 * Selects MCP server `server`'s sign-in, its Secrets token `token`, replacing the last. Answers false without
-		 * selecting unless the server still has the address it signed in at, device policy lets it run there and its
-		 * thing's fact is that address, at the commit.
+		 * selecting unless the server still has the address and the client ID it signed in with (`""`: Pi's own
+		 * identity), device policy lets it run there and its thing's fact is that address, at the commit.
 		 */
-		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str() }), bool()),
+		setToken: method(obj({ server: McpServerId, token: str({ min: 1 }), url: str(), clientId: str() }), bool()),
+		/**
+		 * Selects the secret of MCP server `server`'s own client, its Secrets token `clientSecretToken` (`""`: none any
+		 * more), replacing the last. Answers false without selecting unless the server still has the address and the
+		 * client ID it was entered for.
+		 */
+		setClientSecret: method(
+			obj({ server: McpServerId, clientSecretToken: str(), url: str(), clientId: str({ min: 1 }) }),
+			bool(),
+		),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
 		dropToken: method(obj({ server: McpServerId })),
 		/** Takes `tokens` (gone from Secrets) off MCP server `server`'s retired ones. */
@@ -240,12 +272,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		});
 		return {
 			servers,
-			make: ({ server, transport, source }, ctx) =>
+			make: ({ server, transport, source, clientSecretToken }, ctx) =>
 				write(
 					server,
 					(draft) => {
 						draft.transport = transport;
 						draft.source = source;
+						draft.clientSecretToken = clientSecretToken;
 						draft.life = uuidv7();
 					},
 					ctx,
@@ -274,14 +307,18 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					try {
 						await self.tx(async (tx) => {
 							const draft = await tx.draft(servers, server);
-							// A sign-in is its address's: another address, or a program, has none.
-							const dropsToken = draft.token !== "" && !sameAddress(draft.transport, transport);
+							// A sign-in and a client's secret are their address's and client ID's: another one, or a program,
+							// has neither.
+							const kept = draft.transport !== null && sameApp(draft.transport, transport);
 							tx.check(() => {
 								if (writer.kind === "keeper" && !file.current(writer.generation))
 									throw staleConfig(writer.file);
 								judgeWrite(row, runs, writer);
 							});
-							if (dropsToken) retire(draft);
+							if (!kept) {
+								retire(draft, "token");
+								retire(draft, "clientSecretToken");
+							}
 							draft.transport = transport;
 						}, ctx);
 					} finally {
@@ -308,27 +345,37 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					},
 					ctx,
 				),
-			setToken: ({ server, token, url }, ctx) =>
+			setToken: ({ server, token, url, clientId }, ctx) =>
 				line.run(server, ctx, async () => {
 					// The server's judgement, held for this call: a policy narrowed since the sign-in started refuses it.
 					const blocks = await ctx.get(ThingBlocks, { thing: server, kind: McpServerKind.name });
 					return self.tx(async (tx) => {
 						const draft = await tx.draft(servers, server);
-						if (draft.transport?.kind !== "http" || draft.transport.url !== url) return false;
+						if (!isApp(draft.transport, url, clientId)) return false;
 						tx.check(() => {
 							const block = runBlock(blocks.judged.value, { kind: "url", url });
 							if (block !== undefined) throw policyRefusal(McpServerKind.name, block);
 						});
-						if (draft.token !== "") retire(draft);
+						retire(draft, "token");
 						draft.token = token;
 						return true;
 					}, ctx);
 				}),
+			setClientSecret: ({ server, clientSecretToken, url, clientId }, ctx) =>
+				line.run(server, ctx, () =>
+					self.tx(async (tx) => {
+						const draft = await tx.draft(servers, server);
+						if (!isApp(draft.transport, url, clientId)) return false;
+						retire(draft, "clientSecretToken");
+						draft.clientSecretToken = clientSecretToken;
+						return true;
+					}, ctx),
+				),
 			dropToken: ({ server }, ctx) =>
 				write(
 					server,
 					(draft) => {
-						if (draft.token !== "") retire(draft);
+						retire(draft, "token");
 					},
 					ctx,
 				),
@@ -370,13 +417,14 @@ function currentOf(transport: StoredServer["transport"]): Current {
 	return transport === null ? NO_TRANSPORT : { kind: "known", runs: runsOfTransport(transport) };
 }
 
-/** Moves `draft`'s token to its retired ones: no sign-in any more. */
-function retire(draft: StoredServer): void {
-	draft.retired.push(draft.token);
-	draft.token = "";
+/** Moves `draft`'s `secret` (its sign-in, its client's secret) to its retired ones, if it has one: none any more. */
+function retire(draft: StoredServer, secret: "token" | "clientSecretToken"): void {
+	if (draft[secret] === "") return;
+	draft.retired.push(draft[secret]);
+	draft[secret] = "";
 }
 
-/** Whether `next` is an HTTP server at `old`'s address. */
-function sameAddress(old: StoredServer["transport"], next: McpTransport): boolean {
-	return old?.kind === "http" && next.kind === "http" && old.url === next.url;
+/** Whether `transport` is the HTTP server at `url` signed in to with client ID `clientId` (`""`: as Pi). */
+function isApp(transport: StoredServer["transport"], url: string, clientId: string): boolean {
+	return transport?.kind === "http" && transport.url === url && clientIdOf(transport) === clientId;
 }

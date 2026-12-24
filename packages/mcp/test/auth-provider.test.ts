@@ -6,6 +6,8 @@ import {
 	McpOAuthAuthorizationRequiredError,
 	type McpSignInOptions,
 	type McpSignInRedirect,
+	OAuthClientRejectedError,
+	OAuthError,
 	startMcpSignIn,
 } from "../src/oauth/index.ts";
 import {
@@ -168,6 +170,86 @@ describe("createMcpAuthProvider", () => {
 		expect(state?.clientInformation).toBeUndefined();
 		expect(state?.tokens).toBeUndefined();
 		expect(server.registrations).toHaveLength(1);
+	});
+
+	for (const error of ["invalid_client", "unauthorized_client"]) {
+		it(`keeps the tokens of a pre-registered client rejected with ${error}, for once its settings are right`, async () => {
+			const server = await startAuthorizationServer();
+			const options = { serverUrl: server.serverUrl, store: memoryStore(), redirectUrl: ROUTE, clientName: "app" };
+			let settings = { clientId: "client-own", clientSecret: "old" };
+			await signIn({ ...options, settings });
+			const kept = await options.store.load();
+			const provider = createMcpAuthProvider({ ...options, settings: () => settings, onChallenge: () => {} });
+			server.failNextRefresh(error);
+			const rejected = await provider
+				.onUnauthorized?.(unauthorized(server, "access-1"))
+				.catch((thrown: unknown) => thrown);
+			expect(rejected).toBeInstanceOf(OAuthClientRejectedError);
+			expect(rejected).toMatchObject({
+				code: error,
+				message: expect.stringContaining("check its client ID and secret, or sign in again"),
+			});
+			expect(server.tokenRequests).toHaveLength(2);
+			expect(await options.store.load()).toEqual(kept);
+
+			settings = { clientId: "client-own", clientSecret: "new" };
+			await provider.onUnauthorized?.(unauthorized(server, "access-1"));
+			expect(await provider.token()).toBe("access-2");
+			expect(server.registrations).toHaveLength(0);
+		});
+	}
+
+	it("asks once for a token about to expire that the server refuses to refresh, keeping it; a passing failure asks again", async () => {
+		const server = await startAuthorizationServer();
+		const options = { serverUrl: server.serverUrl, store: memoryStore(), redirectUrl: ROUTE, clientName: "app" };
+		const settings = { clientId: "client-own", clientSecret: "old" };
+		await signIn({ ...options, settings });
+		const state = await options.store.load();
+		if (!state) throw new Error("Expected a stored sign-in");
+		const expiring = { ...state, tokensExpireAt: Date.now() + 1_000 };
+		await options.store.save(expiring);
+		const provider = createMcpAuthProvider({ ...options, settings: () => settings, onChallenge: () => {} });
+
+		server.failNextRefresh("invalid_client");
+		await expect(provider.token()).rejects.toBeInstanceOf(OAuthClientRejectedError);
+		server.failNextRefresh("invalid_scope");
+		await expect(provider.token()).rejects.toBeInstanceOf(OAuthError);
+		expect(await options.store.load()).toEqual(expiring);
+
+		server.failNextRefresh("temporarily_unavailable");
+		expect(await provider.token()).toBe("access-1");
+		expect(await provider.token()).toBe("access-2");
+	});
+
+	for (const [status, error] of [
+		[429, "rate_limited"],
+		[503, "server_error"],
+		[503, "invalid_client"],
+		[502, ""],
+	] as const) {
+		it(`keeps the tokens after HTTP ${status} (${error || "no code"}) at a refresh, asking for no sign-in: the next one works`, async () => {
+			const { server, store, provider } = await pendingSignIn();
+			const kept = await store.load();
+			server.failNextRefresh(error, undefined, status);
+			const failed = await provider
+				.onUnauthorized?.(unauthorized(server, "access-1"))
+				.catch((thrown: unknown) => thrown);
+			expect(failed).toBeInstanceOf(OAuthError);
+			expect(failed).toMatchObject({ code: "temporarily_unavailable" });
+			expect(await store.load()).toEqual(kept);
+			await provider.onUnauthorized?.(unauthorized(server, "access-1"));
+			expect(await provider.token()).toBe("access-2");
+		});
+	}
+
+	it("signs in through the browser when the refresh before it rejects the pre-registered client", async () => {
+		const server = await startAuthorizationServer();
+		const options = { serverUrl: server.serverUrl, store: memoryStore(), redirectUrl: ROUTE, clientName: "app" };
+		const settings = { clientId: "client-own", clientSecret: "new" };
+		await signIn({ ...options, settings });
+		server.failNextRefresh("invalid_client");
+		await signIn({ ...options, settings });
+		expect((await options.store.load())?.tokens?.access_token).toBe("access-2");
 	});
 
 	it("keeps a client stored while the rejected refresh ran", async () => {

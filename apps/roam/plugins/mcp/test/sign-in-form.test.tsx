@@ -108,6 +108,8 @@ function opened({
 					outputSchemas: () => constant({}),
 					instructions: () => constant(""),
 					signedIn: () => constant(signedIn),
+					clientSecretSet: () => constant(false),
+					setClientSecret: (args, ctx) => answer("setClientSecret", args, ctx),
 					setTransport: (args, ctx) => answer("setTransport", args, ctx),
 					setAlias: (args, ctx) => answer("setAlias", args, ctx),
 					reconnect: (ctx) => answer("reconnect", undefined, ctx),
@@ -203,6 +205,24 @@ describe("the sign-in ask's form", () => {
 		page = await opened({ transport: { kind: "stdio", command: "uvx", args: [] } });
 		page.render(<McpSignInForm {...props([])} />);
 		await shown("[data-mcp-sign-in-unavailable]");
+	});
+
+	it("leads to the server's Settings while its service still needs the person's own app; then signs in here", async () => {
+		const slack = { kind: "http", url: "https://mcp.slack.com/mcp" } as const;
+		page = await opened({ transport: slack });
+		page.render(<McpSignInForm {...props([])} />);
+		await waitFor(() =>
+			assert.match(document.querySelector("[data-mcp-setup-needed]")?.textContent ?? "", /Slack needs its app/),
+		);
+		assert.equal(
+			document.querySelector("[data-mcp-setup-open]")?.getAttribute("href"),
+			`/at/w/${pi}/t/${server}/settings`,
+		);
+		assert.ok(document.querySelector("[data-mcp-sign-in]") === null, "no sign-in that can't work");
+		await page.close(context);
+		page = await opened({ transport: { ...slack, oauth: { clientId: "1.2" } } });
+		page.render(<McpSignInForm {...props([])} />);
+		await waitFor(() => assert.ok(document.querySelector('[data-mcp-sign-in="ask"]') !== null));
 	});
 
 	it("draws nothing for someone who may not answer", async () => {

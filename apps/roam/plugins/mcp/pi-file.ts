@@ -3,8 +3,8 @@
 // its stdio folder placed on This device (an entry with one waits while This device isn't set up: its seed's arrival
 // is a wake), and its input checked against the kind's before anything is written. A changed entry's thing keeps its
 // id, roles and shares: its transport changes through `McpSignIns.setTransport`, the one writer, fenced by the file's
-// generation (another address needs signing in again); the thing's name stays as people renamed it. Reasons never quote
-// a value.
+// generation (another address or client ID needs signing in again, and the client's secret, which a person entered in
+// Settings, again too); the thing's name stays as people renamed it. Reasons never quote a value.
 
 import {
 	type Context,

@@ -1,17 +1,20 @@
-// The mcp plugin's page side (`web.tsx`, `server-make.tsx`, `server-settings.tsx`, the transport's fields) in a browser
-// on the real store, against the fake MCP servers over HTTP. Making one: found in the add sheet, its Address typed, the
-// name follows the address's host, Make makes it (on a phone). Settings: an Editor sees the status line (Connected · 1
-// tool), the tools in their sheet, the Address, Save and Reconnect, visible; a server that can't be
-// reached says so with its details (on a desktop); a server asking for a sign-in offers Sign in, Auth's sign-in form in
-// place, its press the row (one press starts it), which connects it once the address the browser returned to is pasted, then Sign in again and Sign out (on a
-// phone). Read only, an Editor's and a Viewer's view are page stand-ins' (`server-settings.test.tsx`, ERNDL-1768).
-// A server kept from this Pi's mcp.json shows its address read only with the file's line, no Delete or Move (both).
-// Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// The mcp plugin's page side (`web.tsx`, `server-make.tsx`, `server-settings.tsx`, the transport's fields) in a
+// browser on the real store, against the fake MCP servers over HTTP. Making one: found in the add sheet, its Address
+// typed, the name follows the address's host, Make makes it (on a phone); one with the person's own app, its secret
+// staged as it is typed and kept by the make, is signed in to from its Settings, which show the app and never the
+// secret (both). Slack picked by name brings its walkthrough, in the form and in Settings (its server stood in for: no
+// request reaches Slack), kept from a file with what to put there (both). Settings: an Editor sees the status line
+// (Connected · 1 tool), the tools in their sheet, the Address, Save and Reconnect, visible; a server that can't be
+// reached says so with its details (on a desktop); a server asking for a sign-in offers Sign in, Auth's sign-in form
+// in place, its press the row (one press starts it), which connects it once the address the browser returned to is
+// pasted, then Sign in again and Sign out (on a phone). Read only, an Editor's and a Viewer's view are page stand-ins'
+// (`server-settings.test.tsx`, ERNDL-1768). A server kept from this Pi's mcp.json shows its address read only with the
+// file's line, no Delete or Move (both). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { makeThing, ServerRuntime, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -23,6 +26,7 @@ import {
 	SHOTS,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import { LOOKS, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { eventually } from "../../../test/until.ts";
 import { type McpServerId, McpServerKind, type McpTransport } from "../contract.ts";
@@ -94,6 +98,194 @@ describe("making an MCP server", { skip: BROWSER_SKIP }, () => {
 		} finally {
 			await w.close();
 			await http.close();
+		}
+	});
+});
+
+describe("an MCP server with the person's own app", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport === PHONE ? "phone" : "desktop";
+		it(`is made with its client ID and secret, and signed in to from Settings (${form})`, async () => {
+			const oauth = await oauthMcp({
+				app: { clientId: "app-1", secret: "s3cret", redirect: "http://127.0.0.1/callback" },
+			});
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			const { browser } = w.page;
+			try {
+				await w.probe("add");
+				await w.shows("[data-things-make-choices]");
+				await browser.settled("[data-things-add-query]");
+				await browser.type("[data-things-add-query]", "MCP");
+				await browser.click(`[data-things-make="${McpServerKind.name}"]`);
+				await w.shows("[data-mcp-make] [data-mcp-url]");
+				await browser.type("[data-mcp-url]", oauth.url);
+				await browser.click('[data-mcp-app] [role="combobox"]');
+				await browser.click('[data-open] [data-pick-option="own"]');
+				await w.shows("[data-mcp-return-address]");
+				await browser.type("input[data-mcp-client-id]", "app-1");
+				await browser.type("input[data-mcp-client-secret]", "s3cret");
+				for (const shown of ["input[data-mcp-client-secret]", "input[data-mcp-port]", "[data-mcp-return-address]"])
+					assert.ok(await visible(w, shown), shown);
+				await browser.screenshot(join(SHOTS, `mcp-make-own-app-${form}.png`));
+				await browser.evaluate(TRACK_TRAVERSALS);
+				const sheet = await browser.evaluate<number>("navigation.currentEntry.index");
+				await browser.click("[data-things-make-go]");
+				const maker = { kind: "person", person: personOf(w) } as const;
+				const made = await eventually(
+					() => w.store(async (store, ctx) => (await store.madeBy(maker, McpServerKind.name, ctx))[0]),
+					(row) => row !== undefined,
+				);
+				// The sheet's own step back first: it would cancel a load begun before it landed.
+				await browser.wait(`navigation.currentEntry.index < ${sheet}`);
+				await browser.evaluate(TRAVERSALS_SETTLED);
+				await w.probe("settings-thing", { t: made!.thing });
+				await w.shows(`[data-mcp-status="signIn"]`);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("input[data-mcp-client-secret]").placeholder`),
+					"Set",
+				);
+				assert.equal(
+					await browser.evaluate(`document.documentElement.outerHTML.includes("s3cret")`),
+					false,
+					"the secret never comes back to the page",
+				);
+				await browser.screenshot(join(SHOTS, `mcp-settings-own-app-${form}.png`));
+				await browser.evaluate("window.open = () => null");
+				const press = `[data-mcp-sign-in="ask"] [data-providers-start]`;
+				await browser.settled(press);
+				await browser.click(press);
+				await w.shows("[data-providers-sign-in] [data-providers-open]");
+				const opened = await browser.evaluate<string>(
+					`document.querySelector("[data-providers-open]").getAttribute("href")`,
+				);
+				// The browser on Pi's machine: the service returns it to Pi's loopback address.
+				await fetch(await browse(opened));
+				await w.shows(`[data-mcp-status="connected"]`);
+				assert.deepEqual(oauth.tokenRequests(), [
+					{ grant: "authorization_code", client: "app-1", secret: "s3cret" },
+				]);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+				await oauth.close();
+			}
+		});
+	}
+});
+
+describe("Slack's walkthrough", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport === PHONE ? "phone" : "desktop";
+		it(`leads from the choice of Slack to the make, its app's link and steps in view (${form})`, async () => {
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			const { browser } = w.page;
+			/** Whether the page is wider than the window: a step that doesn't fit. */
+			const overflows = () =>
+				browser.evaluate<boolean>(`document.documentElement.scrollWidth > document.documentElement.clientWidth`);
+			try {
+				await w.probe("add");
+				await w.shows("[data-things-make-choices]");
+				await browser.settled("[data-things-add-query]");
+				await browser.type("[data-things-add-query]", "MCP");
+				await browser.click(`[data-things-make="${McpServerKind.name}"]`);
+				await w.shows("[data-mcp-make] [data-mcp-url]");
+				await browser.click('[data-mcp-kind] [role="combobox"]');
+				await browser.click('[data-open] [data-pick-option="slack"]');
+				await w.shows('[data-mcp-setup="make"]');
+				for (const part of ["[data-mcp-setup-create]", "[data-mcp-setup-copy]"])
+					assert.ok(await visible(w, part), part);
+				assert.equal(await overflows(), false);
+				await browser.screenshot(join(SHOTS, `mcp-slack-make-${form}.png`));
+				await browser.type("input[data-mcp-client-id]", "1.2");
+				await w.shows("[data-things-make-go]:not([disabled])");
+				await browser.screenshot(join(SHOTS, `mcp-slack-make-ready-${form}.png`));
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+});
+
+describe("Slack's walkthrough in Settings", { skip: BROWSER_SKIP }, () => {
+	/** Slack's server stood in for: every request to it is answered 401 here, none leaves. Answers how many came. */
+	function noSlack(t: TestContext): () => number {
+		const real = globalThis.fetch;
+		let asked = 0;
+		t.mock.method(globalThis, "fetch", (...[input, init]: Parameters<typeof fetch>) => {
+			const { hostname } = new URL(input instanceof Request ? input.url : input);
+			if (!hostname.endsWith("slack.com")) return real(input, init);
+			asked++;
+			return Promise.resolve(new Response(null, { status: 401 }));
+		});
+		return () => asked;
+	}
+
+	for (const viewport of [DESKTOP, PHONE]) {
+		const form = viewport === PHONE ? "phone" : "desktop";
+		it(`leads from the app to Save to Sign in, the next step first in view (${form})`, async (t) => {
+			const asked = noSlack(t);
+			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
+			const { browser } = w.page;
+			try {
+				const server = await fake(w, { kind: "http", url: "https://mcp.slack.com/mcp" });
+				await w.probe("settings-thing", { t: server });
+				await w.shows('[data-mcp-status="signIn"]');
+				await w.shows('[data-mcp-setup="save"]');
+				const parts = ["[data-mcp-setup-create]", "[data-mcp-setup] input[data-mcp-client-id]"];
+				for (const part of parts) {
+					assert.ok(await visible(w, part), part);
+					const inView = `document.querySelector(${JSON.stringify(part)}).getBoundingClientRect().bottom <= innerHeight`;
+					assert.ok(await browser.evaluate(inView), `${part} without scrolling`);
+				}
+				await browser.screenshot(join(SHOTS, `mcp-slack-settings-${form}.png`));
+				await browser.type("[data-mcp-setup] input[data-mcp-client-id]", "1.2");
+				await w.shows("[data-mcp-setup-save]:not([disabled])");
+				await browser.screenshot(join(SHOTS, `mcp-slack-settings-ready-${form}.png`));
+				await browser.click("[data-mcp-setup-save]");
+				await w.shows('[data-mcp-setup="signIn"]');
+				await w.shows('[data-mcp-sign-in="ask"]');
+				await browser.screenshot(join(SHOTS, `mcp-slack-settings-sign-in-${form}.png`));
+				const stored = await (await w.page.server.host.get(McpStore, {}, context)).servers.get(server, context);
+				assert.deepEqual(stored?.transport, {
+					kind: "http",
+					url: "https://mcp.slack.com/mcp",
+					oauth: { clientId: "1.2" },
+				});
+				assert.ok(asked() > 0, "the stand-in answered");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	}
+
+	it("kept from this Pi's mcp.json without a client ID, shows what to put in the file (phone)", async (t) => {
+		noSlack(t);
+		const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport: PHONE });
+		try {
+			const { server, browser } = w.page;
+			const file = join(server.dataDir, "mcp.json");
+			const slack = { url: "https://mcp.slack.com/mcp" };
+			await writeFile(file, JSON.stringify({ mcpServers: { slack } }));
+			const { config } = (await server.host.registry(ServerRuntime, context)).value;
+			await config.check(within("the keeper's report", context));
+			await w.probe("settings-thing", { t: thingIdFor(w.pi, McpServerKind, "slack"), w: w.pi });
+			await w.shows('[data-mcp-setup="file"] [data-mcp-setup-file]');
+			assert.ok(
+				await browser.evaluate(
+					`document.querySelector("[data-mcp-setup-file]").getBoundingClientRect().right <= innerWidth`,
+				),
+				"the lines fit the phone",
+			);
+			await browser.screenshot(join(SHOTS, "mcp-slack-kept-phone.png"));
+			await writeFile(file, JSON.stringify({ mcpServers: { slack: { ...slack, oauth: { clientId: "1.2" } } } }));
+			await config.check(within("the client ID's report", context));
+			await w.shows('[data-mcp-setup="signIn"]');
+			await w.shows('[data-mcp-sign-in="ask"]');
+			assert.deepEqual(browser.errors, []);
+		} finally {
+			await w.close();
 		}
 	});
 });

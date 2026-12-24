@@ -37,6 +37,7 @@ import {
 	McpOAuthAuthorizationRequiredError,
 	type McpOAuthSettings,
 	type OAuthChallenge,
+	OAuthClientRejectedError,
 } from "@earendil-works/pi-mcp/oauth";
 import { VERSION } from "../../config.ts";
 import { resolveConfigValueOrThrow, resolveHeadersOrThrow } from "../../core/resolve-config-value.ts";
@@ -309,8 +310,11 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 					if (this.client === client) this.client = undefined;
 					continue;
 				}
-				if (!this.needsSignIn(error)) throw error;
+				const rejected = error instanceof OAuthClientRejectedError;
+				if (!rejected && !this.needsSignIn(error)) throw error;
 				await this.dropClient(client);
+				// The configured client: /mcp says so and offers Sign in, as when connecting is refused.
+				if (rejected) throw this.connectFailed(error);
 				this.markNeedsAuth();
 				throw new Error(signInRequiredMessage(this.entry));
 			}

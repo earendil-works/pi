@@ -1,0 +1,19 @@
+/*
+ * The walkthrough's steps as rows of a `RowList`, as Auth's sign-in steps: a muted number where a row's icon stands,
+ * then the step's words with its field and buttons under them. Elanor's tokens only.
+ */
+
+.step {
+	display: grid;
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, 1fr);
+	column-gap: var(--semantic-dimension-space-gap-medium);
+	padding: var(--semantic-dimension-space-padding-small);
+	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.number {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

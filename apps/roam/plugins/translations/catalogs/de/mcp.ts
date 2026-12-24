@@ -25,8 +25,54 @@ export const catalog = {
 		stdioLine:
 			"Pi startet das Programm auf „Dieses Gerät“, unter dem Konto, unter dem Pi läuft, und spricht über seine Ein- und Ausgabe mit ihm.",
 		missingUrl: "Gib die Adresse des Servers ein (http:// oder https://).",
+		needsHttps: "Dieser Dienst antwortet nur unter einer https://-Adresse.",
 		missingCommand: "Gib den Befehl ein, der den Server startet.",
 		badFolder: "Der Ordner ist ein vollständiger Pfad, der mit / beginnt (unter Windows mit einem Laufwerk, C:\\).",
+		signInApp: "App für die Anmeldung",
+		signInAppAutomatic: "Automatisch",
+		signInAppOwn: "Deine eigene App",
+		clientId: "Client-ID",
+		clientIdPlaceholder: "Von der App-Seite des Dienstes",
+		clientSecret: "Client-Secret",
+		clientSecretOptional: "Optional",
+		clientSecretSet: "Hinterlegt",
+		clientSecretNotSet: "Nicht hinterlegt",
+		clientSecretRemove: "Entfernen",
+		returnPort: "Rücksprung-Port",
+		returnPortPlaceholder: "Beliebiger freier Port",
+		returnAddress: (address: string) => `Füge deiner App diese Rücksprungadresse hinzu: ${address}`,
+		returnAddressAnyPort: (address: string) =>
+			`Füge deiner App diese Rücksprungadresse hinzu: ${address}. Pi ergänzt sie bei jeder Anmeldung um einen freien Port. Wenn der Dienst nur eine exakte Adresse annimmt, lege einen Rücksprung-Port fest.`,
+		returnAddressCopy: "Rücksprungadresse kopieren",
+		missingClientId: "Gib die Client-ID deiner App ein.",
+		badReturnPort: "Der Rücksprung-Port ist eine Zahl von 1 bis 65535.",
+		badClientSecret: "Das Client-Secret darf keine Leerzeichen enthalten.",
+		staleClientSecret: "Pi hat das eingegebene Client-Secret nicht mehr. Gib es erneut ein.",
+		clientChanged:
+			"Die Adresse oder die Client-ID des Servers hat sich inzwischen geändert. Prüfe beide und gib das Client-Secret dann erneut ein.",
+		setupTitle: (service: string) => `${service} einrichten`,
+		setupMake: "Drücke „Erstellen“ und öffne dann die Einstellungen des Servers.",
+		setupSave: "Drücke zuerst „Speichern“.",
+		setupSignInTitle: (service: string) => `Bei ${service} anmelden`,
+		setupFile: (file: string) =>
+			`Füge dies zum Eintrag des Servers in der ${file} dieses Pi hinzu, mit deiner Client-ID darin:`,
+		setupFileAdmin: (file: string) =>
+			`Füge dies zum Eintrag des Servers in der ${file} des Administrators dieser Maschine hinzu, mit deiner Client-ID darin:`,
+		setupCopyLines: "Zeilen kopieren",
+		setupCopyLink: "Link kopieren",
+		setupNeeded: (service: string) => `${service} braucht zuerst seine App, in den Einstellungen des Servers.`,
+		setupOpen: "Einstellungen öffnen",
+		slackCreate: "Slack-App erstellen",
+		slackWhy:
+			"Slack lässt Pi nur über eine App herein, die in deinem Slack-Workspace erstellt wurde. Eine App reicht dort für alle: Hat jemand aus dem Team sie schon erstellt, frage nach ihrer Client-ID und überspringe Schritt 1.",
+		slackCreateStep:
+			"Öffne Slack mit der ausgefüllten App, wähle deinen Slack-Workspace und drücke „Create“. Das kann auch jemand anderes tun: Schicke den Link weiter und lass dir die Client-ID der App zurückschicken.",
+		slackClientIdStep:
+			"Kopiere auf der Seite „Basic Information“ der App die Client ID. Das Secret wird nicht gebraucht.",
+		slackSignInStep:
+			"Melde dich in dem Slack-Workspace an, in dem die App erstellt wurde: Slack bittet dich um Zustimmung. Verlangt dein Slack-Workspace eine App-Genehmigung, genehmigt zuerst ein Admin die App.",
+		slackAccess:
+			"Pi bittet Slack nur um Leserechte. Alle, deren Agenten diesen Server verwenden, lesen Slack als du, auch private Kanäle und Direktnachrichten.",
 		save: "Speichern",
 		alias: "Alias",
 		aliasPlaceholder: "Wie der Name",
@@ -56,6 +102,8 @@ export const catalog = {
 		connectFailed: "Pi konnte sich nicht mit dem Server verbinden.",
 		signInNeeded: "Der Server verlangt, dass du dich anmeldest.",
 		signInAgainNeeded: "Der Server verlangt, dass du dich erneut anmeldest.",
+		clientRefused:
+			"Der Dienst hat die Client-ID oder das Client-Secret dieses Servers abgelehnt. Gib die richtigen ein oder melde dich erneut an.",
 		signInBrowser: "Im Browser anmelden",
 		signInLoopback: "Stattdessen eine lokale Rücksprungadresse verwenden",
 		signInAction: "Anmelden",
@@ -68,7 +116,7 @@ export const catalog = {
 		signInRequestFailed: "Deine Antwort kam nicht an. Versuche es erneut.",
 		movingToSource: "Wechselt zur Adresse, zu der seine Anmeldung umgezogen ist.",
 		addressChanged:
-			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
+			"Die Adresse des Servers oder die App für die Anmeldung hat sich während deiner Anmeldung geändert. Melde dich erneut an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",
 		notConnected: "Der Server ist nicht verbunden.",
 		sourceFixed:

@@ -16,7 +16,7 @@ import {
 	registeredRedirectUrls,
 	timedFetch,
 } from "./client-settings.ts";
-import { McpRefreshLockBusyError } from "./errors.ts";
+import { McpRefreshLockBusyError, OAuthError } from "./errors.ts";
 import { authorizeMcp, type OAuthFlowOptions, stepUpScope } from "./flow.ts";
 import type { McpOAuthState } from "./provider.ts";
 import type { OAuthChallenge } from "./types.ts";
@@ -76,7 +76,7 @@ export class McpSignInCancelledError extends Error {
  * tokens with the stored client, whatever `redirectUrl` is (`authorized`). The refresh takes the store's
  * refresh lock, so never call this while holding it; when another process holds the lock for the whole
  * wait (`McpRefreshLockBusyError`), the refresh is skipped, and any other failure of the lock fails the
- * sign-in. Otherwise it prepares the browser step (`redirect`): a fresh `state`, and a stored client that
+ * sign-in. A refresh the authorization server refuses goes to the browser step. Otherwise it prepares the browser step (`redirect`): a fresh `state`, and a stored client that
  * cannot use `redirectUrl` is dropped with its tokens. Requests to the authorization server are
  * time-limited.
  */
@@ -107,6 +107,8 @@ async function refreshBeforeSignIn(options: McpSignInOptions): Promise<"AUTHORIZ
 	} catch (error) {
 		// Another process is refreshing and took too long. The user signs in instead.
 		if (error instanceof McpRefreshLockBusyError) return "REDIRECT";
+		// The server refused the refresh (the tokens may be another configured client's): the user signs in instead.
+		if (error instanceof OAuthError) return "REDIRECT";
 		throw error;
 	}
 }

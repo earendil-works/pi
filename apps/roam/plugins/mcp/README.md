@@ -8,9 +8,10 @@ added in Settings, by an agent, or by an `mcp.json` file, gives its tools to the
 
 - **MCP server** (kind `pi.mcp.server`): one server Pi's server reaches, over HTTP at an address (Streamable HTTP) or
   as a program it starts on This device (stdio), with its sign-in (OAuth, kept in Secrets), its connection's status,
-  the tools it lists and its alias. Made by people at Editor of the place and by agents at Admin there; a program only
-  by someone who may use This device (a person's Use, the agents' Work there). Agents never sign in: they ask a person
-  to (`ask_sign_in`). A configuration thing: its tools reach every session where it applies.
+  the tools it lists and its alias. Where the service takes no client it doesn't know, it signs in with your own app
+  there (its client ID, a secret if it has one). Made by people at Editor of the place and by agents at Admin there; a
+  program only by someone who may use This device (a person's Use, the agents' Work there). Agents never sign in: they
+  ask a person to (`ask_sign_in`). A configuration thing: its tools reach every session where it applies.
 - **mcp.json** (kind `pi.mcp.files`): the switches saying whether the agents' own `mcp.json` files run where they work:
   the machine's file (`~/.config/pi/mcp.json`, on unless set) and the project's (`.pi/mcp.json` in the working folder,
   off unless set: a folder's file starts programs as soon as a session works there). Pi has one at Global, "mcp.json";
@@ -47,15 +48,16 @@ return found.structuredOutput;
 **The kind's own tools** (`pi__mcp__server`, `api("pi__mcp__server")`):
 
 - `make({ workspace?, name, transport })`: a server in the session or a place (Admin there); `transport` is
-  `{ kind: "http", url }` or `{ kind: "stdio", command, args, folder? }` (a program on This device: the agents need
-  Work there). Answers `{ server }`; the agents get no role of their own on what they make: their role at its place
-  decides.
+  `{ kind: "http", url, oauth? }` (`oauth: { clientId, callbackPort? }`: a person's own app, below) or `{ kind: "stdio",
+  command, args, folder? }` (a program on This device: the agents need Work there). Its client secret is a person's to
+  enter in the server's Settings: no tool takes or shows one. Answers `{ server }`; the agents get no role of their own
+  on what they make: their role at its place decides.
 - `config({ server })`: its name, alias, status (`connecting`, `connected`, `signIn`, `failed`), last problem in words,
   its tools' names, how it is reached (with Configure) and whether a sign-in source keeps it. A server on its first
   connect is waited for up to 10 s (a server the agents hold nowhere connects only while a call holds it).
 - `configure({ server, transport?, alias? })` and `reconnect({ server })`: Configure (people at Editor, agents at
-  Admin). A new address drops the sign-in; a server kept from an mcp.json file or signed in
-  through a sign-in source refuses one.
+  Admin). Another address or client ID (also `oauth` left out) drops the sign-in and the app's secret; a server kept
+  from an mcp.json file or signed in through a sign-in source refuses one.
 - `ask_sign_in({ server, why })`: only while the status is `signIn` (a first connect waited for as `config` does).
   Raises `pi.mcp.sign-in` in the session (`sign-in-request.ts`). The card in the asking conversation and the Inbox
   of the session's Editors shows the server's Sign in row (`sign-in-form.tsx`). It uses the person's Edit on the
@@ -84,11 +86,41 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
   Program on This device (a command such as `npx -y @modelcontextprotocol/server-everything`, and a full folder path,
   the home folder without one). Pi starts the program on This device, as the account Pi runs as, and talks to it over
   its input and output. The command is split as a shell reads it (quotes, backslashes), with no variables or globs.
+- **Sign-in app** (a Web address): **Automatic**, Pi identifies itself to the service, or **Your own app**, for a
+  service that only signs in apps registered beforehand (it offers no dynamic client registration; a sign-in with
+  Automatic there says so). Make an app on the service's site, add the return address the form shows
+  (`http://127.0.0.1:3118/callback` with Return port 3118), and enter its **Client ID**, its **Client secret** if it
+  has one, and the **Return port**. Without a port Pi listens on any free one, which only services that ignore the port
+  of a local address accept. Pi keeps the secret in Secrets and never shows it again, only that one is set; without one
+  the app signs in as a public client (PKCE).
+- **Slack** is a choice in "Connects through" (its address, `https://mcp.slack.com/mcp`, typed does the same; only over
+  `https://`). Slack only lets Pi in through an app made in your Slack workspace, so the form and the server's Settings
+  walk through it, on top:
+  1. **Create the Slack app** opens Slack with the whole app filled in: pick your Slack workspace, press Create. **Copy
+     the link** hands that to someone else, who sends back the app's Client ID. One app is enough for everyone in that
+     Slack workspace, and works in that one only: if a colleague already made it, ask for its Client ID and skip this
+     step.
+  2. On the app's **Basic Information** page copy the **Client ID** into the form. The secret isn't needed: the app is a
+     public client (PKCE, which only Slack can turn off again).
+  3. Make or save the server, then **Sign in** in its Settings, in the Slack workspace the app was made in. Slack asks
+     you to approve; where your Slack workspace requires app approval, an admin approves the app first.
+
+  Pi asks Slack only for permission to read (search, channels, private channels, direct messages, people), whatever the
+  app or Slack offers. What the app may do beyond that is up to the Slack workspace's admins and the person who
+  approved it: Slack adds up what you approved for one app, so one you let write elsewhere keeps that here. Everyone
+  whose agents use the server reads Slack as the person who signed in, private channels and direct messages included:
+  mind where the server is made. An app of your own made another way needs PKCE and the MCP server turned on, and
+  `http://localhost` as a redirect URL. A Slack server in a config `mcp.json` without a client ID shows the same steps,
+  ending in the lines for that file.
 - **Its Settings:** the status and **Tools** come first, followed by **Sign in** or **Sign out** where available and
   **Reconnect**. Connection failures show a notice with expandable details while Pi retries. Under **Configuration**,
   **Save** applies edits to the connection and alias, and is disabled until a value changes. An alias edit updates how
   the tools are named. Sign in runs in the browser. A local return address is offered when a server refuses HTTPS
-  registration, and pasting the return address works either way. Changing the address needs signing in again.
+  registration, and pasting the return address works either way. With your own app the browser always returns to the
+  local address registered with it: on another device than Pi's, paste that address to finish. Changing the address or
+  the client ID needs signing in again, and entering the client secret again; changing the port or the secret doesn't.
+  A secret the service refuses (mistyped, or replaced there) is said so: the right one connects again. Sign out shows
+  whenever a sign-in is kept, whatever the status.
 - **mcp.json** in a place's Settings: two switches, "The machine's file (~/.config/pi/mcp.json)" and "The project's file
   (.pi/mcp.json)". Seen from a session it also lists each location's files and servers with their status and tools,
   the entries left out ("Not loaded", with why), and a file's server by address with its own Sign in. It never starts
@@ -102,11 +134,21 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
 
 - **Ticks of an MCP server:** Read (Viewer) shows its status, tools, sign-in source and alias; Use (agents, Viewer)
   calls its tools; Configure (people at Editor, agents at Admin) changes how it is reached and its alias, reconnects;
-  Edit (people, Editor) gives Configure and signs in and out.
+  Edit (people, Editor) gives Configure, signs in and out, sets the client secret and sees whether one is set.
 - **Ticks of mcp.json:** Read (Viewer) shows the switches and which sign-ins are kept; Edit (people at Editor, agents at
   Admin) sets the switches; signing in is people's only.
 - **mcp.json is an override:** one per place, the nearest in effect applies; Disable here: "no mcp.json servers run here
   and below".
+- **A client secret is for one address and client ID:** it is kept in Secrets for the two it was entered for and goes
+  with either (`sameApp`), so it never reaches another server; a sign-in and its refreshes use the server's own client
+  and its secret as set now. A make hands it over by the one-time handle its person's form staged it under
+  (`staged-secrets.ts`), never in its input.
+- **Services that need an app of your own** are data in `services.ts` (host, address, the link creating the app, scopes,
+  return host, its refusals' codes, the steps' texts): the page's walkthrough (`service-setup.tsx`)
+  and the sign-in (`client-settings.ts`) read it. A service's sign-in asks for its scopes alone, also when a tool or the
+  server asks for more.
+- **A refresh the service refuses for good** (its client, its sign-in, its scopes) waits for a person; only failures
+  that may pass (a server error, too many requests) are tried again.
 - **The alias names tools only:** the sign-in stays the thing's.
 - **Which server is which:** a server's key is its alias's namespace and its address (pi's `<namespace>|<url>`), so one
   address can be several servers. A loopback address (`localhost`, `127.0.0.0/8`, `::1`) is another server on every
@@ -146,22 +188,28 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
 - **This Pi's `mcp.json`**, in the Pi's own config folder (`~/.config/pi/server/<name>/mcp.json`), and the machine
   administrator's (`/etc/pi/mcp.json` on Linux): read by the Pi's server. Each entry becomes an MCP server in Pi that
   every session of this Pi uses, kept in step with the file: change the entry and the server changes (another address
-  needs signing in again), remove it and the server goes. People can rename, share and sign in to such a server, but
-  can't delete or move it, nor change its address in Settings: edit the file. An administrator's entry wins over the
-  Pi's of the same name. An entry may hold `url`, or `command`, `args` and a full `cwd` (run on This device);
-  `"enabled": false` turns it off. `headers`, `oauth` and `env` aren't supported in this file yet, and Pi expands no
-  `${NAME}`. `pi-roam config` shows each server's name only; `pi-roam config check` says, without values, why an entry
-  wasn't applied.
+  or client ID needs signing in again), remove it and the server goes. People can rename, share and sign in to such a
+  server and enter its client secret, but can't delete or move it, nor change its address, client ID or port in
+  Settings: edit the file. An administrator's entry wins over the Pi's of the same name. An entry may hold `url`, or
+  `command`, `args` and a full `cwd` (run on This device); `"enabled": false` turns it off. An entry with `url` may
+  name your own app: `"oauth": { "clientId": "…", "callbackPort": 3118 }` (the port optional). Its secret never goes in
+  the file: `oauth.clientSecret` is refused, enter it once in the server's Settings; so are the other `oauth` fields.
+  Pi reads the file and never writes it. `headers`, `auth` and `env` aren't supported in this file yet, and Pi expands
+  no `${NAME}`. `pi-roam config` shows each server's name only; `pi-roam config check` says, without values, why an
+  entry wasn't applied.
 - **The agents' `mcp.json`** (`~/.config/pi/mcp.json`, and a project's `.pi/mcp.json` behind its switch): read by a
   session's worker on each machine it works on. Its servers are programs or addresses for that session, not things
-  (Settings, "mcp.json"). The files are untrusted: credentials (`auth`, `oauth`, `headers`, or in an address), placement
-  (`runOn`, `shared`) and `${NAME}` (but `"NAME": "${NAME}"` under `env`, the machine's own variable inherited) are
-  refused with their reason. The project's file may turn a server of the machine's on or off, never redefine it.
+  (Settings, "mcp.json"). The files are untrusted: credentials (`auth`, `headers`, or in an address), an OAuth client
+  (`oauth`: whoever wrote the file would choose the app you give access to your account; add such a server in
+  Settings), placement (`runOn`, `shared`) and `${NAME}` (but `"NAME": "${NAME}"` under `env`, the machine's own
+  variable inherited) are refused with their reason. The project's file may turn a server of the machine's on or off,
+  never redefine it.
 
 ```jsonc
 // ~/.config/pi/server/<name>/mcp.json
 { "mcpServers": {
   "docs":       { "url": "https://mcp.acme.internal/docs" },
+  "chat":       { "url": "https://mcp.example.com/mcp", "oauth": { "clientId": "YOUR_CLIENT_ID", "callbackPort": 3118 } },
   "everything": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-everything"], "cwd": "/srv/mcp" }
 } }
 ```

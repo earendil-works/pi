@@ -246,7 +246,7 @@ describe("a server signed in through a source", () => {
 		});
 	});
 
-	it("keeps its address and sign-in: no new transport, no sign-in of its own", async () => {
+	it("keeps its address and sign-in: no new transport, no sign-in or client's secret of its own", async () => {
 		const ann = await k.person("Ann");
 		const server = await makeBy({ kind: "plugin", plugin: MAKER });
 		const refusals = await k.holding(ann, k.pi, server, async (ref, ctx) => {
@@ -254,9 +254,10 @@ describe("a server signed in through a source", () => {
 			return [
 				await refusal(edit.setTransport({ transport: { kind: "http", url: "https://elsewhere.example" } }, ctx)),
 				await refusal(edit.startSignIn({ method: "oauth" }, ctx)),
+				await refusal(edit.setClientSecret({ url: http.url, clientId: "c", secret: "s" }, ctx)),
 			];
 		});
-		assert.deepEqual(refusals, ["sourceFixed", "sourceFixed"]);
+		assert.deepEqual(refusals, ["sourceFixed", "sourceFixed", "sourceFixed"]);
 	});
 
 	it("is told to its source once deleted", async () => {

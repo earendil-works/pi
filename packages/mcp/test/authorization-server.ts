@@ -20,7 +20,7 @@ export async function startAuthorizationServer(options: { cimd?: boolean; issPar
 	const challenges = new Map<string, string>();
 	const refreshTokens = new Set<string>();
 	const stall = new Set<string>();
-	let refreshFailure: { error: string; onRequest?: () => Promise<void> } | undefined;
+	let refreshFailure: { error: string; onRequest?: () => Promise<void>; status: number } | undefined;
 	let issued = 0;
 
 	const issueTokens = () => {
@@ -79,7 +79,7 @@ export async function startAuthorizationServer(options: { cimd?: boolean; issPar
 				refreshFailure = undefined;
 				if (failure) {
 					await failure.onRequest?.();
-					return json(response, 400, { error: failure.error });
+					return json(response, failure.status, failure.error === "" ? {} : { error: failure.error });
 				}
 				if (!refreshTokens.delete(params.get("refresh_token") ?? "")) {
 					return json(response, 400, { error: "invalid_grant" });
@@ -101,9 +101,9 @@ export async function startAuthorizationServer(options: { cimd?: boolean; issPar
 		stall,
 		/** Makes every refresh fail with `invalid_grant`, like a revoked grant. */
 		revokeRefreshTokens: () => refreshTokens.clear(),
-		/** Answers the next refresh with the OAuth `error`, after running `onRequest`. */
-		failNextRefresh: (error: string, onRequest?: () => Promise<void>) => {
-			refreshFailure = { error, onRequest };
+		/** Answers the next refresh with the OAuth `error` (`""`: a body without one), after running `onRequest`. */
+		failNextRefresh: (error: string, onRequest?: () => Promise<void>, status = 400) => {
+			refreshFailure = { error, onRequest, status };
 		},
 	};
 }
