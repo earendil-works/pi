@@ -349,6 +349,29 @@ describe("a settled request", () => {
 		await message.findByText(QUESTION);
 	});
 
+	it("answered, is a message in the transcript from the first, never the card of who can't read it", async () => {
+		const { page, request, person, p3 } = await cardOf(ask(), {}, ({ person }) => ({ person }));
+		await page.loaded();
+		const drawn: string[] = [];
+		const draws = new MutationObserver(() => {
+			const told = document.querySelector(REPLY);
+			if (told !== null) drawn.push(told.querySelector("[data-transcript-user]") === null ? "card" : "message");
+		});
+		draws.observe(document.body, { childList: true, subtree: true, characterData: true });
+		await answers(person, request, { text: "Tuesday" });
+		await within(await present(`${REPLY} [data-transcript-user="own"]`)).findByText("Tuesday");
+		await page.loaded();
+		assert.ok(drawn.length > 0);
+		assert.ok(!drawn.includes("card"), drawn.join(", "));
+		draws.disconnect();
+		// The request's card and its settlement each read it again, and both reads fail.
+		page.calls.refuse(Request, "read", new Error("no"));
+		page.calls.refuse(Request, "read", new Error("no"));
+		await question(p3, "Unrelated?");
+		await gone(`${REPLY} [data-transcript-user]`);
+		await within(await present(REPLY)).findByText("Tuesday");
+	});
+
 	it("expired, is told in the transcript as a line with what it was about, nobody's message", async () => {
 		const { page } = await cardOf({ type: Brief.name, input: { about: "Quick, now" } });
 		const told = '[data-transcript-entry="pi.things.request-status"]';

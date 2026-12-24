@@ -100,7 +100,7 @@ function QuestionReply({ entry, committed }: EntryRendererProps<JsonValue>) {
 	const answer = reply?.status === "resolved" ? reply.answer?.text : undefined;
 	const label = answer === undefined && reply !== undefined ? questionStatus[reply.status] : "questionReply";
 	return (
-		<Settlement request={reply?.request} committed={committed} answer={answer}>
+		<Settlement request={reply?.request} status={reply?.status} committed={committed} answer={answer}>
 			<ReplyCard label={t(label)} answer={answer} />
 		</Settlement>
 	);
@@ -118,25 +118,31 @@ function RequestStatus({ entry, committed }: EntryRendererProps<JsonValue>) {
 	const reply =
 		checkValue(StoredStatus, entry.data) === undefined ? (entry.data as Static<typeof StoredStatus>) : undefined;
 	return (
-		<Settlement request={reply?.request} committed={committed}>
+		<Settlement request={reply?.request} status={reply?.status} committed={committed}>
 			<ReplyCard label={t(reply === undefined ? "requestReply" : requestStatus[reply.status])} />
 		</Settlement>
 	);
 }
 
+/** A line with no words. */
+const BLANK = "\u00a0";
+
 /**
  * A request's settlement told to the agent: the input that starts its next turn, so drawn as one. Read live: a person's
  * answer or decline as their message ("Yes", "Option A", "Declined"), what it settled under it; an expiry or a closing,
- * or an answer of several people, as a reply line with what it was about. A reader who can't read the request, or
- * while it loads: `stored`, the entry's own words; an answer the read doesn't show (its tally hidden): the entry's.
+ * or an answer of several people, as a reply line with what it was about. While it loads, an answer or decline is the
+ * reader's bubble, empty: most are one person's, and theirs. A reader who can't read the request: `stored`, the entry's
+ * own words; an answer the read doesn't show (its tally hidden): the entry's.
  */
 function Settlement({
 	request,
+	status,
 	committed,
 	answer,
 	children: stored,
 }: {
 	readonly request: RequestId | undefined;
+	readonly status: Static<typeof Status> | undefined;
 	readonly committed: EntryRecord | undefined;
 	/** The answer text the entry itself carries (Question's checked answer): when the read holds no result. */
 	readonly answer?: string | undefined;
@@ -147,6 +153,11 @@ function Settlement({
 	const state = useRequest(request);
 	const view = state.shown?.available ? state.shown : undefined;
 	const { settled } = state;
+	const sentAt = committed === undefined ? undefined : sentAtOf(committed);
+	const loading = state.shown === undefined && !state.unavailable && !state.failed;
+	if (loading && (status === "resolved" || status === "declined"))
+		// Blank words and footer keep the height the read's words take.
+		return <UserMessage sender={{ kind: "reader" }} text={BLANK} footer={BLANK} sentAt={sentAt} />;
 	if (view === undefined || settled === undefined) return stored;
 	// A role or elevation resolved is one granted: approved, whatever its form answered.
 	const granted = settled.kind === "resolved" && (view.type === AskRole.name || view.type === AskElevation.name);
@@ -161,7 +172,7 @@ function Settlement({
 			sender={senderOf({ kind: "person", ...settled.by }, senders)}
 			text={words}
 			footer={view.description}
-			sentAt={committed === undefined ? undefined : sentAtOf(committed)}
+			sentAt={sentAt}
 		/>
 	);
 }
