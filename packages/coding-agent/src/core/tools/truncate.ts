@@ -55,7 +55,8 @@ function splitLinesForCounting(content: string): string[] {
 	return lines;
 }
 
-function isBlankLine(line: string): boolean {
+/** Whether a line holds only whitespace: tail truncation skips such lines at the end when it can. */
+export function isBlankLine(line: string): boolean {
 	return line.trim().length === 0;
 }
 

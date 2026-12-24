@@ -25,7 +25,7 @@ import { createFindToolDefinition, type FindOperations } from "../src/core/tools
 import { createGrepToolDefinition } from "../src/core/tools/grep.ts";
 import { createLsToolDefinition } from "../src/core/tools/ls.ts";
 import { createReadToolDefinition } from "../src/core/tools/read.ts";
-import { truncateHead } from "../src/core/tools/truncate.ts";
+import { formatSize, truncateHead } from "../src/core/tools/truncate.ts";
 import { createWriteToolDefinition } from "../src/core/tools/write.ts";
 import {
 	createEditTool,
@@ -894,6 +894,40 @@ describe("Coding Agent Tools", () => {
 			expect(result.details?.truncation?.lastLinePartial).toBe(true);
 			expect(output).toMatch(/^y+END\r?\n/);
 			expect(output).toMatch(/\[Showing last 50\.0KB of line 2 /);
+		});
+
+		// #10015: the notice reported 0B for an over-long last line ending in a newline.
+		it.each([
+			{ name: "ends with a newline", chunks: [`${"a".repeat(60_000)}\n`], startLine: 1, line: 60_000 },
+			{ name: "has no trailing newline", chunks: ["a".repeat(60_000)], startLine: 1, line: 60_000 },
+			{
+				name: "ends with a newline in its own chunk",
+				chunks: ["a".repeat(60_000), "\n"],
+				startLine: 1,
+				line: 60_000,
+			},
+			{ name: "ends with two newlines", chunks: [`${"a".repeat(60_000)}\n\n`], startLine: 1, line: 60_000 },
+			{
+				name: "is followed by a blank line",
+				chunks: [`first line\n${"y".repeat(219_000)}END\n\n`],
+				startLine: 2,
+				line: 219_003,
+			},
+		])("should report the size of an over-long last line that $name", async ({ chunks, startLine, line }) => {
+			const operations: BashOperations = {
+				exec: async (_command, _cwd, { onData }) => {
+					for (const chunk of chunks) onData(Buffer.from(chunk, "utf-8"));
+					return { exitCode: 0 };
+				},
+			};
+			const bash = createBashTool(testDir, { operations });
+
+			const result = await bash.execute("test-call-last-line-size", { command: "long-line" });
+			const output = getTextOutput(result);
+
+			expect(result.details?.truncation?.lastLinePartial).toBe(true);
+			expect(output).toContain(`[Showing last 50.0KB of line ${startLine} (line is ${formatSize(line)}).`);
+			expect(output).not.toContain("line is 0B");
 		});
 
 		it("should decode UTF-8 characters split across output chunks", async () => {

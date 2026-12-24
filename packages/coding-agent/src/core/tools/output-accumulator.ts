@@ -1,6 +1,6 @@
 import { open } from "node:fs/promises";
 import { createOutputFileStream, type OutputFileResult, type OutputFileStream } from "../../utils/output-files.ts";
-import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, type TruncationResult, truncateTail } from "./truncate.ts";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, isBlankLine, type TruncationResult, truncateTail } from "./truncate.ts";
 
 export interface OutputAccumulatorOptions {
 	maxLines?: number;
@@ -48,6 +48,13 @@ export class OutputAccumulator {
 	private completedLines = 0;
 	private totalLines = 0;
 	private currentLineBytes = 0;
+	/** Whether the open line has only whitespace so far. */
+	private currentLineBlank = true;
+	/** Bytes of the line the last newline closed, and whether it held only whitespace. */
+	private lastCompletedLineBytes = 0;
+	private lastCompletedLineBlank = true;
+	/** Bytes of the last completed line that held content, 0 before one was seen. */
+	private lastNonBlankLineBytes = 0;
 	private hasOpenLine = false;
 	private finished = false;
 
@@ -157,8 +164,21 @@ export class OutputAccumulator {
 		}
 	}
 
+	/**
+	 * Bytes in the line the partial-line notice shows, the line `truncateTail` cuts at the byte limit: the
+	 * last line, or the last line with content when only blank lines follow it, as `truncateTail` skips those
+	 * unless the last line alone exceeds the limit. The count covers the whole line, also when the retained
+	 * tail lost its start (#10015).
+	 */
 	getLastLineBytes(): number {
-		return this.currentLineBytes;
+		if (this.hasOpenLine) {
+			return this.currentLineBlank && this.currentLineBytes <= this.maxBytes
+				? this.lastNonBlankLineBytes
+				: this.currentLineBytes;
+		}
+		return this.lastCompletedLineBlank && this.lastCompletedLineBytes <= this.maxBytes
+			? this.lastNonBlankLineBytes
+			: this.lastCompletedLineBytes;
 	}
 
 	private appendDecodedText(text: string): void {
@@ -182,11 +202,37 @@ export class OutputAccumulator {
 		}
 		if (newlines === 0) {
 			this.currentLineBytes += bytes;
+			this.currentLineBlank = this.currentLineBlank && isBlankLine(text);
 			this.hasOpenLine = true;
 		} else {
 			this.completedLines += newlines;
+			// Walk back over the lines this chunk closed to the last one with content: the partial-line
+			// notice names that line when only blank lines follow it, as `truncateTail` cuts there. The
+			// first line closed continues the open line from earlier chunks when no newline precedes it.
+			let end = lastNewline;
+			for (;;) {
+				const start = end === 0 ? 0 : text.lastIndexOf("\n", end - 1) + 1;
+				const continuesOpenLine = start === 0;
+				const segment = text.slice(start, end);
+				const blank = (continuesOpenLine ? this.currentLineBlank : true) && isBlankLine(segment);
+				const isLastClosed = end === lastNewline;
+				if (isLastClosed || !blank) {
+					const lineBytes = byteLength(segment) + (continuesOpenLine ? this.currentLineBytes : 0);
+					if (isLastClosed) {
+						this.lastCompletedLineBytes = lineBytes;
+						this.lastCompletedLineBlank = blank;
+					}
+					if (!blank) {
+						this.lastNonBlankLineBytes = lineBytes;
+						break;
+					}
+				}
+				if (continuesOpenLine) break;
+				end = start - 1;
+			}
 			const tail = text.slice(lastNewline + 1);
 			this.currentLineBytes = byteLength(tail);
+			this.currentLineBlank = isBlankLine(tail);
 			this.hasOpenLine = tail.length > 0;
 		}
 		this.totalLines = this.completedLines + (this.hasOpenLine ? 1 : 0);
