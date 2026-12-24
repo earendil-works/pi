@@ -117,6 +117,34 @@ it("bolds whole query words and phrases while rendering the snippet as text", as
 	assert.ok(excerpt.querySelector("b") === null);
 });
 
+it("bolds a Chinese word inside a sentence, and a Latin word written against it", async () => {
+	const snippet = "数据库换成PostgreSQL，原因是并发写入更稳定";
+	const { page } = await opened({ 80: snippet });
+	await page.user.type(await openSearch(page), "postgresql 写入");
+	await page.screen.findByText("写入", { selector: "strong" });
+	const excerpt = document.querySelector("[data-search-excerpt]");
+	assert.ok(excerpt);
+	assert.equal(excerpt.textContent, snippet);
+	assert.deepEqual(
+		[...excerpt.querySelectorAll("strong")].map((element) => element.textContent),
+		["PostgreSQL", "写入"],
+	);
+});
+
+it("bolds only the uninterrupted occurrence of a Chinese word in the same excerpt", async () => {
+	const snippet = "先解压，缩小图片，再压缩上传";
+	const { page } = await opened({ 80: snippet });
+	await page.user.type(await openSearch(page), "压缩");
+	await page.screen.findByText("压缩", { selector: "strong" });
+	const excerpt = document.querySelector("[data-search-excerpt]");
+	assert.ok(excerpt);
+	assert.equal(excerpt.textContent, snippet);
+	assert.deepEqual(
+		[...excerpt.querySelectorAll("strong")].map((element) => element.textContent),
+		["压缩"],
+	);
+});
+
 for (const outcome of ["success", "failure"] as const) {
 	it(`drops an older query's ${outcome} after a newer query returns`, async () => {
 		const text = "Same text <strong>newer</strong>";

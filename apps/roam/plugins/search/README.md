@@ -38,14 +38,15 @@ A message result names its session and the session's place, and opens the transc
   subagent's) is indexed once it has a name or is archived; the main conversation always.
 - Text is searched, not titles; a forked conversation's inherited messages are indexed once, in the conversation they
   were said in.
+- Chinese, Japanese and Korean words are found inside a sentence, their characters together and in order.
 - Archiving a session keeps its indexed text; removing it for good purges it.
 - The person's search contract (`/v1/search`) is proposed under
   [ERNDL-1634 Session search](https://linear.app/earendil/issue/ERNDL-1634/session-search).
 
 ## Configuration
 
-- The index is derived data in `server/search.sqlite`, outside Radius backups. A plugin apply can reopen a compatible
-  index; a missing or incompatible one needs a server restart.
+- The index is derived data in `server/search.sqlite`, outside Radius backups. A plugin apply can reopen or upgrade
+  a compatible index; a missing or incompatible one needs a server restart.
 - A Pi without this plugin doesn't clean up its index. Before installing it again, if sessions may have been removed
   for good in the meantime, stop the server and delete `server/search.sqlite` and its SQLite sidecar files.
 

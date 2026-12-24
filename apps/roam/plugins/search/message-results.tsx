@@ -1,13 +1,13 @@
 // The Search messages page in the command menu. Its links open the matching transcript entries.
 
 import { Button, Marker, SearchDialog, Stack, Strong, Text } from "@earendil-works/elanor-react";
-import { foldName, Pi, QUERY_MAX, wordsOf } from "@earendil-works/pi-roam/v1";
+import { foldName, Pi, QUERY_MAX } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { CommandResultContent, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
 import { TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { SearchHit } from "./contract.ts";
-import { messageTerms } from "./message-query.ts";
+import { messageTerms, TOKEN } from "./message-query.ts";
 import { useMessageSearch } from "./message-search.ts";
 import { messages } from "./messages.ts";
 
@@ -21,7 +21,7 @@ export function MessageResults() {
 	const phrases = useMemo(
 		() =>
 			messageTerms(query)
-				.map(wordsOf)
+				.map((term) => (term.match(TOKEN) ?? []).map(foldName))
 				.filter((phrase) => phrase.length > 0),
 		[query],
 	);
@@ -122,7 +122,7 @@ function MessageExcerpt({ snippet, phrases }: { readonly snippet: string; readon
 
 /** Keep the excerpt's secondary color around each bold, primary-color match. */
 function highlightSnippet(snippet: string, phrases: QueryPhrases, fromMatch: boolean): ReactNode {
-	const tokens = [...snippet.matchAll(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu)].map((match) => ({
+	const tokens = [...snippet.matchAll(TOKEN)].map((match) => ({
 		word: foldName(match[0]),
 		start: match.index,
 		end: match.index + match[0].length,

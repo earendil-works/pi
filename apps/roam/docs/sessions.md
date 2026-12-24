@@ -280,11 +280,18 @@ last acknowledged bookmark. A failed conversation does not block the others. Eac
 keeping the worker busy; a second failure leaves the work pending until another transcript or settings change,
 reconnect, or worker start.
 
-The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen a compatible
-index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent removal
-uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the cleanup
-retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss can
-roll back an index cleanup that the things store recorded as done.
+FTS5's default tokenizer reads a run of Chinese characters as a single word. `splitCjk`
+(`plugins/search/message-query.ts`) indexes Han, kana and Hangul characters individually and searches each term
+as a phrase. Punctuation or whitespace between these characters gets its own token, so `压缩` matches `上下文压缩`
+but skips `解压，缩小`. Searching for `压 缩` asks for the two characters separately. The index stores the split text and
+removes the breaks from its excerpts; an index from before the split is upgraded in place when it opens
+(`splitStoredText` in `plugins/search/database.ts`), so sessions nobody opens again stay searchable.
+
+The index is derived data in `server/search.sqlite`, outside Radius backups. A live apply can reopen or upgrade a
+compatible index, but a missing or incompatible one needs a server restart. Archiving keeps the indexed text. Permanent
+removal uses `SessionRemoved` to purge it and write a marker rejecting late batches; an unavailable index makes the
+cleanup retry with the agent thing's deletion hook. The index and things store do not share a transaction: power loss
+can roll back an index cleanup that the things store recorded as done.
 
 Durable and the index also recover independently. If a worker opens a conversation and finds the index bookmark
 beyond Durable's recovered end, `SearchDatabase.trim` removes just the stale tail and fences old batches. This cannot
