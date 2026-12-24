@@ -527,8 +527,16 @@ describe("the extension in a session", () => {
 				h.host.root((ctx) => {
 					const get = async (Type: Contract, params: object) =>
 						(await seen(Type)) ?? got(Type, await ctx.get(Type as never, params as never));
-					// The call scope as it is, its `get` seen first.
-					return fn(new Proxy(ctx, { get: (target, key) => (key === "get" ? get : Reflect.get(target, key)) }));
+					// Other methods (including `value` when a watch opens) read the scope's private fields, not the proxy's.
+					return fn(
+						new Proxy(ctx, {
+							get(target, key) {
+								if (key === "get") return get;
+								const value: unknown = Reflect.get(target, key);
+								return typeof value === "function" ? value.bind(target) : value;
+							},
+						}),
+					);
 				}, scope),
 		};
 		// The stand-in host answers only `root`, all `chord` reads of it; the call's agent, only what `things` reads.
