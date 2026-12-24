@@ -157,8 +157,8 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   place's sessions, folders and things start under its name. Hovering over a row whose name ends in an ellipsis shows
   the full name in a tooltip. On desktop, root rows leave 22 px at the start and 16 px
   at the end. In the phone drawer they leave 16 px on both sides (8 px inset and 8 px row padding). No lines divide
-  the rail. The gap between Pinned and the tree is 12 px, as is the gap between the root's last row and Global; sections stand
-  8 px apart (`coding/rail.module.css`).
+  the rail. The gap between Pinned and the tree is 12 px, as is the gap between the root's last row and Global;
+  sections stand 8 px apart (`coding/rail.module.css`).
 
   An open place with no rows shows a note, as does the empty Archive. A place with no sessions or places says
   "Nothing here yet". With things shown, the note appears only if none of them shows either. The tree leaves out

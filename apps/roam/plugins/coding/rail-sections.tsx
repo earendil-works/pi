@@ -81,17 +81,19 @@ export function PlacesSection({ root, model }: { readonly root: WorkspaceId; rea
 	);
 }
 
-/** The root's Archive, below every other section. */
+/** The root's Archive, below the tree. */
 export function ArchiveSection({ root }: { readonly root: WorkspaceId }) {
-	// Toggling Things changes the rail model but shouldn't redraw every loaded Archive row.
-	return useMemo(() => <ArchiveFold root={root} />, [root]);
+	return <ArchiveFold root={root} />;
 }
 
 /** The root's Archive fold. */
 const ARCHIVE: RailFold = { kind: "archive" };
 
-/** The root's Archive: a fold that opens the archived places and sessions below it in place, read only while open. */
-function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
+/**
+ * The root's Archive: a fold that opens the archived places and sessions below it in place, read only while open.
+ * Memoized: toggling Things changes the rail model but shouldn't redraw every loaded Archive row.
+ */
+const ArchiveFold = memo(function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useRailFold(root, ARCHIVE);
 	return (
@@ -113,7 +115,7 @@ function ArchiveFold({ root }: { readonly root: WorkspaceId }) {
 			{open ? <ArchivedRows root={root} /> : null}
 		</div>
 	);
-}
+});
 
 /** The archived workspaces below the root, the newest archived first, a page at a time (see the file's head). */
 function ArchivedRows({ root }: { readonly root: WorkspaceId }) {

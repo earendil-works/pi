@@ -80,8 +80,7 @@
 	line-clamp: none;
 }
 
-/* Rows stand one under the other, no gap between them: a level's sessions and places, its Archive and its things
- * alike. */
+/* Rows stand one under the other, no gap between them: a level's sessions, places and things alike. */
 .rail :is(ul, .level) {
 	gap: 0;
 }

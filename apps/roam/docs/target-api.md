@@ -7676,7 +7676,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "rail-sections", { version: 1 });                    // CodingRailRows, CodingRailActions alike
   ```
 
-  Coding contributes Search (2) to the header, Pinned (10) and Places (50) to the body and
+  Coding contributes Search (2) to the header, Pinned (10), Places (50) and Archive (90) to the body and
   the look of session rows. Header components draw Elanor buttons with a leading icon and a label. Search opens Cmd+K.
   The header stays mounted while the menu is open.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
@@ -7753,8 +7753,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   their count (counting things, not groups), its rows nested below it, each with the place it comes from at its end
   where that isn't Pi (most come from Global: the fold says they are inherited), grouped the same inside it; the
   disabled ones behind another for a Hide holder, "Disabled" with their count, by name, ungrouped; a fixed one's menu
-  starting with "Fixed: it comes with this place". **Archive** is a section of its own below the tree and every other
-  section (order 90), a fold line like a group of things' (its icon, "Archive", a caret) opening in place every
+  starting with "Fixed: it comes with this place". **Archive** is a section of its own below the tree
+  (order 90), a fold line like a group of things' (its icon, "Archive", a caret) opening in place every
   archived place and session below the root that a restore brings back (`useArchived(root)`, section 14), the newest
   archived first, a page at a time with More: each its name and, where it isn't right below the root, its place
   ("Deploy fix · in p3", the place's own hold, one per distinct place among the loaded rows), drawn as a live row (its
@@ -7824,7 +7824,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Rows are 32 px high on a desktop and 40 px on a phone. At the default text size, the phone drawer's
   footer buttons measure 32 × 32 CSS px with 8 px between them.
   There are no gaps between rows in the same group. The gap between the last
-  row of Pinned and the tree is 12 px, as is the gap between the root's last row and Global; sections stand 8 px apart. The Pinned and Global labels use
+  row of Pinned and the tree is 12 px, as is the gap between the root's last row and Global; sections stand 8 px
+  apart. The Pinned and Global labels use
   Elanor's type, a row's text colour (secondary), height and padding. Each row is one grid at every depth: its lead
   (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as
   Elanor's disclosure does, while hovered or focused, and always on a device without hover; a session none, its

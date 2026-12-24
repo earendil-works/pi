@@ -1,5 +1,5 @@
 // The coding plugin's web facet (target §5, §20): the project kind's look and the coding app, a global app, with its
-// rail's own sections (Search, Pinned, Places). Pi opens with the app from the plugin's starter pass.
+// rail's own sections (Search, Pinned, Places, Archive). Pi opens with the app from the plugin's starter pass.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
