@@ -52,6 +52,7 @@ import { PLUGINS, WORKER } from "../src/install.ts";
 import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local-socket.ts";
 import { NO_PLUGIN_POLICY } from "../src/plugin-policy.ts";
 import { SERVER_MODULE, type ServerEnd, type ServerOptions, startServer } from "../src/server.ts";
+import { compiledCodeApart } from "./case-end.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
 import { alive } from "./program.ts";
 
@@ -483,6 +484,7 @@ export async function starting(
 	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-server-"));
 	// This device's home, a folder of the case's own: nothing the server does reaches the real home.
 	const home = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-server-home-")));
+	await compiledCodeApart(dataDir);
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
 	for (const [file, source] of Object.entries(plugins)) await written(join(root, file), source);

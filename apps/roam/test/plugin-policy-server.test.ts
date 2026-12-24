@@ -25,6 +25,7 @@ import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 import { PluginSelection } from "../src/plugin-selection.ts";
 import { BASE_REQUIRED } from "../src/required-plugins.ts";
 import { startServer } from "../src/server.ts";
+import { compiledCodeApart } from "./case-end.ts";
 import { recording } from "./observer.ts";
 import { folders, followed, listing, plugin as sourcePlugin, staged, write } from "./plugin-sources/sources-server.ts";
 import { onlyBuiltIns, pageHtml } from "./support.ts";
@@ -156,6 +157,7 @@ describe("the owner's plugin roots on a running server", () => {
 	it("refuses an apply whose listing a moved root no longer matches, what runs staying", async (t) => {
 		const { temp, clean } = folders();
 		const [dataDir, sharedRoot, old, empty] = [await temp(), await temp(), await temp(), await temp()];
+		await compiledCodeApart(dataDir);
 		const mine = join(dataDir, "plugins");
 		const replacement = join(dataDir, "new-link");
 		await write(join(old, "local"), sourcePlugin("acme.notes"));
@@ -204,6 +206,7 @@ describe("the owner's plugin roots on a running server", () => {
 	it("keeps the installed discovery's roots through a refused one, for a preview of another source", async (t) => {
 		const { temp, clean } = folders();
 		const [dataDir, old, next, admin, dir] = [await temp(), await temp(), await temp(), await temp(), await temp()];
+		await compiledCodeApart(dataDir);
 		const mine = join(dataDir, "plugins");
 		const one = join(dir, "one");
 		await write(join(old, "notes"), sourcePlugin("acme.notes"));
@@ -243,6 +246,7 @@ describe("the owner's plugin roots on a running server", () => {
 				await temp(),
 				await temp(),
 			];
+			await compiledCodeApart(dataDir);
 			const mine = join(dataDir, "plugins");
 			const one = join(dir, "one");
 			await write(join(boot, "a"), sourcePlugin("acme.boot"));
@@ -296,6 +300,7 @@ describe("the owner's plugin roots on a running server", () => {
 				await temp(),
 				await temp(),
 			];
+			await compiledCodeApart(dataDir);
 			const mine = join(dataDir, "plugins");
 			const one = join(dir, "one");
 			await write(join(boot, "a"), sourcePlugin("acme.boot"));
@@ -389,6 +394,7 @@ describe("the owner's plugin roots on a running server", () => {
 			}
 		});
 		const [dataDir, a, b, c] = [await temp(), await temp(), await temp(), await temp()];
+		await compiledCodeApart(dataDir);
 		const mine = join(dataDir, "plugins");
 		for (const [name, dir] of Object.entries({ a, b, c }))
 			await write(join(dir, name), { ...sourcePlugin(`acme.${name}`), "worker.ts": FACET });

@@ -3,13 +3,13 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { testServer } from "@earendil-works/pi-roam/v1/testing";
 import { sweepCache } from "../src/cache-sweep.ts";
+import { atEnd, caseFolder, compiledCodeApart } from "./case-end.ts";
 import { onlyBuiltIns } from "./support.ts";
 import { eventually } from "./until.ts";
 
@@ -17,8 +17,7 @@ const OWN = `${process.version}-x64-0123abcd-1000`;
 
 /** A folder with an empty file at each of `paths`. */
 async function folder(t: TestContext, paths: readonly string[]): Promise<string> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-sweep-")));
-	t.after(() => rm(root, { recursive: true, force: true }));
+	const root = await caseFolder(t, "pi-roam-sweep-");
 	for (const path of paths) {
 		await mkdir(dirname(join(root, path)), { recursive: true });
 		await writeFile(join(root, path), "");
@@ -74,8 +73,9 @@ describe("a start's sweep of the cache directory", () => {
 
 	it("a server's start does it on its own, once it serves", async (t) => {
 		const dataDir = await folder(t, ["cache/node/v26.1.0-x64-1-1000/a"]);
+		await compiledCodeApart(dataDir);
 		const server = await testServer({ dataDir, leaveOut: onlyBuiltIns() }, context);
-		t.after(() => server.close(context));
+		atEnd(t, () => server.close(context));
 		await eventually(() => assert.ok(!existsSync(join(dataDir, "cache", "node")), "the old cache is still there"));
 		assert.deepEqual(server.errors, []);
 	});

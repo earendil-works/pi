@@ -262,6 +262,7 @@ describe("a worker's first input", () => {
 			assert.equal(await settled(harness, await submitting), "done");
 			assert.deepEqual(seen, ["m2"]);
 		} finally {
+			await world.stop(context);
 			await first.close(context);
 		}
 	});
@@ -452,6 +453,7 @@ describe("a worker's first input", () => {
 			);
 			assert.equal((await again.agent(context)).compaction, undefined);
 		} finally {
+			await world.stop(context);
 			await first.close(context);
 		}
 	});
@@ -699,6 +701,7 @@ describe("the session's work ended", () => {
 			assert.equal(await settled(resumed, queued), "done");
 			assert.deepEqual((await transcript(resumed)).answers.slice(-2), ["done", "then"]);
 		} finally {
+			await world.stop(context);
 			await first.close(context);
 		}
 	});
@@ -745,6 +748,7 @@ describe("the session's work ended", () => {
 				(record) => record?.state.status === "terminal",
 			);
 		} finally {
+			await world.stop(context);
 			await first.close(context);
 		}
 	});
@@ -869,6 +873,7 @@ describe("the session's work ended", () => {
 				assert.equal(calls, replay === "safe" ? 2 : 1);
 			} finally {
 				cleanup.resolve();
+				await world.stop(context);
 				if (world !== first) await first.close(context);
 			}
 		});
@@ -1930,6 +1935,7 @@ describe("a worker restart", () => {
 				(task) => task?.state.status === "terminal",
 			);
 		} finally {
+			await world.stop(context);
 			await first.close(context);
 		}
 	});
