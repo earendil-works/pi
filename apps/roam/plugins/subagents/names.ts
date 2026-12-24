@@ -2,8 +2,8 @@
 // one-shot's reply tool's.
 
 /**
- * The subagent tools' namespace: the subagent tools kind's agent form. Every subagent keeps it whatever its allowlist
- * (harness/tool-allowlist.ts).
+ * The subagent tools' namespace: the subagent tools kind's agent form. A subagent given any tool keeps those it
+ * may call, whatever its allowlist (harness/tool-allowlist.ts).
  */
 export const SUBAGENTS_NAMESPACE = "pi__subagents__tools";
 

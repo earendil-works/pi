@@ -32,8 +32,9 @@ send, answer and list:
 - `spawn({ name, task, context?, model?, location?, tools?, wait? | once?, schema? })`: starts a subagent working on
   `task` at once. `context: "fresh"` (default) starts with the task alone, `"fork"` from your conversation as it was
   before this turn. `model` and `location` (`{ folder, machine? }`) left out: yours (the model as it is now). `tools`:
-  an allowlist of direct tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none but code
-  mode with send, answer and list.
+  an allowlist of direct tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none at all,
+  not even code mode: it can only answer, for a subagent that reads text from strangers (`["codemode"]`: send, answer
+  and list alone). Any other list comes with code mode and send, answer and list.
   Answers its name and exactly the tools it got.
 - `send({ to, message, wait? })`: a message to a subagent, or `to: "main"`; it reaches the receiver at its next step,
   also mid-turn. The main agent's send restores an archived subagent.
@@ -101,7 +102,8 @@ switches it, nor `manage`, which keeps the value it had; no place hides or overr
 - A spawn's model must be one the session's model providers offer; a subagent never runs on another model than the
   one asked for.
 - Namespaces are granted whole: a single tool inside a namespace can't be named. Code mode with send, answer and list
-  (and a one-shot's `reply`) is always kept; the namespace itself is never given.
+  comes with any tool given, and a one-shot's `reply` always; the namespace itself is never given. An allowlist that is
+  empty, or names nothing on offer, gives no tools.
 - Archiving stops a subagent's work as a person's Stop does and withdraws what stays queued. The main conversation's
   Stop never reaches a subagent. A person's Stop of a subagent is reported to each sender once: "The user stopped this
   subagent."

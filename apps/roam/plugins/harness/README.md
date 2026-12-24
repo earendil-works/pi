@@ -130,8 +130,9 @@ const { url, local } = await tools.pi__things__workspace__invite({ workspace: we
   in the next run.
 - Code mode off (the nearest code mode thing switches it off, or none is held) leaves it out of every conversation:
   a subagent's allowlist naming it doesn't bring it back, and every tool behind code mode is out of reach.
-- A subagent gets the tools its allowlist names (whole namespaces), and always code mode with the subagent tools it
-  may call (`pi__subagents__tools__send`, `__answer`, `__list`); a one-shot subagent with a schema gets a `reply` tool.
+- A subagent gets the tools its allowlist names (whole namespaces), and with them code mode with the subagent tools it
+  may call (`pi__subagents__tools__send`, `__answer`, `__list`); an empty allowlist is no tools at all. A one-shot
+  subagent with a schema gets a `reply` tool either way.
 - Planned: sleeping workers that stop and are woken by the server ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over
   Durable's sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 

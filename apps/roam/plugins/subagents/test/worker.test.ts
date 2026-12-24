@@ -2,7 +2,7 @@
 // called by scripts as the model writes them: a spawn registers the subagent on A and its answer reaches the main agent
 // as one report; a one-shot with a schema answers through `reply` (asked once more when its first run ended without
 // it), its value the script's result, archived and never reported; a subagent may not spawn, nor anyone one named main;
-// an empty allowlist leaves it code mode with send, answer and list alone; the main agent's own stop reports nothing; a
+// an empty allowlist leaves it no tools at all; the main agent's own stop reports nothing; a
 // fork starts from the main agent's context before its turn; an anchor no registry row names is ended when the harness
 // opens; the archive follower gives way to the session's end while its Stop waits for the parts or its abort runs,
 // archives a subagent again after a restore that came while it was busy, and skips a row with no conversation (its
@@ -705,7 +705,7 @@ describe("reports, what they say", () => {
 });
 
 describe("tools", () => {
-	it("an empty allowlist offers the subagent code mode with send, answer and list alone", async () => {
+	it("an empty allowlist offers the subagent no tools at all; its answer still reaches the main agent", async () => {
 		routed([
 			[/spawn a thinker/, () => subagent("spawn", { name: "thinker", task: "Think only", tools: [] })],
 			[/Think only/, say("Thought.")],
@@ -715,21 +715,41 @@ describe("tools", () => {
 		const thinker = (await eventually(registry, (found) => found.has("thinker"))).get("thinker")!;
 		const harness = await h.harness(context);
 		const agent = await (await harness.durable.conversation(conversationId(thinker), context))!.agent(context);
-		assert.deepEqual(
-			agent.tools.map(({ name }) => name),
-			["codemode"],
-			"code mode, no other tool",
-		);
-		assert.deepEqual(
-			agent.callable.map(({ name }) => name).sort(),
-			(["answer", "list", "send"] as const).map(subagentTool),
-			"its scripts call send, answer and list alone",
-		);
+		assert.deepEqual([...agent.tools, ...agent.callable], [], "no tool of the model's, none of a script's");
+		await carriersDone();
+		assert.equal((await reportsOf(thinker)).length, 1, "its answer reported");
+	});
+
+	it("a one-shot with an empty allowlist has reply alone, and answers through it", async () => {
+		let offered: string[] = [];
+		routed([
+			[
+				/sort this/,
+				() =>
+					call("codemode", {
+						code: "return await tools.pi__subagents__tools__spawn({ name: 'sorter', task: 'Sort strange text', tools: [], once: true, schema: { type: 'object', properties: { kind: { type: 'string' } }, required: ['kind'] } });",
+					}),
+			],
+			[
+				/Sort strange text/,
+				async () => {
+					const sorter = (await registry()).get("sorter")!;
+					const { durable } = await h.harness(context);
+					const agent = await (await durable.conversation(conversationId(sorter), context))!.agent(context);
+					offered = agent.tools.map(({ name }) => name);
+					return call("reply", { kind: "bug" });
+				},
+			],
+			[/"kind"/, say("Sorted.")],
+		]);
+		await h.ask("sort this", context);
+		assert.deepEqual(offered, ["reply"]);
+		assert.match(h.results().findLast(({ tool }) => tool === "codemode")!.text, /"kind":\s*"bug"/);
 	});
 });
 
 describe("tools allowlists", () => {
-	/** What every subagent keeps whatever its allowlist: code mode, and send, answer and list of the subagent tools. */
+	/** What a subagent given any tool keeps: code mode, and send, answer and list of the subagent tools. */
 	const KEPT = ["codemode", ...(["send", "answer", "list"] as const).map(subagentTool)];
 	/** The newest script's answer, parsed. */
 	const answer = () =>
@@ -747,7 +767,7 @@ describe("tools allowlists", () => {
 		return agent.tools.map(({ name: tool }) => tool).sort();
 	};
 
-	it("code mode with send, answer and list always, a namespace when named; each answer says exactly what the subagent got", async () => {
+	it("code mode with send, answer and list beside what it names, nothing when empty; each answer says exactly what the subagent got", async () => {
 		const offered = await (async () => {
 			routed([[/what can I give/, () => subagent("list", {})]]);
 			await h.ask("what can I give", context);
@@ -778,8 +798,8 @@ describe("tools allowlists", () => {
 		assert.deepEqual(answer().tools, [...KEPT, namespace], "a namespace named");
 		assert.ok((await toolsOf("namer")).includes("codemode"));
 		await h.ask("spawn a bare one", context);
-		assert.deepEqual(answer().tools, [...KEPT], "a name nothing offers gives nothing");
-		assert.deepEqual(await toolsOf("bare"), ["codemode"]);
+		assert.deepEqual(answer().tools, [], "names nothing offers alone: no tools");
+		assert.deepEqual(await toolsOf("bare"), []);
 		const bare = (await registry()).get("bare")!;
 		const { settings } = await sources();
 		assert.deepEqual(
@@ -788,10 +808,10 @@ describe("tools allowlists", () => {
 			"A stores only the selectors that name something offered: what applies is what the call answered",
 		);
 		await h.ask("narrow the namer", context);
-		assert.deepEqual(answer().tools, [...KEPT], "[]: code mode with send, answer and list alone");
+		assert.deepEqual(answer().tools, [], "[]: none");
 		await h.ask("list them", context);
 		const listed = new Map(answer().agents!.map(({ name, tools }) => [name, tools]));
-		assert.deepEqual(listed.get("namer"), [...KEPT]);
+		assert.deepEqual(listed.get("namer"), []);
 		assert.deepEqual(listed.get("scripter"), [...KEPT]);
 		await carriersDone();
 	});

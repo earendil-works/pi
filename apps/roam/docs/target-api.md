@@ -4131,10 +4131,11 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   run to end (a person's message keeps the composer's choice). A subagent's message to an archived sibling is refused; only the main
   agent's send restores one (and a person's, below). `main` names the main agent in a send: no subagent takes it.
 - **Tools:** a subagent's allowlist (`setTools`, the main agent's only: people are refused) is its Durable tools filter,
-  made by the harness from the tools installed now: the direct tools it names, a named namespace's tools, and always
-  code mode (its tool and section) with the subagent tools it may call (`send`, `answer`, `list`), so every subagent can message (`["read"]`: read,
-  code mode and the subagent tools; `["read", "pi__markdown_documents__document"]`: those and the namespace), and a
-  one-shot's `reply`; `[]` leaves code mode with the subagent tools alone; none: everything the main agent has. Namespaces are granted whole: a member's own name grants nothing (an exact name matches only a tool the
+  made by the harness from the tools installed now: the direct tools it names, a named namespace's tools, and with any of
+  them code mode (its tool and section) with the subagent tools it may call (`send`, `answer`, `list`), so it can message
+  (`["read"]`: read, code mode and the subagent tools; `["read", "pi__markdown_documents__document"]`: those and the
+  namespace), and a one-shot's `reply` always; `[]`: no tools at all, no code mode and no messages, only its answer (for a
+  subagent that reads text from strangers); none: everything the main agent has. Namespaces are granted whole: a member's own name grants nothing (an exact name matches only a tool the
   model calls). `spawn` and `update` store only the names that select something the main agent offers, so what
   they answer is what applies: exactly what each subagent got (`tools: ["read", "codemode", "pi__subagents__tools__send", …]`), as `list` says it to
   the main agent, and `list` offers `codemode` among the tools to give; a subagent's `list` says each allowlist as
