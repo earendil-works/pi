@@ -151,11 +151,12 @@ type Bus = { readonly d: string; readonly x1: number; readonly y1: number; reado
 
 /**
  * The line from app `to`'s tile bottom down to half way, across, and down into the slot's top (`x1`/`y1` at the slot,
- * `x2`/`y2` at the tile); `null` while either end is missing.
+ * `x2`/`y2` at the tile); `null` while either end is missing. With tiles under it (the apps wrap two across), it leaves
+ * into the gap below its tile, runs down the gutter beside it past the tiles, and on into the slot, crossing none.
  */
 function busPath(map: HTMLElement, to: string): Bus | null {
 	const slot = map.querySelector("[data-slot], [data-provider-square]");
-	const tile = map.querySelector(`[data-app-tile="${to}"]`);
+	const tile = map.querySelector(`[data-app-tile="${CSS.escape(to)}"]`);
 	if (slot === null || tile === null) return null;
 	const s = map.getBoundingClientRect();
 	const a = slot.getBoundingClientRect();
@@ -164,16 +165,74 @@ function busPath(map: HTMLElement, to: string): Bus | null {
 	const y1 = a.top - s.top;
 	const x2 = b.left + b.width / 2 - s.left;
 	const y2 = b.bottom - s.top;
+	const ends = { x1, y1, x2, y2 };
+	const grid = tile.closest("[data-home-tiles]");
+	const tiles = grid?.getBoundingClientRect();
+	if (grid !== null && tiles !== undefined && tiles.bottom - b.bottom > 1) {
+		const gaps = getComputedStyle(grid);
+		const gapY = Math.round(y2 + (Number.parseFloat(gaps.rowGap) || 0) / 2);
+		const gutter = Math.round(b.right - s.left + (Number.parseFloat(gaps.columnGap) || 0) / 2);
+		const past = tiles.bottom - s.top;
+		const below = Math.round(past + (y1 - past) / 2);
+		const down: readonly [Point, ...Point[]] = [
+			[x2, y2],
+			[x2, gapY],
+			[gutter, gapY],
+		];
+		if (Math.abs(gutter - x1) < 2 * TURN) return { d: rounded([...down, [gutter, y1]]), ...ends };
+		return { d: rounded([...down, [gutter, below], [x1, below], [x1, y1]]), ...ends };
+	}
+	if (Math.abs(x2 - x1) < 2 * TURN) return { d: `M${x2},${y2} V${y1}`, ...ends };
 	const mid = Math.round(y2 + (y1 - y2) / 2);
-	if (Math.abs(x2 - x1) < 2 * TURN) return { d: `M${x2},${y2} V${y1}`, x1, y1, x2, y2 };
-	const dir = x1 > x2 ? 1 : -1;
 	return {
-		d: `M${x2},${y2} V${mid - TURN} Q${x2},${mid} ${x2 + dir * TURN},${mid} H${x1 - dir * TURN} Q${x1},${mid} ${x1},${mid + TURN} V${y1}`,
-		x1,
-		y1,
-		x2,
-		y2,
+		d: rounded([
+			[x2, y2],
+			[x2, mid],
+			[x1, mid],
+			[x1, y1],
+		]),
+		...ends,
 	};
+}
+
+/** A point of a line, `[x, y]`. */
+type Point = readonly [number, number];
+
+/**
+ * The path through `points`, each leg straight across or down, each turn rounded (`TURN`, less where a leg is too
+ * short for it).
+ */
+function rounded([start, ...rest]: readonly [Point, ...Point[]]): string {
+	let d = `M${start[0]},${start[1]}`;
+	let from = start;
+	for (const [index, corner] of rest.entries()) {
+		const next = rest[index + 1];
+		if (next === undefined) {
+			d += ` ${leg(from, corner)}`;
+			break;
+		}
+		const r = Math.min(TURN, distance(from, corner) / 2, distance(corner, next) / 2);
+		const into = toward(corner, from, r);
+		const out = toward(corner, next, r);
+		d += ` ${leg(from, into)} Q${corner[0]},${corner[1]} ${out[0]},${out[1]}`;
+		from = out;
+	}
+	return d;
+}
+
+/** The straight leg from `from` to `to`: `H` across, `V` down or up. */
+function leg(from: Point, to: Point): string {
+	return from[1] === to[1] ? `H${to[0]}` : `V${to[1]}`;
+}
+
+/** How far apart two points on one leg are. */
+function distance(a: Point, b: Point): number {
+	return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+}
+
+/** The point `r` from `corner` toward `other`, on their leg. */
+function toward(corner: Point, other: Point, r: number): Point {
+	return [corner[0] + Math.sign(other[0] - corner[0]) * r, corner[1] + Math.sign(other[1] - corner[1]) * r];
 }
 
 /** What the link joins: the square (`[data-thing-id]` or the slot) and how it looks; none: no link. */

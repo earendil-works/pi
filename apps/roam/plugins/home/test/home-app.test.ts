@@ -2,7 +2,7 @@
 // kind: `/` draws it (the install's default, written in place as `?app=pi.home.app`). On a new Pi the Pi Roam intro
 // (`intro.tsx`) plays first on the owner's first run (drawn under it, inert, its hero's symbol and letters and what
 // its entrance brings in waiting), landing on the hero by itself or at once on a key, also with reduced motion, once per
-// person and device; then the owner's first run (`first-run.tsx`), the choice open at once: the hero and the two apps,
+// person and device; then the owner's first run (`first-run.tsx`), the choice open at once: the hero and the apps,
 // Coding asking with the floor of Global's things and the provider choice beside it (no × to fold it: on a phone the
 // sheet's × lowers it and the asking app raises it) (no provider's models read meanwhile; no Radius
 // card without the Radius plugin; All model providers opens the add dialog over the model provider kinds at Pi; a
@@ -97,10 +97,13 @@ async function freshPi(
 	return { page, pi };
 }
 
-/** The first run's tile of app `app` (`coding`, `tile`: the onboarding's Show me around). */
+/** The first run's tile keyed `app` (`coding`, or a `tile` part's name: `SHOW_AROUND`). */
 function tile(app: string): string {
 	return `[data-app-tile="${app}"]`;
 }
+
+/** The onboarding's Show me around tile's part name. */
+const SHOW_AROUND = "pi.onboarding.show-around";
 
 /** Whether `selector` matches, as a page script. */
 function present(selector: string): string {
@@ -125,8 +128,8 @@ const LAST_LETTER = "[data-home-hero] [data-wordmark] path:nth-child(4)";
  * What the first run's connected state and the returning Home share: the hero's room, the tiles and (a desktop's) the
  * act and its head.
  */
-const SHARED = ["[data-home-hero]", tile("coding"), tile("tile"), "[data-act-panel]", "[data-act-head]"] as const;
-const SHARED_PHONE = ["[data-home-hero]", tile("coding"), tile("tile")] as const;
+const SHARED = ["[data-home-hero]", tile("coding"), tile(SHOW_AROUND), "[data-act-panel]", "[data-act-head]"] as const;
+const SHARED_PHONE = ["[data-home-hero]", tile("coding"), tile(SHOW_AROUND)] as const;
 
 /**
  * A page expression: the boxes of what `selectors` match, from the top of home's column, rounded, as text (the act's
@@ -384,14 +387,18 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				try {
 					const { browser } = page;
 					await page.open("/");
-					await browser.wait(`${present("[data-home-intro]")} && ${present(tile("tile"))}`);
+					await browser.wait(`${present("[data-home-intro]")} && ${present(tile(SHOW_AROUND))}`);
 					// The intro plays to its end; the entrance's parts come in, Show me around's tile still on its way.
 					if (when === "entrance") {
 						await browser.wait(`!${present("[data-home-intro]")}`);
-						assert.equal(await browser.evaluate(present(`${tile("tile")}[inert]`)), true, "the arriving tile");
+						assert.equal(
+							await browser.evaluate(present(`${tile(SHOW_AROUND)}[inert]`)),
+							true,
+							"the arriving tile",
+						);
 					}
 					// A real press (down, up, so a click) where Show me around's tile lands: it would open the tour.
-					const box = await browser.box(tile("tile"));
+					const box = await browser.box(tile(SHOW_AROUND));
 					const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 };
 					for (const type of ["mousePressed", "mouseReleased"])
 						await browser.call("Input.dispatchMouseEvent", {
@@ -403,7 +410,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.home.app");
 					// Once in, the tile takes its press (on a phone the choice's sheet is up over it).
 					if (!viewport.phone) {
-						await browser.click(tile("tile"));
+						await browser.click(tile(SHOW_AROUND));
 						await browser.wait(`location.search === "?app=pi.onboarding.app"`);
 					}
 					assert.deepEqual(browser.errors, []);
@@ -444,7 +451,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 						);
 					}
 					await browser.wait(seen(LAST_LETTER));
-					await browser.wait(seen(tile("tile")));
+					await browser.wait(seen(tile(SHOW_AROUND)));
 					await browser.reload();
 					await browser.wait(shown(tile("coding")));
 					assert.equal(await browser.evaluate(present("[data-home-intro]")), false, "seen to its end");
@@ -493,7 +500,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 					"no empty squares",
 				);
 				// Show me around needs no provider: lit from the start, no line into the slot.
-				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="lit"]`)), true);
+				assert.equal(await browser.evaluate(present(`${tile(SHOW_AROUND)}[data-state="lit"]`)), true);
 				await browser.wait(`document.querySelector('[data-act="choose"]')?.getAnimations().length === 0`);
 				if (viewport.phone) {
 					// The sheet has no × on a phone: Back lowers the choice, the map stays; the asking app raises it again.
@@ -578,7 +585,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal(await browser.text("[data-home-add-provider]"), "Add provider");
 				// Show me around is the tile beside Coding (the onboarding's, the owner's), lit.
-				await browser.wait(present(`[data-home-back] ${tile("tile")}[data-state="lit"]`));
+				await browser.wait(present(`[data-home-back] ${tile(SHOW_AROUND)}[data-state="lit"]`));
 				await checkRowHover(page, "[data-home-add-provider]", viewport);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
@@ -768,16 +775,16 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = page;
 				await openHome(page);
-				await browser.wait(shown(tile("tile")));
+				await browser.wait(shown(tile(SHOW_AROUND)));
 				if (viewport.phone) {
 					await browser.settled("[data-act-sheet]");
 					assert.equal(await browser.evaluate(present("[data-act-sheet] [data-sheet-close]")), false);
 					await browser.back();
 					await browser.wait(`!${present("[data-act-sheet]")}`);
 				}
-				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="lit"]`)), true);
-				await browser.settled(tile("tile"));
-				await browser.click(tile("tile"));
+				assert.equal(await browser.evaluate(present(`${tile(SHOW_AROUND)}[data-state="lit"]`)), true);
+				await browser.settled(tile(SHOW_AROUND));
+				await browser.click(tile(SHOW_AROUND));
 				// The tour's coding track (at its first step's piece), drawn by the onboarding app.
 				await browser.wait(
 					`location.pathname.startsWith("/-/coding") && location.search === "?app=pi.onboarding.app" && ${present("[data-tour-frame]")}`,
@@ -795,7 +802,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				const { browser } = page;
 				await openHome(page);
 				await browser.wait(present("[data-home-providers]"));
-				assert.equal(await browser.evaluate(present(tile("tile"))), false);
+				assert.equal(await browser.evaluate(present(tile(SHOW_AROUND))), false);
 				await browser.wait(present(`${tile("coding")}[data-state="asking"]`));
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(page.server.errors, []);
@@ -813,7 +820,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				if (viewport.phone) await browser.click("[data-home-models]");
 				await browser.wait(seen("[data-home-defaults-row]"));
 				assert.equal(await browser.evaluate(present("[data-home-add-provider]")), false);
-				assert.equal(await browser.evaluate(present(tile("tile"))), false, "Show me around is the owner's");
+				assert.equal(await browser.evaluate(present(tile(SHOW_AROUND))), false, "Show me around is the owner's");
 				assert.equal(
 					await browser.evaluate(present("[data-onboarding-show-around]")),
 					false,

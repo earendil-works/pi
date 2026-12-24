@@ -9121,10 +9121,11 @@ flies into the slot and Session defaults takes the model new
 sessions start with. While the Pi is new it offers the owner a restore from a backup (the backup plugin's
 `RestoreBackup` with its `entry`, drawn only then). Anyone else, and the owner once a provider reaches a new session,
 gets the returning Home, the first run's page in its returning mode (nothing they share moves between them): "Welcome,
-<name>" in the hero's room, the two app tiles, and the same act holding Models (the providers with Disconnect, Session
+<name>" in the hero's room, the app tiles, and the same act holding Models (the providers with Disconnect, Session
 defaults, Sign in, the Radius plugin's rows). Its look is component tokens other plugins draw (`/v1/web/home`), and
-other plugins add to it through `HomeParts` (`homePart(self, part)`: the tile beside Coding, `tile`, its title, pixel
-icon and address told to Home, asking for a model provider as Coding does), so Home names none of them: the onboarding
+other plugins add to it through `HomeParts` (`homePart(self, part)`: a tile after Coding, `tile`, its title, pixel
+icon and address told to Home, lit from the start, needing no model provider; every `tile` part gets one, in plugin
+order), so Home names none of them: the onboarding
 plugin adds Show me around there. Before all of this, a new Pi's first start opens
 with the Pi Roam intro (`intro.tsx`):
 when home opens for Pi's owner present in Pi while that same list is complete and lists no provider (the first run will

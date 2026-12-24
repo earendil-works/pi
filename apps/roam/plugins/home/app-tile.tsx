@@ -1,7 +1,7 @@
-// An app's tile on Home (`AppTile`): its icon over its name, the whole a button. Home's two apps (Coding, Craft
-// an app) draw their icon on the brand's pixel grid (`PIXEL_GLYPHS`): grey until the app is ready, tinted while
-// it asks for a model provider or is pointed at, lit in the logo's colours column by column (the cells' own staggered
-// transition) once it is ready. The returning Home draws the same two tiles, lit.
+// An app's tile on Home (`AppTile`): its icon over its name, the whole a button. Home's apps (Coding and the
+// other plugins' tiles) draw their icon on the brand's pixel grid (`PIXEL_GLYPHS`, `HomeTile`'s glyph): grey until the
+// app is ready, tinted while it asks for a model provider or is pointed at, lit in the logo's colours column by column
+// (the cells' own staggered transition) once it is ready. The returning Home draws the same tiles, lit.
 
 import type { CSSProperties } from "react";
 import styles from "./app-tile.module.css";

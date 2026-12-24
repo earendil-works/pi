@@ -1,6 +1,6 @@
 // Show me around (`ShowAroundChip`, the `ShowAround` token's component; spec §3.2): the B17/B18 design's tour chip, one
 // look wherever the tour is entered, linking to the onboarding app's one track, coding; nothing for anyone but an
-// owner. On Home it is the tile beside Coding, opening the track where the owner left off (`ShowAroundTile`, Home's
+// owner. On Home it is a tile after Coding, opening the track where the owner left off (`ShowAroundTile`, Home's
 // `tile` part). Under a new session's composer it is the first chip of the row under the frame (`ShowAroundPart`, the
 // composer's `below` slot), opening the track too, and draws nothing in a session's own composer. Both are offered to
 // every owner, also after the tour was finished: a finished track opens again at its first step.
@@ -63,9 +63,9 @@ const COMPASS: PixelGlyph = {
 };
 
 /**
- * Show me around as Home's tile beside Coding (Home's `tile` part): the coding track where the owner left off, open
+ * Show me around as a Home tile after Coding (Home's `tile` part): the coding track where the owner left off, open
  * at once (no model provider needed: the track's first step adds one); an owner's only (`useShowsAround`), none
- * otherwise: Home shows Coding alone. Tells Home before the page paints, so the tile is there
+ * otherwise (no tile of its own on Home). Tells Home before the page paints, so the tile is there
  * with the page.
  */
 export function ShowAroundTile({ onTile }: HomeTileProps) {

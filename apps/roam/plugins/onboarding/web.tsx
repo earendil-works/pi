@@ -1,5 +1,5 @@
 // The onboarding plugin's web facet: its app, drawn at home and not listed (Show me around opens it), Show me around
-// (the `ShowAround` token's chip, the first chip under a new session's composer, and Home's tile beside Coding), the
+// (the `ShowAround` token's chip, the first chip under a new session's composer, and a Home tile after Coding), the
 // tour's commands (End the tour, `EndTour`, Escape; Next step and Previous step, `NextStep` and `PreviousStep`,
 // the arrows), and its texts.
 

@@ -1,6 +1,6 @@
 // The first run (`FirstRun`): a new Pi's Home until the person leaves it. It opens with the choice open, Coding asking:
-// the hero, then the map: the two apps (Coding and another plugin's tile, the onboarding's Show me around; Coding alone
-// without one), Global's things as a floor under them with the slot of
+// the hero, then the map: the apps (Coding, then the other plugins' tiles, such as the onboarding's Show me around, two
+// across; Coding alone without any), Global's things as a floor under them with the slot of
 // the thing being added and its caption, a dashed line from Coding into the slot; beside the map the act, the
 // provider choice (on a phone a sheet, risen once the map came in). While the intro plays, the hero
 // waits centred in the view (`useCentredHero`), so the intro builds the lockup there, as large as it stays; once it
@@ -11,9 +11,9 @@
 // ring (those not in effect muted), the live wire runs to Coding and its icon lights; the act becomes Connected (the
 // providers in Pi, Add more providers, Continue), whose Continue shows Global's Session defaults, with Continue into Coding. Pressing a lit app (or Continue) opens it, growing out of its tile. On phones
 // the act is a drawer: Coding's tile reopens the choice, buttons reopen the act or open the returning Home's Models.
-// Each moment is a script over the view (`useScript`), so a later one ends it. The tile beside Coding comes from
-// another plugin (`useHomeTile`): lit from the start and wired to nothing (it needs no provider: Show me around's tour
-// begins by adding one), it opens where that plugin says at any time.
+// Each moment is a script over the view (`useScript`), so a later one ends it. The tiles after Coding come from other
+// plugins (`useHomeTiles`): lit from the start and wired to nothing (they need no provider: Show me around's tour
+// begins by adding one), each opens where its plugin says at any time.
 
 import { Button } from "@earendil-works/elanor-react";
 import type { IdOf, KindName, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -38,14 +38,14 @@ import { Mini } from "./act-mini.tsx";
 import { AppTile, PIXEL_GLYPHS, type TileState } from "./app-tile.tsx";
 import { Caption, type CaptionLine } from "./caption.tsx";
 import { ConnectedAct } from "./connected-act.tsx";
-import { DefaultsAct, DefaultsRows, type FirstApp } from "./defaults-act.tsx";
+import { DefaultsAct, DefaultsRows } from "./defaults-act.tsx";
 import styles from "./first-run.module.css";
 import { boxOf, flightStart, flyMark, growFrom, landingBox, onScreen, scrollerOf } from "./flight.ts";
 import { disclosureLength, Floor, type FloorCenter, type FloorStage } from "./floor.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { Greeting } from "./greeting.tsx";
 import { Hero } from "./hero.tsx";
-import { useHomeTile } from "./home-parts.tsx";
+import { useHomeTiles } from "./home-parts.tsx";
 import { messages } from "./messages.ts";
 import { ModelsRows } from "./models-act.tsx";
 import { EASE_IN_OUT, EASE_OUT, M, reducedMotion, rise, settled, sink } from "./motion.ts";
@@ -72,7 +72,7 @@ export type FirstRunProps = {
 	readonly entrance: Entrance;
 	/**
 	 * `returning`: Home once a provider reaches new sessions, the same page as the connected state leaves it, drawn at
-	 * once: the hero's room with the welcome in it, the two tiles lit, the act Models; no floor, caption, or lines.
+	 * once: the hero's room with the welcome in it, the tiles lit, the act Models; no floor, caption, or lines.
 	 */
 	readonly mode?: "first" | "returning";
 };
@@ -89,10 +89,12 @@ type Landed = { readonly thing: GlobalThing; readonly arrival: "flight" | "appea
 /** Everything the first run draws (each script step patches it). */
 type View = {
 	readonly phase: Phase;
-	/** Coding while it asks for a model provider (its dashed line into the slot). */
-	readonly ask: FirstApp | undefined;
-	readonly live: readonly FirstApp[];
-	readonly lit: readonly FirstApp[];
+	/** Whether Coding asks for a model provider (its dashed line into the slot). */
+	readonly asks: boolean;
+	/** Whether the live wire runs from the landed provider to Coding. */
+	readonly wired: boolean;
+	/** Whether Coding's icon is lit (the other tiles always are). */
+	readonly lit: boolean;
 	readonly floor: FloorStage;
 	readonly others: boolean;
 	readonly caption: "adding" | "added";
@@ -106,9 +108,9 @@ type View = {
 function start(): View {
 	return {
 		phase: "choose",
-		ask: undefined,
-		live: [],
-		lit: [],
+		asks: false,
+		wired: false,
+		lit: false,
 		floor: "asking",
 		others: false,
 		caption: "adding",
@@ -119,13 +121,15 @@ function start(): View {
 	};
 }
 
-/** The returning Home's view: nothing asked, both apps lit, Models as the act. */
+/** The returning Home's view: nothing asked, every app lit, Models as the act. */
 function returningView(): View {
-	return { ...start(), phase: "returning", live: APPS, lit: APPS, act: "models" };
+	return { ...start(), phase: "returning", wired: true, lit: true, act: "models" };
 }
 
-const APPS: readonly FirstApp[] = ["coding", "tile"];
-const CODING: readonly FirstApp[] = ["coding"];
+/** Coding's tile's key (`data-app-tile`); the other tiles' are their parts' names. */
+const CODING = "coding";
+const WIRED: readonly string[] = [CODING];
+const UNWIRED: readonly string[] = [];
 
 const SLOT_LINK: Link = { kind: "slot" };
 
@@ -156,11 +160,8 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	const script = useScript(setView);
 	const parts = useParts();
 	const live = useLive({ narrow, providers });
-	// The tile beside Coding, another plugin's (the onboarding's Show me around), lit and open at once; none: Coding alone.
-	const other = useHomeTile();
-	const tile = other.tile;
-	const apps: readonly FirstApp[] = tile === undefined ? CODING : APPS;
-	const glyphOf = (app: FirstApp) => (app === "tile" && tile !== undefined ? tile.glyph : PIXEL_GLYPHS.coding);
+	// The tiles after Coding, other plugins' (the onboarding's Show me around), lit and open at once; none: Coding alone.
+	const others = useHomeTiles();
 	// The models are read once a provider is in Pi (how many it brought, Session defaults' rows), never before.
 	const offered = useSessionModels(providers.length > 0 ? pi : undefined, "new");
 	const models =
@@ -188,7 +189,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 		departure.current.abort();
 		departure.current = undefined;
 		// A wire may have started drawing before its tile lit. Leave only completed connections.
-		setView((was) => (was.live.length === was.lit.length ? was : { ...was, live: was.lit }));
+		setView((was) => (was.wired === was.lit ? was : { ...was, wired: was.lit }));
 	}, [stop]);
 	useLayoutEffect(() => cancelDeparture, [cancelDeparture]);
 
@@ -235,7 +236,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				if (view.phase !== "choose") return;
 				const beats = how === "now";
 				if (beats) await step.wait(ASK_AT, "motion");
-				await step.commit({ ask: "coding" });
+				await step.commit({ asks: true });
 				if (!live.narrow.current) {
 					if (beats) await step.wait(ACT_AT - ASK_AT, "motion");
 					// The link waits for the act's arrival by itself (`LinkWire`).
@@ -254,11 +255,11 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 		/** Coding asks again, even if pressed before the choice's entrance finished. */
 		ask: () => {
 			if (!live.narrow.current) {
-				setView((was) => ({ ...was, ask: "coding" }));
+				setView((was) => ({ ...was, asks: true }));
 				return;
 			}
 			script.stop();
-			setView((was) => ({ ...was, ask: "coding", floor: "named", others: true, link: SLOT_LINK }));
+			setView((was) => ({ ...was, asks: true, floor: "named", others: true, link: SLOT_LINK }));
 			openDrawer();
 		},
 		land: (signedIn: SignedIn) =>
@@ -310,7 +311,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				const lock: Partial<View> = {
 					landed: { thing: provider, arrival: flies ? "flight" : "appear" },
 					receiving: false,
-					ask: undefined,
+					asks: false,
 				};
 				await step.relayout(
 					{ ...lock, act: "connected", link: { kind: "thing", thing: provider.thing } },
@@ -323,21 +324,21 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				await step.commit({ floor: "disclosed" });
 				await step.wait(disclosureLength(things), "motion");
 				await step.commit({ floor: "settled" });
-				await connect(step, "coding");
+				await connect(step);
 				await step.commit({ phase: "connected" });
 				if (live.narrow.current) openDrawer();
 			}),
-		open: (app: FirstApp) => {
+		/** The app of the tile keyed `key` opens at `path`, growing out of its tile. */
+		open: (key: string, path: string) => {
 			cancelDeparture();
 			script.run(async (step) => {
-				const from = parts.tile(app);
+				const from = parts.tile(key);
 				const home = parts.home.current;
 				if (from === null || home === null) return;
-				const path = app === "tile" && tile !== undefined ? tile.path : homePath([], CodingApp);
 				const controller = new AbortController();
 				departure.current = controller;
-				// The tile beside Coding needs no provider: no wire runs to it.
-				if (app === "coding") await connect(step, app);
+				// The other tiles need no provider: no wire runs to them.
+				if (key === CODING) await connect(step);
 				step.check();
 				const opening = view.phase === "returning" ? "quick" : "calm";
 				const grown = await growFrom(from, boxOf(scrollerOf(home)), home, opening, controller.signal);
@@ -358,13 +359,13 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 		void rise(parts.others(), { y: 4, duration: M.named });
 	}
 
-	/** The live wire runs from the provider to `app`, then its icon lights column by column. */
-	async function connect(step: Steps<View>, app: FirstApp): Promise<void> {
-		if (view.lit.includes(app) || parts.tile(app)?.dataset.state === "lit") return;
-		setView((was) => ({ ...was, live: was.live.includes(app) ? was.live : [...was.live, app] }));
+	/** The live wire runs from the provider to Coding, then its icon lights column by column. */
+	async function connect(step: Steps<View>): Promise<void> {
+		if (view.lit || parts.tile(CODING)?.dataset.state === "lit") return;
+		setView((was) => ({ ...was, wired: true }));
 		await step.wait(M.wire, "motion");
-		setView((was) => ({ ...was, lit: [...was.lit, app] }));
-		await step.wait(glyphOf(app).columns * M.iconStep + 150, "motion");
+		setView((was) => ({ ...was, lit: true }));
+		await step.wait(PIXEL_GLYPHS.coding.columns * M.iconStep + 150, "motion");
 	}
 
 	/** The caption's lines change: the old sink, the new rise. */
@@ -381,15 +382,14 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 	useOnEntrance(entrance, moments.enter);
 	useHurry(entrance, parts, () => moments.enter("none"));
 
-	const press = (app: FirstApp) => {
-		// The tile beside Coding opens at once, whatever the phase (Show me around begins by adding a provider itself).
-		if (app === "tile") moments.open(app);
-		else if (view.phase === "choose") moments.ask();
-		else if (view.phase === "connected" || view.phase === "returning") moments.open(app);
+	const openCoding = () => moments.open(CODING, homePath([], CodingApp));
+	const pressCoding = () => {
+		if (view.phase === "choose") moments.ask();
+		else if (view.phase === "connected" || view.phase === "returning") openCoding();
 	};
-	const tileState = (app: FirstApp): TileState => {
-		if (app === "tile" || view.lit.includes(app)) return "lit";
-		if (view.ask === app || view.phase === "landing" || view.phase === "connected") return "asking";
+	const codingState = (): TileState => {
+		if (view.lit) return "lit";
+		if (view.asks || view.phase === "landing" || view.phase === "connected") return "asking";
 		return view.phase === "choose" ? "aside" : "rest";
 	};
 	const center: FloorCenter =
@@ -415,7 +415,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			data-phase={view.phase}
 			ref={parts.home}
 		>
-			{other.way}
+			{others.ways}
 			<div className={styles.heroArea}>
 				<div className={returning ? styles.room : undefined} inert={returning}>
 					<Hero heroRef={parts.hero} />
@@ -424,17 +424,32 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 			</div>
 			<div className={styles.stage} data-stage="" ref={parts.stage}>
 				<figure aria-label={t("mapLabel")} className={styles.map} data-map="" ref={parts.map}>
-					{returning ? null : <MapWires ask={view.ask} live={view.live} mapRef={parts.map} />}
-					<div className={styles.tiles}>
-						{apps.map((app) => (
+					{returning ? null : (
+						<MapWires
+							ask={view.asks ? CODING : undefined}
+							live={view.wired ? WIRED : UNWIRED}
+							mapRef={parts.map}
+						/>
+					)}
+					<div className={styles.tiles} data-home-tiles="">
+						<AppTile
+							data={{ "data-app-tile": CODING }}
+							glyph={PIXEL_GLYPHS.coding}
+							onPress={pressCoding}
+							readyNote={t("ready")}
+							state={codingState()}
+							title={t("coding")}
+						/>
+						{others.tiles.map(({ part, tile }) => (
 							<AppTile
-								data={{ "data-app-tile": app }}
-								glyph={glyphOf(app)}
-								key={app}
-								onPress={() => press(app)}
+								data={{ "data-app-tile": part }}
+								glyph={tile.glyph}
+								key={part}
+								// Open at once, whatever the phase (Show me around begins by adding a provider itself).
+								onPress={() => moments.open(part, tile.path)}
 								readyNote={t("ready")}
-								state={tileState(app)}
-								title={app === "tile" && tile !== undefined ? tile.title : t("coding")}
+								state="lit"
+								title={tile.title}
 							/>
 						))}
 					</div>
@@ -456,7 +471,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 					drawer={drawer}
 					kind={view.act}
 					models={models}
-					onOpen={moments.open}
+					onOpenCoding={openCoding}
 					onSignedIn={moments.land}
 					pi={pi}
 					radius={radius}
@@ -486,7 +501,8 @@ type FirstActProps = {
 	readonly defaults: GlobalThing | undefined;
 	readonly onSignedIn: (signedIn: SignedIn) => void;
 	readonly drawer: ActDrawer;
-	readonly onOpen: (app: FirstApp) => void;
+	/** Session defaults' Continue: opens Coding, the app that asked. */
+	readonly onOpenCoding: () => void;
 	/** Global's model providers (Models lists them). */
 	readonly providers: readonly GlobalThing[];
 	/** Shows another of the returning Home's acts (Models, its Session defaults' rows). */
@@ -536,7 +552,7 @@ function FirstAct(props: FirstActProps) {
 				>
 					<DefaultsAct
 						defaults={props.defaults}
-						onContinue={() => props.onOpen("coding")}
+						onContinue={props.onOpenCoding}
 						onSaved={() => flashSaved(props.defaults?.thing)}
 						pi={props.pi}
 					/>
@@ -633,7 +649,9 @@ function useParts() {
 			others: () => find<HTMLElement>("[data-others]"),
 			floor: () => find<HTMLElement>("[data-floor]"),
 			slot: () => find<HTMLElement>("[data-slot]"),
-			tile: (app: FirstApp) => find<HTMLElement>(`[data-app-tile="${app}"]`),
+			tile: (key: string) => find<HTMLElement>(`[data-app-tile="${CSS.escape(key)}"]`),
+			/** Every app's tile, Coding's first. */
+			tiles: () => [...(stage.current?.querySelectorAll<HTMLElement>("[data-app-tile]") ?? [])],
 			/** What a relayout moves: the hero, the map and the act. */
 			moving: () => [hero.current, map.current, find("[data-act-panel]")],
 		};
@@ -808,10 +826,8 @@ function useEntrance(entrance: Entrance, parts: Parts): void {
 				easing: beats.lockupEasing,
 				fill: "backwards",
 			});
-		for (const [index, app] of APPS.entries()) {
-			const tile = parts.tile(app);
+		for (const [index, tile] of parts.tiles().entries())
 			untilArrived(tile, rise(tile, { delay: beats.tiles + index * beats.stagger, duration: beats.rise }));
-		}
 		const floor = parts.floor();
 		untilArrived(floor, rise(floor, { delay: beats.floor, y: 8, duration: beats.rise }));
 		const caption = parts.caption();

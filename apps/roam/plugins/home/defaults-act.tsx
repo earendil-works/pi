@@ -23,9 +23,6 @@ import styles from "./defaults-act.module.css";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
 
-/** The first run's two apps: Coding and the tile beside it (another plugin's, `HomeTile`). */
-export type FirstApp = "coding" | "tile";
-
 /** What the act takes (see `DefaultsAct`). */
 export type DefaultsActProps = {
 	readonly pi: WorkspaceId;
