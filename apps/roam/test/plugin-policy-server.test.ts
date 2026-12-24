@@ -98,7 +98,7 @@ async function previewing(sources: PluginSources, dir: string): Promise<() => Pr
 describe("the owner's plugin roots on a running server", () => {
 	/**
 	 * A server over `own` (one directory, or `dirs` laid out in it) with no built-in plugins and `policy`, closed after
-	 * the case.
+	 * the case, `own` removed then: a running one still writes there, and a case's `after` steps run in their order.
 	 */
 	async function started(t: TestContext, own: string, policy: PluginPolicy, dirs = inOneDirectory(own)) {
 		const config = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
@@ -123,14 +123,19 @@ describe("the owner's plugin roots on a running server", () => {
 			},
 			context,
 		);
-		t.after(() => server.close(context));
+		t.after(async () => {
+			try {
+				await server.close(context);
+			} finally {
+				await rm(own, { recursive: true, force: true });
+			}
+		});
 		return server;
 	}
 
 	// Astra, W1 review: a plugin root the device policy leaves out was still checked, and refused the start.
 	it("neither checks nor makes an owner's root the device policy leaves out", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-no-roots-")));
-		t.after(() => rm(own, { recursive: true, force: true }));
 		const root = join(own, "plugins");
 		await mkdir(root);
 		await chmod(root, 0o777);
@@ -511,7 +516,6 @@ describe("the owner's plugin roots on a running server", () => {
 	// Design §5: the named Pi's two owner roots, both left out by the device policy: neither listed nor made.
 	it("leaves both of a named Pi's owner roots out under ownFolder: false", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-named-")));
-		t.after(() => rm(own, { recursive: true, force: true }));
 		const dirs = named(own);
 		const [mine, family] = dirs.plugins;
 		await plugin(join(family!, "shared"), "acme.shared");
@@ -526,10 +530,7 @@ describe("the owner's plugin roots on a running server", () => {
 	// Design §5: a config folder the user can't write (one Nix made): its missing plugin root counts as empty.
 	it("takes a missing own root under a read-only config as empty, the family's loading", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-named-")));
-		t.after(async () => {
-			await chmod(named(own).config, 0o700).catch(() => {});
-			await rm(own, { recursive: true, force: true });
-		});
+		t.after(() => chmod(named(own).config, 0o700).catch(() => {}));
 		const dirs = named(own);
 		const [mine, family] = dirs.plugins;
 		await plugin(join(family!, "shared"), "acme.shared");
@@ -547,7 +548,6 @@ describe("the owner's plugin roots on a running server", () => {
 	// root whose link was changed kept loading the old target.
 	it("discovers an owner's root at its link's target now, at each apply", async (t) => {
 		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-owner-link-")));
-		t.after(() => rm(own, { recursive: true, force: true }));
 		for (const name of ["old", "new"]) {
 			const dir = join(own, name, name);
 			await mkdir(dir, { recursive: true });
