@@ -980,7 +980,7 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry", () => {
+	it("`/v1/testing`: plugin tier, test server, worker scripts, harness, browser driver, people, ids, places, waits, kind server, things store, page world, other plugins' facets, a target's full address, the hot-swap probe, the places and things tools, the policy registry, an agent's request", () => {
 		assert.deepEqual(own(testing), [
 			"BROWSER_SKIP",
 			"Browser",
@@ -992,6 +992,7 @@ describe("the entry points", () => {
 			"SHOTS",
 			"TEST_MODEL_PROVIDER",
 			"TEST_PLACES",
+			"agentAsks",
 			"builtInPlugin",
 			"callAnswer",
 			"callsAnswer",

@@ -3,9 +3,9 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { requestForm } from "@earendil-works/pi-roam/v1/web";
-import { Accept, Agree, Allow, Brief, Numbered, Soon, Vote, Worded } from "./contract.ts";
+import { Accept, AgentsOnly, Agree, Allow, Brief, Numbered, Soon, Vote, Worded } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
-	for (const type of [Allow, Accept, Agree, Soon, Worded, Numbered, Vote, Brief])
+	for (const type of [Allow, Accept, Agree, Soon, Worded, Numbered, Vote, AgentsOnly, Brief])
 		requestForm(self, type as typeof Allow);
 });

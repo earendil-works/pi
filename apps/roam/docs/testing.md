@@ -227,6 +227,7 @@ Smaller helpers, all from `/v1/testing` unless a file is named:
 | `refused(promise, code?, key?)`, `runTool`, `toolNames` | a refusal's code and message key; an agent part's tools |
 | `pluginFacet(dir, kind, ctx)`, `builtInPlugin(name)` | another plugin's facet, to load beside yours |
 | `Place` with `TEST_PLACES`, `testModelProvider` with `TEST_MODEL_PROVIDER` | a plain place kind; a scripted model provider. Name the plugin in `plugins` |
+| `agentAsks(host, session, Type, { input, why }, ctx)` | an open request of a session's agent, as its worker asks it; the page's person answers it on the page or through `Request`. A request a person raises: `Workspace`'s `raise` on `page.host` |
 | `caseServer()` | in a component test's `.node.ts` file, the case's server |
 | `test/page-tools.ts` | full pages: `onPages`, the frame recorder and gate, `recordHistory`, `at`, `press` |
 | `test/command-menu.ts`, `test/steps.ts` | the command menu and the steps view, as a person uses them |

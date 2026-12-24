@@ -45,6 +45,12 @@ export const FileReview = types.request("file-review", {
 });
 /** A type no page has a form for. */
 export const Formless = types.request("formless", { ...about, answer: obj({}) });
+/** A type only a session's agents may ask. */
+export const AgentsOnly = types.request("agents-only", {
+	...about,
+	answer: obj({ accepted: bool() }),
+	raisedBy: "agents",
+});
 /** A type that expires a moment after it was asked. */
 export const Brief = types.request("brief", { ...about, answer: obj({}), lasts: 1_000 });
 
@@ -59,5 +65,6 @@ export const REQUEST_TYPES: readonly RequestType[] = [
 	Vote,
 	FileReview,
 	Formless,
+	AgentsOnly,
 	Brief,
 ];
