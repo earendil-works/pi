@@ -41,8 +41,8 @@ const ScriptedNotice = union([
 export type ScriptedNotice = Static<typeof ScriptedNotice>;
 
 /**
- * What the flow does next: tells a notice (a device code among them), asks (and goes on once answered), waits (for good unless it is told to
- * finish), or fails. After its last step it finishes, its credential made up.
+ * What the flow does next: tells a notice (a device code among them), asks (and goes on once answered), waits (for
+ * good unless it is told to finish), or fails. After its last step it finishes, its credential made up.
  */
 const ScriptedStep = union([
 	obj({ does: lit("opens"), url: str() }),

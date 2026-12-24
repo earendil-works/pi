@@ -225,9 +225,13 @@ export async function radiusSignIn(remote: boolean, pi: LoginPi): Promise<Signed
 	}
 }
 
-/** Prints device code `code`: as a QR code where the terminal holds it, its address, and the code to compare. */
+/**
+ * Prints device code `code`: its address as a QR code where the terminal holds it (the address with the code filled
+ * in where Radius names one, else the plain one, which still saves typing it), the address, and the code to enter or
+ * compare.
+ */
 function sayCode({ code, uri, link }: Code, pi: LoginPi): void {
-	const scanned = link !== null && sayQr(link, pi.columns, pi);
+	const scanned = sayQr(link ?? uri, pi.columns, pi);
 	if (!scanned) pi.say("");
 	pi.say(scanned ? "To approve, scan this with your phone or open:" : "To approve, open:");
 	pi.say(`  ${link ?? uri}`);

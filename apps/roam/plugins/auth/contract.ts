@@ -169,7 +169,7 @@ export type Chose = Static<typeof Chose>;
 /**
  * What a sign-in told the person so far: information, an address to open, a device code, progress (a note that only
  * repeats a step is not told). A device code's `verificationUriComplete` is its address with the code filled in, when
- * the provider names one: opened or scanned, it needs no typing.
+ * the provider names one: opened or scanned, it needs no typing of the code.
  */
 export const Notice = union([
 	obj({ type: lit("info"), said: Said, links: opt(arr(obj({ url: str(), label: opt(str()) }))) }),

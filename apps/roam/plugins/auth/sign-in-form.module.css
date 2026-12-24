@@ -186,19 +186,23 @@
 	overflow-wrap: anywhere;
 }
 
-/* The address a step opens, under its words: muted, for typing on another device. */
+/* The address a step opens, under its words: muted, for typing on another device, so it can be selected and copied
+ * as it shows (the link's own address may have the code filled in). */
 .address {
 	display: block;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
+	-webkit-user-select: text;
+	user-select: text;
 }
 
-/* A device code's QR code, under its steps where a row's words start, its line beside it. */
+/* A device code's QR code, under its steps where a row's words start, its line beside it or, in a narrow column,
+ * under it. */
 .scan {
-	display: grid;
-	grid-template-columns: max-content minmax(0, 1fr);
+	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	column-gap: var(--semantic-dimension-space-gap-medium);
+	gap: var(--semantic-dimension-space-gap-medium);
 	padding-block: var(--semantic-dimension-space-padding-small);
 	padding-inline: calc(
 			var(--semantic-dimension-space-padding-small) +
@@ -210,20 +214,8 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-/* Smaller than the token's own size: scanned off the screen beside the dialog's steps. */
-.scanCode {
-	display: block;
-	inline-size: 8rem;
-	block-size: 8rem;
-}
-
-/* Two classes: the token's own size is one class, in a stylesheet that may load after this one. */
-.scan .scanCode > * {
-	inline-size: 100%;
-	block-size: 100%;
-}
-
 .scanText {
+	flex: 1 1 10rem;
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-secondary);
 }

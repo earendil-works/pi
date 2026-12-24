@@ -12,7 +12,7 @@ export const catalog = {
 		copy: "Copier",
 		copied: "Copié",
 		scanOther: "Ou scannez ce code avec votre téléphone pour vous y connecter",
-		scanLabel: (provider: string) => `QR code pour se connecter à ${provider}`,
+		scanLabel: (provider: string) => `Code QR pour se connecter à ${provider}`,
 		submit: "Continuer",
 		show: "Afficher",
 		hide: "Masquer",

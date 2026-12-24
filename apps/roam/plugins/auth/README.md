@@ -29,7 +29,7 @@ The form shows where the plugin using it puts it. Nothing starts until you press
   press it; pressing it again or Escape folds them). A browser method opens the provider's page in a new
   tab ("Open <provider> to sign in" stays as a link for a browser that refuses the tab); a device code shows the code
   with **Copy**, then "Open <provider> to sign in" with the address to enter it at written under it (the link opens
-  it with the code filled in where the provider allows), and on a desktop a QR code of that address to scan with a
+  it with the code filled in where the provider allows), and on a desktop a QR code of the link to scan with a
   phone; a key or a question is a field. Secret fields start masked. **Show** and **Hide** beside
   the field change only what you see. **Cancel** stops the sign-in attempt.
 - Where the browser comes back to Pi by itself, the sign-in finishes on its own ("Waiting for you to sign in…"). Where
