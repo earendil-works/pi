@@ -88,6 +88,10 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 				await browser.settled(commandRow("No project"));
 				await browser.click(commandRow("No project"));
 				await browser.settled(commandRow("Scratch folder"));
+				// Once Home answers, the p3 folder chip wraps onto a new line on phones and moves the row.
+				await browser.wait(
+					`Array.from(document.querySelectorAll('${OWN_CHIP}')).some(chip => chip.textContent === "p3")`,
+				);
 				await browser.click(commandRow("Scratch folder"));
 				await menuClosed(browser);
 				// No project in a scratch folder: where the screen starts over, so no ×.
