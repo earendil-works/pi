@@ -1,7 +1,7 @@
 // A session row's status mark (`session-mark.tsx`, `SessionMark`; target §20) in a page, in a Selection's rows
 // and a level's children as a sidebar draws them (the token per row): each status drawn (failed before working,
 // working before unread, unread, idle as an empty slot), named by its status for assistive technology, a failure's
-// reason as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set to the
+// reason in words, never its code, as its name and its tooltip under a pointer, nothing interactive in it; the reader's read mark set to the
 // newest answer turns unread to idle live; a token per row draws at its row's first render, waiting on no read of the
 // components' registry however many rows come. Its look at both widths, light and dark, and the tooltip under a real
 // pointer: `session-mark.test.ts`, in a browser.
@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Attention, Host, PiRoamPrincipal, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Children, Sessions } from "../../../test/plugins/session-marks-probe/web.tsx";
@@ -95,6 +96,31 @@ function countReads(host: Host<PiRoamPrincipal>): { readonly reads: number } {
 }
 
 describe("a session row's status mark", () => {
+	it("says each reason a run fails for in words, and a list's own reason as given", async () => {
+		const reasons = {
+			model_error: "The model's answer failed",
+			no_model: "No model available",
+			reset: "Its context was cleared before it answered",
+			faulted: "An internal error ended it",
+			orphaned: "Couldn't be continued",
+			interrupted: "Interrupted while the model answered",
+			restart_limit: "Interrupted too often",
+			nothing_to_answer: "Nothing to answer",
+			turn_limit: "Reached its turn limit",
+			"The disk is full": "The disk is full",
+		};
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			Object.keys(reasons).map((reason) => <SessionMarkView key={reason} reason={reason} status="failed" />),
+		);
+		await waitFor(() =>
+			assert.deepEqual(
+				[...document.querySelectorAll("[data-session-mark]")].map((mark) => mark.getAttribute("aria-label")),
+				Object.values(reasons).map((words) => `Failed: ${words}`),
+			),
+		);
+	});
+
 	it("draws each status in a Selection and a level, named; a failure's reason as its tooltip; read turns it idle", async () => {
 		const { page, failed, failedUnread, unread, working, idle } = await opened();
 		page.render(
@@ -104,7 +130,7 @@ describe("a session row's status mark", () => {
 			</main>,
 		);
 		const expected = [
-			[failed, { status: "failed", name: "Failed: model_error", hidden: false }],
+			[failed, { status: "failed", name: "Failed: The model's answer failed", hidden: false }],
 			[failedUnread, { status: "failed", name: "Failed", hidden: false }],
 			[unread, { status: "unread", name: "Unread", hidden: false }],
 			[working, { status: "working", name: "Working", hidden: false }],
@@ -125,7 +151,7 @@ describe("a session row's status mark", () => {
 			document.querySelector(`[data-rows="selection"] [data-row="${failed}"] [data-session-mark]`)!,
 		);
 		await waitFor(() =>
-			assert.equal(document.querySelector("[data-session-mark-reason]")?.textContent, "model_error"),
+			assert.equal(document.querySelector("[data-session-mark-reason]")?.textContent, "The model's answer failed"),
 		);
 		// Read up to the newest answer: unread turns idle, live, in both lists.
 		await page.things.setMark({

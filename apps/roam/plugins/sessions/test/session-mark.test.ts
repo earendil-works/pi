@@ -89,7 +89,7 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					summary: { run: "idle", busy: 0, answeredAt: ids.epochMs(1200), main: ROOT_MAIN },
 				});
 				const expected = [
-					[failed, { status: "failed", name: "Failed: model_error", hidden: false }],
+					[failed, { status: "failed", name: "Failed: The model's answer failed", hidden: false }],
 					[failedUnread, { status: "failed", name: "Failed", hidden: false }],
 					[unread, { status: "unread", name: "Unread", hidden: false }],
 					[working, { status: "working", name: "Working", hidden: false }],
@@ -106,7 +106,7 @@ describe("a session row's status mark", { skip: BROWSER_SKIP }, () => {
 					const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 					await w.page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...at });
 					await w.shows("[data-session-mark-reason]");
-					assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "model_error");
+					assert.equal(await w.page.browser.text("[data-session-mark-reason]"), "The model's answer failed");
 				}
 				await w.page.browser.screenshot(join(SHOTS, `session-mark-${look.replace(", ", "-")}.png`));
 			} finally {

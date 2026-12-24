@@ -197,7 +197,7 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 			const at = (ms: number) => epochPlus(epochNow(), ms);
 			const busy = { run: "busy", busy: 1, answeredAt: 0, main: ROOT_MAIN } as const;
 			const loose = { touchedAt: at(-23 * 3_600_000), attention: "working", summary: busy } as const;
-			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: REASON } } as const;
+			const fix = { touchedAt: at(0), attention: "failed", summary: { ...busy, reason: "no_model" } } as const;
 			await setRowFacts(things, SessionWorkspace, { row: w.loose, ...loose }, ctx);
 			await setRowFacts(things, SessionWorkspace, { row: w.deployFix, ...fix }, ctx);
 			const old = { touchedAt: at(-120 * 86_400_000), attention: "none" } as const;
@@ -206,7 +206,8 @@ describe("a session's row", { skip: BROWSER_SKIP }, () => {
 		}, context);
 	}
 
-	const REASON = "The model refused the request.";
+	/** What a person reads of the reason the worker reports ("no_model"). */
+	const REASON = "No model available";
 	const status = (session: string) => `[data-coding-item='${session}'] [data-coding-status]`;
 	const time = (session: string) => `[data-coding-item='${session}'] [data-coding-session-time]`;
 	/** An element's box edge (`left`, `right`) or centre, by its selector. */

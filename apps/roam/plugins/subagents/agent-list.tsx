@@ -8,7 +8,7 @@
 // main one.
 
 import { Button, Collapsible, IconButton, type IconButtonProps, Tooltip } from "@earendil-works/elanor-react";
-import { type MessagesOf, matchesWords, type SessionId, type Translator } from "@earendil-works/pi-roam/v1";
+import { matchesWords, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import type { ConversationInfo, SubagentRow } from "@earendil-works/pi-roam/v1/sessions";
@@ -24,7 +24,7 @@ import {
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { type SessionAgent, TimeAgo, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
+import { type SessionAgent, TimeAgo, useFailureWords, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	cloneElement,
@@ -57,9 +57,6 @@ type ModelWords = (choice: ModelChoice | null) => string | undefined;
 
 /** What the list reads of A: its subagents, its conversations (the main one's row) and which one is main. */
 const LIST_READ = ["subagents", "conversations", "main"] as const;
-
-/** The plugin's texts in the reader's language. */
-type Texts = Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>;
 
 /** Opens a subagent from the list: in its tab. */
 type Open = (conversation: ConversationKey) => void;
@@ -276,29 +273,6 @@ function GroupRows({
 /** Archives (`archived`) or restores a subagent: the list's, with the reader's Archive. */
 type Archive = (conversation: ConversationKey, archived: boolean) => void;
 
-/** Durable's reasons for a run that failed (`RunFailureReason`; a stopped one is none), each in a person's words. */
-const FAILURES = {
-	model_error: "failedModel",
-	no_model: "failedNoModel",
-	reset: "failedReset",
-	faulted: "failedFault",
-	orphaned: "failedOrphaned",
-	interrupted: "failedInterrupted",
-	restart_limit: "failedRestarts",
-	nothing_to_answer: "failedNothing",
-	turn_limit: "failedTurns",
-} as const;
-
-/** The reasons whose detail says nothing to a person: another code ("missing_task"), a bare count ("3 turns"). */
-const WORDLESS: ReadonlySet<string> = new Set(["orphaned", "turn_limit"]);
-
-/** What a person reads of the failure `run`: the words that came with it, else its reason's. */
-function failureWords(run: Extract<SubagentRow["run"], { kind: "failed" }>, t: Texts): string {
-	if (run.detail !== undefined && run.detail !== "" && !WORDLESS.has(run.reason)) return run.detail;
-	// The reason travels as text: one this page doesn't know is none of these.
-	return t(FAILURES[run.reason as keyof typeof FAILURES] ?? "failedOther");
-}
-
 /**
  * One subagent's row: its press opens it; Archive beside it with the reader's Archive. A memo row: its props are the
  * reported row (kept while unchanged), scalars and stable functions.
@@ -320,6 +294,7 @@ const AgentRow = memo(function AgentRow({
 	const { t } = useMessages(messages);
 	const { run, name } = row;
 	const model = modelWords(row.model);
+	const why = useFailureWords(run.kind === "failed" ? run : undefined);
 	return (
 		<li className={styles.row} data-subagents-row={name} data-subagents-state={run.kind}>
 			<button className={styles.open} onClick={() => onOpen(row.conversation)} type="button">
@@ -337,7 +312,7 @@ const AgentRow = memo(function AgentRow({
 				{run.kind === "failed" ? (
 					<span className={styles.what} title={row.location?.folder}>
 						<span className={styles.failed} data-subagents-failure="">
-							{failureWords(run, t)}
+							{why ?? t("failedOther")}
 						</span>
 					</span>
 				) : null}

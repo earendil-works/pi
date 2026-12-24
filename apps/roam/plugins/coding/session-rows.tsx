@@ -8,7 +8,7 @@ import {
 	messages as sessionsMessages,
 } from "@earendil-works/pi-roam/v1/sessions";
 import { type PreHold, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { markOf, reasonOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { markOf, reasonOf, TimeAgo, useFailureWords } from "@earendil-works/pi-roam/v1/web/sessions";
 import { preHoldSessionComposer } from "@earendil-works/pi-roam/v1/web/transcript";
 import type { RailRow } from "./contract.web.ts";
 import styles from "./rail.module.css";
@@ -37,9 +37,11 @@ export function SessionTime({ row }: { readonly row: RailRow }) {
  */
 export function useFailure(row: RailRow): string | null {
 	const { t } = useMessages(sessionsMessages);
-	if (row.kind !== "workspace" || row.presence.kind !== "present" || markOf(row.presence) !== "failed") return null;
-	const reason = reasonOf(row.presence);
-	return reason === undefined ? t("markFailed") : t("markFailedWhy", reason);
+	const failed = row.kind === "workspace" && row.presence.kind === "present" && markOf(row.presence) === "failed";
+	const reason = failed ? reasonOf(row.presence) : undefined;
+	const why = useFailureWords(reason === undefined ? undefined : { reason }) ?? reason;
+	if (!failed) return null;
+	return why === undefined ? t("markFailed") : t("markFailedWhy", why);
 }
 
 /**
