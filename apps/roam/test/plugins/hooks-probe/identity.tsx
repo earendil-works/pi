@@ -125,6 +125,7 @@ import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import {
 	useConversationLocation,
+	useFailureWords,
 	useMainConversation,
 	useNearestDefaults,
 	usePaneConversations,
@@ -294,6 +295,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useDrawingApp: () => useDrawingApp(),
 	useDrawnPage: () => useDrawnPage(usePageView()),
 	useErrorText: () => useErrorText(),
+	// A failure made anew at each render, as its callers do: the answer is text, the same while its words are.
+	useFailureWords: () => useFailureWords({ reason: "no_model" }),
 	// Outside `FileLinks`: no link, the same answer.
 	useFileLink: () => useFileLink("a.txt"),
 	useFilePolicy: () => useFilePolicy(RadiusAccount.name),
