@@ -97,6 +97,7 @@ const RUNNING: Reply<ServerAnswer> = {
 		host: "127.0.0.1",
 		publicHosts: [],
 		version: "1.12.0",
+		build: null,
 		startedAt: 0 as never,
 		applying: null,
 		failedStarts: [],

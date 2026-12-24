@@ -80,7 +80,9 @@ small file:
   macOS and Linux platform `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
   `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its commit's
-  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/roam-mac/scripts/build-app.sh`).
+  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/roam-mac/scripts/build-app.sh`). The
+  piece says it in `node_modules/@earendil-works/pi-roam/build.json` (`{ "build": "202612140837" }`), which `pi-roam
+  status` shows: several builds share one version.
 
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
@@ -270,7 +272,9 @@ install/
   place (a piece's folder is whole or absent; one already there is trusted, as its name never comes back with other
   bytes), then points `previous` at the old build and switches `current`: a new link beside it renamed over it (`mv
   -T`, `mv -h` on macOS; a plain `mv` would move it into the folder the old link names). A running server keeps the
-  paths it started with, its workers too, until `pi-roam restart`.
+  paths it started with, its workers too, until `pi-roam restart`, run from the new build: it replaces a server of any
+  build ([base.md](base.md), "`pi-roam restart`"). Nothing has to stop first, on Windows neither: a build is a folder of
+  its own, put beside the running one's; only removing a build waits until nothing runs from it.
 - **An install from before the pieces were renamed** has its builds in `install/p4/<build>/`, each in the same layout.
   The installer never moves one, as a Pi may run from its paths: a build there counts as installed, `current` and
   `previous` may name either folder, new builds go into `pi-roam/`, and so does a reinstalled one. Pruning treats both

@@ -18,6 +18,7 @@ describe("an apply that gave no answer", () => {
 			host: "127.0.0.1",
 			publicHosts: [],
 			version: "test",
+			build: null,
 			startedAt: epochOf(0),
 			applying: { on: "rollout: workers", since: epochOf(SINCE) },
 			failedStarts: [],

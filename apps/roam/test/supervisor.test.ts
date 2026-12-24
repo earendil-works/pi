@@ -1,16 +1,19 @@
 // The supervisor (`src/supervisor.ts`) through `test/quick-supervisor.ts` (its waits 5 ms): only a listening message
 // with its port marks a start served, so a start that says `listening` without one and exits is a failed first start;
 // a `start.json` it can't write or remove is said in its log and supervision goes on (the crashed server started
-// again), never an unhandled rejection that ends it. The other supervision cases are in `command.test.ts`.
+// again), never an unhandled rejection that ends it; it starts a restart's helper with the environment and folder asked,
+// and answers `invalid`, running on, when it can't. The other supervision cases are in `command.test.ts`.
 
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { ASK_MS, askSupervisor, type SupervisorRequest } from "../src/local-socket.ts";
+import { eventually } from "./until.ts";
 
 const run = promisify(execFile);
 
@@ -60,5 +63,37 @@ describe("the supervisor", () => {
 		assert.match(log, /could not update start\.json/);
 		assert.equal(log.match(/the server starts/g)?.length, 2, `the crashed server started again: ${log}`);
 		assert.equal(code, 0, "the second start's stop ends supervision");
+	});
+
+	it("starts a restart's helper with the environment and folder asked, and answers `invalid`, running on, when it can't", async (t) => {
+		const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-supervisor-")));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const data = join(root, "data");
+		await mkdir(data, { mode: 0o700 });
+		const server =
+			'setInterval(() => {}, 1000); process.on("SIGTERM", () => process.exit(0)); process.send({ kind: "listening", port: 1 });';
+		const child = spawn(process.execPath, ["--conditions=source", SUPERVISOR, data, "-e", server], {
+			stdio: "ignore",
+			timeout: RUN_MS,
+		});
+		const ended = new Promise<number | null>((resolve) => child.once("exit", resolve));
+		const ask = (request: SupervisorRequest) => askSupervisor(data, request, ASK_MS);
+		const log = () => readFile(join(data, "logs", "server.log"), "utf8").catch(() => "");
+		await eventually(log, (text) => text.includes("the server starts"));
+
+		const said = 'console.log("helper", process.env.ASKED, Object.keys(process.env).includes("HOME"), process.cwd())';
+		const helper = { command: [process.execPath, "-e", said], env: { ASKED: "yes" }, cwd: root };
+		const invalid = { kind: "answered", answer: { kind: "invalid" } };
+		assert.deepEqual(await ask({ kind: "hand-over", helper: { ...helper, command: [] } }), invalid);
+		assert.deepEqual(await ask({ kind: "hand-over", helper: { ...helper, cwd: join(root, "gone") } }), invalid);
+		const handed = await ask({ kind: "hand-over", helper });
+		assert.ok(handed.kind === "answered" && handed.answer.kind === "handed-over", JSON.stringify(handed));
+		await eventually(log, (text) => text.includes(`helper yes false ${root}`));
+
+		const status = await ask({ kind: "status" });
+		assert.ok(status.kind === "answered" && status.answer.kind === "supervising");
+		assert.deepEqual(status.answer.command, ["-e", server], "what it runs, for the restart to listen as before");
+		await ask({ kind: "stop" });
+		assert.equal(await ended, 0);
 	});
 });

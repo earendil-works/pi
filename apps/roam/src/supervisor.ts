@@ -13,7 +13,9 @@
 //   a port the old process still releases), then gives up and ends. The start that serves gets the failed ones
 //   (`FAILED_STARTS`): `pi-roam status` and the agents' restart say them.
 // It starts the one command line it was given: no older copy of the code exists to fall back to (a checkout's files are
-// what is on disk now), so a restart first refuses a checkout that would not start (`start-check.ts`).
+// what is on disk now), so a restart first refuses a checkout that would not start (`start-check.ts`). Another build is
+// never started by it but by a restart's helper, which it runs when asked (`hand-over`, `hand-over.ts`) and which stops
+// it.
 // A server tells it `{ kind: "listening", port }` once it listens (only that counts as served) or `{ kind:
 // "start-failed", failure }` before it exits; the supervisor keeps a start's failure in the state folder
 // (`start-result.ts`, `start.json`) before anything else (its socket released last), so `pi-roam start` reads why after
@@ -21,11 +23,11 @@
 
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
-import { fchmodSync, openSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
+import { writeSync } from "node:fs";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { epochNow } from "./api/v1/shared/ids.ts";
-import { FAILED_STARTS, type FailedStart, privateDirectory, RESTART_EXIT, serverLog } from "./files.ts";
+import { FAILED_STARTS, type FailedStart, RESTART_EXIT } from "./files.ts";
+import { isHandOver, openServerLog, startHelper } from "./hand-over.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
 import { asStartFailure, forgetStartFailure, keepStartFailure, START_FILE, type StartFailure } from "./start-result.ts";
 
@@ -55,6 +57,7 @@ export async function supervise(
 	let stopping = false;
 	let child: ChildProcess | undefined;
 	let wake: (() => void) | undefined;
+	let log: Log | undefined;
 	// Ready before the socket answers: a stop asked while the log opens is kept, and no server starts after it.
 	const stop = (): void => {
 		stopping = true;
@@ -70,7 +73,8 @@ export async function supervise(
 			// A trust boundary: a request on the socket; only its kind matters.
 			const kind =
 				typeof request === "object" && request !== null ? (request as { kind?: unknown }).kind : undefined;
-			if (kind === "status") return { kind: "supervising", pid: process.pid, server: child?.pid ?? null };
+			if (kind === "status") return { kind: "supervising", pid: process.pid, server: child?.pid ?? null, command };
+			if (kind === "hand-over") return handOver((request as { helper?: unknown }).helper, log);
 			if (kind !== "stop") return { kind: "invalid" };
 			stop();
 			return { kind: "stopping" };
@@ -83,7 +87,8 @@ export async function supervise(
 	});
 	if (taken.kind === "held") process.exit(1);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, stop);
-	const { out, say } = await logOf(stateDir);
+	log = await logOf(stateDir);
+	const { out, say } = log;
 	const diagnostics = new StartDiagnostics(stateDir, say);
 	const starts = new Starts(firstDelayMs);
 	let code = 0;
@@ -218,14 +223,27 @@ class Starts {
 }
 
 /**
- * Opens the server's log in `stateDir` (`logs/server.log`): `out`, where the server prints itself, and `say`, what the
- * supervisor adds, with its time. Private also when it existed looser.
+ * Starts the restart's helper `helper`, printing to `log`. `invalid`, so the command starts it itself: no helper's
+ * shape, the log not open yet, or a helper that didn't start (said in the log).
  */
-async function logOf(stateDir: string): Promise<{ readonly out: number; say(text: string): void }> {
-	const log = serverLog(stateDir);
-	await privateDirectory(dirname(log));
-	const out = openSync(log, "a", 0o600);
-	fchmodSync(out, 0o600);
+async function handOver(helper: unknown, log: Log | undefined): Promise<SupervisorAnswer> {
+	if (log === undefined || !isHandOver(helper)) return { kind: "invalid" };
+	try {
+		const pid = await startHelper(helper, log.out);
+		log.say(`a restart is asked: its helper runs (pid ${pid})`);
+		return { kind: "handed-over", pid };
+	} catch (error) {
+		log.say(`a restart's helper did not start: ${error instanceof Error ? error.message : String(error)}`);
+		return { kind: "invalid" };
+	}
+}
+
+/** The server's log: `out`, where the server prints itself, and `say`, what the supervisor adds, with its time. */
+type Log = { readonly out: number; say(text: string): void };
+
+/** Opens the server's log in `stateDir`. */
+async function logOf(stateDir: string): Promise<Log> {
+	const out = await openServerLog(stateDir);
 	return { out, say: (text) => void writeSync(out, `${new Date().toISOString()} supervisor: ${text}\n`) };
 }
 

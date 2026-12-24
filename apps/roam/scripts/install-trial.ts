@@ -3,7 +3,7 @@
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
 // `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node
 // piece (esbuild) and pi-env (the daemons); the launcher starts Pi Roam on the build's Node, which applies (esbuild
-// builds the page) and forks a session's worker (the test probe); none of Pi Roam's processes has
+// builds the page), forks a session's worker (the test probe), says its build and restarts; none of Pi Roam's processes has
 // `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and
 // Pi Roam's release test passes on its Node. Run from the repository root, which must be built (the release test needs
 // it, as `release:roam:local` does):
@@ -188,6 +188,7 @@ if (import.meta.main) {
 		};
 		const server = row("pid");
 		check(server !== undefined, `pi-roam status: ${status}`);
+		check(row("build") === Number(manifest.build), `pi-roam status names no build ${manifest.build}: ${status}`);
 		// A runner with libatomic installed would otherwise pass even if the Node piece needed the system copy.
 		if (process.platform === "linux") {
 			const library = await realpath(join(build, "node", "lib", "libatomic.so.1"));
@@ -243,6 +244,8 @@ if (import.meta.main) {
 		console.log(
 			`install-trial: ${seen.size} processes on the build's Node and esbuild, none with ${OWN_VARIABLES.join(" or ")}`,
 		);
+		const restarted = await piRoam("restart");
+		check(/^Pi Roam on /m.test(restarted), `pi-roam restarted: ${restarted}`);
 		check((await piRoam("stop")).trim() === "stopped", "pi-roam stop did not stop it");
 	} finally {
 		await piRoam("stop", "--wait", "1").catch(() => undefined);

@@ -218,6 +218,8 @@ export type ServerOptions = {
 	readonly workerIdleMs?: number;
 	/** Pi Roam's version, for the command's `status`. */
 	readonly version: string;
+	/** Which build of it runs, for the command's `status`; none in a checkout. */
+	readonly build?: string | null;
 	/** Where its host records telemetry (none by default): a test server's in-memory recorder, for counted work. */
 	readonly telemetry?: TelemetryContext;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
@@ -909,6 +911,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			host: listen.host,
 			publicHosts: options.publicHosts ?? [],
 			version: options.version,
+			build: options.build ?? null,
 			startedAt: epochNow(),
 			failedStarts: options.failedStarts,
 		};
@@ -1092,6 +1095,7 @@ type Answering = {
 				readonly host: ListenHost;
 				readonly publicHosts: readonly string[];
 				readonly version: string;
+				readonly build: string | null;
 				readonly startedAt: EpochMs;
 				readonly failedStarts: readonly FailedStart[];
 		  };

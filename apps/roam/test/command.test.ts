@@ -1183,6 +1183,10 @@ export default defineFacet((host) => {
 		assert.equal(another.code, 1, another.out);
 		assert.match(another.out, /runs already without --public-host other\.example\.com/);
 		assert.equal((await roam()).code, 0, "a start that asks nothing of it finds it running");
+		const same = await roam("restart");
+		assert.equal(same.code, 0, same.out);
+		assert.match(same.out, /on every IPv4 interface/, "a restart that names no listen flag keeps the start's");
+		assert.match(same.out, /^or through the proxy: https:\/\/pi\.example\.com\/\S+#\S+$/m, "its host name too");
 		const restarted = await roam("restart", "--port", String(port));
 		assert.equal(restarted.code, 0, restarted.out);
 		assert.doesNotMatch(restarted.out, /every IPv4 interface|through the proxy/, "a restart without them drops them");
@@ -1431,6 +1435,45 @@ export default defineFacet((host) => {
 			status.out,
 			/^ {2}failed starts {3}1 before this one: exit 1 at 2026-12-15T15:43:57\.000Z \(the log says why\)$/m,
 		);
+	});
+
+	// An agent's `pi-roam restart` ends with its session's worker once the server stops: the Pi stayed down.
+	it("restarts though what ran the command is killed once the old server went, as an agent's command is", async (t) => {
+		const { roam, pids, env, dataDir } = await homeOf(t);
+		assert.equal((await roam("--port", "0")).code, 0);
+		const { pid } = await pids();
+		// A process group of its own, as an agent's command has.
+		const restart = spawn(process.execPath, [...COMMAND, "restart"], { env, detached: true, stdio: "ignore" });
+		const ended = new Promise<unknown>((resolve) => restart.once("exit", (_code, signal) => resolve(signal)));
+		await eventually(
+			() => alive(pid),
+			(lives) => !lives,
+		);
+		process.kill(-restart.pid!, "SIGKILL");
+		assert.equal(await ended, "SIGKILL", "the command had not finished");
+		await eventually(
+			() => runningOn(dataDir),
+			(now) => now !== undefined && now !== pid,
+		);
+		assert.ok((await pids()).supervisor !== undefined, "the new server runs under a supervisor");
+	});
+
+	it("restarts a server no supervisor runs, starting the helper itself, and leaves it supervised", async (t) => {
+		const home = await homeOf(t);
+		const server = await foreground(t, home);
+		const restarted = await home.roam("restart", "--port", "0");
+		assert.equal(restarted.code, 0, restarted.out);
+		assert.match(restarted.out, /port \d+\. Open \S+$/m);
+		assert.equal(await server.exited, 0, "the old one stopped cleanly");
+		const { pid, supervisor } = await home.pids();
+		assert.ok(pid !== server.pid && supervisor !== undefined);
+	});
+
+	it("starts a Pi that does not run on a restart, saying so", async (t) => {
+		const { roam } = await homeOf(t);
+		const restarted = await roam("restart", "--port", "0");
+		assert.equal(restarted.code, 0, restarted.out);
+		assert.match(restarted.out, /^not running$[\s\S]*^Pi Roam on /m);
 	});
 
 	// Opus, ERNDL-1843 W1 review: a restart started a server its config would refuse.

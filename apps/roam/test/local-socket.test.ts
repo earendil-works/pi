@@ -238,6 +238,7 @@ describe("asking a holder", () => {
 			{ kind: "running", pid: 1234, workers: [], port: 1, version: "v", startedAt: 0, host: "192.168.1.5" },
 			{ kind: "running", pid: 1234, workers: [], port: 1, version: "v", startedAt: 0, publicHosts: "pi.example" },
 			{ kind: "running", pid: 1234, workers: [], port: 1, version: "v", startedAt: 0, publicHosts: [1] },
+			{ kind: "running", pid: 1234, workers: [], port: 1, version: "v", startedAt: 0, build: 202612211633 },
 			{ kind: "stopping" },
 			"running",
 			null,
@@ -250,6 +251,8 @@ describe("asking a holder", () => {
 		const supervisor = [
 			{ kind: "supervising", pid: 1234, server: 1 },
 			{ kind: "running", pid: 1234 },
+			{ kind: "supervising", pid: 1234, server: null, command: "server" },
+			{ kind: "handed-over", pid: 1 },
 		];
 		for (const shape of supervisor) {
 			const taken = releasedAfter(await takeSocket(join(dir, "supervisor.sock"), context, async () => shape));
@@ -264,6 +267,7 @@ describe("asking a holder", () => {
 			host: "0.0.0.0",
 			publicHosts: ["pi.example.com"],
 			version: "v",
+			build: "202612211633",
 			startedAt: 0,
 			applying: null,
 			failedStarts: [],
@@ -281,7 +285,15 @@ describe("asking a holder", () => {
 			await askServer(dir, { kind: "status" }, 1000),
 			{
 				kind: "answered",
-				answer: { ...earlier, applying: null, failedStarts: [], failing: [], host: "127.0.0.1", publicHosts: [] },
+				answer: {
+					...earlier,
+					applying: null,
+					build: null,
+					failedStarts: [],
+					failing: [],
+					host: "127.0.0.1",
+					publicHosts: [],
+				},
 			},
 			"running, waiting on no apply, with no failed start and nothing failing, on loopback with no start's host name",
 		);
