@@ -188,6 +188,8 @@ chordDocs, durable, ai }`, each a full path).
 
 ## 12. Pitfalls
 
+- Rows you keep by a session or a person stay for good unless you remove them once that one is gone: `pi:plugins` §7,
+  "Rows of a session or a person go with it".
 - An owner's sign-in link is single use: open a new one for each browser.
 - `pi.` and `earendil.` names are refused outside Pi Roam's shipped plugins: a copied built-in needs a name of your own.
 - A dashed part reads `_` in tool names (step 1).

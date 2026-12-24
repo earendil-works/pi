@@ -101,8 +101,8 @@ then deletes A's row and its conversation and settings rows. A failing step leav
 can retry `deleted` with the same session id. Retrying starts from the first step, so every step must be safe to run
 again. Archiving runs none of these steps. Plugins absent when cleanup runs do not get a later call for that removal.
 
-The search plugin uses `SessionRemoved` to purge a session's indexed text. The registry and its step type are in the
-sessions server contract; their public API status and names are pending Mario's decision.
+A plugin that keeps rows by a session contributes such a step (`SessionRemoved`, `/v1/server/sessions`;
+[plugins.md](plugins.md) §7, "Rows of a session or a person go with it"): search, agent-to-agent and version control do.
 
 ### Models and locations
 

@@ -23,6 +23,9 @@ of breaking someone's data (Pi Roam's process.md, "Who decides", a developers' d
 | pending makes' input | the kind's `version` | `Prev.evolve(…)`, `accepts` for older holders |
 | a contract (`local`, `remote`) | the wire's `version` | `evolve`: nothing stored migrates with it |
 
+Rows kept by a session or a person are removed once that one is gone for good, by the plugin that keeps them:
+[plugins.md](plugins.md) §7, "Rows of a session or a person go with it".
+
 An older store migrates when its object activates, one version at a time (a restored backup too:
 `store/import-migration.ts`); a fresh store gets the newest version. A store newer than the code is refused.
 

@@ -640,6 +640,31 @@ nothing is edited in place. How: [data.md](data.md).
   documents); so does a `made` hook for any row not keyed by its thing (it is retried, also after its thing left a
   workspace that went since).
 
+**Rows of a session or a person go with it.** A thing's rows go in its kind's `deleted`, a workspace's in
+`workspaceGone` (§3). A plugin that keeps rows by a session or a person clears them itself, in a step it contributes to
+`SessionRemoved` (`/v1/server/sessions`) and `PersonsRemoved` (`/v1/server`): nothing else does, and they would stay in
+the store for good.
+
+```ts
+// notes/server.ts, beside its store: `forgetSession` and `forgetPersons` delete the rows of the one gone (`deleteWhere`)
+contribute(host, notesPlugin.id("forget"), (self) => {
+	const notes = self.get(NotesStore, {});
+	self.contribute(SessionRemoved, async (session, ctx) => void (await notes.forgetSession({ session }, ctx)));
+	self.contribute(PersonsRemoved, async (persons, ctx) => void (await notes.forgetPersons({ persons: [...persons] }, ctx)));
+});
+```
+
+- **Archiving is not removing.** No step runs for an archived session: it can come back, and its rows with it. Never
+  clear them on your own when a session is archived.
+- **Safe to repeat:** after a step that threw, the steps run again, yours too.
+- A step runs only while its plugin does: what goes while the plugin is off gets no call later.
+- A write under way as the session goes can land after the step and bring a row back: where that can happen, look after
+  the write whether the session is still there (`plugins/agent-to-agent/removed.ts`).
+- **Its test**, on a `testServer` with `thingsStore`: rows for two sessions; archive one and bring it back, all rows are
+  there; `removeWorkspace` it, wait until its rows are gone, the other's stay
+  (`plugins/vcs/test/vcs-object.test.ts`, "stay with an archived session and go with one deleted for good"). A person: the
+  same with `AllPeople`'s `removePerson`, as the owner.
+
 **Lists**
 - A list member is `listOf(Row)`, backed by a `self.list` value only. It runs only while followed (a hold naming it, a
   watch). A member beside it reads its own sources or is `whileFollowed(schema)`.
