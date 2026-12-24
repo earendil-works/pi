@@ -12,8 +12,8 @@
 // sessions below a folded place have their menus, Hide on a shown override thing with things off; a plugin's thing in a
 // folded session linked as the rail knows it; a folded session renamed from its menu; a redesign replacing `RailView`
 // with `replaces`; a thing's Remove confirmation closed by a demotion that takes its Remove. A rename in the row:
-// `rail-rename.test.tsx`; Pinned: `rail-pinned.test.tsx`; the whole page: `rail-view.test.ts` (ERNDL-1768). roam-test:
-// plugins test/plugins/relay-address
+// `rail-rename.test.tsx`; Pinned: `rail-pinned.test.tsx`; the whole page: `rail-view.test.ts` (ERNDL-1768).
+// roam-test: plugins test/plugins/relay-address
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
