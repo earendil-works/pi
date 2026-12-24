@@ -95,14 +95,7 @@ import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
 import { composePublicAddressParts, PublicAddressParts } from "./public-address-parts.ts";
 import { QrImage } from "./qr-image.tsx";
 import { QuestionDrafts, QuestionForm } from "./question-form.tsx";
-import {
-	ElevationDescription,
-	ElevationForm,
-	MakeDescription,
-	MakeForm,
-	RoleDescription,
-	RoleForm,
-} from "./request-actions.tsx";
+import { ElevationDescription, ElevationForm, MakeDescription, MakeForm, RoleDescription } from "./request-actions.tsx";
 import { ChoiceFormView, RequestCardView, RequestSheetView } from "./request-card.tsx";
 import { ConfirmSheet as ConfirmSheetView, RowSheetView } from "./row-sheet.tsx";
 import * as rows from "./rows.tsx";
@@ -183,12 +176,11 @@ export default defineFacet((host, self) => {
 		icon: PersonAddIcon,
 		keepDraft: true,
 	});
-	// The Role asks elevations replaced, kept so their old rows read.
-	requestForm(self, AskRole, RoleForm, {
+	// The Role asks elevations replaced, all settled: kept so their old rows read.
+	requestForm(self, AskRole, NoForm, {
 		title: page.message("roleLabel"),
 		description: RoleDescription,
 		icon: PersonAddIcon,
-		keepDraft: true,
 	});
 	// The Make call takes the kind's input. Only its name and kind survive in the stored answer.
 	requestForm(self, { ...ThingRequestForm, answer: ThingRequestAnswer }, MakeForm, {
@@ -207,6 +199,14 @@ function RequestBrowserView(props: ComponentProps<typeof RequestBrowser>) {
 			<RequestFrame {...props} />
 		</QuestionDrafts.Provider>
 	);
+}
+
+/**
+ * The form of a type whose requests are all settled. Without one, their sheet would say this type can't be answered here
+ * yet (`requestOtherType`).
+ */
+function NoForm(): null {
+	return null;
 }
 
 /** A hold reading no member. */

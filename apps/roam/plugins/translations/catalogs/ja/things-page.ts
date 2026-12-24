@@ -11,11 +11,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "ja",
 	messages: {
-		requestReviewRole: "ロールを付与…",
 		requestRoleTitle: (role: string) => `エージェントへの${role}ロール`,
 		requestRoleBeneficiary: (asker: string) => `ロールの付与先：${asker}`,
 		requestRoleBeneficiaryHidden: "ロールの付与先：エージェント（セッション名は利用できません）",
-		requestGiveRole: "ロールを付与",
 		requestRoleElectorate: "回答できるユーザー：リクエスト先のワークスペースの管理者（いない場合はオーナー）。",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${place}の${role}` : role;

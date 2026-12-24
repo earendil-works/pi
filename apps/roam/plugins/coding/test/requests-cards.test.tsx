@@ -40,7 +40,7 @@ import {
 	Worded,
 } from "../../../test/plugins/request-types/contract.ts";
 import requestTypes from "../../../test/plugins/request-types/web.tsx";
-import { answers, askedIn, declines } from "../../../test/requests.node.ts";
+import { answers, askedIn, asOldRoleRequest, declines } from "../../../test/requests.node.ts";
 import { absent, BY, back, forward, gone, here, present } from "../../../test/world-page.tsx";
 import {
 	caughtUp,
@@ -357,6 +357,35 @@ describe("a settled request", () => {
 		await settlement.findByText("Quick, now");
 		await page.loaded();
 		assert.ok(absent(`${told} [data-transcript-user]`));
+	});
+});
+
+describe("a Role request, which elevations replaced", () => {
+	it("still says what was asked and given, in the transcript and in the Inbox's History", async () => {
+		const { page, request } = await inboxPage({ conversations: true }, async (world) => {
+			const ben = await admin(world, "Ben");
+			const { request } = await askedIn(world.deployFix, world.person, {
+				type: AskElevation.name,
+				input: {},
+				workspace: world.p3,
+			});
+			await answers(ben, request, { workspace: world.p3, until: NO_TIME });
+			await asOldRoleRequest(request, { workspace: world.p3, role: "editor" });
+			return { request };
+		});
+		const says = async (place: HTMLElement) => {
+			await within(place).findByText("Editor access for an agent");
+			await within(place).findByText("Role recipient: Deploy fix's agent");
+			await within(place).findByText(/^Ben approved Editor at p3 · /);
+			await page.loaded();
+			assert.ok(within(place).queryByRole("button") === null, "nothing to answer");
+			assert.ok(within(place).queryByText(/can't answer/) === null, "no word about that");
+		};
+		await says(await present(CARD));
+		await openInbox(page);
+		await page.user.click(await page.screen.findByRole("tab", { name: "History" }));
+		await page.user.click(await present(rowOf(request)));
+		await says(await present(DETAIL));
 	});
 });
 

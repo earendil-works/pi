@@ -1,12 +1,15 @@
 // Requests as a component test's page meets them (`RequestInbox`, the transcript's cards), made in the test process: asked
 // by a plugin, a person or a session's agents, and answered or declined by someone else than the page's person.
 
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
 	BACKGROUND_CONTEXT as context,
 	type JsonValue,
 	type PersonId,
 	Request,
 	type RequestId,
+	type Rung,
 	type SessionId,
 	SessionRequestWrites,
 	type Source,
@@ -81,6 +84,28 @@ export async function askedIn(
 	);
 }
 let invocations = 0;
+
+/**
+ * Makes `request`, a settled one, the Role request of a store from before elevations, resolved with `answer`: none is
+ * raised any more, so only its stored row can be written.
+ */
+export async function asOldRoleRequest(
+	request: RequestId,
+	answer: { readonly workspace: WorkspaceId; readonly role: Rung },
+): Promise<void> {
+	const db = new DatabaseSync(join(caseServer().dataDir, "server", "store.sqlite"));
+	try {
+		const { changes } = db
+			.prepare(
+				`UPDATE "pi.things.store:pi.things.requests" SET type = 'pi.things.role', input = ?,
+					outcome = json_set(outcome, '$.result', json(?), '$.answers[0].answer', json(?)) WHERE request = ? AND closedAt > 0`,
+			)
+			.run(JSON.stringify({ role: answer.role }), JSON.stringify(answer), JSON.stringify(answer), request);
+		if (changes !== 1) throw new Error(`${request} is not settled`);
+	} finally {
+		db.close();
+	}
+}
 
 /** `person`'s answer to `request`, given on another device. */
 export async function answers(person: PersonId, request: RequestId, answer: JsonValue): Promise<void> {

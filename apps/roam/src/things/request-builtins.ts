@@ -1,5 +1,6 @@
 // The built-in request declarations the store and their page forms share: an agents' elevation, a Make, and the Role
-// ask it replaced (kept declared so its old rows read: none is raised any more, the store's open closed the open ones).
+// ask it replaced (kept declared so its old, settled rows read: none is raised any more, and the last build before the
+// reset closed the open ones, which `pi-roam migrate` asks to have run).
 
 import { EpochMs, int, KindName, obj, opt, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { thingsPlugin } from "./plugin.ts";

@@ -11,7 +11,6 @@ import {
 	NO_KIND,
 	NO_TIME,
 	PI_WORKSPACE,
-	RUNGS,
 	type Static,
 	ThingKindsView,
 	type WorkspaceId,
@@ -47,19 +46,10 @@ import { OffersHold } from "./offers-hold.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { RequestActions, ResponseError } from "./request-card.tsx";
 
-type RoleProps = RequestFormProps<Static<typeof AskRole.input>, Static<typeof AskRole.answer>>;
 type ElevationProps = RequestFormProps<Static<typeof AskElevation.input>, Static<typeof AskElevation.answer>>;
 type MakeProps = RequestFormProps<Static<typeof ThingRequestForm.input>, ThingRequestAnswer>;
 
-function Review({
-	form,
-	label,
-	children,
-}: {
-	form: RoleProps | ElevationProps | MakeProps;
-	label: string;
-	children: ReactNode;
-}) {
+function Review({ form, label, children }: { form: ElevationProps | MakeProps; label: string; children: ReactNode }) {
 	if (!form.canAnswer && !form.refreshing) return null;
 	// The draft belongs to this open sheet. Keep the kind's own fields mounted while checking
 	// permission again, but expose neither their contents nor their actions until the read succeeds.
@@ -83,72 +73,9 @@ function Review({
 	);
 }
 
-export function RoleDescription({ input }: Pick<RoleProps, "input">) {
+export function RoleDescription({ input }: { readonly input: Static<typeof AskRole.input> }) {
 	const { t } = useMessages(page);
 	return t("requestRoleTitle", t(RUNG_WORD[input.role]));
-}
-
-export function RoleForm(form: RoleProps) {
-	const { t } = useMessages(page);
-	return (
-		<Review form={form} label={t("requestReviewRole")}>
-			<RoleFields {...form} />
-		</Review>
-	);
-}
-
-function RoleFields({ session, workspace, input, pending, refreshing, failed, answer, decline }: RoleProps) {
-	const { t } = useMessages(page);
-	const [grant, setGrant] = useState({ workspace, role: input.role });
-	const names = useNames();
-	const places = useRolePlaces(PI_WORKSPACE, {});
-	const rows = places.kind === "ready" ? places.rows : [];
-	// Without transcript Read, only the requested workspace and its visible ancestors are known to be above the agent.
-	const asked = rows.find((row) => row.workspace === workspace);
-	const path = rows.find((row) => row.workspace === session)?.path.slice(0, -1) ?? asked?.path;
-	const options = rows
-		.filter((row) => row.role === "admin" && path?.some((part) => part.workspace === row.workspace))
-		.sort(
-			(a, b) =>
-				Number(b.workspace === workspace) - Number(a.workspace === workspace) || b.path.length - a.path.length,
-		)
-		.map((row) => ({
-			value: row.workspace,
-			label: [...row.path.slice(1, -1).map((part) => part.name), names.place(row.kind, row.name)].join(" › "),
-		}));
-	const allowed = options.some((option) => option.value === grant.workspace);
-	// PickRow's menu or phone sheet is mounted outside the hidden form.
-	const blocked = pending || refreshing;
-	return (
-		<Stack align="stretch">
-			<RowList>
-				<PickRow
-					label={t("requestWhere")}
-					value={grant.workspace}
-					options={options}
-					onPick={blocked ? undefined : (workspace) => setGrant({ ...grant, workspace })}
-				/>
-				<PickRow
-					label={t("roleLabel")}
-					description={t("pickerAgentScope")}
-					value={grant.role}
-					options={RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) }))}
-					onPick={blocked ? undefined : (role) => setGrant({ ...grant, role })}
-				/>
-			</RowList>
-			<Notice.Root live={false} semantic="warning">
-				<Notice.Icon />
-				<Notice.Title>{t("addAgentPrivate")}</Notice.Title>
-			</Notice.Root>
-			{places.kind !== "loading" && !allowed && <Text>{t("notAvailable")}</Text>}
-			{failed && <ResponseError />}
-			<RequestActions pending={pending} decline={decline}>
-				<Button disabled={!allowed} pending={pending} onClick={() => void answer(grant)}>
-					{t("requestGiveRole")}
-				</Button>
-			</RequestActions>
-		</Stack>
-	);
 }
 
 export function ElevationDescription() {

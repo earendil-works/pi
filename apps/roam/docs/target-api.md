@@ -5331,14 +5331,15 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   says "again" and starts from its end, and from its place where that is offered. An answer is checked at its commit: the
   answerer still an Admin addressee, Share at the chosen place, which is the asked one or one between it and the
   session, an end ahead (or `NO_TIME`: until taken back); it writes the elevation (section 11, "Elevations") in that
-  commit. The Role ask it replaced (`pi.things.role`) is no longer raised; the store's open makes an older store's
-  open ones due, so the deadlines' loop expires them and tells their agents. The worker's `ThingRequest` takes
-  `{ kind, prefill? }`. The store freezes whether that is an exact kind or an interface, and who can make it. The
-  tools are `pi__things__workspace__ask_elevation({ workspace, why })`, `__drop_elevation({ workspace })`,
-  `pi__things__workspace__request({ kind, workspace?, why, prefill? })`, and the session's Question `__ask`.
-  `ThingRequest.prefill` describes `{ name?, input? }`. `__request_schema({ kind })` gives the schema for that
-  target. For a concrete kind, the server makes the top-level Make fields optional and checks each supplied field
-  against its declared schema. An interface accepts only a suggested name. Suggestions are stored with the request.
+  commit. The Role ask it replaced (`pi.things.role`) is no longer raised, and none is open: the last build before the
+  reset closed an older store's. Its settled rows still read; the page has no form for it. The worker's
+  `ThingRequest` takes `{ kind, prefill? }`. The store freezes whether that is an exact kind or an interface, and who
+  can make it. The tools are `pi__things__workspace__ask_elevation({ workspace, why })`,
+  `__drop_elevation({ workspace })`, `pi__things__workspace__request({ kind, workspace?, why, prefill? })`, and the
+  session's Question `__ask`.
+  `ThingRequest.prefill` describes `{ name?, input? }`. `__request_schema({ kind })` gives the schema for that target.
+  For a concrete kind, the server makes the top-level Make fields optional and checks each supplied field against its
+  declared schema. An interface accepts only a suggested name. Suggestions are stored with the request.
   Use only public values.
   `__withdraw({ request })` closes a request raised by that session's worker. For ordinary plugin requests, it
   checks the recorded conversation membership, not whether the plugin is still registered. Asking returns a

@@ -12,11 +12,9 @@ export const catalog = {
 	namespace: "pi.things.page",
 	locale: "zh-Hans",
 	messages: {
-		requestReviewRole: "授予角色…",
 		requestRoleTitle: (role: string) => `Agent 申请${role}角色`,
 		requestRoleBeneficiary: (asker: string) => `角色接收者：${asker}`,
 		requestRoleBeneficiaryHidden: "角色接收者：Agent（会话名称不可用）",
-		requestGiveRole: "授予角色",
 		requestRoleElectorate: "可答复者：所申请工作区的管理员（若没有管理员，则为所有者）。",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `“${place}”的${role}角色` : `${role}角色`;
