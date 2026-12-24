@@ -463,6 +463,22 @@ export type RunLineProps = {
  */
 export const RunLine = transcriptWeb.component<RunLineProps>("run-line");
 
+/**
+ * What `TurnHead` is placed with. `after`: the entry the turn follows (a message to the agent, the answer that ended the
+ * turn before), none at the conversation's start. In a fork, a turn after an entry older than the fork is its origin's.
+ */
+export type TurnHeadProps = {
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
+	readonly after: EntryId | undefined;
+};
+
+/**
+ * The place above an agent's turn, a row of its own: before the first thing it does or says after a message to it, live and
+ * loaded alike. None is built in: without a plugin's there is no such row. A turn whose start isn't loaded has none.
+ */
+export const TurnHead = transcriptWeb.component<TurnHeadProps>("turn-head");
+
 /** What `SenderLine` is placed with, in a `Message.Bubble` before its pictures and text. */
 export type SenderLineProps = { readonly sender: MessageSender };
 

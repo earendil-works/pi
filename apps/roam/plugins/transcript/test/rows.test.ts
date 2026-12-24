@@ -27,7 +27,9 @@ import {
 	scrollAnchor,
 	scrollAnchorAlias,
 	type TailRow,
+	type TurnRow,
 	tailRows,
+	withTurns,
 } from "../rows.ts";
 
 let id = 0;
@@ -875,6 +877,91 @@ describe("an answer in its place", () => {
 			2,
 		);
 		assert.equal((windowed[1] as Extract<Row, { kind: "answer" }>).alone, undefined, "the edge");
+	});
+});
+
+describe("turns", () => {
+	const turnsOf = (items: readonly TranscriptItem[], tail: readonly TailRow[] = []) =>
+		withTurns(
+			[...committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2), ...tail],
+			new RowCache(),
+		).map((row) => (row.kind === "turn" ? `turn after ${row.after}` : row.kind));
+
+	it("has a row above each turn's first own row, not above its later texts", () => {
+		id = 0;
+		const items = [
+			user("one"),
+			assistant([{ type: "text", text: "Looking." }, call("c1")], "toolUse"),
+			result("c1"),
+			assistant([{ type: "text", text: "Done." }]),
+			user("two"),
+			assistant([{ type: "thinking", thinking: "hmm" }, call("c2")], "toolUse"),
+			result("c2"),
+			entry("pi.compaction", undefined, { reason: "threshold" }),
+			assistant([{ type: "text", text: "Done too." }]),
+		];
+		assert.deepEqual(turnsOf(items), [
+			"edge",
+			"user",
+			"turn after 1",
+			"answer",
+			"activity",
+			"answer",
+			"user",
+			"turn after 5",
+			"activity",
+			"marker",
+			"answer",
+		]);
+	});
+
+	it("follows a drawn input, and no other plugin's entry", () => {
+		id = 0;
+		const done = assistant([{ type: "text", text: "Done." }]);
+		const drawn = entry("news", undefined, { harness: "drawn", author: { kind: "plugin", name: "News" }, drawn: {} });
+		const next = assistant([{ type: "text", text: "Seen." }, call("c1")], "toolUse");
+		const card = entry("card", undefined, {});
+		const last = assistant([{ type: "text", text: "And done." }]);
+		assert.deepEqual(turnsOf([done, drawn, next, card, last]), [
+			"edge",
+			"turn after undefined",
+			"answer",
+			"entry",
+			"turn after 2",
+			"answer",
+			"activity",
+			"entry",
+			"answer",
+		]);
+	});
+
+	it("keeps a cut-off answer and what goes on after it in one turn", () => {
+		id = 0;
+		const asked = user("one");
+		const cut = assistant([{ type: "text", text: "partial" }], "aborted");
+		const on = assistant([{ type: "text", text: "Done." }]);
+		assert.deepEqual(turnsOf([asked, cut, on]), ["edge", "user", "turn after 1", "answer", "marker", "answer"]);
+		const failed = assistant([], "error");
+		assert.deepEqual(turnsOf([asked, failed]), ["edge", "user", "turn after 1", "failed"]);
+	});
+
+	it("has none for a turn whose start isn't loaded", () => {
+		id = 0;
+		const rest = assistant([{ type: "text", text: "Its start is above." }]);
+		assert.deepEqual(turnsOf([{ kind: "earlier" }, rest]), ["edge", "answer"]);
+	});
+
+	it("keeps its row and key from the live tail to the committed turn", () => {
+		id = 0;
+		const cache = new RowCache<TurnRow>();
+		const asked = user("one");
+		const rowsOf = (items: readonly TranscriptItem[]) =>
+			committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2);
+		const working = { kind: "working", key: "act:e:1", after: false, state: "going" } as const;
+		const live = withTurns([...rowsOf([asked]), working], cache)[2];
+		const committed = withTurns(rowsOf([asked, assistant([{ type: "text", text: "Done." }])]), cache)[2];
+		assert.equal(live?.key, "turn:e:1");
+		assert.equal(committed, live);
 	});
 });
 

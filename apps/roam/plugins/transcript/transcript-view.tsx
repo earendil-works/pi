@@ -12,6 +12,7 @@ import {
 	ErrorLine,
 	type Held,
 	useAction,
+	useComponent,
 	useMessages,
 	useRegistry,
 	useScreenId,
@@ -35,7 +36,14 @@ import { type Standalone, standaloneTools } from "./cards.ts";
 import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
-import { type Quote, type ToolCardEntry, ToolCards, type TranscriptProps, useSessionSide } from "./contract.web.ts";
+import {
+	type Quote,
+	type ToolCardEntry,
+	ToolCards,
+	type TranscriptProps,
+	TurnHead,
+	useSessionSide,
+} from "./contract.web.ts";
 import { useConversationHold } from "./conversation-hold.ts";
 import type { ConversationModel, ConversationModels } from "./conversation-model.ts";
 import { type Detail, DetailLevel } from "./detail.ts";
@@ -53,6 +61,7 @@ import { ConversationPathReader } from "./path-reader.tsx";
 import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
+import { RowCache } from "./row-cache.ts";
 import { StartEdge } from "./rows/edge-row.tsx";
 import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
@@ -68,7 +77,9 @@ import {
 	scrollAnchorAlias,
 	streamingParts,
 	type TailRow,
+	type TurnRow,
 	tailRows,
+	withTurns,
 } from "./rows.ts";
 import { SendersContext, useSenders } from "./senders.ts";
 import { ShownTracker } from "./shown.ts";
@@ -406,13 +417,16 @@ function Conversation(
 	const line = committed[index]!;
 	const current = useMemo(() => goingRow(line, busy, answering && detail !== 1), [line, busy, answering, detail]);
 	const { handed } = props;
+	const hasTurnHead = useComponent(TurnHead) !== undefined;
+	const [turns] = useState(() => new RowCache<TurnRow>());
 	const rows = useMemo<readonly AnyRow[]>(() => {
 		const shown =
 			tail.length === 0 && current === line
 				? committed
 				: [...committed.slice(0, index), current, ...committed.slice(index + 1), ...tail];
-		return handed.length === 0 ? shown : [...shown, ...handed.map(handedRow)];
-	}, [committed, index, line, current, tail, handed]);
+		const all = handed.length === 0 ? shown : [...shown, ...handed.map(handedRow)];
+		return hasTurnHead ? withTurns(all, turns) : all;
+	}, [committed, index, line, current, tail, handed, hasTurnHead, turns]);
 	// The host's callbacks, read when used (an answer shown, a press): a new function each render of the host re-renders
 	// no row. Written after each commit: a render React drops never reaches them.
 	const host = useRef(props);

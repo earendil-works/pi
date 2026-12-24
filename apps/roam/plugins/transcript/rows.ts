@@ -6,7 +6,7 @@
 import { githubTags, repairOpenEnd } from "@earendil-works/elanor-markdown/core";
 import type { EntryId } from "@earendil-works/pi-durable";
 import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/pi-roam/v1";
-import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
 import { isStandalone, listedArgs, listedCalls, type Standalone } from "./cards.ts";
@@ -15,6 +15,7 @@ import type { NestedCall } from "./contract.web.ts";
 import { type Detail, groupsNotes } from "./detail.ts";
 import { type LiveSlices, showsQueuedInput } from "./live-store.ts";
 import type { RowCache } from "./row-cache.ts";
+import { entryOf } from "./run-times.ts";
 
 /**
  * A tool call as rows carry it: its tool call id (pi-ai's), name and arguments, the answer that made it, and its result
@@ -172,8 +173,11 @@ export type TailRow =
 	/** A running script's call of a `standalone` tool (`toolCall`), its script's call `parent`. */
 	| { readonly kind: "live-nested"; readonly key: string; readonly parent: string; readonly toolCall: string };
 
+/** The place above an agent's turn (the `TurnHead` token); `after`: the entry the turn follows. */
+export type TurnRow = { readonly kind: "turn"; readonly key: string; readonly after: EntryId | undefined };
+
 /** Any row the list draws. */
-export type AnyRow = Row | TailRow;
+export type AnyRow = Row | TailRow | TurnRow;
 
 /** The raw HTML an answer's Markdown draws, GitHub's (`answer-markdown.tsx`); the streaming row repairs with it too. */
 export const ANSWER_TAGS = githubTags;
@@ -750,6 +754,76 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 	if (previous.some((row) => row.key === key)) return true;
 	// SAFETY: the live answer is the JSON form of an assistant message; its text parts are the same strings.
 	return repairOpenEnd(answerOf(answer as unknown as AssistantMessage).text, ANSWER_TAGS).text.trim() !== "";
+}
+
+/**
+ * `rows` with a row above each turn of the agent: before its first row after a message to it, a reset or the answer that
+ * ended the turn before. Keyed by the row it follows, so it stays as the turn's first row goes from the live tail to its
+ * committed one. A turn whose start isn't loaded (below the edge with more above, or a gap) has none.
+ */
+export function withTurns(rows: readonly AnyRow[], cache: RowCache<TurnRow>): readonly AnyRow[] {
+	const all: AnyRow[] = [];
+	let start: { readonly key: string; readonly after: EntryId | undefined } | undefined;
+	for (const row of rows) {
+		// A stop's or failure's row is of the answer it cut off, whose words are the row before it.
+		const isCutOff = (row.kind === "marker" && row.marks === "stopped") || row.kind === "failed";
+		if (start !== undefined && isAgents(row) && !(isCutOff && row.entry.id === start.after)) {
+			const { after } = start;
+			const key = `turn:${start.key}`;
+			all.push(cache.row(key, [after], () => ({ kind: "turn", key, after })));
+			start = undefined;
+		}
+		all.push(row);
+		if (row.kind === "edge") start = row.more ? undefined : { key: row.key, after: undefined };
+		// What follows a cut-off answer without a message is the same turn going on.
+		else if (row.kind === "gap" || isCutOff) start = undefined;
+		else {
+			const after = turnBoundary(row);
+			if (after !== undefined) start = { key: row.key, after };
+		}
+	}
+	cache.sweep();
+	return all;
+}
+
+/** Whether `row` is the agent's own: its steps, its words, or how its run ended. */
+function isAgents(row: AnyRow): boolean {
+	switch (row.kind) {
+		case "edge":
+		case "gap":
+		case "user":
+		case "entry":
+		case "queued":
+		case "handed":
+		case "compacting":
+		case "turn":
+			return false;
+		case "marker":
+			return row.marks === "stopped";
+		default:
+			return true;
+	}
+}
+
+/** The entry of `row` where a turn may start right after it; none for a row inside a turn. */
+function turnBoundary(row: AnyRow): EntryId | undefined {
+	switch (row.kind) {
+		case "user":
+			return row.entry.id;
+		case "entry":
+			return drawnInput(row.entry) === undefined ? undefined : row.entry.id;
+		case "marker":
+			return row.marks === "reset" || row.marks === "handoff" ? row.entry.id : undefined;
+		case "answer":
+			return row.final ? row.entry.id : undefined;
+		case "activity":
+		case "thought":
+			// An answer of only thinking ended its turn.
+			if (row.answeredAt === undefined) return undefined;
+			return row.kind === "thought" ? row.entry.id : entryOf(row.steps.at(-1)!).id;
+		default:
+			return undefined;
+	}
 }
 
 /**

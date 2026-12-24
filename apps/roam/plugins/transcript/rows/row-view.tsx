@@ -17,6 +17,7 @@ import { ResultsRow } from "./results-row.tsx";
 import { RunRow } from "./run-row.tsx";
 import { StepRow } from "./step-row.tsx";
 import { ThoughtRow } from "./thought-row.tsx";
+import { TurnRow } from "./turn-row.tsx";
 import { UserRow } from "./user-row.tsx";
 
 /** `row`, by its kind. */
@@ -62,6 +63,8 @@ export const RowView = memo(function RowView({
 			return <MarkerRow row={row} />;
 		case "failed":
 			return <FailedRow entry={row.entry} />;
+		case "turn":
+			return <TurnRow after={row.after} />;
 		case "queued":
 			return <QueuedRow item={row.item} />;
 		case "handed":
