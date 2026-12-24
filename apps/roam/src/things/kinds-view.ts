@@ -141,7 +141,8 @@ export function kindView(info: RegisteredKind, owners: OwnerHistories): KindView
 		served: info.served.map(({ version, fingerprint, implements: face }) => ({
 			version,
 			fingerprint,
-			implements: face,
+			// Left out, never `undefined`: the value is JSON, and Chord's diff of a kind added to a held list throws on it.
+			...(face === undefined ? {} : { implements: face }),
 		})),
 	} as KindView;
 }

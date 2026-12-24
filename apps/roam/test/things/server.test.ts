@@ -3,7 +3,8 @@
 // ticks, the plugin that registered it), for a session's worker and a person alike; every registered workspace kind's
 // data (Pi, the things plugin's, and a test plugin's area); a kind implementing an interface with its interface's ticks
 // and its own, the interface named (a kind's plugin uninstalled gone from the list); a page's view of them over a link
-// runs no query on the server and follows a kind's uninstall and reinstall while held.
+// runs no query on the server and follows, while held, the uninstall and reinstall of a kind with an interface and of
+// one without.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -17,8 +18,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { THINGS_PLUGIN } from "../../src/things/contract.ts";
-import { DEVICES, Device, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
-import { BOARD_PLUGIN, Board, TestArea } from "./kinds.ts";
+import { DEVICES, Device, EMPTY, Local, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
+import { BOARD, BOARD_PATH, BOARD_PLUGIN, Board, TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
 let w: World;
@@ -116,6 +117,18 @@ describe("the things plugin on the server", () => {
 			await w.reload(REMOTE.name, context, REMOTE.facet);
 			await until(view.kinds, (table) => table[Remote.name] !== undefined, within("the reinstall", context));
 			assert.deepEqual(members(), ["test-remote.remote", "test.local"]);
+			// A kind that implements no interface: its reinstall reaches the held view too.
+			const board = view.kinds.value[Board.name];
+			assert.ok(board !== undefined);
+			await w.reload(BOARD_PATH, context, EMPTY);
+			await until(view.kinds, (table) => table[Board.name] === undefined, within("the board's uninstall", context));
+			await w.reload(BOARD_PATH, context, BOARD.facet);
+			const table = await until(
+				view.kinds,
+				(now) => now[Board.name] !== undefined,
+				within("the board's reinstall", context),
+			);
+			assert.deepEqual(table[Board.name], board);
 			view.release();
 		} finally {
 			await page.close(context);
