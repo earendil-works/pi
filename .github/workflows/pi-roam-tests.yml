@@ -5,14 +5,16 @@ name: Pi Roam tests
 on:
   workflow_dispatch:
   push:
-    branches: [main, mario/test-speed]
+    branches: [main]
 
 permissions:
   contents: read
 
+# A push to main is never cancelled, and each push's commit has a group of its own, as in ci.yml: every push gets its
+# own verdict. Started by hand on a branch, a newer run replaces the one before.
 concurrency:
-  group: pi-roam-tests-${{ github.ref }}
-  cancel-in-progress: true
+  group: pi-roam-tests-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   test:

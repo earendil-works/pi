@@ -91,8 +91,9 @@ It fails when the rule is broken, and only then.
 
 Node 26.15.1 or newer. In a fresh worktree run `npm ci --ignore-scripts`, then once at the root
 `npm run hydrate:model-data` (generated model data the tests need) and `npm run build` (some tests load built packages).
-Which tests a change runs before it lands:
-[process.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/process.md) "Check".
+**On your machine run only the tests of what you change**, and a few fast ones before you land:
+[process.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/process.md) "Check" says which. The whole
+suite runs on GitHub after each push to main; wait for it there ("Running the suite").
 
 In `apps/roam`:
 
@@ -171,8 +172,12 @@ A test edits a copy, never the checkout.
 | `// roam-test: parts <n>` | the file runs as `n` jobs; it makes its cases of `inThisPart(items)`, or takes `const it = inParts(each)` (`test/test-part.ts`) |
 | `// roam-test: heavy` | it launches copies of Pi Roam or applies with builds: only a few such files run at once |
 
-**On GitHub** the suite runs over 32 shards (`.github/workflows/pi-roam-tests.yml`). `scripts/github-timings.ts`
-rewrites `test/timings.github.json` when their lengths drift apart.
+**On GitHub** the whole suite runs for every push to main, over 32 machines, in 5 to 6 minutes
+(`.github/workflows/pi-roam-tests.yml`); not on pull requests. For a branch start it by hand:
+`gh workflow run pi-roam-tests.yml --ref <branch>`. When it is red, `gh run view <id> --log-failed` shows each failed
+job's log, and `gh run download <id> -p 'logs-*'` fetches all of them (kept for 3 days). A case that passes on your
+machine often fails there because the machine is slow: try `--slow-pages 6`. `scripts/github-timings.ts` rewrites
+`test/timings.github.json` when the machines' times drift apart.
 
 **Chord's suite** runs for a change to Chord, a workspace package it depends on, or the lockfile:
 `node scripts/test-changes.ts chord --range <a..b>` says whether and why.
