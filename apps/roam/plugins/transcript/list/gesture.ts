@@ -1,5 +1,5 @@
-// The reader's input on the list (`listenToReader`) and whether the reader moves the list right now (p2's
-// `scroll-gesture.ts`): a finger or the mouse is down on it, or the
+// The reader's input on the list (`listenToReader`) and whether the reader moves the list right now:
+// a finger or the mouse is down on it, or the
 // scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list writes no
 // scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
 // undoes it (its scrolling thread goes on from the position it had: the rows jump by the write and back), and a write

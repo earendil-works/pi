@@ -37,8 +37,6 @@ A reviewer's edge case is not a requirement: ask whether it is in scope before b
 ## Change
 
 - Look at what exists first: the area's guide ([README.md](README.md) gives the reading path), the code, the tests.
-  p2 (`apps/p2/plugins/`) shows what people use and what hurts; p2 is inspiration only, no code or layout carried
-  over.
 - Complete and solid, also when small: no stubs, no TODOs, no hidden caps, no O(n) walk where an index or a keyed read
   exists ([plugins.md](plugins.md) §7). Chord's primitives (lists, follows, queries, registries, admission), never a
   hand-made one.

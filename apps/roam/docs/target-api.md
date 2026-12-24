@@ -362,7 +362,7 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
 - **Only through `plugin()`.** `/v1` exports no raw definer: not `defineThing`, `defineWorkspace`, `defineInterface`,
   `local`, `remote`, `defineRegistry`, `defineTable`, `defineDocument`, `defineJob`, `defineMessages`, `defineColumns`,
   `hostKind`, `defineMark`, `defineSelection`, `defineEntry`, nor `/v1/web` `defineComponent`. The base keeps them for
-  its own names, which start with `pi.`; its host kinds `server` and `session` keep the names Chord's app kit gives
+  its own names, which start with `pi.`; its host kinds `server` and `session` keep the names Chord's app kit gave
   host kinds (no `pi.`). The things layer's `defineThing` and `defineInterface` (in the base, `src/things`) take Chord's
   `remote` from `plugin()`; no entry point exports `remote` or its types.
 - **A short name** is kebab case starting with a letter, as every part of a plugin name: `[a-z][a-z0-9]*(-[a-z0-9]+)*`,
@@ -7154,8 +7154,8 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
   opened; a press on the line opens it at the step in front, at its end from the newest step or the summary, and the
   line keeps its pressed look while its own area's view shows its run (`SessionSide.area`: two areas showing different
   runs each press only their own line). Until the person opens or closes a step, the step pressed is open, else the
-  newest call of a run going on that has not ended (it closes as it ends and the next one opens), as p2's activity
-  panel. On a phone (below 48rem of the viewport) a press opens the view in a sheet over the transcript instead of a
+  newest call of a run going on that has not ended (it closes as it ends and the next one opens).
+  On a phone (below 48rem of the viewport) a press opens the view in a sheet over the transcript instead of a
   tab (`SheetFrame`'s full-screen drawer, dragged down or Back to close; one per transcript, outside its rows), also
   where the session shows without an area; on a wide page without an area (a session's own view) the line only turns.
 - **Results** (Max's Transcript spec, "Result"): a call whose card's `hasResult` says `after` shows its `result` after

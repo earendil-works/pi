@@ -142,7 +142,7 @@ puts the next one in the Tools folder.
 
 ## Relay host
 
-The agent ports the host side of p2's brain (`apps/p2/plugins/radius/brain.ts`) to Rust, with the relay protocol of
+The agent is a host on Radius's relay, with the relay protocol of
 Radius (`packages/gateway/src/servers/protocol.ts`).
 
 - It connects `wss://<gateway>/v1/servers/<serverId>/connect?replace=1&name=<name>` with `Authorization: Bearer

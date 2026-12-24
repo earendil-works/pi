@@ -26,7 +26,7 @@
 //   it is given (the continuous one: a renewal that fell due while the Mac slept runs as it wakes); the page is never
 //   reloaded.
 // - `loss(at:from:)`: the origin sends a page whose view cookie expired to the gateway's `/pi/forward` (any host but the
-//   Pi's own, as p2-mac takes it): the window takes that navigation as the Pi lost, and signs in again through a new
+//   Pi's own): the window takes that navigation as the Pi lost, and signs in again through a new
 //   grant, at the route the forward names.
 
 import Foundation

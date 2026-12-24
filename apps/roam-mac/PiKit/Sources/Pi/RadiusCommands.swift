@@ -51,7 +51,7 @@ enum RadiusAccountState: Equatable, Sendable {
 	case signedOut
 	/// Signed in to the organization named `organization`.
 	///
-	/// No one's name: the line the menu bar item shows names the organization alone, as p2-mac's did.
+	/// No one's name: the line the menu bar item shows names the organization alone.
 	case signedIn(organization: String)
 }
 

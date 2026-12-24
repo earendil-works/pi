@@ -1,4 +1,4 @@
-// Pi Roam's service worker, a line-by-line port of p2's (`apps/p2/public/sw.js`; each change says why): the app starts
+// Pi Roam's service worker: the app starts
 // without the network, or before it answers (a cold start of the home-screen app, a slow connection). It keeps only the
 // app itself, never data (Pi Roam keeps none on the device: everything a page shows comes over its link):
 //
@@ -31,8 +31,7 @@ const PAGE_WAIT = 3000;
 const VERSIONS = 2;
 
 /**
- * An app page path: the root, home's piece, a workspace's path, a target's arrival address (Pi Roam's grammar, not p2's
- * sessions and lists: route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
+ * An app page path: the root, home's piece, a workspace's path, a target's arrival address (route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
  * `test/service-worker.test.ts` holds the two side by side).
  */
 const isPage = (path) => /^\/(?:-(?:\/.*)?|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(path);
@@ -40,7 +39,7 @@ const isPage = (path) => /^\/(?:-(?:\/.*)?|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(p
 // attribute.
 const versionOf = (html) => /src="\/_chord\/web\/base\.([^"/]+)\.js"/.exec(html)?.[1];
 const bundleCache = (version) => `${PREFIX}bundle-${version}`;
-// Pi Roam only: its page links stable stylesheets and fonts outside the bundle (p2's styles are in its bundle).
+// Pi Roam only: its page links stable stylesheets and fonts outside the bundle.
 const isPageStyle = (path) => path === "/tokens.css" || path.startsWith("/fonts/");
 
 /** The bundle version of the kept page, whose cache new bundle files go into. */

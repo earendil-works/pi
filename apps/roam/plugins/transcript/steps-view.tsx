@@ -224,7 +224,7 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 	const streaming = useStreamingSteps(model.live, going, false, committedAt);
 	const first = streaming[0];
 	const known = row !== undefined || (first !== undefined && streamingId(first) === spot.run);
-	// As p2's activity panel: until the reader opens or closes a step, the pressed step is open, else the newest call
+	// Until the reader opens or closes a step, the pressed step is open, else the newest call
 	// still running (it closes as it ends and the next one opens); their first open or close takes over.
 	const running = going ? runningCall(steps, streaming) : undefined;
 	const followed = spot.step ?? running;

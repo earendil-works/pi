@@ -26,7 +26,7 @@ import Testing
 	///
 	/// The value is the first 16 bytes of SHA-256 of `pi-roam:/Users/x/Library/Application Support/Pi/pis/default`,
 	/// computed apart from the app (`printf %s 'pi-roam:<that path>' | shasum -a 256`), as the Windows app pins its
-	/// profile's name (`apps/roam-windows/Pi.Core.Tests/PiProfileTests.cs`) and p2-mac derives its own (`dataStoreID`).
+	/// profile's name (`apps/roam-windows/Pi.Core.Tests/PiProfileTests.cs`).
 	@Test func `A directory's store has the id its path gives, in every version of the app`() {
 		let directory = URL(
 			filePath: "/Users/x/Library/Application Support/Pi/pis/default", directoryHint: .isDirectory)

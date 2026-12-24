@@ -710,7 +710,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// it started from, after a pin moved the end): pinned back, once nothing holds the position.
 		const unpinned =
 			!ours && !reader && s.pinnedFrom !== undefined && Math.abs(element.scrollTop - s.pinnedFrom) <= 1;
-		// Only a move up leaves the end (p2's rule): a scroll down short of an end that grows meanwhile still follows.
+		// Only a move up leaves the end: a scroll down short of an end that grows meanwhile still follows.
 		// Without the reader's input too (find in page, a focused row brought into view), past the browser's clamp of a
 		// pixel or so as the end comes up.
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);

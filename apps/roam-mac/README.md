@@ -646,8 +646,8 @@ Each window shows one Pi and can be switched to another in place:
   continuous clock, the page never reloaded; a page whose cookie expired all the same is sent by the origin to the
   gateway's `/pi/forward`, which the window cancels and takes as its Pi lost (`PiConnection.loss`,
   `PageNavigation.swift`): it asks for a new grant and signs in again at the route the forward names.
-- **Sign In to Radius…** (the menus, the menu bar item, the cover; `BrowserSignIn.swift`) opens no window of the app's,
-  as p2-mac's: the default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`,
+- **Sign In to Radius…** (the menus, the menu bar item, the cover; `BrowserSignIn.swift`) opens no window of the app's:
+  the default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`,
   `RadiusCommands.swift`) and answers Radius's authorize address (wire input: https, http only on the loopback), which
   the app opens in the person's browser; Radius sends the browser back to the Pi's own callback, which finishes the
   sign-in, and the switcher fills at the directory's next refresh (the app becoming active as the person comes back). A
@@ -827,7 +827,7 @@ Quit Pi Roam                    ⌘Q
   Radius), read with `radius-status` as the default Pi comes up, as the app becomes active (the person coming back from
   the browser) and as a menu opens (`RadiusAccountSignIn.swift`, its table `RadiusAccountSignInState.swift`): **Sign In
   to Radius…** while it is signed out, a sign-in is under way or it must sign in again, else "Signed in to Radius ·
-  <organization>" (disabled; the organization alone, as p2-mac showed it), the account's Pis as rows and **Sign Out of
+  <organization>" (disabled; the organization alone), the account's Pis as rows and **Sign Out of
   Radius**; Sign In disabled, not hidden, while the default Pi does not answer or has no Radius commands. Sign In is the
   menus' (`BrowserSignIn.swift`, "Sign In to Radius…" above): the default Pi's sign-in in the person's browser, no
   window of the app's. Sign Out runs `radius-logout` once confirmed (`SignOutAlert.swift`: it disconnects the Pi's

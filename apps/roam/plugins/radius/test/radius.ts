@@ -1,4 +1,4 @@
-// A stand-in Radius for the Radius machines' tests (as p2's `radius-fixture.ts` and `radius-machine.ts`, in one): an
+// A stand-in Radius for the Radius machines' tests: an
 // HTTP server on a loopback port answering Radius's sign-in side (`test/radius-stand-in.ts`, every access token it
 // grants the one bearer, so a Pi connects to it through the real plugin), the owner's API (list the machines of kind
 // `env`, mint an enrollment code with its install commands, remove a machine; list the Pis, of kind `pi`, and mint a
