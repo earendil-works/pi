@@ -35,6 +35,8 @@ export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]]
 		implements: AgentTools,
 		version: 1,
 		make: { atLeast: { people: editor, agents: admin } },
+		// An agent deletes or moves no set it could not have made: it would undo what a person switched off.
+		placeAtLeast: { people: editor, agents: admin },
 		override: true,
 		state: { disabled: Disabled },
 		methods: { switchTool: method(obj({ tool: Tool, on: bool() }), Disabled) },

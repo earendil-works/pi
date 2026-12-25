@@ -258,7 +258,7 @@ const POLICY_WHY = {
 const LAYER_NAMES = { admin: "device policy", organization: "the organization's policy", pi: "pi.json" } as const;
 
 /** A rung as a refusal names it. */
-const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;
+export const RUNG_NAMES = { viewer: "Viewer", participant: "Participant", editor: "Editor", admin: "Admin" } as const;
 
 /**
  * The refusal of a place the agents have no role in: one text whether it exists, is unseen, or they are inert there.

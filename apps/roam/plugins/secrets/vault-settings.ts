@@ -4,6 +4,7 @@ import {
 	admin,
 	arr,
 	bool,
+	editor,
 	KindName,
 	lit,
 	method,
@@ -22,6 +23,7 @@ import { secretsPlugin } from "./plugin.ts";
 /** The fixed Thing for Vault settings in Global. Key custody belongs to the selected backend. */
 export const VaultSettingsKind = secretsPlugin.thing("settings", {
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	seed: { name: "Vault", input: {} },
 	input: obj({}),
 	ticks: { view: { label: messages.message("vault"), atLeast: admin, for: "people", gives: [] } },

@@ -42,6 +42,7 @@ export const SubagentToolsKind = subagentsPlugin.thing("tools", {
 	implements: AgentTools,
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: { enabled: bool(), disabled: SubagentToolsDisabled },
 	methods: {

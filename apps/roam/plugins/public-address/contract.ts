@@ -4,7 +4,7 @@
 // name (`Host: p4.example.com`) and needs it here. The plugin seeds one in Pi. Read for everyone at Viewer; changing
 // the names is Admin's (people and agents): a name added exposes the Pi there.
 
-import { arr, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/pi-roam/v1";
+import { admin, arr, editor, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { publicAddressPlugin } from "./plugin.ts";
 
@@ -36,6 +36,7 @@ export const HostsChange = obj({ add: opt(Hosts), remove: opt(Hosts) });
  */
 export const PublicAddressKind = publicAddressPlugin.thing("address", {
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	seed: { name: "Public address", input: {} },
 	input: obj({}),
 	state: { hosts: Hosts, others: arr(str()) },

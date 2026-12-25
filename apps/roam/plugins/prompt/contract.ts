@@ -16,6 +16,7 @@ export const InstructionsText = str();
 export const InstructionsKind = promptPlugin.thing("instructions", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	state: { text: InstructionsText },
 	methods: {
 		/** Replaces the text. */
@@ -67,6 +68,7 @@ export const SomeSwitches = obj({
 export const AgentsFilesKind = promptPlugin.thing("agents-files", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: SWITCHES,
 	methods: {
@@ -116,6 +118,7 @@ export const SomeSkillsSwitches = obj({ user: opt(bool()), project: opt(bool()) 
 export const SkillsKind = promptPlugin.thing("skills", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: SKILLS_SWITCHES,
 	methods: {
@@ -161,6 +164,7 @@ export const SomeTemplatesSwitches = obj({ user: opt(bool()), project: opt(bool(
 export const TemplatesKind = promptPlugin.thing("templates", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: TEMPLATES_SWITCHES,
 	methods: {

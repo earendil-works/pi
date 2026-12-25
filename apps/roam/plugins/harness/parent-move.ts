@@ -8,17 +8,19 @@
 import {
 	type Ctx,
 	forbidden,
+	type KindName,
 	Locate,
 	type LocateAnswer,
 	NOT_ASKED,
 	type PiRoamPrincipal,
+	PlaceNeeds,
 	type ThingId,
 	type WithTicks,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { noPlace } from "./agent-make.ts";
+import { noPlace, RUNG_NAMES } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { ROLE_FIX } from "./role-fix.ts";
 
@@ -72,6 +74,23 @@ export async function moveAt(
 	const move = withTicks(await unlessNotGiven(ctx.get(Workspace, { workspace: parent })), "move");
 	if (move === undefined) throw mayNot(act, target);
 	return move;
+}
+
+/**
+ * Refuses `act` on `thing` of `kind` while the kind asks more of the agents at `workspace` than their role there gives
+ * (its `placeAtLeast`: a tool set or a setting, which takes Admin of agents to make and so to take away).
+ */
+export async function reachesKind(
+	workspace: WorkspaceId,
+	{ thing, kind }: { readonly thing: ThingId; readonly kind: KindName },
+	act: ParentAct,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	const needs = (await ctx.get(PlaceNeeds, { workspace, kind })).needs.value;
+	if (needs !== null)
+		throw forbidden(
+			`you may not ${act} ${thing}: a thing of its kind needs ${RUNG_NAMES[needs]} of agents at ${workspace} (${ROLE_FIX})`,
+		);
 }
 
 /** Where `thing` (none: the workspace itself) sits as the agents see it from `at`; `undefined` when not given. */

@@ -26,7 +26,7 @@ import type {
 	ThingOrWorkspaceId,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type AccessRules, type GroupMeeting, placeShortfall, type Who } from "./access-rules.ts";
+import { type AccessRules, type GroupMeeting, shortOf, type Who } from "./access-rules.ts";
 import { type AllGroupsSource, allGroups } from "./all-groups.ts";
 import { type AllPeopleSource, allPeople, type PersonRolesSource, personRoles } from "./all-people.ts";
 import type { Caches, ElevationLine, GroupLine, PersonLine, RoleLine, ThingLine } from "./caches.ts";
@@ -73,7 +73,7 @@ import {
 	privateLeaving,
 } from "./previews.ts";
 import type { Answer, ThingHere, WorkspaceAccess } from "./rules.ts";
-import { admin } from "./rungs.ts";
+import { admin, type Role } from "./rungs.ts";
 import { type SessionElevationsSource, sessionElevations } from "./session-elevations.ts";
 import { NO_PARENT, NOT_KEPT } from "./tables.ts";
 import type { Computed, RowKey, RowsSpec } from "./world-rows.ts";
@@ -108,6 +108,8 @@ export type Here = {
 	readonly access: WorkspaceAccess;
 	readonly who: Who;
 	readonly own: Answer;
+	/** Their role there, read once for the list: each row whose kind asks a rung is measured by it (`placesHere`). */
+	readonly role: Role;
 	/** How far above it each of its ancestors is (an answer's `depth`). */
 	readonly depths: ReadonlyMap<WorkspaceId, number>;
 };
@@ -122,7 +124,8 @@ export function hereAs(r: ListReads, workspace: WorkspaceId, who: Who): Here | u
 	const access = r.rules.accessOf(workspace);
 	const own = r.rules.ownAnswer(workspace, access.own, who);
 	if (own === undefined) return undefined;
-	return { workspace, access, who, own, depths: r.rules.depths(workspace) };
+	const { role } = r.rules.roleAt(who, workspace);
+	return { workspace, access, who, own, role, depths: r.rules.depths(workspace) };
 }
 
 /** A list nobody's rows are in: its caller isn't present in its workspace. */
@@ -345,10 +348,11 @@ function bareAt(
 
 /**
  * Whether the caller of `here` reaches what kind `kind` asks at its workspace to hide or show, move or remove one of
- * its things there (a row's `places`: `placeShortfall`, the commit's rule).
+ * its things there (a row's `places`: `placeShortfall`'s rule, the commit's, by the role `here` holds).
  */
-function placesHere(r: ListReads, here: Pick<Here, "workspace" | "who">, kind: KindName): boolean {
-	return placeShortfall(r.rules, here.who, here.workspace, kind) === undefined;
+function placesHere(r: ListReads, here: Pick<Here, "who" | "role">, kind: KindName): boolean {
+	const needed = r.rules.placeAtLeast(kind)?.[here.who.audience];
+	return needed === undefined || shortOf(needed, here.role) === undefined;
 }
 
 /**

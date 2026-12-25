@@ -467,6 +467,7 @@ export const DefaultsFields = {
 export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	// Read only when a session is made below the place one lives in: none is made in a session.
 	appliesOnlyBelow: true,

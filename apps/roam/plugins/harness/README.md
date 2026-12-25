@@ -32,6 +32,23 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
   inherited thing here"). An invite link's address is in the call's answer, which the agent passes on: a settled script's call keeps
   only its arguments, so no card shows the address.
 
+## After an update (for the release notes)
+
+**Before you update, look at your closed places (Inherit things off) whose agents can run commands:** they have their own
+Coding tools, or Global's shown there. Until now some rules from above reached a closed place all the same, such as bash
+rules that deny a command or ask a person first. They no longer do: **the agents there then run every command without a
+check.** Make such rules in the place itself, or show the ones from above there (Enable here), or turn its Bash off. First
+answer the commands that wait for a person's yes, or stop those runs: with a bash rules plugin that lacks the fix of
+2026-12-25 (`pi-roam-approvals`, or a copy of the recipe `rc-approvals`) a waiting command runs without an answer once its
+rules no longer reach it.
+
+**Closed places get nothing from above that nobody showed there.** So their agents no longer have Agent to agent. What
+exists there stays. To give a place some of it back, add it there in Settings or show it there (Enable here), or have an
+agent do it that is Admin there.
+
+**Agents need Admin to delete, move or disable** a tool set, a setting, instructions, an MCP server, a machine or a login.
+Before, Editor was enough, and a session's own agents are Editor of it. People delete and move them as before.
+
 ## For agents
 
 `pi__things__workspace`: what you can reach. Ids come from `things`, `workspaces` or a make's answer; your role where
@@ -53,7 +70,7 @@ the target is decides (each tool is refused, saying why, where it gives no right
   one back (Move in its parent). Never your own session or a place above it. `archived({ workspace, after? })` lists
   what a restore brings back below a place, the newest first, 50 at a time (`next`).
 - `remove({ thing?, workspace? })`: deletes for good a thing (where it lives, the session by default) or a place with
-  everything in it (Move). Never your own session or a place above it.
+  everything in it (Move; a tool set or a setting: Admin). Never your own session or a place above it.
 - `hide({ thing, shown, workspace? })` and `show_things({ shown, workspace? })`: hide a thing coming down from above
   at a place (there and below) or show it again, and whether things from above show there at all (a quiet place); Hide,
   which agents have at Admin. People read these as Disable here and Inherit things.

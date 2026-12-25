@@ -21,7 +21,7 @@ import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { noPlace } from "./agent-make.ts";
 import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
-import { located, mayNot, offOwnPath, parentWithMove } from "./parent-move.ts";
+import { located, mayNot, offOwnPath, parentWithMove, reachesKind } from "./parent-move.ts";
 import { REMOVE_TOOL, type RemovedDetails } from "./remove-card.ts";
 
 /** `remove`: deletes a thing living at a place, or a workspace (see the file's head). */
@@ -33,7 +33,8 @@ export function removeTool(session: WorkspaceId) {
 			'(`thing`, a row with `from: "here"` of ' +
 			`${agentTool(Workspace.name, "things")}; \`workspace\` is where it lives, this session by default), or a ` +
 			`workspace with everything in it (\`workspace\` alone, a row of ${agentTool(Workspace.name, "workspaces")}). ` +
-			"Your role decides: removing needs Move where the thing lives, or in the workspace's parent. Never this " +
+			"Your role decides: removing needs Move where the thing lives (a tool set or a setting: Admin), or in the " +
+			"workspace's parent. Never this " +
 			"session or a place above it. Answers `{ removed: true }`.",
 		parameters: obj({ thing: opt(ThingId), workspace: opt(WorkspaceId) }),
 		structuredOutputSchema: obj({ removed: lit(true) }),
@@ -67,6 +68,7 @@ async function removeThing(thing: ThingId, at: WorkspaceId, ctx: Ctx<PiRoamPrinc
 	if (answer?.kind !== "ready" || answer.placement !== "here" || !answer.row.letIn) throw notLivingAt(thing, at);
 	const move = withTicks(place, "move");
 	if (move === undefined) throw mayNot("remove", thing);
+	await reachesKind(at, answer.row, "remove", ctx);
 	await move.removeThing({ thing }, ctx);
 	return { name: answer.row.name, removed: "thing" };
 }

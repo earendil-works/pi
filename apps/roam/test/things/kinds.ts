@@ -188,30 +188,33 @@ export const Seeded = testNames.thing("seeded", {
 	input: obj({ text: opt(str()) }),
 });
 
-/** A kind only people make (a login): Use, for agents, at Participant. */
+/** A kind only people make (a login): Use, for agents, at Participant; an agent takes one away at Admin only. */
 export const Login = testNames.thing("login", {
 	version: 1,
 	make: { atLeast: editor, for: "people" },
+	placeAtLeast: { people: editor, agents: admin },
 	ticks: { use: { label: label("use"), for: "agents", atLeast: participant } },
 });
 
 /**
  * An `override` kind (session defaults, decision 75): Use at Viewer; made by a person at Editor, by an agent at Admin
- * (configuring is people's Editor and agents' Admin, as Defaults' make).
+ * (configuring is people's Editor and agents' Admin, as Defaults' make), who asks as much to take one away.
  */
 export const Defaults = testNames.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 
 /**
- * An additive kind (instructions' shape): every one on the path applies, any number per place; made as Defaults is.
+ * An additive kind (instructions' shape): every one on the path applies, any number per place; made and taken away as Defaults is.
  */
 export const Guide = testNames.thing("guide", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	ticks: { use: { label: label("use"), atLeast: viewer } },
 });
 

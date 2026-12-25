@@ -606,8 +606,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503: Defaults are made (Override here) by agents only at Admin",
 		file: `${S}/contract.ts`,
-		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,",
-		replace: "make: { atLeast: { people: editor, agents: editor } },\n\toverride: true,",
+		find: "make: { atLeast: { people: editor, agents: admin } },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,",
+		replace:
+			"make: { atLeast: { people: editor, agents: editor } },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,",
 		tests: SESSION,
 		fails: "own agents: no Override here of Defaults",
 	},

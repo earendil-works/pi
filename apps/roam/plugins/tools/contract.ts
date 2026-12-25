@@ -97,6 +97,7 @@ export const CodingToolsKind = toolsPlugin.thing("coding", {
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: { disabled: Disabled, maxLines: int(), maxBytes: int() },
 	methods: {

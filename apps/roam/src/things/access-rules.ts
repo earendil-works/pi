@@ -173,10 +173,12 @@ export function placeShortfall(
 	workspace: WorkspaceId,
 	kind: KindName,
 ): Rung | undefined {
-	const atLeast = asks.placeAtLeast(kind);
-	if (atLeast === undefined) return undefined;
-	const needed = atLeast[who.audience];
-	const { role } = asks.roleAt(who, workspace);
+	const needed = asks.placeAtLeast(kind)?.[who.audience];
+	return needed === undefined ? undefined : shortOf(needed, asks.roleAt(who, workspace).role);
+}
+
+/** `needed` where `role` falls short of it (`placeShortfall`, for a caller whose role at the place is read already). */
+export function shortOf(needed: Rung, role: Role): Rung | undefined {
 	return role !== "none" && reaches(role, needed) ? undefined : needed;
 }
 
@@ -929,7 +931,7 @@ export function computeAccess(
 	reads: Reads,
 	id: WorkspaceId,
 	accessOf: (workspace: WorkspaceId) => WorkspaceAccess,
-	kinds: Pick<KindsLookup, "overrides" | "lockedSeed" | "placeAtLeast">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
 ): { readonly access: WorkspaceAccess; readonly parent: WorkspaceId } | undefined {
 	const entries = entriesOf(reads, id);
 	if (entries === undefined) return undefined;
@@ -943,7 +945,7 @@ export function computeAccess(
  */
 export function stepAccess(
 	reads: Reads,
-	kinds: Pick<KindsLookup, "overrides" | "lockedSeed" | "placeAtLeast">,
+	kinds: Pick<KindsLookup, "overrides" | "lockedSeed">,
 ): (workspace: WorkspaceId) => WorkspaceAccess {
 	const known = new Map<WorkspaceId, WorkspaceAccess>();
 	const accessOf = (id: WorkspaceId): WorkspaceAccess => {

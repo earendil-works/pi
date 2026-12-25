@@ -51,6 +51,7 @@ export const ModelToolsKind = modelToolsPlugin.thing("tools", {
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: { disabled: Disabled },
 	methods: {

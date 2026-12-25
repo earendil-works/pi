@@ -28,6 +28,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the submitted choices stay fixed",
 	},
 	{
+		rule: "the agents remove no thing whose kind asks more of them at its place, and hear what it needs",
+		file: `${H}/remove-tool.ts`,
+		find: '\tawait reachesKind(at, answer.row, "remove", ctx);\n',
+		replace: "",
+		tests: [`${H}/test/remove-tool.test.ts`],
+		fails: "needs Admin of agents at",
+	},
+	{
 		rule: "limit picker: a custom limit stays in order with the presets",
 		file: `${H}/limit-row.tsx`,
 		find: "[...presets, value].sort((a, b) => a - b)",

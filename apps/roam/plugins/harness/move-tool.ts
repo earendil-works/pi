@@ -40,7 +40,7 @@ import { noPlace } from "./agent-make.ts";
 import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { MOVE_TOOL, type MovedDetails } from "./move-card.ts";
-import { located, moveAt, type ParentMove, parentWithMove } from "./parent-move.ts";
+import { located, moveAt, type ParentMove, parentWithMove, reachesKind } from "./parent-move.ts";
 import { ROLE_FIX } from "./role-fix.ts";
 
 /** Where `workspace` and `to` come from, as the descriptions say it. */
@@ -211,6 +211,7 @@ async function moveThing(thing: ThingId, at: WorkspaceId | undefined, to: Worksp
 	const into = await destination(to, thing, ctx);
 	// Share on it where it lives, as its row there says: the move's own check, said in the agents' words.
 	if (!answer.row.shares) throw notAdmin(thing);
+	await reachesKind(to, answer.row, "move", ctx);
 	await into.moveThing({ thing, from }, ctx);
 	const details: MovedDetails = { name: answer.row.name, moved: "thing" };
 	const moved: Moved = { moved: true };

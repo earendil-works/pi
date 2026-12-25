@@ -154,10 +154,14 @@ describe("accessHere", () => {
 		};
 		assert.deepEqual(
 			listed(accessHere(ABOVE, entries(false), guarded)),
-			["d@p"],
-			"a quiet place leaves a placeAtLeast kind shown",
+			[],
+			"a quiet place hides a placeAtLeast kind as any",
 		);
-		assert.deepEqual(listed(accessHere(ABOVE, entries(false, { d: false }), guarded)), [], "its own switch hides it");
+		assert.deepEqual(
+			listed(accessHere(ABOVE, entries(false, { d: true }), guarded)),
+			["d@p"],
+			"its own switch shows it",
+		);
 		const above: WorkspaceAccess = {
 			things: new Map<ReturnType<typeof ids.thing>, ThingHere>([
 				...ABOVE.things,

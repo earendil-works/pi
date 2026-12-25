@@ -122,6 +122,7 @@ export const McpAlias = str({ max: 100, pattern: "^[^\\x00-\\x1f\\x7f]*$" });
 export const McpServerKind = mcpPlugin.thing("server", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	state: {
 		transport: union([McpTransport, nul()]),
 		status: McpStatus,

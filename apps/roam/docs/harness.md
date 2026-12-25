@@ -505,7 +505,8 @@ whatever the switches (docs' `identity`, the things tools' `where`) stays in an 
 own tools are always `make`, `config` (read its switches and values), `switch` (one tool on or off) and, for a kind with
 values, `configure` (the values given), and any more a `switchesTools` call gives in `own` (the agent to agent kind's
 `inbox`); its `scope: "main"` keeps them all to the main conversation; made and
-switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them. One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
+switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them; nor do they
+delete, move or disable a set (`placeAtLeast`, which `toolSwitches` gives every set, yours too). One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
 make the first. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
 what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no

@@ -3724,3 +3724,35 @@ builds it.
        "People's Selections"). A role row on a thing, the maker's among them, used to build every view of its party around
        the thing's place again; it now evaluates that thing's row in them. One at a place holding others built a view
        over it again whole; it now evaluates what is under the place, for sessions too.
+
+## Closed is closed, and an agent takes away only what it could have put there (2026-12-25)
+
+275. DECIDED (Mario, 2026-12-25: "editor for humans, admin for agents"; target §3 `placeAtLeast`, §8 "Things come
+     down"): **a closed place ("Inherit things" off) hides everything from above but what somebody showed there, whatever
+     its kind asks; and a kind agents make only as Admin, or never, asks Admin of agents to disable, move or delete one
+     of its things: `placeAtLeast: { people: editor, agents: admin }`.** No option, nothing recorded, no stored change.
+     - **Problem 1, an agent deleted what restricts it:** a person puts Document tools into a session with "Make
+       documents" off. The session's agents are Editor of it; making or switching a set takes Admin of them, deleting
+       one took only Move, an Editor's. They deleted it, and at the next request Pi's set gave them the tool again. The
+       same with an AGENTS.md files thing, instructions, an MCP server.
+     - **Why `placeAtLeast`:** it was there for this (who may disable, move or delete one thing of a kind at a place),
+       is recorded for a kind whose plugin is off, and the lists' `places` already tell pages by it. Rejected: a rule of
+       its own that reads the kind's `make` (a second rule for the same question).
+     - **Problem 2, the exception:** until now a closed place kept the things of every kind with a `placeAtLeast`
+       (a review of 2026-12-20: an Editor should not take a place out of an agent network by closing it). With the rung on
+       every tool set, closing would have hidden none of them. Mario drops it: closing only takes away, it connects to
+       nobody new, and in both of his closed places Agent to agent had to be disabled by hand. Rejected: an option on
+       the kind that says which of the two it wants (built and taken back: one more thing for every author to know, and a
+       kind whose plugin is off would have needed it recorded).
+     - **Which kinds:** every built-in one but those agents make as Editor (documents, widgets, boards), a session's
+       agent thing (fixed: nobody moves or deletes it) and Agent to agent (Admin of people too).
+       `test/place-at-least.test.ts` holds it.
+     - **Opening a closed place, and showing one thing there, stays:** people at Editor, agents at Admin (Hide's tick); a
+       kind's own rung on top (Agent to agent: Admin).
+     - **"Agents in here can change this" is no guard:** off, the agents working at a place don't get the set's own make,
+       config and switch; an agent that is Admin there still deletes, moves, hides and shows. Built and taken back:
+       the agents' `remove` and `move` refused a set whose `manage` was off where they sat, Admin or not (Mario: "what do
+       you think sudo is for").
+     - **The cost:** an agent that made such a thing while an elevation gave it Admin can't delete it once that ended.
+     - **After the update** places closed already lose Agent to agent, and other plugins' things with a `placeAtLeast`,
+       until somebody shows one there. Their authors change nothing.

@@ -153,8 +153,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session's own agents (Editors of it) don't make AGENTS.md files: agents only at Admin",
 		file: `${P}/contract.ts`,
-		find: "make: { atLeast: { people: editor, agents: admin } },\n\toverride: true,\n\tstate: SWITCHES,",
-		replace: "make: { atLeast: editor },\n\toverride: true,\n\tstate: SWITCHES,",
+		find: "make: { atLeast: { people: editor, agents: admin } },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,\n\tstate: SWITCHES,",
+		replace:
+			"make: { atLeast: editor },\n\tplaceAtLeast: { people: editor, agents: admin },\n\toverride: true,\n\tstate: SWITCHES,",
 		tests: FILES_SERVER,
 		fails: "own agents make AGENTS.md files only at Admin",
 	},

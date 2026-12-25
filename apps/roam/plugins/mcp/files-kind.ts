@@ -55,6 +55,7 @@ export const FIRST_SWITCHES: McpFilesSwitches = { machineFile: true, projectFile
 export const McpFilesKind = mcpPlugin.thing("files", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
+	placeAtLeast: { people: editor, agents: admin },
 	override: true,
 	state: { ...SWITCHES, signIns: map(str()) },
 	methods: {

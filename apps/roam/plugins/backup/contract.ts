@@ -3,10 +3,12 @@
 // the server's memory, since the server's store is backed up too and every write to it would start another upload.
 
 import {
+	admin,
 	arr,
 	type Brand,
 	bool,
 	EpochMs,
+	editor,
 	type IdOf,
 	int,
 	lit,
@@ -151,6 +153,7 @@ export type RestoreProgress = Static<typeof RestoreProgress>;
  */
 export const BackupKind = backupPlugin.thing("backup", {
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	seed: { name: "Backup", input: {} },
 	input: obj({}),
 	state: {

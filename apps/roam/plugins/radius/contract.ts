@@ -7,6 +7,7 @@
 // plugin's own (`own.ts`).
 
 import {
+	admin,
 	arr,
 	bool,
 	editor,
@@ -216,6 +217,7 @@ export const MANAGED_BY_PI = "pi-roam";
  */
 export const RadiusAccount = radiusPlugin.thing("account", {
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	seed: { name: "Radius", input: {} },
 	input: obj({}),
 	state: {
@@ -307,6 +309,7 @@ export type RadiusMachineInput = Static<typeof RadiusMachineInput>;
 export const RadiusMachine = radiusPlugin.thing("machine", {
 	implements: Machine,
 	version: 1,
+	placeAtLeast: { people: editor, agents: admin },
 	state: { machine: MachineFacts, problem: union([Problem, nul()]) },
 	ticks: {
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["machine", "problem"], atLeast: editor },
@@ -331,6 +334,7 @@ export const RadiusMachineId = str<RadiusMachineId>();
 export const RadiusModels = radiusPlugin.thing("models", {
 	implements: ModelProvider,
 	version: 2,
+	placeAtLeast: { people: editor, agents: admin },
 	ticks: {},
 	input: obj({}),
 });

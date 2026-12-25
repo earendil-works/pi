@@ -3,6 +3,7 @@
 // under (`SecretHandle`), never itself. Signing in with the server machine's own SSH setup is an owner's to hand out.
 
 import {
+	admin,
 	arr,
 	bool,
 	editor,
@@ -102,6 +103,7 @@ export const SshHost = sshPlugin.thing("host", {
 	implements: Machine,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
+	placeAtLeast: { people: editor, agents: admin },
 	state: {
 		address: SshAddress,
 		signIn: SignInView,

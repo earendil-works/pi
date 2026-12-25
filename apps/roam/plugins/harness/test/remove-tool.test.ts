@@ -9,10 +9,21 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import {
+	type AnyKind,
+	BACKGROUND_CONTEXT as context,
+	sessionOf,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { DocsToolsKind } from "@earendil-works/pi-roam/v1/docs";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
+import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "@earendil-works/pi-roam/v1/prompt";
+import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
+import {
+	ids,
 	owner as machineOwner,
 	Place,
 	TEST_MODEL_PROVIDER,
@@ -24,12 +35,15 @@ import {
 	testServer,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/pi-roam/v1/worker";
 import { REMOVE_TOOL } from "../remove-card.ts";
 import { thingsExtension } from "./world.ts";
 
-/** The markdown documents plugin's folder: its worker facet is the session's (the agents make documents). */
-const DOCUMENTS = fileURLToPath(new URL("../../markdown-documents/", import.meta.url));
+/** The plugins whose worker facets the session has: documents the agents make, and tool sets with their switches. */
+const PLUGINS = ["markdown-documents", "docs", "tools", "subagents"].map((name) =>
+	fileURLToPath(new URL(`../../${name}/`, import.meta.url)),
+);
 
 let t: TestServer;
 let h: TestHarness;
@@ -40,7 +54,7 @@ let store: TestThings;
 before(async () => {
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
-	h = await testHarness(t, { plugins: [DOCUMENTS, TEST_PLACES] }, context);
+	h = await testHarness(t, { plugins: [...PLUGINS, TEST_PLACES] }, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
 	store = await thingsStore(t.host, context);
 });
@@ -120,6 +134,65 @@ describe("remove from a script", () => {
 			below.map((row) => row.workspace),
 			[],
 		);
+	});
+
+	/** A thing of `Kind` made by the owner in the session with `input`. */
+	const ownersThing = async (Kind: Pick<AnyKind, "name">, input: object = {}, workspace = h.workspace) =>
+		(await store.make({ workspace, kind: Kind.name, name: "Mine", input, by: by() }, context)) as unknown as ThingId;
+
+	/** What a removal of each of `things` answered: `removed`, or the refusal. */
+	const removals = (things: readonly ThingId[]) =>
+		script(`
+			const said = {};
+			for (const thing of ${JSON.stringify(things)})
+				said[thing] = await tools.pi__things__workspace__remove({ thing }).then(() => "removed", (error) => error.message);
+			return said;
+		`) as Promise<Record<ThingId, string>>;
+
+	/** The session's agents' role in it. */
+	const ownRole = (role: "admin" | "editor") =>
+		store.setRole({ workspace: h.workspace, party: agents(), role, source: by(), by: by() }, context);
+
+	it("refuses an Editor agent what it could not have made: a tool set, a settings thing, instructions, an MCP server", async () => {
+		const made = [];
+		for (const [Kind, input] of [
+			[DocsToolsKind, { disabled: [] }],
+			[CodingToolsKind, { disabled: [] }],
+			[SubagentToolsKind, {}],
+			[AgentsFilesKind, {}],
+			[SkillsKind, {}],
+			[TemplatesKind, {}],
+			[{ name: ids.kind("pi.mcp.files") }, {}],
+			[InstructionsKind, { text: "Be kind." }],
+			[McpServerKind, { transport: { kind: "http", url: "https://mcp.example/mcp" } }],
+		] as const)
+			made.push(await ownersThing(Kind, input));
+		const refused = await removals(made);
+		for (const thing of made)
+			assert.match(
+				refused[thing]!,
+				/needs Admin of agents at .* \(pi__things__workspace__ask_elevation asks/,
+				thing,
+			);
+		assert.deepEqual(
+			await Promise.all(made.map(lives)),
+			made.map(() => true),
+		);
+		await ownRole("admin");
+		const gone = await removals(made);
+		await ownRole("editor");
+		assert.deepEqual(
+			Object.values(gone),
+			made.map(() => "removed"),
+		);
+	});
+
+	it("lets an Admin agent delete a set whose `manage` is off where it sits: Admin decides, not that switch", async () => {
+		await ownRole("admin");
+		const mine = await ownersThing(DocsToolsKind, { disabled: ["read", "manage"] });
+		await h.held(mine, (held) => held.granted.has("use"), context);
+		assert.equal((await removals([mine]))[mine], "removed");
+		await ownRole("editor");
 	});
 
 	it("writes the removed thing's name, read before, as its details", async () => {
