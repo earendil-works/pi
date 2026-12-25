@@ -1,7 +1,8 @@
 // The reader's gesture on the list (`list/gesture.ts`): a finger or the mouse down holds the list's writes; lifted after
 // a scroll its momentum runs in a tail that settles once no scroll came for `SETTLE_MS` and two frames after it, also
 // with the list still moving it stays open; a timer or a frame held back by a long task waits again; a tap (a lift with
-// no scroll since the press) settles at once; a wheel step opens a tail.
+// no scroll since the press) settles at once, a quick flick (a finger that moved, lifted before its first scroll) does
+// not; a wheel step opens a tail.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -60,6 +61,21 @@ describe("the reader's gesture on the list", () => {
 		g.gesture.lift();
 		assert.equal(g.gesture.active, false);
 		assert.equal(g.settled(), 1);
+	});
+
+	// iOS: a flick of 30 ms lifts before the list's first scroll event. Taken for a tap, its whole glide counted as rest.
+	it("a finger that moved is no tap: lifted before any scroll, its glide holds the writes until it settles", async () => {
+		const g = gesture();
+		g.gesture.press();
+		g.gesture.dragged();
+		g.gesture.lift();
+		assert.equal(g.gesture.active, true, "the glide coming up is the reader's");
+		assert.equal(g.settled(), 0);
+		g.gesture.scrolled();
+		await after(SETTLE_MS + 20);
+		g.frame();
+		g.frame();
+		assert.equal(g.settled(), 1, "settled once the glide ended");
 	});
 
 	it("lifted after a scroll, settles once no scroll came for a while and two frames passed", async () => {

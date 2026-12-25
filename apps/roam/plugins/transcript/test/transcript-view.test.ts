@@ -2008,6 +2008,47 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
+			// WebKit 27 has scroll anchoring, but keeps no row while a flick glides: rows drawn above threw the reader up by
+			// their height, still near the top, so the next ones followed at once, to the conversation's start within a second
+			// (seen on iOS and macOS). Chromium keeps the row, so what is checked is the rule: no row drawn above meanwhile.
+			it("where a glide keeps no row, draws rows above only once the reader's scroll rests, their row in place", async () => {
+				const webkit = await beforeLoad(
+					w.page.browser,
+					`(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => value === "-apple-system-body" ? true : value === undefined ? supports(property) : supports(property, value); })()`,
+				);
+				try {
+					const long = await w.session("Glide keeps no row");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					const drawn = (await rested(w)).rows.length;
+					// A finger down (its glide counts the same), the list near the top of its drawn rows.
+					await read(
+						w,
+						`(() => { const s = document.querySelector("[data-transcript-scroller]"); s.dispatchEvent(new Event("touchstart")); s.scrollTop = 600; return true; })()`,
+					);
+					await w.page.browser.wait(TO_END_SHOWN);
+					await frames(w.page.browser, 5);
+					const moving = await scrolled(w.page.browser);
+					assert.equal(moving.rows.length, drawn, "no row drawn above while the reader moves the list");
+					const before = moving.rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					await read(
+						w,
+						`document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("touchend"))`,
+					);
+					await w.page.browser.wait(
+						`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length > ${drawn}`,
+					);
+					const after = (await rested(w)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						after !== undefined && Math.abs(after.top - before.top) <= 1,
+						`the reader's row kept its place as rows came above it (${before.top} px, then ${after?.top ?? "not drawn"})`,
+					);
+				} finally {
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
 			// Safari before 27 has no scroll anchoring (and drops a position written while its scroll moves): there the
 			// scroller stands on its end while nothing grows there (`list/edges.ts`), so an earlier page arriving above the
 			// reader moves nothing, with no write, also with a finger down; while a run goes on it stands on its top, and it

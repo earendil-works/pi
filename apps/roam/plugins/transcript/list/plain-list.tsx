@@ -26,6 +26,10 @@
 // message folding, move nothing, with no write, also during a flick), on its top while a run goes on (an answer growing
 // below the reader moves nothing; rows above are drawn only at rest then). It turns at rest, with one write. What still
 // moves the reader is put back at rest by a small fallback (`keep-row.ts`), with one write.
+//
+// WebKit has scroll anchoring from Safari 27 on, but keeps no row while a flick glides (`GLIDE_KEEPS_ROW`): rows drawn
+// above then throw the reader up by their height, still near the top, so the next ones follow at once, to the
+// conversation's start within a second. There rows above are drawn at rest only, further ahead.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
@@ -49,6 +53,12 @@ import { RowsAbove } from "./rows-above.ts";
  */
 const ANCHORS = typeof CSS === "undefined" || CSS.supports("overflow-anchor", "auto");
 
+/**
+ * Whether the browser's scroll anchoring also keeps the reader's row while a flick glides. WebKit's doesn't (27, iOS and
+ * macOS), and no feature of the anchoring says so: WebKit is told by a font only it has.
+ */
+const GLIDE_KEEPS_ROW = typeof CSS === "undefined" || !CSS.supports("font", "-apple-system-body");
+
 /** Rows drawn as a conversation opens at its end, and what stays drawn back at the end and at rest. */
 export const KEEP_ROWS = 30;
 /** Back at the end and at rest, a conversation drawn past this many rows goes back to its newest `KEEP_ROWS`. */
@@ -60,8 +70,11 @@ const STEP_ROWS = 10;
  * a fast flick finds it there instead of reaching the top while it loads.
  */
 const AHEAD_ROWS = 3 * STEP_ROWS;
-/** Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. */
-const EARLIER_WITHIN = 3;
+/**
+ * Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. More where that waits
+ * for the list's rest, so a flick seldom reaches the top of the drawn rows.
+ */
+const EARLIER_WITHIN = GLIDE_KEEPS_ROW ? 3 : 10;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
@@ -329,7 +342,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	/**
 	 * Near the top, draws `STEP_ROWS` more rows above, or asks for earlier entries once every row is drawn (at the first
 	 * pixel, where the browser keeps no row, it steps a pixel down at rest first); at the end and at rest, goes back to the
-	 * newest `KEEP_ROWS` past `TRIM_PAST` (`reading`: by the reader's own scroll).
+	 * newest `KEEP_ROWS` past `TRIM_PAST` (`reading`: by the reader's own scroll). Where a glide keeps no row, rows are
+	 * drawn above only at rest (`settled`); earlier entries are asked for meanwhile (they arrive above the cut, not drawn).
 	 */
 	const check = useCallback(
 		(reading = false) => {
@@ -359,12 +373,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Standing on its top, rows drawn above would move the reader while they scroll: they wait for rest.
 			if (top >= EARLIER_WITHIN * view || (s.fallback && !reversed(element) && gestured())) return;
-			// Chromium keeps no row at the first pixel: a step down first. A scroller standing on its end needs none.
-			if (top < 1 && !s.fallback) {
+			const waits = !s.fallback && !GLIDE_KEEPS_ROW && gestured();
+			// No browser keeps a row at the first pixel: a step down first. A scroller standing on its end needs none.
+			if (top < 1 && !s.fallback && !waits) {
 				// At the first pixel a flick has ended (it ran into the top): only a finger still down holds the step back.
 				if (room >= 1 && s.gesture?.pressed !== true && (above || latest.current.earlier)) write(1);
 			} else if (above) {
-				drawFrom(s.from - STEP_ROWS);
+				if (!waits) drawFrom(s.from - STEP_ROWS);
 				if (s.from - STEP_ROWS <= AHEAD_ROWS && latest.current.earlier) asks();
 			} else asks();
 		},

@@ -13,7 +13,8 @@
 // waits again. On a slow device every frame can be that late: after a quiet second even slow frames count. Two frames
 // without a scroll must still pass (a frame's scroll events are dispatched before its frame callbacks).
 // A finger or the mouse lifted without a scroll since it went down (a tap: on a button, on the composer, its keyboard
-// coming up next) settles at once: no momentum follows it, and the end it would hold back moves with the keyboard.
+// coming up next) settles at once: no momentum follows it, and the end it would hold back moves with the keyboard. A
+// finger that moved is no tap, also with no scroll yet: a quick flick lifts before its first scroll event (iOS).
 
 /** A scroll rests once no scroll event came for this many milliseconds (and two frames after them). */
 export const SETTLE_MS = 150;
@@ -38,8 +39,8 @@ type Tail =
 /** The reader's gesture on the list (see the file's head). */
 export class ScrollGesture {
 	#down = false;
-	/** The list scrolled since the finger or the mouse went down. */
-	#scrolledDown = false;
+	/** The list scrolled, or the finger moved, since the finger or the mouse went down. */
+	#movedDown = false;
 	#tail: Tail | undefined;
 	readonly #settled: () => void;
 	readonly #moving: () => boolean;
@@ -69,14 +70,19 @@ export class ScrollGesture {
 	press(): void {
 		this.#close();
 		this.#down = true;
-		this.#scrolledDown = false;
+		this.#movedDown = false;
+	}
+
+	/** The finger down moved: its lift may start a fling, also before the first scroll event. */
+	dragged(): void {
+		if (this.#down) this.#movedDown = true;
 	}
 
 	/** It lifted: the momentum it started runs in the tail; a tap's settles at once. */
 	lift(): void {
 		if (!this.#down) return;
 		this.#down = false;
-		if (this.#scrolledDown) this.#open();
+		if (this.#movedDown) this.#open();
 		else this.#settled();
 	}
 
@@ -87,7 +93,7 @@ export class ScrollGesture {
 
 	/** A scroll event: momentum keeps an open tail open; one without input before it (the list's own write) opens none. */
 	scrolled(): void {
-		if (this.#down) this.#scrolledDown = true;
+		if (this.#down) this.#movedDown = true;
 		if (this.#tail !== undefined) this.#open();
 	}
 
@@ -220,7 +226,9 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 			(event) => {
 				on.moved();
 				const y = fingerY(event);
-				if (y !== undefined && y > touchY + 4) on.up();
+				if (y === undefined) return;
+				if (Math.abs(y - touchY) > 4) gesture.dragged();
+				if (y > touchY + 4) on.up();
 			},
 		],
 		["touchend", lifted],
