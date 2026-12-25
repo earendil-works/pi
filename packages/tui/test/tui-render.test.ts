@@ -149,7 +149,7 @@ describe("TUI render scheduling", () => {
 		component.lines = ["next"];
 		tui.requestRender();
 
-		// Five 40 ms frames make the interval 80 ms, measured from the start of the last frame.
+		// The median of the last five costs is 40 ms; the interval is measured from the start of the last frame.
 		assert.strictEqual(await nextFrameDelay(component, clock), 80);
 		tui.stop();
 	});
@@ -170,8 +170,7 @@ describe("TUI render scheduling", () => {
 
 		tui.requestViewChange();
 
-		// The last frame took 40 ms, longer than the minimum interval: the view change renders right after it.
-		assert.strictEqual(await nextFrameDelay(component, clock), 40);
+		assert.strictEqual(await nextFrameDelay(component, clock), 16);
 		tui.stop();
 	});
 
@@ -183,7 +182,7 @@ describe("TUI render scheduling", () => {
 		await new Promise<void>((resolve) => process.nextTick(resolve));
 		tui.requestViewChange();
 
-		assert.strictEqual(await nextFrameDelay(component, clock), 40);
+		assert.strictEqual(await nextFrameDelay(component, clock), 16);
 		tui.stop();
 	});
 });
@@ -235,10 +234,13 @@ class ViewChangeTui extends TuiMainScreen {
 	}
 }
 
-/** Start a TUI whose last frames took `costs` ms each, by default five frames of 40 ms. */
+/**
+ * Start a TUI whose last frames took `costs` ms each. The default's median, 40 ms, is neither its last cost nor its
+ * average, and its last frame is shorter than the minimum interval, so each rule gives a delay of its own.
+ */
 function startSlowTui(
 	t: TestContext,
-	costs = [40, 40, 40, 40, 40],
+	costs = [30, 40, 80, 40, 2],
 ): { tui: ViewChangeTui; component: SlowComponent; clock: FakeClock } {
 	const clock = new FakeClock(t);
 	const tui = new ViewChangeTui(new VirtualTerminal(40, 10));
