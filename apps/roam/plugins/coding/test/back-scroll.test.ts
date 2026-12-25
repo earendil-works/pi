@@ -5,7 +5,8 @@
 // session's ⚙, then Back: the row at the transcript's top is there again at its offset from its first frame on and
 // stays there (it no longer snaps to its end), also where the rows above it lay out otherwise than before (varied
 // heights, estimated where never drawn: put back by the row, not the pixel); a transcript left at its end is at its end
-// again, with what arrived meanwhile.
+// again, with what arrived meanwhile. Both also without the browser's scroll anchoring (Safari before 27), where the
+// transcript stands on its end and counts its position from there.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -13,9 +14,18 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
-import { pathTo } from "../../../test/page-tools.ts";
+import { attributeValues, pathTo, recordAttribute } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
-import { frames, leaveTheEnd, loadAll, rest } from "../../../test/transcript-page.ts";
+import {
+	beforeLoad,
+	frames,
+	leaveTheEnd,
+	loadAll,
+	NO_ANCHORING,
+	rest,
+	TO_END_SHOWN,
+	wheel,
+} from "../../../test/transcript-page.ts";
 
 const ANSWER = "test/plugins/transcript-answer";
 
@@ -310,4 +320,83 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await w.close();
 			}
 		});
+
+	// Without the browser's anchoring the transcript stands on its end (`flex-direction: column-reverse`), its position 0
+	// there and less above it (`plugins/transcript/list/edges.ts`). The chrome keeps it as at its end by that, and
+	// tells the list so (`data-restoring="end"`): kept by its rows instead, Back would put them where they were, above
+	// what arrived meanwhile. One scrolled up is kept by its rows. At one width: the rule is the scroller's layout.
+	describe("without the browser's anchoring", () => {
+		/** A coding world whose page lays the transcript out as Safari before 27 does, recording `data-restoring`. */
+		async function withoutAnchoring(): Promise<CodingWorld> {
+			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER, OPENER]);
+			await beforeLoad(w.page.browser, NO_ANCHORING);
+			await recordAttribute(w.page, "data-restoring");
+			await w.page.open(pathTo([w.pi, w.p3, w.deployFix], "?app=pi.coding.app"));
+			await w.page.browser.wait(drawn("[data-composer]"));
+			return w;
+		}
+
+		it("a transcript left at its end is at its new end after Back", async () => {
+			const w = await withoutAnchoring();
+			try {
+				const { browser } = w.page;
+				await converse(w, 10);
+				await browser.wait(`document.querySelectorAll("[data-transcript-answer]").length > 2`);
+				await rest(browser);
+				assert.equal(
+					await browser.evaluate(`document.querySelector("${TRANSCRIPT}").dataset.reversed !== undefined`),
+					true,
+					"standing on its end",
+				);
+				// Away and back to the end as a reader goes: the chrome keeps only a scroller that scrolled.
+				await leaveTheEnd(browser);
+				await wheel(browser, 100_000);
+				await browser.wait(`!(${TO_END_SHOWN})`);
+				await rest(browser);
+				await leaveSession(w);
+				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
+				await converse(w, 3, 10);
+				await browser.evaluate("void history.back()");
+				await browser.wait(
+					`[...document.querySelectorAll("[data-transcript-answer]")].some((e) => e.textContent.includes("Answer 12."))`,
+				);
+				await rest(browser);
+				assert.deepEqual(await attributeValues(w.page, "data-restoring"), ["end"], "put back as at its end");
+				assert.equal(
+					await browser.evaluate(`document.querySelector("${TRANSCRIPT}").scrollTop >= -4 && !(${TO_END_SHOWN})`),
+					true,
+					"at its end, following it, no to-end button",
+				);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it("a transcript scrolled up is put back by its rows after Back, not at its end", async () => {
+			const w = await withoutAnchoring();
+			try {
+				const { browser } = w.page;
+				await converse(w, 20);
+				await browser.wait(`document.querySelectorAll("[data-transcript-answer]").length > 2`);
+				await leaveTheEnd(browser);
+				assert.equal(await scrollTo(browser, TRANSCRIPT, -600), -600);
+				const left = await browser.evaluate<TopRow>(TOP_ROW);
+				await leaveSession(w);
+				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
+				await browser.evaluate("void history.back()");
+				await browser.wait(drawn(TRANSCRIPT));
+				await rest(browser);
+				// Kept by its rows, not as at its end. Not to the pixel: the dock's row bringing its room at the list's end
+				// moves a list standing on its end by that room, and nothing puts the row back after a restore.
+				assert.deepEqual(await attributeValues(w.page, "data-restoring"), [""], "put back by its rows");
+				const settled = await browser.evaluate<TopRow>(TOP_ROW);
+				assert.equal(settled.key, left.key, "the same row at the top after Back");
+				assert.equal(await browser.evaluate(TO_END_SHOWN), true, "away from the end");
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+	});
 });

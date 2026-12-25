@@ -40,6 +40,7 @@ import {
 	frames,
 	leaveTheEnd,
 	loadAll,
+	NO_ANCHORING,
 	rest,
 	type Scrolled,
 	scrolled,
@@ -2011,12 +2012,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// scroller stands on its end while nothing grows there (`list/edges.ts`), so an earlier page arriving above the
 			// reader moves nothing, with no write, also with a finger down; while a run goes on it stands on its top, and it
 			// turns at rest keeping the reader's row. Here Chromium's anchoring is off and every row laid out at its height,
-			// as there (`CSS.supports` says no anchoring; a constructed style sheet: the page's CSP refuses an inline one).
+			// as there (`NO_ANCHORING`).
 			it("without the browser's anchoring, keeps the first visible row in place as an earlier page arrives under a finger, and as it turns for a run", async () => {
-				const style = await beforeLoad(
-					w.page.browser,
-					`(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => String(property).includes("overflow-anchor") ? false : value === undefined ? supports(property) : supports(property, value); const sheet = new CSSStyleSheet(); sheet.replaceSync("[data-transcript-scroller] { overflow-anchor: none !important; } [data-row-key] { content-visibility: visible !important; }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`,
-				);
+				const style = await beforeLoad(w.page.browser, NO_ANCHORING);
 				try {
 					const long = await w.session("No anchoring");
 					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));

@@ -80,6 +80,14 @@ export const VISIBILITY = `(() => {
 	window.setVisibility = (next) => { state = next; document.dispatchEvent(new Event("visibilitychange")); };
 })();`;
 
+/**
+ * Lays the transcript out as Safari before 27 does, which has no scroll anchoring: `CSS.supports` says none, Chromium's
+ * anchoring is off on the scroller, and every row is laid out at its height (a constructed style sheet: the page's CSP
+ * refuses an inline one). Install it with `beforeLoad`. The transcript then stands on its end (`data-reversed`), its
+ * position 0 there: `backToTheEnd` and `loadAll` count from its top and don't work with it.
+ */
+export const NO_ANCHORING = `(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => String(property).includes("overflow-anchor") ? false : value === undefined ? supports(property) : supports(property, value); const sheet = new CSSStyleSheet(); sheet.replaceSync("[data-transcript-scroller] { overflow-anchor: none !important; } [data-row-key] { content-visibility: visible !important; }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`;
+
 /** Installs `source` before every next document of the page; its id, to remove it. */
 export async function beforeLoad(browser: Browser, source: string): Promise<string> {
 	const { identifier } = (await browser.call("Page.addScriptToEvaluateOnNewDocument", { source })) as {

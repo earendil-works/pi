@@ -1755,6 +1755,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/chrome/test/plugins-page.test.tsx"],
 		fails: "polls says My copy",
 	},
+	{
+		rule: "a scroller laid out from its end (column-reverse) at position 0 is kept as at its end",
+		file: `${C}/scrollers.ts`,
+		find: 'if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;',
+		replace: "",
+		tests: ["plugins/coding/test/back-scroll.test.ts"],
+		fails: "put back as at its end",
+	},
+	{
+		rule: "a scroller laid out from its end (column-reverse) away from it is kept by its rows",
+		file: `${C}/scrollers.ts`,
+		find: "return -top <= AT_END;",
+		replace: "return true;",
+		tests: ["plugins/coding/test/back-scroll.test.ts"],
+		fails: "put back by its rows",
+	},
 ];
 
 await mutate(MUTATIONS);

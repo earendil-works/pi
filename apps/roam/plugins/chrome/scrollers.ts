@@ -6,8 +6,8 @@
 // have both (a CSS module's class names its part; a state attribute, which changes, takes no part). One kept at a place
 // no element takes again stays at its start; one inside another scrolled one is not kept.
 //
-// A scroller at its end is kept as at its end: a list that grew meanwhile is put at its new end. Otherwise it is put
-// back by its first drawn row carrying a `data-scroll-anchor` key, at that row's offset, however the rows above it
+// A scroller at its end is kept as at its end (`atEnd`): a list that grew meanwhile is put at its new end. Otherwise it
+// is put back by its first drawn row carrying a `data-scroll-anchor` key, at that row's offset, however the rows above it
 // measure now. While no such row is drawn it carries `data-scroll-wanted` (the key), and a list loading in pages loads
 // until it is in and answers `data-scroll-wanted-at`. It carries `data-restoring` meanwhile, so a list placing itself
 // (the transcript, following its end) tells that scroll from its own.
@@ -105,7 +105,7 @@ export class Scrollers {
 				continue;
 			}
 			const [top, left] = [element.scrollTop, element.scrollLeft];
-			const end = top > 0 && element.scrollHeight - element.clientHeight - top <= AT_END;
+			const end = atEnd(element);
 			kept.push([placeOf(element, this.#main), top, left, end, end ? [] : anchorsShown(element)]);
 		}
 		return kept;
@@ -254,6 +254,18 @@ export class Scrollers {
 	}
 }
 
+/**
+ * Whether `scroller` is at its content's end. Laid out from its end (`flex-direction: column-reverse`: the transcript
+ * where the browser has no scroll anchoring), it counts from there: 0 at the end, negative above. Elsewhere 0 is the
+ * start, never the end.
+ */
+function atEnd(scroller: HTMLElement): boolean {
+	const top = scroller.scrollTop;
+	const style = getComputedStyle(scroller);
+	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;
+	return top > 0 && scroller.scrollHeight - scroller.clientHeight - top <= AT_END;
+}
+
 /** `element`'s place below `main` (`element` inside it). */
 function placeOf(element: HTMLElement, main: HTMLElement): Place {
 	const place: [string, string, number][] = [];
@@ -307,7 +319,11 @@ function anchorsShown(scroller: HTMLElement): readonly ScrollAnchor[] {
  */
 function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 	const [, top, left, end, anchors] = kept;
-	const pixels: Aim = { position: [end ? Number.POSITIVE_INFINITY : top, left], final: anchors.length === 0 };
+	// To the end where the content may have grown: one laid out from its end (`atEnd`) is there at its position, 0.
+	const pixels: Aim = {
+		position: [end && top > 0 ? Number.POSITIVE_INFINITY : top, left],
+		final: anchors.length === 0,
+	};
 	return () => {
 		for (const [key, offset] of anchors) {
 			const row = scroller.querySelector(`[data-scroll-anchor="${CSS.escape(key)}"]`);
