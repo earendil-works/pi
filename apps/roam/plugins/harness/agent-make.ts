@@ -219,8 +219,8 @@ async function mayNotMake(
 					: `making it needs ${RUNG_NAMES[make.atLeast.agents]} there (agents${fix})`;
 	const one =
 		none === undefined && kind?.override === true
-			? `; if one lives there already, change that one (find it with ${agentTool(Workspace.name, "things")}; ` +
-				`api("${agentKind(Kind.name)}") lists its tools)`
+			? `; if one lives there already, change that one (${agentTool(Workspace.name, "things")} lists it, its tools' ` +
+				"namespace in `toolsIn`)"
 			: "";
 	return forbidden(`you may not make ${agentKind(Kind.name)} in ${workspace}: ${why}${one}`, {
 		message: messages.message("mayNotMake"),

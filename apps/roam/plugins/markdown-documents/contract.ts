@@ -2,7 +2,8 @@
 // the agents and people write (a plan, a report, notes): one live text several people and agents edit at once, each
 // edit kept as it is made, no versions. People read it as text, rendered without raw HTML, so Read gives the Markdown
 // itself. A person's comments, anchored to the live text, go to the main agent of the session the document lives in,
-// as their input (`send`). Data only: every facet imports it.
+// as their input (`send`). And the document tools (`pi.markdown-documents.tools`): which of the tools over documents a
+// place's agents get. Data only: every facet imports it.
 
 import {
 	arr,
@@ -18,6 +19,7 @@ import {
 	TextAnchor,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { markdownDocumentsPlugin } from "./plugin.ts";
 
@@ -171,3 +173,19 @@ export type DocumentId = IdOf<typeof DocumentKind>;
 
 /** A document's id's schema (see `DocumentId`). */
 export const DocumentId = str<DocumentId>();
+
+/** The document tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const DOCUMENT_SWITCHES = ["read", "write", "edit", "make"] as const;
+
+/**
+ * The document tools (`pi.markdown-documents.tools`): one switch per tool, seeded in Pi with every tool on; Use gives
+ * the agents those switched on (`toolSwitches`). What the agents may do with a document stays the document's: its Read
+ * and Write.
+ */
+export const DocumentToolsKind = markdownDocumentsPlugin.thing(
+	"tools",
+	toolSwitches(DOCUMENT_SWITCHES, "Document tools"),
+);
+
+/** A document tools thing's id. */
+export type DocumentToolsId = IdOf<typeof DocumentToolsKind>;

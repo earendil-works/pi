@@ -619,8 +619,8 @@ export class AgentParts {
 
 	/**
 	 * What `given`'s extension is built from: `namespace`, its part's checked tools then its kind's (`entry`'s, built
-	 * once per declaration and objects, unless the part withholds them), its hooks; no namespace once the part withholds
-	 * the kind's tools and gives none in it.
+	 * once per declaration and objects, unless the part withholds them), its hooks; no namespace for a kind with tools of
+	 * its own while neither they nor the part's are in it.
 	 */
 	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
 		const { result, things, partTools } = given;
@@ -634,9 +634,9 @@ export class AgentParts {
 		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
 		const codeMode = tools.some((tool) => tool.direct !== true && tool.namespace === undefined);
 		return {
-			// Every switch off (the kind's own tools withheld, none of the part's left): no line for nothing to call. A
-			// kind with nothing held keeps its line, its own tools there to make one.
-			namespace: result.kindTools === "withheld" && !codeMode ? undefined : namespace,
+			// Every switch off, nothing of the kind held, its own tools listed in another namespace, or a gate alone: no
+			// line for nothing to call. A part alone keeps its line: its tools may still come (a server connecting).
+			namespace: entry !== undefined && !codeMode ? undefined : namespace,
 			namespaces: result.namespaces,
 			tools,
 			hooks,

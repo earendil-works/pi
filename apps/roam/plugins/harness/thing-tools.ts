@@ -10,12 +10,19 @@ import type { Extension } from "@earendil-works/pi-roam/v1/worker";
 import type { CodeModeTool, SessionObjects } from "./harness-part.ts";
 import { harnessPlugin } from "./plugin.ts";
 
-/** A tool on a kind: behind code mode; its `name` is its verb (kebab case), installed under the kind's agent form. */
+/**
+ * A tool on a kind: behind code mode; its `name` is its verb (kebab case), installed under the kind's agent form. With
+ * a `namespace` of its own it keeps that name and is listed there, not in the kind's namespace.
+ */
 export type KindTool = CodeModeTool;
 
 /** What a kind or workspace kind gives the agent to act on it. */
 export type KindToolsDeclaration = {
-	/** The namespace's one line: a sentence that stands alone ("Documents: Markdown for a person."). */
+	/**
+	 * The namespace's one line: a sentence that stands alone ("Documents: Markdown for a person."). Where none of the
+	 * tools is listed in the kind's own namespace (each names another as its `namespace`, or `tools` gives none beside
+	 * its hooks), no request carries the line.
+	 */
 	readonly description: string;
 	/** What `describeNamespace` answers beside its tools (rules a script must know); none: nothing. */
 	readonly instructions?: string;

@@ -128,8 +128,8 @@ describe("the subagent tools' tools", () => {
 				{
 					error:
 						`Error: you may not make pi__subagents__tools in ${h.workspace}: making it needs Admin there ` +
-						`(agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); if one lives there already, change that one (find it with ` +
-						`pi__things__workspace__things; api("pi__subagents__tools") lists its tools)`,
+						`(agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); if one lives there already, change that one ` +
+						"(pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)",
 				},
 			],
 		);

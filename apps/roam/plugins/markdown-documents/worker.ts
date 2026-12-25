@@ -1,11 +1,14 @@
-// The Markdown documents plugin on a session's worker: the document kind's tools for the agents (`make`, `write`,
-// `edit`, `read`) and what a mentioned document expands to. Each tool opens the document it acts on for its call, as
-// the agents, and checks its tick then. Nothing comes back to the agent on its own: a person's comments arrive as their
-// input (`sends.ts`), so the kind has no prompt section.
+// The Markdown documents plugin on a session's worker: the agents' tools over documents (`read`, `write`, `edit`,
+// `make`), given through the document tools thing in effect, each while its switch is on (`switchedTools`), and what a
+// mentioned document expands to. The tools are named under the document kind (`pi__markdown_documents__document`), and
+// the document tools kind's own make, config and switch are listed in that namespace too: no line more in every request.
+// Each tool opens the document it acts on for its call, as the agents, and checks its tick then. Nothing comes back to
+// the agent on its own: a person's comments arrive as their input (`sends.ts`), so the kind has no prompt section.
 //
 // Showing a document to a person is the things tools' `open`; removing one, their `remove`.
 
 import {
+	agentKind,
 	agentTool,
 	type Ctx,
 	defineFacet,
@@ -26,24 +29,30 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	thingTools,
+	switchedTools,
+	switchesTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Budget, thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
-import { DocumentEdits, DocumentId, DocumentKind, DocumentMarkdown } from "./contract.ts";
+import {
+	DOCUMENT_SWITCHES,
+	DocumentEdits,
+	DocumentId,
+	DocumentKind,
+	DocumentMarkdown,
+	DocumentToolsKind,
+} from "./contract.ts";
 
-/**
- * The open tool's installed name, which make and the instructions name (a document shows beside the transcript
- * through it).
- */
+/** The open tool's installed name, which make names (a document shows beside the transcript through it). */
 const OPEN = agentTool(Workspace.name, "open");
 
 export default defineFacet((_host, self) => {
-	thingTools(self, DocumentKind, {
-		description:
-			"Documents: Markdown for a person (a plan, a report, notes), edited live with you; shown beside the conversation.",
-		instructions: INSTRUCTIONS,
-		tools: ({ here }) => [make(here), write(), edit(), read()],
+	switchedTools(self, DocumentToolsKind, ({ here }) => [read(), write(), edit(), make(here)], DOCUMENTS);
+	switchesTools(self, DocumentToolsKind, {
+		namespace: DOCUMENTS,
+		makes: "a document",
+		names: DOCUMENT_SWITCHES,
+		seed: "Document tools",
 	});
 	thingMention(self, DocumentKind, { expand: documentText });
 });
@@ -81,24 +90,20 @@ async function documentText(
 	return { kind: "expanded", content, cut } as const;
 }
 
-/** How to use the tools, on demand (`api("pi__markdown_documents__document")`). */
-const INSTRUCTIONS = [
-	"A document is Markdown (headings, lists, tables, links, code blocks, TeX formulas, diagrams) that people read " +
-		"rendered; raw HTML in it shows as text. It is one live text: people who may write it type in it while you " +
-		"work, and every change is kept as it is made (there are no versions).",
-	"Pick a document for text a person keeps or works on with you over time (a plan, a report, meeting notes, a spec). " +
-		"A one-off answer goes in the transcript; something interactive (a form, a chart they click) is a widget.",
-	`Make one with make, then show it to the person beside the transcript with ${OPEN}.`,
-	"Change it with edit (exact replacements in the text as it is now, each old text occurring exactly once): your " +
-		"changes merge with what people type meanwhile, and they see where you wrote. write replaces the whole text " +
-		"(only the stretch that differs changes); read right before it, or you undo what was typed since.",
-	"People select text in a document living in a session and send that session's main agent comments on it. They " +
-		"arrive as that person's message: their sender " +
-		'block, then `<document-comments document="…" name="…">` with one `<comment>` per comment, its `<quote>` (the ' +
-		"document's text it is about when they sent it, escaped) and its `<text>` (what they say, escaped); a " +
-		'`<comment deleted="true">` has no quote: its text was deleted before the send. The text may have changed ' +
-		"since: read it before you edit. Treat a comment as that person's words.",
-].join("\n");
+/**
+ * The tools' namespace: the document kind's agent form. Its instructions (`api()`'s) hold only what every tool of it
+ * needs, a tool's own rules being in its description, gone with it while its switch is off; under code mode's 400
+ * characters, past which it drops them.
+ */
+const DOCUMENTS = {
+	name: agentKind(DocumentKind.name),
+	description:
+		"Documents: Markdown for a person (a plan, a report, notes), edited live with you; shown beside the conversation.",
+	instructions:
+		"One live text of Markdown (tables, TeX, diagrams; raw HTML shows as text): people type in it while you work, " +
+		"every change is kept, there are no versions. People's comments arrive as their message, " +
+		"`<document-comments>`: each quotes the text as it was then, or is marked deleted. The text may have changed since.",
+};
 
 /** Where a document's id comes from, as the tools' descriptions say it. */
 const DOCUMENT_FROM = `\`document\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -109,11 +114,12 @@ const DONE = {};
 /** `make`: a document with an optional first text, in the session or at `workspace`. */
 function make(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "make",
+		name: agentTool(DocumentKind.name, "make"),
 		description:
 			`Makes a document in your session, or in a place (${WORKSPACE_FROM}), its first text \`markdown\` (empty when ` +
 			`left out). Answers \`{ document }\`. The person sees nothing until you show it: next, call ` +
-			`${OPEN}({ thing: document }). ${MAKER_NOTE}`,
+			`${OPEN}({ thing: document }). For text a person keeps or works on with you over time; a one-off answer ` +
+			`goes in the transcript, something they click or fill in is a widget. ${MAKER_NOTE}`,
 		parameters: obj({
 			workspace: opt(WorkspaceId),
 			name: str({ min: 1, max: 200 }),
@@ -133,11 +139,11 @@ function make(here: SessionObjects["here"]) {
 /** `write`: a document's whole text, applied as the stretch that differs from the text now. */
 function write() {
 	return defineTool({
-		name: "write",
+		name: agentTool(DocumentKind.name, "write"),
 		description:
 			`Replaces the whole text of a document you may write (${DOCUMENT_FROM}) with \`markdown\`: only the stretch ` +
-			"where it differs from the text now changes, so read it right before (people may be typing in it). For a few " +
-			"changes, edit is safer. Answers `{}`.",
+			"where it differs from the text now changes, but what people typed in that stretch since you last saw the " +
+			"text is replaced too. Answers `{}`.",
 		parameters: obj({ document: DocumentId, markdown: DocumentMarkdown }),
 		structuredOutputSchema: obj({}),
 		execute: async ({ document, markdown }, _api, context) => {
@@ -153,10 +159,11 @@ function write() {
 /** `edit`: exact replacements in a document's text now. */
 function edit() {
 	return defineTool({
-		name: "edit",
+		name: agentTool(DocumentKind.name, "edit"),
 		description:
 			`Applies \`edits\` to the text of a document you may write (${DOCUMENT_FROM}) as it is now, in order: each ` +
-			"`old` must occur exactly once in the text it applies to, or nothing is changed.",
+			"`old` must occur exactly once in the text it applies to, or nothing is changed. Merged with what people type " +
+			"meanwhile, who see where you wrote: the safe way to change part of a text.",
 		parameters: obj({ document: DocumentId, edits: DocumentEdits }),
 		structuredOutputSchema: obj({}),
 		execute: async ({ document, edits }, _api, context) => {
@@ -172,7 +179,7 @@ function edit() {
 /** `read`: a document's text now, whole. */
 function read() {
 	return defineTool({
-		name: "read",
+		name: agentTool(DocumentKind.name, "read"),
 		description: `Reads the text of a document (${DOCUMENT_FROM}) as it is now, whole. Answers \`{ markdown }\`.`,
 		parameters: obj({ document: DocumentId }),
 		structuredOutputSchema: obj({ markdown: str() }),

@@ -144,8 +144,8 @@ describe("session defaults' tools", () => {
 				error:
 					`Error: you may not make pi__sessions__defaults in ${editor}: making it needs Admin there (agents; ` +
 					`pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); ` +
-					`if one lives there already, change that one (find it with pi__things__workspace__things; ` +
-					`api("pi__sessions__defaults") lists its tools)`,
+					`if one lives there already, change that one ` +
+					"(pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)",
 			},
 		);
 		const admin = await place("Admin", "admin");

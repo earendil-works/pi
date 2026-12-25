@@ -44,7 +44,7 @@ agent tools' other pieces: `AgentTools`, `toolSwitches`, `switchesValue`, `switc
 
 ### Acting or shaping
 
-- **Acting kinds** (what the agent works on: documents, session defaults, the session (its own settings, and another
+- **Acting kinds** (what the agent works on: widgets, session defaults, the session (its own settings, and another
   session's), plain and project workspace kinds, every agent tools kind's own make/config/switch/configure) give tools with
   `thingTools(self, Kind, declaration)` or
   `workspaceTools(self, WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for
@@ -61,7 +61,8 @@ agent tools' other pieces: `AgentTools`, `toolSwitches`, `switchesValue`, `switc
 ### Tools on a kind (acting)
 
 ```ts
-// markdown-documents/worker.ts (shortened)
+// A document kind's worker.ts, its tools always there. (The built-in's go through a set a place can switch off:
+// markdown-documents/worker.ts, "Agent tools" below.)
 import { agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -125,7 +126,7 @@ function edit() {
 
   | Field | Meaning |
   | --- | --- |
-  | `description` | the namespace's one line in every request (`agentKind(Kind.name)`) |
+  | `description` | the namespace's one line in every request (`agentKind(Kind.name)`); no request carries it while none of the tools is listed there (a set over another kind's things, whose tools name their `namespace`; a gate alone) |
   | `instructions` | how to use the tools, on demand (`api(kind)`, discovery) |
   | `tools(objects)` | the tools, built once per session's objects (`{ here, agent, given }`); each named by its verb |
   | `hooks` | Durable hooks guarding the tools, installed with them (below) |
@@ -155,7 +156,7 @@ function edit() {
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents; <ROLE_FIX>)", "people only:
   ask a person", "s1 is a session, which holds no workspaces", for an `appliesOnlyBelow` kind with ": it shapes only
   workspaces made below its place" after it), and for an `override` kind (one per place) "if one lives there already,
-  change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)"; a Private workspace
+  change that one (pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)"; a Private workspace
   where they aren't Admin of its parent "making it Private needs Admin there (agents; <ROLE_FIX>)". End every make
   tool's description with `MAKER_NOTE` (agents get no role of their own on what they make), and say where a `workspace`
   comes from with `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens the one in effect at a place (an
@@ -448,9 +449,11 @@ step together, queued follow-ups one next run: two subagents' reports are read i
 
 ### Agent tools: every tool set switchable
 
-Every set of tools a part gives the agents is given by a thing, so a place can switch each tool off (an acting kind's
-tools are installed always, an agent tools kind's own make/config/switch/configure among them, each gated by its
-switches where they apply). A kind that gives tools implements the agent tools interface (`AgentTools` from `/v1/harness`, no members):
+Every set of tools a part gives the agents is given by a thing, so a place can switch each tool off (tools given with
+`thingTools` are installed always, an agent tools kind's own make/config/switch/configure among them, each gated by its
+switches where they apply). The tools over a kind of content can be such a set too, beside the kind: the document tools
+(`DocumentToolsKind`) say which of the tools over documents a place's agents have, a document's Read and Write what they
+may do with it. A kind that gives tools implements the agent tools interface (`AgentTools` from `/v1/harness`, no members):
 a place's Settings shows all of them under one heading, "Agent tools", as it shows model providers under theirs. Each
 is an `override` kind seeded in Pi: the nearest held with Use decides, a place overrides Pi's (Override here) or hides
 it (none of its tools there), and a quiet place holds none.
@@ -471,7 +474,19 @@ serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES, DocsSwitches); // `/v1/ser
 // beside them, in its namespace, its line and instructions what `api("pi__docs__tools")` answers
 switchedTools(self, DocsToolsKind, [listTool(), readTool()]);
 switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Docs" });
-// tools that kept older names keep their namespace, the part's own: switchedTools(self, Kind, tools, { name, description })
+
+// tools named otherwise (another kind's, as markdown-documents/worker.ts gives `pi__markdown_documents__document__read`
+// through its document tools; names from before a kind gave them) keep their namespace, the part's own. The kind's own
+// tools go in it too: the prompt gets one line for both, and `things` names it as the set's `toolsIn`
+const NAMESPACE = { name: agentKind(DocumentKind.name), description, instructions };
+// a function where the tools need the session's objects, as `thingTools`' `tools`: here `make`, which makes in it
+switchedTools(self, DocumentToolsKind, ({ here }) => [read(), write(), edit(), make(here)], NAMESPACE);
+switchesTools(self, DocumentToolsKind, {
+	namespace: NAMESPACE,
+	makes: "a document", // two tools named `make` stand there: the set's own says "…, not a document"
+	names: DOCUMENT_SWITCHES,
+	seed: "Document tools",
+});
 
 // web.tsx: its Settings part and make form, worded as the coding tools' are: the kind's note, one row per switch in a
 // person's words (a line under it where there is something to know), then "Agents pick their own tools" (`manage`)
@@ -534,7 +549,8 @@ instead and pass the form's `blocked` as `pending`. See `plugins/tools/switches.
 
 The kinds: coding tools (`pi.tools.coding`), model tools (`pi.model-tools.tools`), subagents (`pi.subagents.tools`),
 code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, read, handoff), places and things
-(`pi.harness.places`: `pi__things__workspace`), docs (`pi.docs.tools`), terminal tools (`pi.terminals.tools`), review
+(`pi.harness.places`: `pi__things__workspace`), docs (`pi.docs.tools`), document tools (`pi.markdown-documents.tools`:
+`pi__markdown_documents__document`), terminal tools (`pi.terminals.tools`), review
 tools (`pi.vcs.tools`), plugin tools (`pi.control.tools`: `pi__control__plugins`), port forwards (`pi.ports.forwards`).
 
 ### Handing off to fresh context
@@ -682,7 +698,10 @@ conversation's Durable tools filter (`tool-allowlist.ts`), made from the tools i
 (a namespace's tools only by its name, whole: an exact name selects only a tool the model calls, never a namespace's
 member; with any tool given, the subagent tools a subagent may call, `pi__subagents__tools__send`, `__answer` and
 `__list`, with code mode and its section, so it can message the main agent and its siblings; an empty allowlist gives
-nothing, no code mode either, so what a subagent reads reaches others only through its answer). No allowlist (`null`) is every tool the main agent has. Either way
+nothing, no code mode either, so what a subagent reads reaches others only through its answer). A namespace's tools
+are all of them: with the tools a set switches come the set's own `make`, `config` and `switch` listed beside them
+(while its `manage` is on; making and switching need Admin, as they do for the main agent). No allowlist (`null`) is
+every tool the main agent has. Either way
 a tool kept to the main conversation (`scope: "main"`: the subagents' spawn, update and stop, the agent to agent tools,
 a kind's own tools so scoped) is never granted (`mainOnlyTool`), and the main agent's list of what it may give
 (`pi__subagents__tools__list`) leaves out a namespace whose tools all are;
@@ -820,7 +839,7 @@ From Durable's spec §12 (read it once before writing hooks or tasks):
 
 Paths under `apps/roam/plugins/`.
 
-- An acting kind's tools: `markdown-documents/worker.ts` (the whole file), `sessions/tools.ts` (an Override here make, a partial
+- An acting kind's tools: `html-widgets/worker.ts`, `sessions/tools.ts` (an Override here make, a partial
   `edit`) and `sessions/session-tools.ts` (a workspace make, the session's own config and configure, another session's too, and its archive,
   `sessions/archive-own.ts`).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the

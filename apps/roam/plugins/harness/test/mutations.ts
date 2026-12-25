@@ -36,6 +36,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "needs Admin of agents at",
 	},
 	{
+		rule: "tool switches: a set over another kind's tools lists its own tools with them, adding no line to a request",
+		file: `${H}/tool-switches-worker.ts`,
+		find: "...(namespace === undefined ? {} : { namespace }),\n\t\t\t\t...(scope",
+		replace: "...(scope",
+		tests: ["plugins/markdown-documents/test/document-tools.test.ts"],
+		fails: "the set's row names the documents' namespace",
+	},
+	{
 		rule: "limit picker: a custom limit stays in order with the presets",
 		file: `${H}/limit-row.tsx`,
 		find: "[...presets, value].sort((a, b) => a - b)",

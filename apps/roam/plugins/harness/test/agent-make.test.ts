@@ -134,8 +134,8 @@ describe("makeAsAgents", () => {
 		]);
 		assert.deepEqual(texts, [
 			`you may not make test__defaults in ${s1}: making it needs Admin there (agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); if one lives there ` +
-				"already, change that one (find it with pi__things__workspace__things; " +
-				'api("test__defaults") lists its tools)',
+				"already, change that one " +
+				"(pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)",
 			`you may not make test__login in ${s1}: people only: ask a person`,
 			`you may not make test__tools in ${s1}: only its plugin makes it`,
 			`you may not make test__area in ${viewed}: making it needs Editor there (agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,

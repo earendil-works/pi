@@ -4218,15 +4218,15 @@ const WHERE_THEY_ARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1596: a row's toolsIn falls back to its interface's namespace",
 		file: "plugins/harness/agent-tools.ts",
-		find: "\tconst shared = agentKind(row.implements);\n\treturn namespaces.names.has(shared) ? shared : undefined;",
+		find: '\treturn row.implements === "" ? undefined : namespaces.kinds.get(agentKind(row.implements));',
 		replace: "\treturn undefined;",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1596: a row's toolsIn names only a namespace the conversation has",
 		file: "plugins/harness/agent-tools.ts",
-		find: "\tif (namespaces.names.has(own)) return own;",
-		replace: "\treturn own;",
+		find: "\tconst own = namespaces.kinds.get(agentKind(row.kind));",
+		replace: "\tconst own = agentKind(row.kind);",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{
@@ -4297,6 +4297,13 @@ const WHERE_THEY_ARE: readonly Mutation[] = [
 		file: "plugins/harness/agent-tools.ts",
 		find: "const scripts = offered.has(CODEMODE_TOOL_NAME) ? new Set",
 		replace: "const scripts = true ? new Set",
+		tests: ["plugins/harness/test/agent-tools.test.ts"],
+	},
+	{
+		rule: "the where section tells no make listed beside another kind's tools (a set's)",
+		file: "plugins/harness/agent-tools.ts",
+		find: "({ name, namespace }) => namespace === undefined ||",
+		replace: "({ name, namespace }) => true || namespace === undefined ||",
 		tests: ["plugins/harness/test/agent-tools.test.ts"],
 	},
 	{

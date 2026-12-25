@@ -208,7 +208,7 @@ The contracts' names (each described in its section):
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag`, `usePaneShown` |
-| markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentText`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment` |  |  |  |
+| markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DOCUMENT_SWITCHES`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentText`, `DocumentToolsId`, `DocumentToolsKind`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment` |  |  |  |
 | mcp | `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | model-tools | `Disabled`, `MODEL_TOOLS`, `messages`, `ModelTool`, `ModelToolsId`, `ModelToolsKind` |  |  |  |
@@ -1501,8 +1501,8 @@ function add() {
   (pi__things__workspace__workspaces lists them; <ROLE_FIX>)"); a kind its `makes` lacks is refused from the kind's own
   `make` ("making it needs Admin there (agents; <ROLE_FIX>)", "people only: ask a person", "s1 is a session, which holds
   no workspaces", for an `appliesOnlyBelow` kind (section 3) with ": it shapes only workspaces made below its place"
-  after it), and for an `override` kind (one per place) "if one lives there already, change that one (find it with
-  pi__things__workspace__things; api("<kind>") lists its tools)"; a Private workspace without Admin at its parent
+  after it), and for an `override` kind (one per place) "if one lives there already, change that one
+  (pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)"; a Private workspace without Admin at its parent
   "making it Private needs Admin there (agents; <ROLE_FIX>)"; the agents get no role of their own on what they make
   (`MAKER_NOTE` ends every make tool's description; `WORKSPACE_FROM` says where a `workspace` comes from).
   `inEffectAt(here, workspace, Kind, ctx)` opens the thing in effect at a place (an Override here's prefill: the values
@@ -1569,7 +1569,9 @@ thingHarness(object, ModelProvider, (things, objects) => {
   Durable's `ToolNamespace`, with `thing`, the thing whose tools it holds) and is then named under it; that namespace
   must be an MCP server's, `mcp__<server>`, or the one its part declares as its own (`ownNamespace`: the places and
   things tools' `pi__things__workspace` and the plugin tools' `pi__control__plugins`, names kept from before a kind gave
-  them; no other part may name a tool in it, also while those are switched off). The MCP server kind's part names its servers' tools as pi names MCP tools,
+  them, and the document tools' `pi__markdown_documents__document`, another kind's form; no other part may name a tool in
+  it, also while those are switched off). A tool switches kind's own tools may be listed in that namespace too, still
+  named under their kind (`switchesTools`' `namespace`): no line more in every request. The MCP server kind's part names its servers' tools as pi names MCP tools,
   `mcp__<server>__<tool>` (names.md), those of the MCP server things (`<server>` their alias, the thing's name unless
   set) and of the servers of `mcp.json` files (the MCP files kind, below; their name in the file) in one naming. A direct tool's `namespace` is not checked: give one only to code-mode
   tools.
@@ -1666,7 +1668,8 @@ switch:
   home: { workspace, name }, may, hidden?, inEffect?, overrides? }`; for an override kind, among its rows not hidden
   the last is in effect and overrides the one before it. **`toolsIn`** is the code-mode namespace of the tools the
   calling conversation's scripts can call for the thing: its own (an MCP server's, `mcp__<server>`, its tools naming
-  it), else its kind's (its agent form), else the interface's the kind implements (every model provider's is
+  it), else its kind's (its agent form, or the one its kind's own tools are listed in: the document tools' is
+  `pi__markdown_documents__document`), else the interface's the kind implements (every model provider's is
   `pi__providers__model_provider`), else absent: a namespace, not a promise that
   any of its tools takes this thing's id (a selection may leave only `make`; their parameters say which take the id).
   It is read from the agent the call's own task phase resolved (Durable's `api.agent()`, `namespacesOf` over its
@@ -4147,8 +4150,9 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   them code mode (its tool and section) with the subagent tools it may call (`send`, `answer`, `list`), so it can message
   (`["read"]`: read, code mode and the subagent tools; `["read", "pi__markdown_documents__document"]`: those and the
   namespace), and a one-shot's `reply` always; `[]`: no tools at all, no code mode and no messages, only its answer (for a
-  subagent that reads text from strangers); none: everything the main agent has. Namespaces are granted whole: a member's own name grants nothing (an exact name matches only a tool the
-  model calls). `spawn` and `update` store only the names that select something the main agent offers, so what
+  subagent that reads text from strangers); none: everything the main agent has. Namespaces are granted whole, a tool set's own
+  `make`, `config` and `switch` listed there with them: a member's own name grants nothing (an exact name matches only a
+  tool the model calls). `spawn` and `update` store only the names that select something the main agent offers, so what
   they answer is what applies: exactly what each subagent got (`tools: ["read", "codemode", "pi__subagents__tools__send", …]`), as `list` says it to
   the main agent, and `list` offers `codemode` among the tools to give; a subagent's `list` says each allowlist as
   given (`null`: none, everything the main agent has). A tool kept to the main conversation (`scope: "main"`: the
@@ -6758,7 +6762,9 @@ here).
   placed once per document). The model reads the person's sender block, then `<document-comments document="…"
   name="…">` with a `<comment>` holding `<quote>` and `<text>` each (`<comment deleted="true">` and its `<text>` for
   one whose text was deleted), every word escaped.
-- **The agents' tools** (`pi__markdown_documents__document__*`, `worker.ts`): `make` (in the session or a place, its
+- **The agents' tools** (`pi__markdown_documents__document__*`, `worker.ts`), given through the document tools thing in
+  effect (`DocumentToolsKind`, `pi.markdown-documents.tools`, an agent tools kind: a switch per tool, seeded in Pi,
+  harness.md "Agent tools"; its own make, config and switch in the same namespace): `make` (in the session or a place, its
   first text optional; answers `{ document }`), `read` (the text now, `{ markdown }`), `write` (the whole text, as
   `writeText`: read right before), `edit` (exact replacements in the text now); no answer names a version. Showing and
   removing are the things tools' `open` and `remove`, which the namespace's line and `make`'s description name. No
@@ -8513,7 +8519,7 @@ end); the rail is in its drawer.
 | this device | Pi | the execution environment |
 | subagents | Pi | `pi__subagents__tools` namespace: `spawn`, `send`, `answer`, `update`, `stop`, `list` (code mode) |
 | base instructions, project rules | Pi, webshop | prompt sections |
-| documents (acting: never held) | anywhere the agents reach | `pi__markdown_documents__document` namespace: `make`, `read`, `write`, `edit` (code mode) |
+| document tools | Pi (seeded) | `pi__markdown_documents__document` namespace: `make`, `read`, `write`, `edit` (code mode), those switched on, over the documents the agents reach (never held) |
 | what it may make | each kind's `make` at its rung (Editor of its session) | each kind's `make` tool: `pi__markdown_documents__document__make`, `pi__sessions__session__make`, ... (code mode) |
 | the things layer (the harness's things tools) | always | `pi__things__workspace__things`, `__workspaces`, `__open`, `__rename`, `__remove`, the `where` section (code mode); `__request` planned (ERNDL-1280) |
 

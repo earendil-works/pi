@@ -8,6 +8,7 @@ import { ContextToolsKind } from "@earendil-works/pi-roam/v1/context";
 import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { DocsToolsKind } from "@earendil-works/pi-roam/v1/docs";
 import { AgentTools, CodemodeKind, PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
+import { DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { ModelToolsKind } from "@earendil-works/pi-roam/v1/model-tools";
 import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
@@ -24,6 +25,7 @@ const KINDS = [
 	ContextToolsKind,
 	PlacesToolsKind,
 	DocsToolsKind,
+	DocumentToolsKind,
 	TerminalToolsKind,
 	ReviewToolsKind,
 	PluginToolsKind,

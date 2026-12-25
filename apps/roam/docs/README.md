@@ -82,7 +82,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   tool"; for hooks "I want a gate on my kind's tool", "I want a person to approve an agent's tool call". No kind yet:
   copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** an acting kind's tools: `plugins/markdown-documents/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
+- **Source:** a kind's tools a place can switch off: `plugins/markdown-documents/worker.ts`; an acting kind's, always
+  there: `plugins/html-widgets/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
   `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone:
   `plugins/prompt/worker.ts`; files read through the request's environment: `plugins/prompt/project-context.ts`;
   `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").

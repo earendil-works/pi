@@ -176,11 +176,12 @@ describe("things' rows", () => {
 
 	it("name the namespace of the tools callable for each: the thing's own, else the kind's, else its interface's, else none", () => {
 		const namespaces = {
-			names: new Set([
-				"pi__markdown_documents__document",
-				"pi__providers__model_provider",
-				"pi__things__workspace",
-				"mcp__github",
+			kinds: new Map([
+				["pi__markdown_documents__document", "pi__markdown_documents__document"],
+				["pi__markdown_documents__tools", "pi__markdown_documents__document"],
+				["pi__providers__model_provider", "pi__providers__model_provider"],
+				["pi__things__workspace", "pi__things__workspace"],
+				["mcp__github", "mcp__github"],
 			]),
 			things: new Map([[thing("github"), "mcp__github"]]),
 		};
@@ -190,6 +191,8 @@ describe("things' rows", () => {
 		});
 		const rows = [
 			row("document", "pi.markdown-documents.document", null),
+			// Its tools are named under it and listed in the namespace of the tools it switches.
+			implementing("document tools", "pi.markdown-documents.tools", "pi.harness.agent-tools"),
 			implementing("anthropic", "pi.providers.anthropic", "pi.providers.model-provider"),
 			implementing("device", "pi.environments.this-device", "pi.environments.machine"),
 			row("agent", "pi.sessions.agent", null),
@@ -199,6 +202,7 @@ describe("things' rows", () => {
 			marked(rows, id("s1"), { ...facts, toolsIn: (r) => toolsIn(r, namespaces) }).map((r) => [r.thing, r.toolsIn]),
 			[
 				["document", "pi__markdown_documents__document"],
+				["document tools", "pi__markdown_documents__document"],
 				["anthropic", "pi__providers__model_provider"],
 				["device", undefined],
 				["agent", undefined],
@@ -219,7 +223,12 @@ describe("what the agents' conversation can call", () => {
 		namespace: { name: "mcp__github", description: "" },
 		thing: "t-github",
 	} as never;
-	it("is each namespace with a callable tool, a thing's own by thing; a namespace whose tools nobody may call is none", () => {
+	/** A tool switches kind's own tool, listed in the namespace of the tools it switches. */
+	const switching = {
+		name: "pi__markdown_documents__tools__switch",
+		namespace: { name: "pi__markdown_documents__document", description: "" },
+	} as never;
+	it("is each namespace with a callable tool, by the kind its tools are named under, a thing's own by thing; a namespace whose tools nobody may call is none", () => {
 		const agent = {
 			extensions: [
 				{
@@ -232,13 +241,21 @@ describe("what the agents' conversation can call", () => {
 					namespace: { name: "pi__environments__machine", description: "" },
 					tools: [tool("hidden")],
 				},
+				{ name: "document tools", tools: [switching] },
 				{ name: "plain", tools: [tool("bash")] },
 				{ name: "mcp", tools: [github] },
 			],
-			callable: [tool("pi__markdown_documents__document__write"), tool("bash"), github],
+			callable: [tool("pi__markdown_documents__document__write"), switching, tool("bash"), github],
 		} as unknown as Agent;
-		const { names, things } = toolNamespaces(agent);
-		assert.deepEqual([...names], ["pi__markdown_documents__document", "mcp__github"]);
+		const { kinds, things } = toolNamespaces(agent);
+		assert.deepEqual(
+			[...kinds],
+			[
+				["pi__markdown_documents__document", "pi__markdown_documents__document"],
+				["pi__markdown_documents__tools", "pi__markdown_documents__document"],
+				["mcp__github", "mcp__github"],
+			],
+		);
 		assert.deepEqual([...things], [["t-github", "mcp__github"]]);
 	});
 
@@ -250,10 +267,25 @@ describe("what the agents' conversation can call", () => {
 		];
 		/** An agent offered `offered` and whose scripts can call `scripted`. */
 		const agent = (offered: readonly string[]) =>
-			({ tools: offered.map(tool), callable: scripted.map(tool) }) as unknown as Agent;
+			({
+				tools: offered.map(tool),
+				// The document tools' own make is listed beside the documents': `api()` shows it there, the section doesn't.
+				callable: [
+					...scripted.map(tool),
+					{
+						name: "pi__markdown_documents__tools__make",
+						namespace: { name: "pi__markdown_documents__document" },
+					},
+				],
+			}) as unknown as Agent;
 		const here = (kind: string, makes: readonly string[] | undefined) =>
 			({ state: { value: { kind } }, makes: makes === undefined ? undefined : { value: makes } }) as never;
-		const makes = ["pi.tools.coding", "pi.markdown-documents.document", "pi.prompt.agents-files"];
+		const makes = [
+			"pi.tools.coding",
+			"pi.markdown-documents.document",
+			"pi.markdown-documents.tools",
+			"pi.prompt.agents-files",
+		];
 		assert.deepEqual(
 			[
 				makeableHere(here("live", makes), agent([CODEMODE_TOOL_NAME])),
@@ -855,7 +887,7 @@ describe("the extension in a session", () => {
 	it("keeps a namespace whose tools are filtered down to make, and promises no tool on the row's id", async () => {
 		const root = await (await h.harness(context)).durable.root(context);
 		const documentTools = (await root.agent(context)).callable.filter(({ name }) =>
-			name.startsWith("pi__markdown_documents__document__"),
+			name.startsWith("pi__markdown_documents__"),
 		);
 		await script('return await tools.pi__markdown_documents__document__make({ name: "Only make" });');
 		await root.configure(

@@ -32,5 +32,14 @@ export const catalog = {
 		tooLong: "Diese Kommentare sind zu lang, um sie auf einmal zu senden: Sende weniger.",
 		cannotAdd:
 			"Dieser Kommentar kann jetzt nicht hinzugefügt werden: Die zu sendenden Kommentare haben sich geändert. Sende oder verwirf sie zuerst.",
+		toolsTitle: "Dokumentwerkzeuge",
+		toolsNote: "Agenten schreiben Dokumente mit dir: Pläne, Berichte, Notizen.",
+		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Dokumentwerkzeuge.",
+		toolRead: "Dokumente lesen",
+		toolWrite: "Dokumente neu schreiben",
+		toolWriteLine: "Ersetzt den ganzen Text auf einmal.",
+		toolEdit: "Dokumente bearbeiten",
+		toolEditLine: "Ändert Teile des Textes.",
+		toolMake: "Dokumente erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

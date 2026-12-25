@@ -32,7 +32,8 @@ send, answer and list:
 - `spawn({ name, task, context?, model?, location?, tools?, wait? | once?, schema? })`: starts a subagent working on
   `task` at once. `context: "fresh"` (default) starts with the task alone, `"fork"` from your conversation as it was
   before this turn. `model` and `location` (`{ folder, machine? }`) left out: yours (the model as it is now). `tools`:
-  an allowlist of direct tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none at all,
+  an allowlist of direct tools, `codemode` and whole code-mode namespaces (each with its tool set's own `make`,
+  `config` and `switch`); left out: all of yours; `[]`: none at all,
   not even code mode: it can only answer, for a subagent that reads text from strangers (`["codemode"]`: send, answer
   and list alone). Any other list comes with code mode and send, answer and list.
   Answers its name and exactly the tools it got.

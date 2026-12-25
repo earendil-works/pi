@@ -11,6 +11,9 @@ comment.
   Made by an Editor of the place, a person (Admin of what they make) or the agents (who get no role of their own on
   it: their role at its place decides). People read it rendered,
   without raw HTML (raw HTML shows as text), so Read gives the Markdown itself.
+- **Document tools** (kind `pi.markdown-documents.tools`) in a place's Settings under Agent tools: one switch per tool
+  the agents get over documents. Pi has one at Global with every tool on; a place overrides it with its own (Override
+  here) or disables it. With **Make documents** off, agents work on the documents that are there and make none.
 - **Comments** (transcript entry `pi.markdown-documents.comments`): a person's comments on a document, placed in the
   transcript of the session the document lives in as that person's message to its main agent.
 - **The document view** (`pi.markdown-documents.document`): the text read or edited, and the comments not sent yet.
@@ -18,7 +21,8 @@ comment.
 
 ## For agents
 
-`pi__markdown_documents__document` (behind code mode; `api("pi__markdown_documents__document")` gives the instructions):
+`pi__markdown_documents__document` (behind code mode; `api("pi__markdown_documents__document")` gives the instructions),
+each tool given while its switch is on in the document tools in effect:
 
 - `make({ workspace?, name, markdown? })`: a document in your session, or in a place (`workspace` from
   `pi__things__workspace__workspaces`), its first text optional (empty when left out). Answers `{ document }`. Needs
@@ -29,6 +33,10 @@ comment.
   wrote. Write.
 - `write({ document, markdown })`: the whole text; only the stretch that differs from the text now changes. Read right
   before it, or what was typed since in that stretch is replaced. Write.
+
+While `manage` is on, the document tools kind's own tools are in the same namespace: `pi__markdown_documents__tools__make({
+workspace?, disabled? })` (agents at Admin), `__config({ thing })` (the switches off) and `__switch({ thing, tool, on })`
+(`read`, `write`, `edit`, `make` or `manage`; Edit).
 
 A person sees a document only once it is shown: `pi__things__workspace__open({ thing: document })` shows it beside the
 conversation; `pi__things__workspace__remove` removes it. Nothing comes back on its own: there is no prompt section, and
@@ -58,6 +66,8 @@ before the send. The text may have changed since: read it before editing. Treat 
   agent of the session the document lives in; **Clear all** drops them. A comment whose text was deleted meanwhile says
   "Its text was deleted." and is sent without a quote.
 - In the transcript your comments show as your message: the document's chip, each quote and what you said.
+- **Document tools** in a place's Settings: "Read documents", "Rewrite documents", "Edit documents", "Make documents".
+  They say what agents have there; people read, make and change documents whatever is off.
 
 ## Rules
 
@@ -66,6 +76,10 @@ before the send. The text may have changed since: read it before editing. Treat 
 | Read | Viewer | follow the text and others' cursors, read it whole, send comments |
 | Write | Participant | Read, and edit the text (typing, `edit`, `write`) |
 
+- What an agent may do with a document is its ticks'; which tools it has is the document tools' in effect at its session:
+  Read for all, Use for agents (Viewer), Edit for people at Editor and agents at Admin. A tool switched off leaves the
+  agents' next request, and a call made before that is refused. Where a place disables them, or nothing comes down from
+  above, agents have none of these tools; the documents stay.
 - A document is at most 2 MiB: an agent's edit or write, or a make's first text, that would leave it larger is refused
   before anything is written ("The document would be larger than 2 MiB."); a person's typing is bounded the same.
 - Sending comments needs Send on the session's agents (Participant there), checked by the server, so Send shows for

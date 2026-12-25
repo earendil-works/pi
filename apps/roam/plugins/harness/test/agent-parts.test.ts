@@ -1458,6 +1458,32 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		assert.deepEqual(installed.hooks, [guard]);
 	});
 
+	it("declares no namespace for a kind none of whose own tools are listed in it: elsewhere, or none at all (a gate)", () => {
+		const parts = agentParts();
+		const kind = ids.kind("test.board");
+		const elsewhere = { ...tool("read"), namespace: { name: "test__shelf", description: "Shelves." } };
+		const declared = (tools: KindToolsEntry["tools"]): KindToolsEntry => ({
+			kind,
+			description: "Boards.",
+			tools,
+			hooks: [guard],
+		});
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(declared(() => [elsewhere])) }));
+		const listed = registry.snapshot().extension(kind)!;
+		assert.deepEqual([listed.namespace, listed.hooks, toolsOf(kind)], [undefined, [guard], ["test__board__read"]]);
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(declared(() => [])) }));
+		const gate = registry.snapshot().extension(kind)!;
+		assert.deepEqual([gate.namespace, gate.hooks], [undefined, [guard]]);
+		parts.apply(holdingOf({}), tablesWith({ tools: kindToolsOf(declared(() => [elsewhere, tool("vote")])) }));
+		assert.equal(registry.snapshot().extension(kind)?.namespace?.description, "Boards.");
+		// A part without the kind's own tools keeps its namespace while it has no tool yet: its tools may still come.
+		parts.apply(
+			holdingOf({ [kind]: [held("b1")] }),
+			tablesWith({ parts: partsOf({ [kind]: () => ({ description: "Boards held." }) }) }),
+		);
+		assert.equal(registry.snapshot().extension(kind)?.namespace?.description, "Boards held.");
+	});
+
 	it("merges a kind's part and its tools in one extension: the part's tools first, its hooks only while held", () => {
 		const parts = agentParts();
 		const partHook = hook(ToolTask, { beforeTool: () => undefined });

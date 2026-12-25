@@ -320,25 +320,33 @@ function workspaces() {
 
 /**
  * The code-mode namespaces in which `agent`'s scripts can call a tool (those `api()` shows tools of for that agent):
- * each callable tool's namespace, and of those of a thing's own (its tools name it: an MCP server's), each by thing.
+ * by the agent form each callable tool is named under, and, of those of a thing's own (its tools name it: an MCP
+ * server's), by thing.
  */
 export function toolNamespaces(agent: Agent): ToolNamespaces {
 	const of = namespacesOf(agent.extensions);
-	const names = new Set<string>();
+	const kinds = new Map<string, string>();
 	const things = new Map<ThingId, string>();
 	for (const tool of agent.callable) {
 		const namespace = of.get(tool.name);
 		if (namespace === undefined) continue;
-		names.add(namespace.name);
+		kinds.set(tool.name.slice(0, tool.name.lastIndexOf("__")), namespace.name);
 		// The harness installs the parts' tools as given: one naming its thing is a code-mode tool (`CodeModeTool`).
 		const thing = (tool as CodeModeTool).thing;
 		if (thing !== undefined) things.set(thing, namespace.name);
 	}
-	return { names, things };
+	return { kinds, things };
 }
 
-/** The namespaces scripts can call tools in, and those of things' own by thing (see `toolNamespaces`). */
-export type ToolNamespaces = { readonly names: ReadonlySet<string>; readonly things: ReadonlyMap<ThingId, string> };
+/**
+ * The namespaces scripts can call tools in (see `toolNamespaces`): by the agent form of the kind or interface the tools
+ * are named under (its own namespace, or the one they are listed in: a tool switches kind's in its switched tools'),
+ * and those of things' own by thing.
+ */
+export type ToolNamespaces = {
+	readonly kinds: ReadonlyMap<string, string>;
+	readonly things: ReadonlyMap<ThingId, string>;
+};
 
 /**
  * The rows of `things` at `at` of the kind or interface `kind` names (`undefined`: any), each with the namespace among
@@ -382,17 +390,15 @@ function movedMeanwhile(at: WorkspaceId): Error {
 }
 
 /**
- * The namespace among `namespaces` of the tools callable for `row`: the thing's own (its tools name it), else its kind's
- * agent form, else the agent form of the interface it implements; `undefined` when none has tools.
+ * The namespace among `namespaces` of the tools callable for `row`: the thing's own (its tools name it), else that of
+ * the tools named under its kind, else under the interface it implements; `undefined` when none has tools.
  */
 export function toolsIn(row: ThingListRow, namespaces: ToolNamespaces): string | undefined {
 	const thing = namespaces.things.get(row.thing);
 	if (thing !== undefined) return thing;
-	const own = agentKind(row.kind);
-	if (namespaces.names.has(own)) return own;
-	if (row.implements === "") return undefined;
-	const shared = agentKind(row.implements);
-	return namespaces.names.has(shared) ? shared : undefined;
+	const own = namespaces.kinds.get(agentKind(row.kind));
+	if (own !== undefined) return own;
+	return row.implements === "" ? undefined : namespaces.kinds.get(agentKind(row.implements));
 }
 
 /** What `marked` reads of a things list's rows besides their order. */
@@ -527,13 +533,17 @@ function kindNamed(form: string, what: string, known: (name: KindName) => boolea
 /**
  * The make tools the model may use in the session: of the kinds `here`'s `makes` offers, each whose make tool
  * (`<agent form>__make`) the request offers the model directly, or that its scripts can call while the model is
- * offered code mode; sorted. None while there are no session objects (no holding applied) or the session's
+ * offered code mode; sorted. A make listed in another kind's namespace isn't told (a set's, beside the tools it
+ * switches: `api()` shows it there), so a set costs an Admin's requests nothing. None while there are no session objects (no holding applied) or the session's
  * `Workspace` isn't live.
  */
 export function makeableHere(here: Reference<typeof Workspace> | undefined, agent: Agent): string[] {
 	if (here === undefined || here.state.value.kind !== "live" || here.makes === undefined) return [];
 	const offered = new Set(agent.tools.map(({ name }) => name));
-	const scripts = offered.has(CODEMODE_TOOL_NAME) ? new Set(agent.callable.map(({ name }) => name)) : undefined;
+	const told = agent.callable.filter(
+		({ name, namespace }) => namespace === undefined || name.startsWith(`${namespace.name}__`),
+	);
+	const scripts = offered.has(CODEMODE_TOOL_NAME) ? new Set(told.map(({ name }) => name)) : undefined;
 	return here.makes.value
 		.map((kind) => agentTool(kind, "make"))
 		.filter((tool) => offered.has(tool) || scripts?.has(tool) === true)

@@ -1,6 +1,7 @@
 // A conversation's tools allowlist in Durable (target §9, "Subagents"): the tools the main agent gives a subagent.
 // It is made from the tools installed now, so a namespace's tools installed later reach it at the next follow.
-// Namespaces are granted whole, their tools behind code mode: a member's own name grants nothing, and a direct tool comes
+// Namespaces are granted whole, their tools behind code mode (a tool set's own make, config and switch, listed there,
+// with the tools it switches): a member's own name grants nothing, and a direct tool comes
 // only by its own name. Code mode comes when named, when a namespace it serves is named, or with the subagent tools
 // below. `null` (no allowlist) grants every tool the main agent has but those kept to the main conversation.
 // The subagent tools a subagent uses (send, answer, list) are never counted: one given any tool keeps them, with code

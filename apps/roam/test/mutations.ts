@@ -1094,8 +1094,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: every tool behind code mode is in the agent's inventory: a tool left out fails",
 		file: "plugins/markdown-documents/worker.ts",
-		find: "tools: ({ here }) => [make(here), write(), edit(), read()],",
-		replace: "tools: ({ here }) => [make(here), write(), edit()],",
+		find: "[read(), write(), edit(), make(here)]",
+		replace: "[write(), edit(), make(here)]",
 		tests: ["test/agent-tool-names.test.ts"],
 	},
 	{

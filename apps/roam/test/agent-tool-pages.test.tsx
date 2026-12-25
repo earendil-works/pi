@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import { type AnyKind, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
+import { DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { ReviewToolsKind } from "@earendil-works/pi-roam/v1/vcs";
@@ -95,6 +96,13 @@ describe("agent tools in Settings and Override here", () => {
 				["Tool selection", ["manage"]],
 			],
 			"Deleted places and things can't be restored.",
+		));
+	it("tells rewriting a document from editing it", () =>
+		checkPage(
+			DocumentToolsKind,
+			["markdown-documents", "mentions"],
+			[["", ["read", "write", "edit", "make", "manage"]]],
+			"Replaces the whole text at once.",
 		));
 	it("keeps the scope of review comments next to the review switches", () =>
 		checkPage(

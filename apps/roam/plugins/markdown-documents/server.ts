@@ -1,11 +1,13 @@
 // The Markdown documents plugin on the server: the kind over its live text (`DocumentText`, kept by the base: one per
 // document, persisted as it changes, retired with the document) and the send (`sends.ts`). The things layer makes,
 // links, admits and deletes documents. A make's first text is the text's before the commit that makes the document
-// (`making`).
+// (`making`). The document tools' switches are the harness's (`serveToolSwitches`).
 
 import { callerKeyOf, defineFacet, invalid } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
-import { DOCUMENT_BYTES_MAX, DocumentKind, DocumentText } from "./contract.ts";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { DOCUMENT_BYTES_MAX, DOCUMENT_SWITCHES, DocumentKind, DocumentText, DocumentToolsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { markdownDocumentsPlugin } from "./plugin.ts";
 import { sent } from "./sends.ts";
@@ -19,7 +21,15 @@ const Text = markdownDocumentsPlugin.textServer(DocumentKind, DocumentText, {
 	check: checkSize,
 });
 
+/** The document tools' switches, a value per thing (`switchesValue`). */
+const DocumentSwitches = markdownDocumentsPlugin.thingValue(
+	DocumentToolsKind,
+	"switches",
+	switchesValue(DOCUMENT_SWITCHES),
+);
+
 export default defineFacet((host) => {
+	serveToolSwitches(host, DocumentToolsKind, DOCUMENT_SWITCHES, DocumentSwitches);
 	thingServer(host, DocumentKind, {
 		texts: [Text],
 		implement: ({ thing, workspace, caller, self }) => {
