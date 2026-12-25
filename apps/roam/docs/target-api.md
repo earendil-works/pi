@@ -5972,8 +5972,9 @@ const list = await ctx.get(SelectionList,
   select its kind. A role row reaches the views of those it names (a person, a group's members): at a place, the rows at
   and below it, evaluated again; on a thing, its one row (in no owner's: their Admin passes it).
 - **What a view of things costs its viewer:** a row what a session's costs, the viewer's role at its place (memoized for
-  places holding others), and one index read of the thing's own role rows; an owner's reads none. A role changed high in
-  the tree evaluates what is below it in each view of those it names, as one of sessions does.
+  places holding others), and one index read of the thing's own role rows; an owner's reads none. A role changed at a
+  place evaluates what is under it in each view of those it names, of things as of sessions; one at the Selection's own
+  workspace or above builds the view again.
 
 Pickers use actor projections, not raw rows:
 - **Model picker:** the model lists are split per model provider, and the worker gets one model's full definition only

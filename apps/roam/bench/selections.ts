@@ -2,10 +2,10 @@
 // everything below one place, at 200 places holding 5,000 sessions and 5,000 things (400 of each in a quick run).
 // Measured for a Selection of the sessions and one of the things alike, so the two compare row by row: one person's
 // opened (its candidates evaluated and sorted), the heap one open Selection holds, and the World's time inside a commit
-// with the 50 open: the group's role changed high in the tree (all 50 built again), one person's changed there (theirs
-// alone), a role on one session or thing (its row in one view), one row's activity (its row in all 50); then the things
-// grouped by place, one person's role at a folder changed (its things' order lost: one pass over theirs); and an owner's
-// Selection of the things opened.
+// with the 50 open: the group's role changed at the place the Selections are of (all 50 built again), at a tenth of the
+// tree below it (those rows in all 50), one person's changed there (in theirs alone), a role on one session or thing (its
+// row in one view), one row's activity (its row in all 50); then the things grouped by place, one person's role at a
+// folder changed (its rows' order lost: one pass over theirs); and an owner's Selection of the things opened.
 // Run from apps/roam with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/selections.ts
 
@@ -156,9 +156,11 @@ for (const { what, kind, rows, touched, given } of [
 	const before = await heap();
 	const open: View[] = people.map((person) => engine.views.open(`${what}/${person}`, spec(person, kind)));
 	results.memory(`one person's ${what}: the heap one open Selection holds`, [((await heap()) - before) / PEOPLE]);
-	// None, then the role again: each a change every one of the 50 loses or gains a department by.
-	const high50 = await appliedIn((round) => setRole(high, everyone, round % 2 === 0 ? "none" : "participant"));
-	results.time(`50 people's ${what}: the group's role changed high in the tree`, high50);
+	// None, then the role again: each a change every one of the 50 loses or gains the company, or a department, by.
+	const changing = (at: WorkspaceId) => (round: number) =>
+		setRole(at, everyone, round % 2 === 0 ? "none" : "participant");
+	results.time(`50 people's ${what}: the group's role changed above them all`, await appliedIn(changing(company)));
+	results.time(`50 people's ${what}: the group's role changed high in the tree`, await appliedIn(changing(high)));
 	const person: Party = { kind: "person", person: first };
 	const high1 = await appliedIn((round) => setRole(high, person, round % 2 === 0 ? "none" : "participant"));
 	results.time(`50 people's ${what}: one person's role changed high in the tree`, high1);

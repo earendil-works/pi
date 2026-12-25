@@ -150,6 +150,15 @@ function specs(): Map<string, ViewSpec> {
 			depth: "here",
 			sort: [{ by: "name", dir: "asc" }],
 		});
+		// Rows time takes out, beside those a lost role does.
+		all.set(`recent-${person}`, {
+			viewer: { kind: "person", person },
+			rows: { kind: "kinds", kinds: [Board.name] },
+			under: ids.workspace("pi"),
+			depth: "everything",
+			where: { op: "within", field: "touchedAt", ms: RECENT_MS },
+			sort: [{ by: "touchedAt", dir: "desc" }],
+		});
 	}
 	all.set("team-boards", {
 		viewer: { kind: "group", group: ids.group("team") },
@@ -279,12 +288,13 @@ describe("the views against a fresh build and the reference", () => {
 					? ({ kind: "group", group: ids.group("team") } as const)
 					: ({ kind: "person", person: pick(PERSONS) } as const);
 			const commits: (() => Promise<unknown>)[] = [
-				// A session made, with its maker put in (private: only them, else people from above too).
+				// A session made in a live place, with its maker put in (private: only them, else people from above too).
 				() => {
+					const container = pick(containers.filter((id) => caches.workspaces.get({ workspace: id })));
+					if (container === undefined) return Promise.resolve();
 					const session = ids.session(`s${sessions.length}`);
 					sessions.push(session);
 					const maker = pick(PERSONS);
-					const container = pick(containers);
 					parents.set(session, container);
 					// A name apart from its id: a place key tells one from the other.
 					const name = `n${Math.floor(random() * 100)}`;
@@ -1570,6 +1580,81 @@ describe("views, counted", () => {
 		};
 		for (let i = 0; i < 8; i++) round();
 		assert.ok(await collected(worlds), "a closed World is still held by the caches' feeds");
+	});
+});
+
+describe("a view ordered by places, where a commit reaches a few of its many rows", () => {
+	/** Forty sessions in p0 and two in p1, named apart from their ids: Ada has a role of her own in each. */
+	async function many(t: TestContext) {
+		const p = await setUp(t);
+		await p.write((tx) => {
+			// Coding's team is out of it: Ada is present in the sessions alone.
+			tx.delete(p.tables.roles, {
+				at: ids.workspace("coding"),
+				partyKey: partyKey({ kind: "group", group: ids.group("team") }),
+			});
+			for (let i = 0; i < 42; i++) {
+				const id = ids.workspace(`s${i}`);
+				sessionsIn(p.put, tx, ids.workspace(i < 40 ? "p0" : "p1"), [id]);
+				tx.update(p.tables.workspaces, { workspace: id }, { name: `n${i}`, sort: `n${i}` });
+			}
+			// Before every id by name, after by none: a row looked for by the wrong one of the two is not found.
+			tx.update(p.tables.workspaces, { workspace: ids.workspace("p1") }, { name: "a", sort: "a" });
+		});
+		const open = (person: string) =>
+			p.world.views.open(person, {
+				viewer: { kind: "person", person: ids.person(person) },
+				rows: { kind: "kinds", kinds: [Session.name] },
+				under: ids.workspace("pi"),
+				depth: "everything",
+				group: "where",
+				sort: [{ by: "name", dir: "asc" }],
+			});
+		/** Whether `view`'s rows are those of one a fresh World opens. */
+		const asAnew = (view: View, what: string) => {
+			const other = p.fresh();
+			const oracle = other.views.open("oracle", view.spec);
+			assert.deepEqual(
+				view.rows.map((ref) => view.project(ref)),
+				oracle.rows.map((ref) => oracle.project(ref)),
+				what,
+			);
+			other.close();
+		};
+		return { ...p, open, asAnew };
+	}
+	const ADA = { kind: "person", person: ids.person("ada") } as const;
+
+	it("places the rows below a place holding them anew once the viewer is present there, and once they aren't", async (t) => {
+		const { write, put, tables, open, asAnew } = await many(t);
+		const view = open("ada");
+		assert.equal(view.rows.length, 42);
+		await write((tx) => put.role(tx, ids.workspace("p1"), ADA, "viewer"));
+		asAnew(view, "p1 by its name");
+		await write((tx) => tx.delete(tables.roles, { at: ids.workspace("p1"), partyKey: partyKey(ADA) }));
+		asAnew(view, "p1 by its id again");
+	});
+
+	it("takes out the sessions of a place cut before what is below it is cleared, a person's and an owner's", async (t) => {
+		const { write, tables, open, asAnew } = await many(t);
+		const views = [open("ada"), open("owner")];
+		await write((tx) => tx.delete(tables.workspaces, { workspace: ids.workspace("p1") }));
+		for (const view of views) {
+			assert.equal(view.rows.length, 40, "the two below the cut line are gone");
+			asAnew(view, "after the cut");
+		}
+	});
+
+	it("takes out the sessions of a place archived with them in one commit, and puts them back", async (t) => {
+		const { archive, open, asAnew } = await many(t);
+		const views = [open("ada"), open("owner")];
+		await archive(ids.workspace("coding"), ids.workspace("p1"), true);
+		for (const view of views) {
+			assert.equal(view.rows.length, 40, "the two archived with their place are gone");
+			asAnew(view, "after the archive");
+		}
+		await archive(ids.workspace("coding"), ids.workspace("p1"), false);
+		for (const view of views) asAnew(view, "after the restore");
 	});
 });
 

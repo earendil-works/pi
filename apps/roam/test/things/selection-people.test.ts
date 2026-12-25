@@ -44,6 +44,7 @@ import {
 	Page,
 	PagesHere,
 	Policed,
+	Starred,
 	ThingsBelow,
 	Tool,
 } from "../plugins/shelf/contract.ts";
@@ -584,13 +585,20 @@ describe("a person's Selection of things: the kinds and device policy", () => {
 
 describe("the names a person's Selection of things carries", () => {
 	it("names no place they aren't present in: its id in the place key, and in `parent`", async () => {
-		const page = await thing(project, "page");
-		await give(kim, "viewer", project, page);
+		// In a place holding others, and in one holding none.
+		await give(kim, "viewer", project, await thing(project, "in project"));
+		await give(kim, "viewer", desk, await thing(desk, "on desk"));
 		const open = await opened(ByPlace, team);
-		const [row] = open.rows();
-		// Present nowhere: Team and Project by their ids (Pi, the root, is in no key).
-		assert.equal(row?.g, [team, project].join("\u0001"), "each place by its id");
-		assert.equal(row?.parent, project);
+		// Present nowhere: every place by its id (Pi, the root, is in no key).
+		assert.deepEqual(
+			new Map(open.rows().map(({ name, g }) => [name, g])),
+			new Map([
+				["in project", [team, project].join("\u0001")],
+				["on desk", [team, desk].join("\u0001")],
+			]),
+			"each place by its id",
+		);
+		assert.deepEqual(new Set(open.rows().map(({ parent }) => parent)), new Set([project, desk]));
 		assert.deepEqual(namesIn(open.rows()), [], "no place's name leaves");
 	});
 
@@ -618,6 +626,11 @@ describe("the names a person's Selection of things carries", () => {
 			assert.equal(open.rows().filter(({ row }) => row === page).length, 1, "one row, never two");
 		}
 		assert.deepEqual(namesIn(open.rows()), []);
+		// At the place above them all, inside the Selection's own.
+		await give(kim, "viewer", project);
+		assert.deepEqual(open.rows(), anew(open));
+		await take(kim, project);
+		assert.deepEqual(open.rows(), anew(open));
 		await give(kim, "viewer", team);
 		assert.deepEqual(open.rows(), anew(open));
 		await take(kim, team);
@@ -711,6 +724,43 @@ describe("what a person's Selection of things costs", () => {
 			[mine, hers].map((open, i) => evaluated(open) - before[i]!),
 			[4, 0],
 		);
+	});
+
+	it("a role at a place holding others checks what is under it alone, however large the list, by place too", async () => {
+		for (let i = 0; i < 40; i++) await thing(desk, `d${i}`);
+		await thing(project, "in project");
+		await thing(session, "in session");
+		await give(kim, "viewer", team);
+		const lists = [await opened(ThingsBelow, team), await opened(ByPlace, team)];
+		const before = lists.map(evaluated);
+		await give(kim, "none", project);
+		// Project, its session, and the thing in each.
+		const checked = lists.map((open, i) => evaluated(open) - before[i]!);
+		assert.ok(
+			checked.every((n) => n <= 5),
+			`what is under the place alone: ${checked.join()}`,
+		);
+		for (const open of lists) assert.deepEqual(open.rows(), anew(open));
+	});
+
+	it("a mark on a thing checks its row in its person's lists that can hold it", async () => {
+		const page = await thing(project, "page");
+		await give(kim, "viewer", team);
+		const lee = await person("Lee");
+		await give(lee, "viewer", team);
+		const lists = [
+			await opened(PagesHere, project),
+			await opened(ThingsBelow, team),
+			await opened(ThingsBelow, desk),
+			await opened(PlacesBelow, team),
+			await opened(ThingsBelow, team, lee),
+		];
+		const before = lists.map(evaluated);
+		const starred = { person: kim.person, workspace: project, row: page, mark: Starred.name, value: true };
+		await store.setMark(starred, context);
+		const checked = lists.map((open, i) => evaluated(open) - before[i]!);
+		assert.deepEqual(checked, [1, 1, 0, 0, 0], "its row in the person's lists that can hold it");
+		assert.deepEqual(lists[0]!.rows()[0]?.marks, { [Starred.name]: true });
 	});
 
 	it("reads no thing's role rows for an owner, the server, or a Selection of workspaces", async (t) => {

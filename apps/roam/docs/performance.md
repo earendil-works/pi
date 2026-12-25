@@ -28,19 +28,20 @@ the page reads out of libghostty-vt per frame before it draws a terminal) and `t
 
 **People's Selections** (`bench/selections.ts`, from source, 24-core Linux server, pinned to four cores, 2026-12-25; 50
 people of one group, each holding a Selection of everything below one place; 200 places, 5,000 sessions, 5,000 things;
-medians of 20, two runs). Before is the code that gave things to owners alone:
+medians of 20, over three runs). Before is the code that gave things to owners alone and built a view again whole for a
+role at any place holding others:
 
 | | Sessions, before | Sessions | Things |
 | --- | --- | --- | --- |
-| one person's opened | 3.6 ms | 3.3 ms | 4.0 to 4.6 ms (an owner's 3.7 to 4.0 before, 3.3 to 3.8 now) |
-| the group's role changed high in the tree: all 50 built again in the commit | 151 ms | 139 to 146 ms | 173 to 191 ms |
-| one person's role changed there: theirs alone | 2.9 ms | 2.7 to 2.8 ms | 3.4 to 4.6 ms |
-| a role on one of them: its row in one list | 0.08 ms | 0.08 ms | 0.02 to 0.03 ms |
-| one's activity: its row in all 50 | 0.21 ms | 0.20 to 0.21 ms | 0.27 ms |
-| by place, one person's role at a folder: one pass | | | 3.8 to 4.4 ms |
+| one person's opened | 3.6 ms | 3.3 to 3.4 ms | 4.4 to 5.4 ms (an owner's: 3.7 to 4.0 before, 3.4 to 4.3) |
+| the group's role changed above them all: every list built again | 151 ms | 136 ms | 177 ms |
+| the group's role changed at a place with a tenth of them: those rows in every list | 151 ms | 29 to 30 ms | 40 to 43 ms |
+| one person's role changed there: those rows in theirs | 2.9 ms | 0.6 ms | 0.9 to 1.0 ms |
+| a role on one of them: its row in one list | 0.08 ms | 0.07 ms | 0.03 ms |
+| one's activity: its row in every list | 0.21 ms | 0.18 to 0.22 ms | 0.29 to 0.31 ms |
+| things by place, one person's role at a folder | | | 0.3 to 0.4 ms |
 
-The one that grows is a group's role high in the tree: people times rows below it, in one commit, for sessions as for
-things.
+What grows is a group's role: its people times the rows under the place, in one commit, for sessions as for things.
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where

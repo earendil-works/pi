@@ -10,8 +10,8 @@
 //   built again); a cut forgets the names at and below it, and a leaf put back brings the things living there back;
 // - a thing's place or the thing: its row, in the views covering the workspace it lives in (and lived in, moved);
 // - a role row (or an elevation) at W, given, changed or taken: in the views of the viewers it concerns (by party key: a
-//   person's, a group's members'), the rows at and under W checked again, lines and things; a view at or below W, or W a
-//   container, is marked stale and built again at the end of the commit's `apply`; and W's own row in every children list
+//   person's, a group's members'), the rows at and under W checked again, lines and things, and no other; a view at or
+//   below W is marked stale and built again at the end of the commit's `apply`; and W's own row in every children list
 //   right above it, for every viewer: its own access counts the rows at W;
 // - a role row on a thing: that thing's row in the views of the viewers it concerns covering its place (never an owner's:
 //   their Admin passes it), and the child on the way to it in their children lists above; it makes nobody present at a
@@ -25,8 +25,9 @@
 // What a view of things costs its viewer: evaluating one reads the viewer's role at its place, as evaluating a session's
 // line does (memoized at places holding others), and the thing's own role rows, one index read (none for an owner). A
 // role changed at a place evaluates the lines and things of a view's scope under it, one changed on a thing that thing
-// alone. A view ordering by places goes over its rows once where the viewer's presence at a leaf holding things changed,
-// or that leaf went: the name they stood by can't be read any more (`View.loseOrder`).
+// alone. A view ordering by places goes over its rows once (comparing, not evaluating them) where the viewer's presence
+// at a place of some of them changed, or a leaf of theirs went: the name they stood by can't be read any more
+// (`View.loseOrder`).
 //
 // The World hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's
 // rows, settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds
@@ -946,16 +947,16 @@ export class Views implements WorldReads {
 			// A role row (`partyKey` given) decides its party's presence: an owner's too (an owner is present by their
 			// rows, the Pi row the owner flag writes among them). A line made, cut or put back (`undefined`) also decides
 			// which lines below exist for every viewer.
-			// Whether it is present at and below `line` may have changed: its place keys there read anew (the views
-			// ordering by them are built again, `#overlap`).
+			// Whether it is present at and below `line` may have changed: its place keys there read anew (the rows ordered
+			// by them placed again, `#overlap`).
 			this.#forgetFor(state, line.pathText);
 			for (const view of this.#byViewer.get(state.key) ?? []) this.#overlap(view, line, touch, rebuild);
 		}
 	}
 
 	/**
-	 * What of `view` a change of presence at `line` reaches: a view at or below it, or one over it when `line` holds
-	 * workspaces, is built again after the commit; else (a leaf in its scope) the line and what it holds checked now.
+	 * What of `view` a change of presence at `line` reaches: a view at or below it is built again after the commit; one
+	 * over it checks the line and, for a deep one, what is under it (`View.candidatesAt`), and no other row.
 	 */
 	#overlap(
 		view: View,
@@ -977,15 +978,18 @@ export class Views implements WorldReads {
 			else if (view.paths !== undefined) touch(view, { table: "line", workspace: childOnPath(line, scope) });
 			return;
 		}
-		if (this.c.workspaces.index("children").get(line.workspace).size > 0) {
+		const byPlaces = this.#placeReaders.has(view);
+		const holds = this.c.workspaces.index("children").get(line.workspace).size > 0;
+		// A container cut: the lines below it stay cached under names nobody reads any more.
+		if (byPlaces && holds && this.c.workspaces.get({ workspace: line.workspace }) === undefined) {
 			rebuild(view);
 			return;
 		}
 		for (const candidate of view.candidatesAt(line)) {
 			touch(view, candidate);
-			// The leaf's name is in its things' place key only while the viewer is present there: before, unknown now. An
-			// owner and the server are present before and after.
-			if (candidate.table === "thing" && !view.state.owner && this.#placeReaders.has(view)) view.loseOrder();
+			// The line's name is in the place key of what is below it only while the viewer is present there: before,
+			// unknown now. An owner and the server are present before and after.
+			if (byPlaces && !view.state.owner && (holds || candidate.table === "thing")) view.loseOrder();
 		}
 	}
 

@@ -24,7 +24,7 @@
 // for each of the k touched rows of a view of n. One pass: every held row tested once against the touched keys (a Map
 // read, about a comparison's cost), the touched ones dropped and evaluated again, and the kept ones merged back (one
 // comparison a held row): about n. So a settle takes the pass when k * log2(n) > n (a mass removal: an archive, a group
-// taken out), else one by one. It takes the pass too where a touched thing's order before can't be told (`loseOrder`): a
+// taken out), else one by one. It takes the pass too where a touched row's order before can't be told (`loseOrder`): a
 // place's name is in a viewer's order only while they are present there, and only who is present now is known.
 //
 // A comparison allocates nothing: the row being placed or found has its order computed once (`Decorated`); the row it
@@ -494,9 +494,10 @@ export class View {
 	}
 
 	/**
-	 * Says that the order its touched things had can't be told any more: they live in a workspace that is gone, or where
-	 * its viewer may have been present before the commit and not after, or the other way round, and the place key it orders
-	 * by names a workspace only to those present. The next settle finds no row by its order: it takes the pass (`#pass`).
+	 * Says that the order its touched rows had can't be told any more: they are in a workspace that is gone, or in or below
+	 * one its viewer may have been present in before the commit and not after, or the other way round, and the place key it
+	 * orders by names a workspace only to those present. The next settle finds no row by its order: it takes the pass
+	 * (`#pass`).
 	 */
 	loseOrder(): void {
 		this.#orderLost = true;

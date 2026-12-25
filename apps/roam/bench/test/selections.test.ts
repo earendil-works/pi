@@ -17,6 +17,7 @@ describe("the Selections bench", () => {
 		const people = (what: string) => [
 			[`one person's ${what}: opened`, "ms", TIME, undefined, true, 10],
 			[`one person's ${what}: the heap one open Selection holds`, "MiB", MEMORY, undefined, false, 1],
+			[`50 people's ${what}: the group's role changed above them all`, "ms", TIME, undefined, false, 10],
 			[`50 people's ${what}: the group's role changed high in the tree`, "ms", TIME, undefined, false, 10],
 			[`50 people's ${what}: one person's role changed high in the tree`, "ms", TIME, undefined, false, 10],
 			[`50 people's ${what}: a role on one of them`, "ms", TIME, undefined, false, 10],

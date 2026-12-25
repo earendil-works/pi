@@ -3706,7 +3706,8 @@ builds it.
      - **Found on the way:** an owner's Selection grouped or sorted by place kept the things of a session archived or
        removed: a row is looked for by the order it had, and a place's name is in that order only while the viewer is
        present there, which nobody is once it is gone. The same would have hit every person given or losing a role at a
-       place holding no others. Such a view now goes over its rows once (`View.loseOrder`), as a mass change does.
+       place. Such a view now goes over its rows once (`View.loseOrder`), as a mass change does.
      - **Cost:** a row what a session's costs, and one index read of the thing's own role rows (`docs/performance.md`,
        "People's Selections"). A role row on a thing, the maker's among them, used to build every view of its party around
-       the thing's place again; it now evaluates that thing's row in them.
+       the thing's place again; it now evaluates that thing's row in them. One at a place holding others built a view
+       over it again whole; it now evaluates what is under the place, for sessions too.
