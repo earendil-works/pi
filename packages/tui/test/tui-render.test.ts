@@ -2,7 +2,7 @@ import assert from "node:assert";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { describe, it, type TestContext } from "node:test";
 import type { Terminal as XtermTerminalType } from "@xterm/headless";
 import { Image } from "../src/components/image.ts";
 import { Input } from "../src/components/input.ts";
@@ -143,63 +143,88 @@ describe("TUI render scheduling", () => {
 		tui.stop();
 	});
 
-	it("spaces out content frames by twice their median cost", async () => {
-		const { tui, component, lastFrameStart } = startSlowTui();
+	it("spaces out content frames by twice their median cost", async (t) => {
+		const { tui, component, clock } = startSlowTui(t);
 
 		component.lines = ["next"];
 		tui.requestRender();
-		const frameAt = await waitForRenderOf(component);
 
 		// Five 40 ms frames make the interval 80 ms, measured from the start of the last frame.
-		assert.ok(frameAt - lastFrameStart >= 75, `content frame after ${frameAt - lastFrameStart} ms`);
+		assert.strictEqual(await nextFrameDelay(component, clock), 80);
 		tui.stop();
 	});
 
-	it("does not space out frames after a single slow frame", async () => {
+	it("does not space out frames after a single slow frame", async (t) => {
 		// The median of the last five costs is 2 ms; their average would make the interval about 70 ms.
-		const { tui, component, lastFrameStart } = startSlowTui([160, 2, 2, 2, 2]);
+		const { tui, component, clock } = startSlowTui(t, [160, 2, 2, 2, 2]);
 
 		component.lines = ["next"];
 		tui.requestRender();
-		const frameAt = await waitForRenderOf(component);
 
-		assert.ok(frameAt - lastFrameStart < 50, `content frame after ${frameAt - lastFrameStart} ms`);
+		assert.strictEqual(await nextFrameDelay(component, clock), 16);
 		tui.stop();
 	});
 
-	it("renders a view change at the minimum interval after expensive frames", async () => {
-		const { tui, component, lastFrameStart } = startSlowTui();
+	it("renders a view change at the minimum interval after expensive frames", async (t) => {
+		const { tui, component, clock } = startSlowTui(t);
 
 		tui.requestViewChange();
-		const frameAt = await waitForRenderOf(component);
 
-		assert.ok(frameAt - lastFrameStart < 75, `view frame after ${frameAt - lastFrameStart} ms`);
+		// The last frame took 40 ms, longer than the minimum interval: the view change renders right after it.
+		assert.strictEqual(await nextFrameDelay(component, clock), 40);
 		tui.stop();
 	});
 
-	it("lets a view change preempt a content frame waiting for its longer interval", async () => {
-		const { tui, component, lastFrameStart } = startSlowTui();
+	it("lets a view change preempt a content frame waiting for its longer interval", async (t) => {
+		const { tui, component, clock } = startSlowTui(t);
 
 		component.lines = ["next"];
 		tui.requestRender();
 		await new Promise<void>((resolve) => process.nextTick(resolve));
 		tui.requestViewChange();
-		const frameAt = await waitForRenderOf(component);
 
-		assert.ok(frameAt - lastFrameStart < 75, `frame after ${frameAt - lastFrameStart} ms`);
+		assert.strictEqual(await nextFrameDelay(component, clock), 40);
 		tui.stop();
 	});
 });
 
-/** A component whose render takes `costMs` of wall time and records when each render started. */
+/** `performance.now()` and `setTimeout` on a time that only `advance` moves, so a busy machine can't delay a frame. */
+class FakeClock {
+	private readonly timers: TestContext["mock"]["timers"];
+	private now = 1000;
+
+	constructor(t: TestContext) {
+		this.timers = t.mock.timers;
+		this.timers.enable({ apis: ["setTimeout"] });
+		t.mock.method(performance, "now", () => this.now);
+	}
+
+	/** Pass `ms` of time without running timers, as code that blocks the thread does. */
+	block(ms: number): void {
+		this.now += ms;
+	}
+
+	/** Pass `ms` of time, then run the timers due. */
+	advance(ms: number): void {
+		this.now += ms;
+		this.timers.tick(ms);
+	}
+}
+
+/** A component whose render takes `costMs` on `clock` and records when each render started. */
 class SlowComponent extends TestComponent {
 	costMs = 40;
 	renderStarts: number[] = [];
+	private readonly clock: FakeClock;
+
+	constructor(clock: FakeClock) {
+		super();
+		this.clock = clock;
+	}
 
 	override render(width: number): string[] {
 		this.renderStarts.push(performance.now());
-		const end = performance.now() + this.costMs;
-		while (performance.now() < end) {}
+		this.clock.block(this.costMs);
 		return super.render(width);
 	}
 }
@@ -211,13 +236,13 @@ class ViewChangeTui extends TuiMainScreen {
 }
 
 /** Start a TUI whose last frames took `costs` ms each, by default five frames of 40 ms. */
-function startSlowTui(costs = [40, 40, 40, 40, 40]): {
-	tui: ViewChangeTui;
-	component: SlowComponent;
-	lastFrameStart: number;
-} {
+function startSlowTui(
+	t: TestContext,
+	costs = [40, 40, 40, 40, 40],
+): { tui: ViewChangeTui; component: SlowComponent; clock: FakeClock } {
+	const clock = new FakeClock(t);
 	const tui = new ViewChangeTui(new VirtualTerminal(40, 10));
-	const component = new SlowComponent();
+	const component = new SlowComponent(clock);
 	component.lines = ["initial"];
 	tui.addChild(component);
 	tui.start();
@@ -226,13 +251,21 @@ function startSlowTui(costs = [40, 40, 40, 40, 40]): {
 		tui.renderNow();
 	}
 	component.costMs = 0;
-	return { tui, component, lastFrameStart: component.renderStarts.at(-1)! };
+	return { tui, component, clock };
 }
 
-async function waitForRenderOf(component: SlowComponent): Promise<number> {
+/** Advance `clock` until `component` renders again; the time from the start of its last frame to that one. */
+async function nextFrameDelay(component: SlowComponent, clock: FakeClock): Promise<number> {
 	const count = component.renderStarts.length;
-	while (component.renderStarts.length === count) await new Promise((resolve) => setTimeout(resolve, 1));
-	return component.renderStarts.at(-1)!;
+	const lastFrameStart = component.renderStarts[count - 1]!;
+	// A frame request is scheduled on the next tick.
+	await new Promise<void>((resolve) => process.nextTick(resolve));
+	clock.advance(0);
+	for (let ms = 0; component.renderStarts.length === count; ms++) {
+		assert.ok(ms < 1000, "no frame within a second");
+		clock.advance(1);
+	}
+	return component.renderStarts[count]! - lastFrameStart;
 }
 
 describe("TUI debug logging", () => {
