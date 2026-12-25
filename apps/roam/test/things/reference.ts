@@ -809,7 +809,7 @@ export type Selected = {
 	readonly leaves: readonly string[];
 };
 
-/** A Selection's row as compared: its id and name, the workspace it is in, and that one's place key for the viewer. */
+/** A Selection's row as compared: its id and name, the workspace it is in, and where that is in the viewer's order. */
 export type SelectedRow = {
 	readonly row: string;
 	readonly name: string;
@@ -836,8 +836,8 @@ export function selectionFrom(
 		return way.some((w) => w.id === under);
 	};
 	const rows: SelectedRow[] = [];
-	const put = (row: string, name: string, parent: string) =>
-		rows.push({ row, name, parent, where: placeKeyFrom(all, viewer, parent) });
+	const put = (row: string, name: string, parent: string, at = parent) =>
+		rows.push({ row, name, parent, where: placeKeyFrom(all, viewer, at) });
 	for (const { id, kind, name, parent } of all.workspaces) {
 		if (!selected.includes(kind) || !holds(parent)) continue;
 		if (viewer === "server" || roleAtFrom(all, viewer, id) !== "none") put(id, name, parent);
@@ -846,22 +846,29 @@ export function selectionFrom(
 		if (!selected.includes(kind) || !holds(workspace)) continue;
 		if (depth === "below" && leaves.includes(all.workspaces.find((w) => w.id === workspace)!.kind)) continue;
 		if (viewer !== "server" && answerFrom(all, kinds, workspace, thing, viewer) === undefined) continue;
-		put(thing, all.things.find((t) => t.thing === thing)!.name, workspace);
+		// A thing in a place they aren't present in stands at the nearest above it they are in (none: nowhere).
+		const seen = wayUp(all, workspace)!.find((w) => viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none");
+		put(thing, all.things.find((t) => t.thing === thing)!.name, workspace, seen?.id ?? "");
 	}
 	return rows.sort((a, b) => (a.row < b.row ? -1 : 1));
 }
 
 /**
- * Where a Selection's row in `workspace` is, as its order names it to `viewer`: from below Pi down to it, each
- * workspace's name (the tests' names fold to themselves) where they have a role, its id where they have none.
+ * How a Selection orders `workspace` for `viewer`: from below Pi down to it, each workspace's name folded where they have
+ * a role, its id where they have none; one whose name folds to nothing left out.
  */
 export function placeKeyFrom(all: Everything, viewer: Caller | "server", workspace: string): string {
-	const way = wayUp(all, workspace) ?? [];
-	return way
+	return (wayUp(all, workspace) ?? [])
 		.slice(0, -1)
 		.reverse()
-		.map((w) => (viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none" ? w.name : w.id))
+		.map((w) => (viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none" ? foldedOf(w.name) : w.id))
+		.filter((part) => part !== "")
 		.join("\u0001");
+}
+
+/** `name` as names are ordered: decomposed, without its marks, in lower case. */
+export function foldedOf(name: string): string {
+	return name.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 }
 
 /** A person only the reference knows of, in one group alone: what a group viewer sees as. */

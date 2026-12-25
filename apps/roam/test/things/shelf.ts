@@ -28,6 +28,14 @@ export const PlacesBelow = shelfPlugin.selection("places-below", {
 	sort: [{ by: "name", dir: "asc" }],
 });
 
+/** The areas and sessions below a workspace, grouped by where they are: a Selection of no thing, by place. */
+export const PlacesByPlace = shelfPlugin.selection("places-by-place", {
+	kinds: [TestArea, TestSession],
+	depth: "everything",
+	group: "where",
+	sort: [{ by: "name", dir: "asc" }],
+});
+
 /** The plugin's name as the test host knows it: what a reload names. */
 export const SHELF_PLUGIN = shelfPlugin.name;
 
@@ -35,7 +43,7 @@ export const SHELF_PLUGIN = shelfPlugin.name;
 export function shelfFacet({ page = viewer, kinds = true }: { readonly page?: Rung; readonly kinds?: boolean } = {}) {
 	return defineFacet((host) => {
 		serveMarks(host, [Starred]);
-		serveSelections(host, [...SHELF_SELECTIONS, PlacesBelow]);
+		serveSelections(host, [...SHELF_SELECTIONS, PlacesBelow, PlacesByPlace]);
 		if (!kinds) return;
 		thingServer(host, page === viewer ? Page : pageAt(page), { implement: () => ({}) });
 		thingServer(host, Draft, { implement: () => ({}) });

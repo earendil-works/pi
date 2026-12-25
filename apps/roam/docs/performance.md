@@ -33,15 +33,25 @@ role at any place holding others:
 
 | | Sessions, before | Sessions | Things |
 | --- | --- | --- | --- |
-| one person's opened | 3.6 ms | 3.3 to 3.4 ms | 4.4 to 5.4 ms (an owner's: 3.7 to 4.0 before, 3.4 to 4.3) |
-| the group's role changed above them all: every list built again | 151 ms | 136 ms | 177 ms |
-| the group's role changed at a place with a tenth of them: those rows in every list | 151 ms | 29 to 30 ms | 40 to 43 ms |
-| one person's role changed there: those rows in theirs | 2.9 ms | 0.6 ms | 0.9 to 1.0 ms |
+| one person's opened | 3.6 ms | 3.1 to 3.4 ms | 4.1 to 5.1 ms (an owner's: 3.7 to 4.0 before, 3.7 to 4.0) |
+| the group's role changed above them all: every list built again | 151 ms | 133 to 137 ms | 176 to 182 ms |
+| the group's role changed at a place with a tenth of them: those rows in every list | 151 ms | 28 to 30 ms | 41 ms |
+| one person's role changed there: those rows in theirs | 2.9 ms | 0.6 ms | 0.8 to 0.9 ms |
 | a role on one of them: its row in one list | 0.08 ms | 0.07 ms | 0.03 ms |
-| one's activity: its row in every list | 0.21 ms | 0.18 to 0.22 ms | 0.29 to 0.31 ms |
+| one's activity: its row in every list | 0.21 ms | 0.17 to 0.22 ms | 0.22 to 0.31 ms |
 | things by place, one person's role at a folder | | | 0.3 to 0.4 ms |
+| things by place, a session holding one of them archived: every list goes over its rows | | | 5.6 to 6.1 ms |
+| the same, a session holding none | | | 0.04 ms |
+| things by place, a session holding one of them Private, or shared again: the same | | | 10 to 11 ms |
+| the same, a session holding none | | | 1.8 ms |
 
-What grows is a group's role: its people times the rows under the place, in one commit, for sessions as for things.
+What grows is a group's role: its people times the rows under the place, in one commit, for sessions as for things. In
+a list ordered or grouped by place so does **archiving, removing or making Private a session that holds a thing the
+list shows**: every such list open goes over all its rows once, since the name the thing stood by is gone or may be
+hidden now. With 1,000 people's lists of 22,000 things each (20,000 sessions, 200 places; one run) that is 590 ms for
+an archive and 1,060 ms for Private, in the commit; a session holding none of its rows costs 38 ms, and lists of
+sessions by place 26 and 71 ms (25 and 65 before). A list not ordered by place never pays it. No shipped Selection
+orders by place.
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where

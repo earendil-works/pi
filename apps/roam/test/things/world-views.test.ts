@@ -2,18 +2,18 @@
 // hundreds of random commits of every kind (a session made or removed, people put in and taken out, hides, a workspace
 // made private, facts and summaries for one session or many at once, what no view reads, marks, group memberships, an
 // owner flag, an elevation, renames, a board made, moved or removed, a role on one, a project or a session archived and
-// restored), every open view's rows equal a view built afresh over the same caches by a fresh World
-// (nothing memoized) and are the current records, and the rows a view without `where` holds, workspaces and things, are
-// those the reference model (`reference.ts`, reading the store's file) lets its viewer into, their places named as it
-// says. The things a person's Selections hold, change by change, through the store: `selection-people.test.ts`. Then counted cases: a fact asks only the views
-// that can hold its row, a mark only its person's; a chain of commits with no event between them leaves no view stale;
-// a comparison decorates and allocates nothing (one row changed: three orders computed, no mark read from the cache); a
-// mass change settles in one pass, a small one row by row; a row not migrated shows no summary; views opened and closed
-// leave nothing held.
+// restored, moved, removed and what is below it cleared after; a third of the commits several of these at once, mostly
+// about one place; some names of an accent alone), every open view's rows equal a view built afresh over the same
+// caches by a fresh World (nothing memoized) and are the current records, and the rows a view without `where` holds,
+// workspaces and things, are those the reference model (`reference.ts`, reading the store's file) lets its viewer into,
+// their places named as it says. The things a person's Selections hold, change by change, through the store:
+// `selection-people.test.ts`. Then counted cases: a fact asks only the views that can hold its row, a mark only its
+// person's; a chain of commits with no event between them leaves no view stale; a comparison decorates and allocates
+// nothing (one row changed: three orders computed, no mark read from the cache); a mass change settles in one pass, a
+// small one row by row; a row not migrated shows no summary; views opened and closed leave nothing held.
 
 import assert from "node:assert/strict";
 import { describe, it, type TestContext } from "node:test";
-import { isDeepStrictEqual } from "node:util";
 import {
 	bool,
 	BACKGROUND_CONTEXT as context,
@@ -235,14 +235,36 @@ async function setUp(t: TestContext, kinds = KINDS) {
 	return p;
 }
 
-/** The random runs' seeds and commits each: more by `PI_ROAM_WORLD_SEEDS` and `PI_ROAM_WORLD_STEPS`. */
-const SEEDS = Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 3) }, (_, i) => i + 1);
+/**
+ * The random runs' seeds and commits each: more by `PI_ROAM_WORLD_SEEDS` and `PI_ROAM_WORLD_STEPS`, others from the first
+ * by `PI_ROAM_WORLD_FIRST`.
+ */
+const FIRST = Number(process.env.PI_ROAM_WORLD_FIRST ?? 1);
+const SEEDS = Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 3) }, (_, i) => FIRST + i);
 const STEPS = Number(process.env.PI_ROAM_WORLD_STEPS ?? 400);
 
+/** How many sessions a run makes before its random commits. */
+const SESSIONS_FIRST = 16;
+
+/** The random commits' places in their list, where another names them: a session removed, a board made, the archives, a move (before the removals). */
+const SESSION_REMOVED = 11;
+const BOARD_MADE = 12;
+const ARCHIVED = 16;
+const MOVED = 17;
+
 describe("the views against a fresh build and the reference", () => {
+	/** What the runs of every seed did, together: `rows` the most their views held after a commit. */
+	const totals = { sessions: 0, archives: 0, restores: 0, moves: 0, together: 0, rows: 0 };
 	for (const seed of SEEDS) {
 		it(`random commits leave every view equal to one built afresh, seed ${seed}`, async (t) => {
-			const { world, write, put, tables, fresh, archive, file, owner, caches, clock } = await setUp(t);
+			const { world, write: commit, put, tables, fresh, archive, file, owner, caches, clock } = await setUp(t);
+			/** The writes collected for one commit (`undefined`: each commits by itself). */
+			let batch: ((tx: Tx) => void)[] | undefined;
+			const write = (fn: (tx: Tx) => void): Promise<unknown> => {
+				if (batch === undefined) return commit(fn);
+				batch.push(fn);
+				return Promise.resolve();
+			};
 			// A view holds the cached records themselves, current: never one a commit replaced.
 			const current = (ref: Ref) =>
 				isThing(ref)
@@ -251,6 +273,21 @@ describe("the views against a fresh build and the reference", () => {
 			const random = seeded(seed);
 			const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
 			const chance = (p: number) => random() < p;
+			/** The place the writes of one commit are mostly about (`undefined`: anywhere). */
+			let focus: WorkspaceId | undefined;
+			const near = <T>(list: readonly T[], there: (one: T) => boolean): T => {
+				const close = focus === undefined ? [] : list.filter(there);
+				return pick(close.length > 0 && chance(0.7) ? close : list);
+			};
+			const live = (id: WorkspaceId) => caches.workspaces.get({ workspace: id }) !== undefined;
+			const aPlace = <W extends WorkspaceId>(list: readonly W[]) => near(list, (id) => id === focus);
+			const aSession = (list: readonly SessionId[] = sessions) =>
+				near(list, (id) => id === focus || caches.workspaces.get({ workspace: id })?.parent === focus);
+			const aBoard = (list: readonly { readonly thing: ThingId; at: WorkspaceId }[] = boards) =>
+				near(list, ({ at }) => at === focus);
+			/** A name, now and then of an accent alone: folded, nothing is left of it. */
+			const aName = () =>
+				chance(0.12) ? "\u0301".repeat(1 + Math.floor(random() * 2)) : `n${Math.floor(random() * 100)}`;
 			let now = ids.epochMs(START);
 			const sessions: SessionId[] = [];
 			// Each session's and project's parent (Coding's projects; a session's container).
@@ -258,9 +295,7 @@ describe("the views against a fresh build and the reference", () => {
 				PROJECTS.map((project) => [project, ids.workspace("coding")]),
 			);
 			const removed = new Set<WorkspaceId>();
-			let archives = 0;
-			let restores = 0;
-			let moves = 0;
+			let boardsMade = 0;
 			const boards: { thing: ThingId; at: WorkspaceId }[] = [];
 			const open = new Map<string, View>();
 			// Each view's rows as its observers are told them, projected as told (as a window takes them): each splice
@@ -282,7 +317,9 @@ describe("the views against a fresh build and the reference", () => {
 					else windows.get(id)!.splice(op[2], op[3], ...op[4].map((ref) => view.project(ref)));
 				});
 			}
-			const containers = [ids.workspace("coding"), ...PROJECTS];
+			// The projects there are: one removed has another made in its stead.
+			let projects: readonly WorkspaceId[] = PROJECTS;
+			const containers = () => [ids.workspace("coding"), ...projects];
 			const party = () =>
 				chance(0.3)
 					? ({ kind: "group", group: ids.group("team") } as const)
@@ -290,14 +327,14 @@ describe("the views against a fresh build and the reference", () => {
 			const commits: (() => Promise<unknown>)[] = [
 				// A session made in a live place, with its maker put in (private: only them, else people from above too).
 				() => {
-					const container = pick(containers.filter((id) => caches.workspaces.get({ workspace: id })));
+					const container = aPlace(containers().filter(live));
 					if (container === undefined) return Promise.resolve();
 					const session = ids.session(`s${sessions.length}`);
 					sessions.push(session);
 					const maker = pick(PERSONS);
 					parents.set(session, container);
 					// A name apart from its id: a place key tells one from the other.
-					const name = `n${Math.floor(random() * 100)}`;
+					const name = aName();
 					return write((tx) => {
 						put.line(tx, session, container, { kind: Session.name, private: chance(0.5) });
 						put.role(tx, session, { kind: "person", person: maker }, "editor");
@@ -305,7 +342,7 @@ describe("the views against a fresh build and the reference", () => {
 						tx.update(
 							tables.workspaces,
 							{ workspace: session },
-							{ touchedAt: now, attention: pick(["none", "working"]), name, sort: name },
+							{ touchedAt: now, attention: pick(["none", "working"]), name, sort: foldName(name) },
 						);
 					});
 				},
@@ -350,7 +387,7 @@ describe("the views against a fresh build and the reference", () => {
 					write((tx) =>
 						tx.update(
 							tables.workspaces,
-							{ workspace: chance(0.7) && sessions.length > 0 ? pick(sessions) : pick(containers) },
+							{ workspace: chance(0.7) && sessions.length > 0 ? pick(sessions) : pick(containers()) },
 							{
 								view: ids.view(`v${Math.floor(random() * 5)}`),
 								madeByKey: sourceKey({ kind: "plugin", plugin: ids.plugin(pick(["a", "b"])) }),
@@ -361,11 +398,13 @@ describe("the views against a fresh build and the reference", () => {
 				// place's name they read only now, or no more).
 				() => {
 					const at =
-						chance(0.4) && boards.length > 0
-							? pick(boards).at
-							: chance(0.6) && sessions.length > 0
-								? pick(sessions)
-								: pick(containers);
+						focus !== undefined && chance(0.7)
+							? focus
+							: chance(0.4) && boards.length > 0
+								? pick(boards).at
+								: chance(0.6) && sessions.length > 0
+									? pick(sessions)
+									: pick(containers());
 					const who = party();
 					return write((tx: Tx) => {
 						if (chance(0.4))
@@ -384,12 +423,12 @@ describe("the views against a fresh build and the reference", () => {
 						const { at, partyKey: key } = pick(elevated);
 						return write((tx) => tx.delete(tables.elevations, { at, partyKey: key }));
 					}
-					const at = pick([...containers, ...sessions].filter((id) => caches.workspaces.get({ workspace: id })));
+					const at = aPlace([...containers(), ...sessions].filter(live));
 					return at === undefined ? Promise.resolve() : write((tx) => put.elevation(tx, at, party()));
 				},
 				// A person's None row at a container (they are out there and below), or that row removed.
 				() => {
-					const at = pick(containers);
+					const at = aPlace(containers());
 					const person = { kind: "person", person: pick(PERSONS) } as const;
 					return write((tx) => {
 						if (chance(0.3)) tx.delete(tables.roles, { at, partyKey: partyKey(person) });
@@ -401,7 +440,7 @@ describe("the views against a fresh build and the reference", () => {
 					write((tx) =>
 						tx.update(
 							tables.workspaces,
-							{ workspace: chance(0.5) && sessions.length > 0 ? pick(sessions) : pick(containers) },
+							{ workspace: focus ?? (chance(0.5) && sessions.length > 0 ? pick(sessions) : pick(containers())) },
 							{ private: chance(0.5) },
 						),
 					),
@@ -441,19 +480,18 @@ describe("the views against a fresh build and the reference", () => {
 							});
 					});
 				},
-				// A rename (a container's changes `where`).
-				() =>
-					write((tx) =>
-						tx.update(
-							tables.workspaces,
-							{ workspace: chance(0.5) && sessions.length > 0 ? pick(sessions) : pick(PROJECTS) },
-							((name) => ({ name, sort: foldName(name) }))(`n${Math.floor(random() * 100)}`),
-						),
-					),
+				// A rename (a container's changes `where`), of a workspace or a board.
+				() => {
+					const name = aName();
+					if (chance(0.3) && boards.length > 0)
+						return write((tx) => tx.update(tables.things, { thing: aBoard().thing }, { name }));
+					const workspace = chance(0.5) && sessions.length > 0 ? aSession() : aPlace(projects);
+					return write((tx) => tx.update(tables.workspaces, { workspace }, { name, sort: foldName(name) }));
+				},
 				// A session removed.
 				() => {
 					if (sessions.length === 0) return Promise.resolve();
-					const session = pick(sessions);
+					const session = aSession();
 					removed.add(session);
 					return write((tx) => {
 						tx.delete(tables.workspaces, { workspace: session });
@@ -463,21 +501,20 @@ describe("the views against a fresh build and the reference", () => {
 				// A board made, in a project or a session (its id apart from its place's name in any order).
 				() => {
 					const board = {
-						thing: ids.thing(`b${boards.length}`),
+						thing: ids.thing(`b${boardsMade++}`),
 						at:
 							chance(0.5) && sessions.length > 0
-								? pick(sessions.filter((id) => !removed.has(id)))
-								: pick(containers),
+								? aSession(sessions.filter((id) => !removed.has(id)))
+								: aPlace(containers()),
 					};
-					if (board.at === undefined || caches.workspaces.get({ workspace: board.at }) === undefined)
-						return Promise.resolve();
+					if (board.at === undefined || !live(board.at)) return Promise.resolve();
 					boards.push(board);
 					return write((tx) => put.board(tx, board.thing, board.at));
 				},
 				// A role on one board given, changed or taken, for a person or the team.
 				() => {
 					if (boards.length === 0) return Promise.resolve();
-					const { thing } = pick(boards);
+					const { thing } = aBoard();
 					const who = party();
 					return write((tx) => {
 						if (chance(0.4)) tx.delete(tables.roles, { at: thing, partyKey: partyKey(who) });
@@ -487,8 +524,8 @@ describe("the views against a fresh build and the reference", () => {
 				// A board moved to another live place, or removed (its rows with it, or cleared later).
 				() => {
 					const placed = boards.filter(({ thing }) => caches.places.get({ thing }) !== undefined);
-					const to = pick([...containers, ...sessions].filter((id) => caches.workspaces.get({ workspace: id })));
-					const board = pick(placed);
+					const to = pick([...containers(), ...sessions].filter((id) => live(id) && !removed.has(id)));
+					const board = aBoard(placed) as (typeof boards)[number] | undefined;
 					if (board === undefined || to === undefined) return Promise.resolve();
 					if (chance(0.7)) {
 						board.at = to;
@@ -518,8 +555,7 @@ describe("the views against a fresh build and the reference", () => {
 				async () => {
 					// Half as often as the other commits: an archive takes whole subtrees out of the views.
 					if (chance(0.5)) return;
-					const live = (id: WorkspaceId) => caches.workspaces.get({ workspace: id }) !== undefined;
-					const known = [...PROJECTS, ...sessions];
+					const known = [...projects, ...sessions];
 					const archived = known.filter((id) => !live(id) && !removed.has(id));
 					// Restored once a few are archived (the tree stays mostly live), else now and then.
 					if (archived.length > 2 || (archived.length > 0 && chance(0.5))) {
@@ -527,45 +563,102 @@ describe("the views against a fresh build and the reference", () => {
 						let through = parents.get(thing)!;
 						while (!live(through)) through = parents.get(through)!;
 						await archive(through, thing, false);
-						if (live(thing)) restores++;
+						if (live(thing)) totals.restores++;
 						return;
 					}
 					// A project now and then (its sessions with it), mostly a session.
-					const thing = pick((chance(0.25) || sessions.length === 0 ? PROJECTS : sessions).filter(live));
+					const thing = pick((chance(0.25) || sessions.length === 0 ? projects : sessions).filter(live));
 					if (thing === undefined) return;
 					await archive(parents.get(thing)!, thing, true);
-					archives++;
+					totals.archives++;
 				},
 				// A session or a project moved below another container (the store's move: its parent set and the path text
 				// of its line and every line below it rewritten by one statement, archived lines included).
 				() => {
-					const live = (id: WorkspaceId) => caches.workspaces.get({ workspace: id }) !== undefined;
-					const thing = pick((chance(0.3) || sessions.length === 0 ? PROJECTS : sessions).filter(live));
+					const candidates = (chance(0.4) || sessions.length === 0 ? projects : sessions).filter(
+						(id) => live(id) && !removed.has(id),
+					);
+					const thing = near(
+						candidates,
+						(id) => id === focus || caches.workspaces.get({ workspace: id })?.parent === focus,
+					) as WorkspaceId | undefined;
 					const line = thing === undefined ? undefined : caches.workspaces.get({ workspace: thing });
-					const to = pick(containers.filter(live));
+					// Out of Coding now and then: out of what the lists there cover.
+					const to = chance(0.25) ? ids.workspace("pi") : pick(containers().filter(live));
 					const target = to === undefined ? undefined : caches.workspaces.get({ workspace: to });
 					if (line === undefined || target === undefined || line.parent === to) return Promise.resolve();
 					// Never into itself or below it.
 					if (target.pathText.startsWith(line.pathText)) return Promise.resolve();
 					parents.set(thing!, to!);
-					moves++;
+					totals.moves++;
 					return write((tx) => put.move(tx, thing!, to!));
 				},
+				// A session or a project removed as the store does it: its line cut, the lines and boards below it still cached,
+				// then each of these places cleared in a commit of its own.
+				async () => {
+					const at = pick((chance(0.3) ? projects.filter((id) => id !== "p1") : sessions).filter(live));
+					const line = at === undefined ? undefined : caches.workspaces.get({ workspace: at });
+					if (at === undefined || line === undefined) return;
+					const below = (id: WorkspaceId | undefined): boolean =>
+						id !== undefined && (id === at || below(parents.get(id)));
+					for (const id of [...projects, ...sessions]) if (below(id)) removed.add(id);
+					const under = [...caches.workspaces.index("under").get(line.pathText).values()].map(
+						(each) => each.workspace,
+					);
+					await commit((tx) => tx.delete(tables.workspaces, { workspace: at }));
+					await check(", a place cut");
+					for (const workspace of under) {
+						await commit((tx) => {
+							for (const { thing } of caches.places.index("here").get(workspace).values()) {
+								tx.delete(tables.places, { thing });
+								tx.delete(tables.things, { thing });
+								tx.deleteWhere(tables.roles, (m) => eq(m.at, thing));
+								boards.splice(
+									boards.findIndex((board) => board.thing === thing),
+									1,
+								);
+							}
+							tx.deleteWhere(tables.roles, (m) => eq(m.at, workspace));
+							tx.delete(tables.workspaces, { workspace });
+						});
+					}
+					const gone = projects.filter((id) => removed.has(id));
+					if (gone.length === 0) return;
+					projects = [...projects.filter((id) => !removed.has(id)), ...gone.map((id) => ids.workspace(`${id}n`))];
+					await commit((tx) => {
+						for (const id of gone) put.line(tx, ids.workspace(`${id}n`), ids.workspace("coding"));
+					});
+					for (const id of gone) parents.set(ids.workspace(`${id}n`), ids.workspace("coding"));
+				},
 			];
+			/** Several writes in one commit, mostly about one place, a move the last of them (it rewrites paths below it). */
+			const together = async () => {
+				focus = pick([...containers(), ...sessions].filter((id) => live(id) && !removed.has(id)));
+				batch = [];
+				// Not the archives nor the removals: they commit by themselves.
+				const singles = Array.from({ length: 1 + Math.floor(random() * 3) }, () =>
+					Math.floor(random() * MOVED),
+				).filter((which) => which !== ARCHIVED && which !== SESSION_REMOVED);
+				for (const which of singles) await commits[which]!();
+				if (chance(0.5)) await commits[MOVED]!();
+				const writes = batch;
+				batch = undefined;
+				focus = undefined;
+				made.push(-1, ...singles);
+				totals.together++;
+				await commit((tx) => {
+					for (const each of writes) each(tx);
+				});
+			};
+			// Enough rows from the start that a few touched are looked for one by one.
+			for (let i = 0; i < SESSIONS_FIRST; i++) await commits[0]!();
+			for (let i = 0; i < 40; i++) await commits[BOARD_MADE]!();
 			// The commits made, by their place in `commits`: a failure names them, to replay.
 			const made: number[] = [];
-			// The most rows the views held after a commit (an archive takes many out for a while).
-			let peak = 0;
-			for (let step = 0; step < STEPS; step++) {
-				const which = Math.floor(random() * commits.length);
-				made.push(which);
-				await commits[which]!();
-				// Time passes with every step: rows whose recent window ended leave the views holding them (their timer fires).
-				clock.advance(STEP_MS);
-				peak = Math.max(
-					peak,
-					[...open.values()].reduce((sum, view) => sum + view.rows.length, 0),
-				);
+			let step = 0;
+			/** Compares every view with one a fresh World opens and with the reference, after `what`. */
+			const check = async (what = "") => {
+				const at = `step ${step}${what}`;
 				const other = fresh();
 				try {
 					const all = readEverything(file, owner);
@@ -574,21 +667,21 @@ describe("the views against a fresh build and the reference", () => {
 						assert.deepEqual(
 							view.rows.map(keyOfRef),
 							built.rows.map(keyOfRef),
-							`step ${step}: view ${id} after commits ${made.join()}`,
+							`${at}: view ${id} after commits ${made.join()}`,
 						);
-						assert.ok(view.rows.every(current), `step ${step}: view ${id} holds a replaced record`);
+						assert.ok(view.rows.every(current), `${at}: view ${id} holds a replaced record`);
 						// The order fields each row carries sort as the view does (what a kept end is compared by).
 						const projected = view.rows.map((ref) => view.project(ref));
 						assert.ok(
 							projected.every((row, i) => i === 0 || SelectionRowOrder.compare(projected[i - 1]!, row) < 0),
-							`step ${step}: view ${id}'s rows out of their declared order`,
+							`${at}: view ${id}'s rows out of their declared order`,
 						);
 						const told = windows.get(id)!;
-						assert.equal(told.length, built.rows.length, `step ${step}: view ${id}'s rows told`);
+						assert.equal(told.length, built.rows.length, `${at}: view ${id}'s rows told`);
 						assert.deepEqual(
 							told.slice(0, WINDOW),
 							built.rows.slice(0, WINDOW).map((ref) => built.project(ref)),
-							`step ${step}: view ${id}'s window after commits ${made.join()}`,
+							`${at}: view ${id}'s window after commits ${made.join()}`,
 						);
 						// Without `where`, a view holds every line and thing of its scope its viewer is let into; a group
 						// viewer sees as a person in that group alone would.
@@ -608,25 +701,45 @@ describe("the views against a fresh build and the reference", () => {
 						assert.deepEqual(
 							projected.map(({ row, parent }) => ({ row: String(row), parent: String(parent) })).sort(byRow),
 							expected.map(({ row, parent }) => ({ row, parent })),
-							`step ${step}: view ${id} against the reference after commits ${made.join()}`,
+							`${at}: view ${id} against the reference after commits ${made.join()}`,
 						);
 						if (view.spec.group !== "where") continue;
 						assert.deepEqual(
 							projected.map(({ row, g }) => ({ row: String(row), where: g })).sort(byRow),
 							expected.map(({ row, where: at }) => ({ row, where: at })),
-							`step ${step}: view ${id}'s places as the reference names them`,
+							`${at}: view ${id}'s places as the reference names them`,
 						);
 					}
 				} finally {
 					other.close();
 				}
+			};
+			for (; step < STEPS; step++) {
+				const which = Math.floor(random() * commits.length);
+				if (chance(0.35)) await together();
+				else {
+					made.push(which);
+					await commits[which]!();
+				}
+				// Time passes with every step: rows whose recent window ended leave the views holding them (their timer fires).
+				clock.advance(STEP_MS);
+				totals.rows = Math.max(
+					totals.rows,
+					[...open.values()].reduce((sum, view) => sum + view.rows.length, 0),
+				);
+				await check();
 			}
-			assert.ok(sessions.length > 10, "few sessions were made");
-			assert.ok(archives > 0 && restores > 0, `${archives} archives, ${restores} restores`);
-			assert.ok(moves > 0, "nothing was moved");
-			assert.ok(peak > 40, `the views held only ${peak} rows at most`);
+			totals.sessions += sessions.length;
 		});
 	}
+
+	it("made, archived, restored and moved enough over all its seeds to have proved something", () => {
+		assert.ok(totals.sessions > SESSIONS_FIRST * SEEDS.length, "no session made after the start");
+		assert.ok(totals.archives > 0 && totals.restores > 0, `${totals.archives} archives, ${totals.restores} restores`);
+		assert.ok(totals.moves > 0, "nothing was moved");
+		assert.ok(totals.together > 0, "no commit of several writes");
+		assert.ok(totals.rows > 40, `the views held only ${totals.rows} rows at most`);
+	});
 });
 
 /** Rows by their ids, as the reference orders them. */
@@ -660,6 +773,36 @@ describe("what a view's upkeep costs", () => {
 			"project-ada",
 		]);
 		assert.equal(world.views.held().views, views.length);
+	});
+
+	it("a list leaving out what is in leaves checks nothing for a board in a session: its facts, a role on it", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		const ada = { kind: "person", person: ids.person("ada") } as const;
+		await write((tx) => {
+			put.line(tx, ids.workspace("s0"), ids.workspace("p1"), { kind: Session.name });
+			put.board(tx, ids.thing("inside"), ids.workspace("s0"));
+			put.board(tx, ids.thing("beside"), ids.workspace("p1"));
+		});
+		const boards = (depth: "below" | "everything") =>
+			world.views.open(depth, {
+				viewer: ada,
+				rows: { kind: "kinds", kinds: [Board.name] },
+				under: ids.workspace("coding"),
+				depth,
+				sort: [{ by: "name", dir: "asc" }],
+			});
+		const lists = [boards("below"), boards("everything")];
+		const before = lists.map((view) => view.counts.evaluated);
+		const checked = () => lists.map((view, i) => view.counts.evaluated - before[i]!);
+		await write((tx) => tx.update(tables.things, { thing: ids.thing("inside") }, { touchedAt: ids.epochMs(5000) }));
+		assert.deepEqual(checked(), [0, 1], "a board in a session active");
+		await write((tx) => put.role(tx, ids.thing("inside"), ada, "none"));
+		assert.deepEqual(checked(), [0, 2], "a role on a board in a session");
+		const star = (thing: string) => ({ person: ada.person, row: ids.thing(thing), mark: Pinned.name, value: true });
+		await write((tx) => tx.put(tables.marks, star("inside")));
+		assert.deepEqual(checked(), [0, 3], "a mark on a board in a session");
+		await write((tx) => put.role(tx, ids.thing("beside"), ada, "none"));
+		assert.deepEqual(checked(), [1, 4], "a role on one beside it");
 	});
 
 	it("a view a commit reaches whole is built again inside that commit, however commits chain", async (t) => {
@@ -1614,6 +1757,8 @@ describe("a view ordered by places, where a commit reaches a few of its many row
 		const asAnew = (view: View, what: string) => {
 			const other = p.fresh();
 			const oracle = other.views.open("oracle", view.spec);
+			// The ids first: a row left behind of a thing gone has nothing to project.
+			assert.deepEqual(view.rows.map(keyOfRef), oracle.rows.map(keyOfRef), what);
 			assert.deepEqual(
 				view.rows.map((ref) => view.project(ref)),
 				oracle.rows.map((ref) => oracle.project(ref)),
@@ -1642,6 +1787,74 @@ describe("a view ordered by places, where a commit reaches a few of its many row
 		for (const view of views) {
 			assert.equal(view.rows.length, 40, "the two below the cut line are gone");
 			asAnew(view, "after the cut");
+		}
+	});
+
+	it("finds the last row of a place that left in the commit taking the viewer's presence there: removed, moved", async (t) => {
+		for (const [what, how] of [
+			["session", "moved"],
+			["board", "removed"],
+			["board", "moved"],
+		] as const) {
+			const { world, write, put, tables, open, asAnew } = await many(t);
+			await write((tx) => {
+				put.line(tx, ids.workspace("p5"), ids.workspace("coding"));
+				// First by its name, last by its id.
+				tx.update(tables.workspaces, { workspace: ids.workspace("p5") }, { name: "0", sort: "0" });
+				put.role(tx, ids.workspace("p5"), ADA, "viewer");
+				if (what === "session") sessionsIn(put, tx, ids.workspace("p5"), ["only"]);
+				else put.board(tx, ids.thing("only"), ids.workspace("p5"));
+				// Names on both sides of its own.
+				for (let i = 0; i < 40; i++) {
+					const board = ids.thing(i % 2 === 0 ? `a${i}` : `z${i}`);
+					put.board(tx, board, ids.workspace("p0"));
+					put.role(tx, board, ADA, "viewer");
+				}
+			});
+			const kinds = [what === "session" ? Session.name : Board.name];
+			const list = world.views.open(what, { ...open("ada").spec, rows: { kind: "kinds", kinds } });
+			assert.ok(list.rows.some((ref) => keyOfRef(ref).startsWith("only")));
+			await write((tx) => {
+				tx.delete(tables.roles, { at: ids.workspace("p5"), partyKey: partyKey(ADA) });
+				if (what === "session") put.move(tx, ids.workspace("only"), ids.workspace("p2"));
+				else if (how === "removed") {
+					tx.delete(tables.places, { thing: ids.thing("only") });
+					tx.delete(tables.things, { thing: ids.thing("only") });
+				} else tx.update(tables.places, { thing: ids.thing("only") }, { workspace: ids.workspace("p2") });
+			});
+			asAnew(list, `the last ${what} ${how}`);
+		}
+	});
+
+	it("takes out what is deleted in a place the same commit moves out of the list's workspace, and what moves on from it", async (t) => {
+		const { world, write, put, tables, asAnew } = await many(t);
+		await write((tx) => {
+			put.role(tx, ids.workspace("coding"), ADA, "viewer");
+			for (let i = 0; i < 40; i++) put.board(tx, ids.thing(`b${i}`), ids.workspace("p0"));
+			put.board(tx, ids.thing("deleted"), ids.workspace("p1"));
+			put.board(tx, ids.thing("moved on"), ids.workspace("s41"));
+		});
+		const spec = (sort: ViewSpec["sort"]): ViewSpec => ({
+			viewer: ADA,
+			rows: { kind: "kinds", kinds: [Board.name] },
+			under: ids.workspace("coding"),
+			depth: "everything",
+			sort,
+		});
+		const views = [
+			world.views.open("by name", spec([{ by: "name", dir: "asc" }])),
+			world.views.open("by where", spec([{ by: "where", dir: "asc" }])),
+		];
+		for (const view of views) assert.equal(view.rows.length, 42);
+		await write((tx) => {
+			put.move(tx, ids.workspace("p1"), ids.workspace("pi"));
+			tx.delete(tables.places, { thing: ids.thing("deleted") });
+			tx.delete(tables.things, { thing: ids.thing("deleted") });
+			tx.update(tables.places, { thing: ids.thing("moved on") }, { workspace: ids.workspace("pi") });
+		});
+		for (const view of views) {
+			assert.equal(view.rows.length, 40, "the board deleted and the one moved on, out of the place moved");
+			asAnew(view, "after the commit");
 		}
 	});
 
@@ -1716,77 +1929,6 @@ describe("views and what a commit removes or redeclares", () => {
 		other.close();
 		assert.deepEqual([before, live.rows.length, built], [1, 0, 0]);
 	});
-
-	it("a leaf put back after its cut brings the things linked there back into every view above it", async (t) => {
-		const { world, fresh, write, tables, put } = await setUp(t);
-		await write((tx) => put.board(tx, ids.thing("board"), ids.workspace("p1")));
-		const spec: ViewSpec = {
-			viewer: { kind: "person", person: ids.person("owner") },
-			under: ids.workspace("pi"),
-			depth: "everything",
-			rows: { kind: "kinds", kinds: [Board.name] },
-			sort: [],
-		};
-		const live = world.views.open("held", spec);
-		const line = await tables.workspaces.get({ workspace: ids.workspace("p1") }, context);
-		const counts: [number, number][] = [];
-		const step = async (change: (tx: Tx) => void) => {
-			await write(change);
-			const other = fresh();
-			counts.push([live.rows.length, other.views.open("oracle", spec).rows.length]);
-			other.close();
-		};
-		// Cut, then put back while its link is still cached (the removal's clear hasn't swept it).
-		await step((tx) => tx.delete(tables.workspaces, { workspace: ids.workspace("p1") }));
-		await step((tx) => tx.put(tables.workspaces, line!));
-		assert.deepEqual(counts, [
-			[0, 0],
-			[1, 1],
-		]);
-	});
-
-	for (const cut of ["coding", "p1"].map(ids.workspace)) {
-		it(`a line put back under another name after its cut (${cut}) orders the rows below it by the new name`, async (t) => {
-			const { world, fresh, write, tables, put } = await setUp(t);
-			await write((tx) => {
-				for (const project of PROJECTS) {
-					put.line(tx, ids.workspace(`s-${project}`), project, { kind: Session.name });
-					put.board(tx, ids.thing(`b-${project}`), project);
-					put.board(tx, ids.thing(`b-s-${project}`), ids.workspace(`s-${project}`));
-				}
-			});
-			const owner = { kind: "person", person: ids.person("owner") } as const;
-			const specs: ViewSpec[] = [cut, ...["p1", "s-p1", "p3", "pi"].map(ids.workspace)].flatMap((under) =>
-				(["here", "everything"] as const).map((depth) => ({
-					viewer: owner,
-					under,
-					depth,
-					rows: { kind: "all" } as const,
-					sort: [],
-					group: "where" as const,
-				})),
-			);
-			const held = specs.map((spec, i) => world.views.open(`held-${i}`, spec));
-			const line = await tables.workspaces.get({ workspace: cut }, context);
-			// Every held view's rows as a page shows them, against a fresh World's.
-			const differing = () => {
-				const other = fresh();
-				const idList = held.filter((view, i) => {
-					const oracle = other.views.open(`oracle-${i}`, specs[i]!);
-					return !isDeepStrictEqual(
-						view.rows.map((ref) => view.project(ref)),
-						oracle.rows.map((ref) => oracle.project(ref)),
-					);
-				});
-				other.close();
-				return idList.map((view) => view.id);
-			};
-			await write((tx) => tx.delete(tables.workspaces, { workspace: cut }));
-			const afterCut = differing();
-			await write((tx) => tx.put(tables.workspaces, { ...line!, name: "new place", sort: "new place" }));
-			assert.deepEqual([afterCut, differing()], [[], []]);
-		});
-	}
 
 	it("a summary's change reaches a view that no longer resolved: the change restoring its field rebuilds it", async (t) => {
 		const { world, fresh, write, put, summaries } = await setUp(t);

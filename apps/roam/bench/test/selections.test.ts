@@ -1,7 +1,7 @@
 // The Selections' bench (`bench/selections.ts`) in the result format: run quick (400 sessions and 400 things, 10 rounds),
 // it records, for a Selection of sessions and one of things alike, one opened, its heap, and the World's time in the
-// commits that reach 50 people's; the things grouped by place at a role change; and an owner's opened. Times with the
-// default +10 %, heaps with +0.5 MiB.
+// commits that reach 50 people's; the things grouped by place at a role change and as a session goes Private and is
+// archived; and an owner's opened. Times with the default +10 %, heaps with +0.5 MiB.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -27,6 +27,16 @@ describe("the Selections bench", () => {
 			...people("sessions"),
 			...people("things"),
 			["50 people's things by place: one person's role at a folder changed", "ms", TIME, undefined, false, 10],
+			...["holding a thing", "holding none"].flatMap((what) =>
+				["Private", "archived"].map((change) => [
+					`50 people's things by place: a session ${what} ${change}`,
+					"ms",
+					TIME,
+					undefined,
+					false,
+					10,
+				]),
+			),
 			["an owner's things: opened", "ms", TIME, undefined, true, 10],
 		]);
 	});

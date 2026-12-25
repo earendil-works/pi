@@ -79,6 +79,13 @@ export const ByPlace = shelfPlugin.selection("by-place", {
 	sort: [{ by: "name", dir: "asc" }],
 });
 
+/** Every thing of the shelf below a workspace, in the order of where it is, its own name last. */
+export const ByWhere = shelfPlugin.selection("by-where", {
+	kinds: SHELF_THINGS,
+	depth: "everything",
+	sort: [{ by: "where", dir: "asc" }],
+});
+
 /** The pages right in a workspace, newest first. */
 export const PagesHere = shelfPlugin.selection("pages-here", {
 	kinds: [Page],
@@ -87,4 +94,4 @@ export const PagesHere = shelfPlugin.selection("pages-here", {
 });
 
 /** The shelf's Selections. */
-export const SHELF_SELECTIONS = [ThingsBelow, ByPlace, PagesHere] as const;
+export const SHELF_SELECTIONS = [ThingsBelow, ByPlace, ByWhere, PagesHere] as const;

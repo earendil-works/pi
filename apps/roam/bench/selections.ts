@@ -5,7 +5,8 @@
 // with the 50 open: the group's role changed at the place the Selections are of (all 50 built again), at a tenth of the
 // tree below it (those rows in all 50), one person's changed there (in theirs alone), a role on one session or thing (its
 // row in one view), one row's activity (its row in all 50); then the things grouped by place, one person's role at a
-// folder changed (its rows' order lost: one pass over theirs); and an owner's Selection of the things opened.
+// folder changed (its rows' order lost: one pass over theirs), a session Private and shared again, and archived, one
+// holding a thing (a pass over all 50) and one holding none; and an owner's Selection of the things opened.
 // Run from apps/roam with Node 26, on an otherwise idle machine:
 //   node --conditions=source --disable-warning=ExperimentalWarning bench/selections.ts
 
@@ -177,6 +178,27 @@ const atFolder = await appliedIn((round) =>
 	setRole(places[1]!, { kind: "person", person: first }, round % 2 === 0 ? "none" : "participant"),
 );
 results.time("50 people's things by place: one person's role at a folder changed", atFolder);
+// A session holding one thing, and one holding none.
+const [holding, empty] = sessions as [WorkspaceId, WorkspaceId];
+things.push(
+	await store.make({ kind: Board.name, workspace: holding, name: "in a session", input: {}, by: BY }, context),
+);
+for (const [what, session] of [
+	["holding a thing", holding],
+	["holding none", empty],
+] as const) {
+	const setPrivate = (round: number) => store.setPrivate({ workspace: session, private: round % 2 === 0 }, context);
+	results.time(`50 people's things by place: a session ${what} Private`, await appliedIn(setPrivate));
+	const archived = await appliedIn(async (round) => {
+		const set = (on: boolean) => store.setArchived({ parent: places[0]!, workspace: session, archived: on }, context);
+		if (round > 0) await set(false);
+		// The archive alone: a restore names its rows, looked up one by one.
+		applied = 0;
+		await set(true);
+	});
+	results.time(`50 people's things by place: a session ${what} archived`, archived);
+	await store.setArchived({ parent: places[0]!, workspace: session, archived: false }, context);
+}
 for (const view of byPlace) engine.views.close(view);
 const owner = (await store.machineOwner({}, context)).person;
 openings("an owner's things: opened", owner, Board.name, things.length);

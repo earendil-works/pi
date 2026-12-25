@@ -5936,9 +5936,22 @@ const list = await ctx.get(SelectionList,
   in no person's. A thing device policy blocks is in none. Each thing is one row, at the workspace it lives in: hiding
   it further down takes it out of nothing.
 - **A thing shared alone:** a person with a role on one thing in a place they aren't present in has its row in a
-  Selection that covers the place, as `ThingPlace` answers for it and its page opens (`ThingsList` lists a place's things
-  to those present there, so it has none for them). `parent` is that place's id, and the place key names it by its id.
-- **What gives or takes a row reaches every open list it concerns in its own commit:** a role or an elevation given,
+  Selection that covers the place, as `ThingPlace` answers for it and its page opens. Of the places they aren't present
+  in, the row tells what opening it takes and no more: `parent`, the id of the place it lives in, which its link names
+  too, never its name (Mario, 2026-12-25). Ordered or grouped by place, it stands at the nearest place above it they
+  are present in. What each read tells such a person of those places:
+
+  | Read | The thing | Its place | The places above that |
+  | --- | --- | --- | --- |
+  | `Locate` (its page's crumbs) | yes | id and name | ids and names |
+  | `Workspace`, `TargetNames` (a place on the way to it: inert) | no | id and name | ids and names |
+  | `ThingPlace` (its link) | yes | id | nothing |
+  | `ThingsList` of its place or one above | no | nothing | nothing |
+  | a Selection of workspaces | no | nothing | nothing |
+  | a Selection of things | yes | id | nothing |
+
+- **What gives or takes a row reaches every open list it concerns in its own commit** (a kind's or a policy's change as
+  it is installed, no commit of the store): a role or an elevation given,
   changed or taken, at a place, above it or on the thing, theirs or a group's; a membership, a group's removal, the owner
   flag; Private on or off at the place or above; a thing or a place made, moved, archived, restored or removed; a kind
   installed, removed or loaded again with other rungs; a policy change.
@@ -5947,7 +5960,7 @@ const list = await ctx.get(SelectionList,
   windows are told), checking its whole `where` again then (a row another condition of an `or` keeps stays). Time only
   turns a window false, so only a row a view holds through one is checked again: one timer queue per World (a heap of
   the rows due, one timer for the earliest), entries only for views with a window. Nothing about time is stored: a
-  view built after a restart measures from its own now. The list's params never move with time: screens with equal
+  view built after a restart measures from its own now, and a held one takes a row out as its timer runs. The list's params never move with time: screens with equal
   params share the World's view of that key. There is no list of kept ids: a screen that also shows rows it has open
   (a session's tab) merges them with the Selection's rows itself.
 - **A row** (`SelectionRow`) is `{ row, kind, name, parent, touchedAt, attention, summary, marks, g, m1, n1, s1, m2, n2,
@@ -5959,8 +5972,8 @@ const list = await ctx.get(SelectionList,
   restored exactly after a restart: `g` the group, each fact, summary or mark key three fields (`m` true when missing,
   so a missing one sorts last both ways; `n` a number's value, negated when descending; `s` a text summary field's value
   folded as names are), `t` the text key. A place (`group: "where"`, a sort by where) is named by the folded names of
-  the workspaces the viewer is present in and by the id of one they aren't (above them, or where a thing shared with them
-  alone lives): no hidden name leaves the server.
+  the workspaces the viewer is present in and by the id of one above them they aren't (a thing shared alone names none,
+  above): no hidden name leaves the server. A name that folds to nothing (an accent alone) is left out of the key.
 - **A registration changed** (the plugin reloaded with another spec, or uninstalled) builds that name's views again
   with the new spec, their screens told their rows whole; one whose name is unregistered holds nothing (reported).
 - **A move reaches the views near it:** the views scoped at
@@ -5974,7 +5987,11 @@ const list = await ctx.get(SelectionList,
 - **What a view of things costs its viewer:** a row what a session's costs, the viewer's role at its place (memoized for
   places holding others), and one index read of the thing's own role rows; an owner's reads none. A role changed at a
   place evaluates what is under it in each view of those it names, of things as of sessions; one at the Selection's own
-  workspace or above builds the view again.
+  workspace or above builds the view again. Ordered by place, a view also goes over its rows once when what it holds in
+  a place was named by it and may no longer be, or not before: their role there or Private changed, or the place went (an
+  archived session holding a thing, in a view of things; an empty one, or a view of sessions, looks up one row).
+  `docs/performance.md`, "People's Selections", has what each costs. Places nested in each other, changed or restored by
+  one commit, count once.
 
 Pickers use actor projections, not raw rows:
 - **Model picker:** the model lists are split per model provider, and the worker gets one model's full definition only

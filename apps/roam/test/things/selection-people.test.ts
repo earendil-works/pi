@@ -1,10 +1,11 @@
-// What a person's Selection of things holds, change by change (target §14, "Selections"; the rule is target §11's: a role
-// on a thing where it lives that gives them a tick of its kind). One case per change that gives or takes a thing, both
-// ways, each checked as the store's write answers: the open list has the change by then, told in the write's own commit,
-// and equals the rows of a Selection opened then. The names a row may not carry: a place the person isn't present in is
-// an id in it. What it costs: a role row reaches the views of those it names alone, a role on one thing its one row, and
-// neither an owner's Selection nor one of workspaces reads a thing's role rows. Random writes of all these against the
-// reference: `selection-oracle.test.ts`; who may hold a Selection, and its paging: `selection-list.test.ts`.
+// What a person's Selection of things holds, change by change (target §14, "Selections"; the rule is target §11's: a
+// role on a thing where it lives that gives them a tick of its kind). One case per change that gives or takes a thing,
+// both ways, each checked as the store's write answers: the open list has the change by then, told in the write's own
+// commit, and equals the rows of a Selection opened then. What a row may tell of the places the person isn't present
+// in: the id opening it takes, against what every other read tells them. What it costs: a role row reaches the views of
+// those it names alone, a role on one thing its one row, and neither an owner's Selection nor one of workspaces reads a
+// thing's role rows. Random writes of all these against the reference: `selection-oracle.test.ts`; who may hold a
+// Selection, and its paging: `selection-list.test.ts`.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -25,6 +26,7 @@ import {
 	type Role,
 	type Selection,
 	type Source,
+	sessionOf,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -32,6 +34,10 @@ import { serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { WORLD_ROLE_WALKS } from "../../src/things/access-rules.ts";
 import { ThingsStore } from "../../src/things/contract.server.ts";
+import { NO_KIND } from "../../src/things/contract.ts";
+import { thingsList } from "../../src/things/list-rows.ts";
+import { NOT_ASKED } from "../../src/things/locate.ts";
+import { locatedOf, placedOf } from "../../src/things/located.ts";
 import type { SelectionRow } from "../../src/things/selection-spec.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine, SelectionViewer } from "../../src/things/world.ts";
@@ -39,6 +45,7 @@ import type { ViewHold } from "../../src/things/world-views.ts";
 import {
 	Borrower,
 	ByPlace,
+	ByWhere,
 	Draft,
 	Lent,
 	Page,
@@ -52,7 +59,7 @@ import { eventually } from "../until.ts";
 import { DEVICES, Device, NO_REMOTE, REMOTE, Remote } from "./devices.ts";
 import { TestArea, TestSession } from "./kinds.ts";
 import { LAMP, LAMP_HOLDS, Lamp, resetLamp } from "./lamp.ts";
-import { PlacesBelow, SHELF, SHELF_PLUGIN, shelfFacet } from "./shelf.ts";
+import { PlacesBelow, PlacesByPlace, SHELF, SHELF_PLUGIN, shelfFacet } from "./shelf.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -584,22 +591,79 @@ describe("a person's Selection of things: the kinds and device policy", () => {
 });
 
 describe("the names a person's Selection of things carries", () => {
-	it("names no place they aren't present in: its id in the place key, and in `parent`", async () => {
-		// In a place holding others, and in one holding none.
-		await give(kim, "viewer", project, await thing(project, "in project"));
-		await give(kim, "viewer", desk, await thing(desk, "on desk"));
-		const open = await opened(ByPlace, team);
-		// Present nowhere: every place by its id (Pi, the root, is in no key).
+	it("tells of a hidden place what opening its thing takes, its id in `parent`, and less than any other read that opens it", async () => {
+		// Kim is present in Team, and has a role on one page in Vault, Private, inside Project, Private too.
+		await give(kim, "viewer", team);
+		await store.setPrivate({ workspace: project, private: true }, context);
+		const vault = await place(project, "Vault");
+		const page = await thing(vault, "page");
+		await give(kim, "viewer", vault, page);
+		/** Which of Project and Vault `value` tells of, by id and by name. */
+		const tells = (value: unknown) => {
+			const text = JSON.stringify(value);
+			return {
+				ids: [project, vault].filter((id) => text.includes(id)).length,
+				names: ["project", "vault"].filter((name) => text.toLowerCase().includes(`"${name}`)).length,
+			};
+		};
+		const reads = engine.listReads();
+		const located = locatedOf(reads, { ...NOT_ASKED, workspace: vault, thing: page, asker: kim }).value;
+		const placed = placedOf(reads, { thing: page, asker: kim }).value;
+		const listed = [vault, team].map((at) => thingsList(reads, at, kim, { kind: NO_KIND, from: "" }).rows);
+		// The names and ids of its place and the one above, asked by their ids: on the way to the page, inert.
+		const named = (await engine.attachTargetWorkspaces(
+			{ asker: kim, ids: [project, vault] },
+			{ advance: () => {}, end: () => {} },
+		))!;
+		const places = await opened(PlacesBelow, team);
+		const lists = [await opened(ByPlace, team), await opened(ByWhere, team), await opened(ThingsBelow, team)];
 		assert.deepEqual(
-			new Map(open.rows().map(({ name, g }) => [name, g])),
-			new Map([
-				["in project", [team, project].join("\u0001")],
-				["on desk", [team, desk].join("\u0001")],
-			]),
-			"each place by its id",
+			{
+				Locate: tells(located),
+				TargetNames: tells(named.value),
+				ThingPlace: tells(placed),
+				ThingsList: tells(listed),
+				"a list of workspaces": tells(places.rows()),
+				"a list of things": lists.map((open) => tells(open.rows())),
+			},
+			{
+				// The whole path to the page, by name: its page's crumbs.
+				Locate: { ids: 2, names: 2 },
+				TargetNames: { ids: 2, names: 2 },
+				// What a link to the page names.
+				ThingPlace: { ids: 1, names: 0 },
+				// Nothing, and not the page either.
+				ThingsList: { ids: 0, names: 0 },
+				"a list of workspaces": { ids: 0, names: 0 },
+				"a list of things": lists.map(() => ({ ids: 1, names: 0 })),
+			},
 		);
-		assert.deepEqual(new Set(open.rows().map(({ parent }) => parent)), new Set([project, desk]));
-		assert.deepEqual(namesIn(open.rows()), [], "no place's name leaves");
+		named.detach();
+		for (const open of lists) {
+			const [row] = open.rows().filter(({ row }) => row === page);
+			assert.equal(row?.parent, vault, "what a link to it needs, as `ThingPlace` answers");
+			const key = [row?.g ?? "", row?.t ?? ""].join();
+			assert.ok(!key.includes(vault) && !key.includes(project), "no hidden place in its order");
+		}
+	});
+
+	it("places a thing shared alone at the nearest place above it they are present in, by the names a row there has", async () => {
+		// Present in Project, not in Team above it nor in Room inside it.
+		await give(kim, "viewer", project);
+		const room = await place(project, "Room");
+		await give(kim, "none", room);
+		await give(kim, "viewer", room, await thing(room, "shared alone"));
+		await thing(project, "beside");
+		const open = await opened(ByPlace, team);
+		const key = (name: string) => open.rows().find((row) => row.name === name)?.g;
+		// Team, above where they are, by its id, as for a workspace there.
+		assert.equal(key("beside"), [team, "project"].join("\u0001"));
+		assert.equal(key("shared alone"), key("beside"), "the nearest place they are in");
+		assert.equal(key("Session"), key("beside"), "as a workspace right there");
+		// Present nowhere on the way: no place at all.
+		await take(kim, project);
+		assert.equal(key("shared alone"), "", "no place of theirs above it");
+		assert.deepEqual(open.rows(), anew(open));
 	});
 
 	it("orders a thing by its place's name only while they are present there: given, taken, above and at the place", async () => {
@@ -647,7 +711,235 @@ function namesIn(rows: readonly SelectionRow[]): string[] {
 		.filter((part) => names.has(part));
 }
 
+describe("a person's Selection by place, where one write takes a row and their presence at its place", () => {
+	/** Twenty-four rooms with a page Kim has a role on in each, named against their ids' order whichever way these fall. */
+	async function many() {
+		for (let i = 0; i < 24; i++) {
+			const at = await place(project, i % 2 === 0 ? `0 ${i}` : `~ ${i}`);
+			await give(kim, "viewer", at, await thing(at, `t${i}`));
+		}
+	}
+
+	it("a thing moved out of the session whose agents have a role on it, which goes Private with the move", async () => {
+		await give(kim, "viewer", team);
+		for (let i = 0; i < 40; i++) await thing(desk, `t${i}`);
+		const vault = await place(team, "Vault");
+		await store.setPrivate({ workspace: vault, private: true }, context);
+		for (const name of ["0 first", "~ last"]) {
+			const room = await place(team, name, TestSession.name);
+			const page = await thing(room, "handed on");
+			await give({ kind: "agent", session: sessionOf(room) }, "viewer", room, page);
+			const open = await opened(ByPlace, team);
+			assert.equal(open.rows().filter(({ row }) => row === page).length, 1);
+			await store.move({ workspace: vault, from: room, thing: page }, context);
+			assert.equal(engine.c.workspaces.get({ workspace: room })?.private, true, "the move made the session Private");
+			assert.equal(open.rows().filter(({ row }) => row === page).length, 0, `out of ${name}: gone with the move`);
+			assert.deepEqual(open.rows(), anew(open));
+		}
+	});
+
+	it("a thing removed with the role it gave at its place, its last one there", async () => {
+		await many();
+		for (const name of ["0 first", "~ last"]) {
+			const at = await place(project, name);
+			const giver = await thing(at, "giver");
+			const source: Source = { kind: "thing", thing: giver };
+			await store.setRole({ workspace: at, party: kim, role: "viewer", source, by: source }, context);
+			const open = await opened(ByPlace, team);
+			assert.equal(open.rows().filter(({ row }) => row === giver).length, 1);
+			await store.remove({ workspace: at, thing: giver }, context);
+			assert.equal(open.hold.view.rows.length, anew(open).length, `${name}: as many rows as opened now`);
+			assert.deepEqual(open.rows(), anew(open));
+			// The next screen of the same list reads every row: a row left behind has nothing to show.
+			assert.deepEqual((await opened(ByPlace, team)).rows(), anew(open));
+		}
+	});
+
+	it("a thing and a place whose name folds to nothing: ordered, found again, taken out", async () => {
+		await give(kim, "viewer", team);
+		// A combining accent alone: folded, no text is left.
+		const nameless = await place(team, "\u0301");
+		const inside = await thing(nameless, "in the nameless");
+		const accent = await thing(desk, "\u0301");
+		for (let i = 0; i < 24; i++) await thing(i % 2 === 0 ? desk : nameless, `t${i}`);
+		const lists = [await opened(ByPlace, team), await opened(ByWhere, team)];
+		for (const [at, page] of [
+			[nameless, inside],
+			[desk, accent],
+		] as const) {
+			await give(kim, "none", at, page);
+			for (const open of lists) {
+				assert.equal(open.rows().filter(({ row }) => row === page).length, 0, "the thing taken is gone");
+				assert.deepEqual(open.rows(), anew(open));
+			}
+			await take(kim, at, page);
+			for (const open of lists) assert.deepEqual(open.rows(), anew(open));
+		}
+	});
+});
+
+describe("a children list's crumb toward a thing someone has a role on", () => {
+	/** Kim's children of Team, by name, as told by now. */
+	async function crumbs() {
+		const list = (await engine.attachChildren(
+			{ workspace: team, viewer: kim },
+			{ advance: () => {}, end: () => {} },
+		))!;
+		holds.push(list);
+		return () => list.value.map((ref) => list.project(ref).name).join();
+	}
+
+	it("comes with the role, moves with the thing, goes with the role", async () => {
+		const [inProject, inDesk] = [await place(project, "In project"), await place(desk, "In desk")];
+		const page = await thing(inProject, "page");
+		const names = await crumbs();
+		assert.equal(names(), "");
+		await give(kim, "viewer", inProject, page);
+		assert.equal(names(), "Project", "the crumb toward the thing");
+		await store.move({ workspace: inDesk, from: inProject, thing: page }, context);
+		assert.equal(names(), "Desk", "moved: the crumb toward its new place alone");
+		await take(kim, inDesk, page);
+		assert.equal(names(), "", "no crumb without the role");
+	});
+
+	it("goes with the thing removed", async () => {
+		const page = await thing(session, "page");
+		await give(kim, "viewer", session, page);
+		const names = await crumbs();
+		assert.equal(names(), "Project");
+		await store.remove({ workspace: session, thing: page }, context);
+		assert.equal(names(), "", "no crumb toward a thing removed");
+	});
+});
+
 describe("what a person's Selection of things costs", () => {
+	it("by place: a thing's activity is one row, an owner loses no order, one lost is found by its order again next", async () => {
+		await give(kim, "viewer", team);
+		const pages: ThingId[] = [];
+		const rooms: WorkspaceId[] = [];
+		for (let i = 0; i < 24; i++) {
+			rooms.push(await place(team, `r${i}`));
+			pages.push(await thing(rooms[i]!, `t${i}`));
+		}
+		const owner = { kind: "person", person: (await store.machineOwner({}, context)).person } as const;
+		const lists = [await opened(ByPlace, team), await opened(ByPlace, team, owner)];
+		const passes = () => lists.map(({ hold }) => hold.view.counts.passes);
+		const active = (at: number) =>
+			store.setFacts({ row: pages[3]!, kind: Page.name, touchedAt: ids.epochMs(at) }, context);
+		await active(1);
+		assert.deepEqual(passes(), [0, 0], "one thing's activity is looked for by its order");
+		await give(owner, "viewer", rooms[5]!);
+		assert.deepEqual(passes(), [0, 0], "a role at a place loses no order of an owner's");
+		await give(kim, "none", rooms[5]!);
+		assert.deepEqual(passes(), [1, 0], "a person's is lost");
+		await active(2);
+		assert.deepEqual(passes(), [1, 0], "the next change is looked for by its order again");
+	});
+
+	it("a restore of places nested in each other names each row once to a list above them, however deep they nest", async () => {
+		await give(kim, "viewer", team);
+		await store.addToGroup({ group: crew, person: kim.person, source: BY }, context);
+		const lists = [await opened(ThingsBelow, team), await opened(ByPlace, team)];
+		const top = await place(team, "Top");
+		let at = top;
+		let rows = 1;
+		for (let depth = 0; depth < 8; depth++) {
+			for (let i = 0; i < 5; i++) await thing(at, `t${depth} ${i}`);
+			at = await place(at, `nested ${depth}`);
+			await give(crewParty(), "viewer", at);
+			rows += 6;
+		}
+		await store.setArchived({ parent: team, workspace: top, archived: true }, context);
+		const before = lists.map(({ hold }) => hold.view.counts.touched);
+		await store.setArchived({ parent: team, workspace: top, archived: false }, context);
+		const touched = lists.map(({ hold }, i) => hold.view.counts.touched - before[i]!);
+		// The first selects the 40 things alone.
+		assert.deepEqual(touched, [40, rows], "each restored row once");
+		for (const open of lists) assert.deepEqual(open.rows(), anew(open));
+	});
+
+	it("roles at places nested in each other, gone in one move, walk what is under them once, beside the move's own walk", async () => {
+		const managed = await store.makeWorkspaceGroup({ workspace: attic, name: "Attic crew" }, context);
+		const theirs: Party = { kind: "group", group: managed };
+		await store.addToGroup({ group: managed, person: kim.person, source: BY }, context);
+		const [outer, middle] = [await place(attic, "Outer"), await place(attic, "Middle")];
+		await store.moveWorkspace({ parent: attic, workspace: middle, to: outer }, context);
+		const inner = await place(middle, "Inner");
+		for (const at of [outer, middle, inner]) {
+			for (let i = 0; i < 4; i++) await thing(at, `t${i}`);
+			await give(theirs, "viewer", at);
+		}
+		await give(kim, "viewer", pi);
+		const open = await opened(ThingsBelow, pi);
+		const before = open.hold.view.counts.walked;
+		// Out of the group's own place: its roles in what moves go with the move.
+		await store.moveWorkspace({ parent: attic, workspace: outer, to: team }, context);
+		// The twelve things under Outer, twice.
+		assert.equal(open.hold.view.counts.walked - before, 24, "once for the move, once for the roles");
+		assert.deepEqual(open.rows(), anew(open));
+	});
+
+	it("by place: goes over its rows only for a change that hides or shows a name a row of it stood by", async () => {
+		await give(kim, "viewer", team);
+		const [empty, full] = [
+			await place(project, "Empty", TestSession.name),
+			await place(project, "Full", TestSession.name),
+		];
+		await thing(full, "in full");
+		for (let i = 0; i < 24; i++) {
+			await thing(desk, `t${i}`);
+			await place(desk, `s${i}`, TestSession.name);
+		}
+		// Of things, and of sessions.
+		const lists = [await opened(ByPlace, team), await opened(PlacesByPlace, team)];
+		const passes = () => lists.map(({ hold }) => hold.view.counts.passes);
+		const cost = async (write: () => Promise<unknown>) => {
+			const before = passes();
+			await write();
+			for (const open of lists) assert.deepEqual(open.rows(), anew(open));
+			return passes().map((n, i) => n - before[i]!);
+		};
+		const setPrivate = (workspace: WorkspaceId, on: boolean) => () =>
+			store.setPrivate({ workspace, private: on }, context);
+		const setArchived = (workspace: WorkspaceId, archived: boolean) => () =>
+			store.setArchived({ parent: project, workspace, archived }, context);
+		assert.deepEqual(await cost(setPrivate(empty, true)), [0, 0], "an empty session Private");
+		assert.deepEqual(await cost(setPrivate(empty, false)), [0, 0], "an empty session shared again");
+		assert.deepEqual(await cost(setArchived(empty, true)), [0, 0], "an empty session archived");
+		assert.deepEqual(await cost(setArchived(empty, false)), [0, 0], "an empty session restored");
+		// The thing in it stood by its name: the list of things alone goes over its rows.
+		assert.deepEqual(await cost(setPrivate(full, true)), [1, 0], "a session holding a thing Private");
+		assert.deepEqual(await cost(setPrivate(full, false)), [1, 0], "a session holding a thing shared again");
+		assert.deepEqual(await cost(setArchived(full, true)), [1, 0], "a session holding a thing archived");
+		assert.deepEqual(await cost(setArchived(full, false)), [0, 0], "a session holding a thing restored");
+		const giver = await thing(empty, "giver");
+		const source: Source = { kind: "thing", thing: giver };
+		await store.setRole({ workspace: empty, party: kim, role: "viewer", source, by: source }, context);
+		const removed = () => store.remove({ workspace: empty, thing: giver }, context);
+		assert.deepEqual(await cost(removed), [1, 0], "a thing gone with the role it gave at its session");
+	});
+
+	it("by place: the removal of a place with places below it goes over the rows once, as it is cut, not as each below is cleared", async () => {
+		await give(kim, "viewer", team);
+		const live = (workspace: WorkspaceId) =>
+			engine.c.workspaces.get({ workspace })?.parent === team || workspace === desk || workspace === pi;
+		const top = await place(project, "Top");
+		for (let i = 0; i < 4; i++) {
+			const below = await place(top, `below ${i}`);
+			await thing(below, `in ${i}`);
+			await thing(await place(below, "deep", TestSession.name), `deep in ${i}`);
+		}
+		for (let i = 0; i < 40; i++) await thing(desk, `t${i}`);
+		const open = await opened(ByPlace, team);
+		await store.removeWorkspace({ workspace: top }, context);
+		await eventually(
+			async () => [...engine.c.places.rows()].filter(({ workspace }) => !live(workspace)).length,
+			(things) => things === 0,
+		);
+		assert.deepEqual(open.rows(), anew(open));
+		assert.equal(open.hold.view.counts.passes, 1, "the cut's");
+	});
+
 	it("walks to Pi for a role no more than one of workspaces does, and once for each thing with a row of theirs", async () => {
 		const pages: ThingId[] = [];
 		for (const at of [project, desk, session]) for (let i = 0; i < 8; i++) pages.push(await thing(at, `p${i}`));
@@ -719,10 +1011,10 @@ describe("what a person's Selection of things costs", () => {
 		const [mine, hers] = [await opened(ThingsBelow, team), await opened(ThingsBelow, team, lee)];
 		const before = [mine, hers].map(evaluated);
 		await give(kim, "none", desk);
-		// Desk's own line and its three things.
+		// Its three things.
 		assert.deepEqual(
 			[mine, hers].map((open, i) => evaluated(open) - before[i]!),
-			[4, 0],
+			[3, 0],
 		);
 	});
 

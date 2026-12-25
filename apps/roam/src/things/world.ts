@@ -2733,15 +2733,13 @@ export class World {
 	 * thing at a line it sees; an owner one whose kind gives people a tick (their Admin at Pi passes everything: no row
 	 * on the thing is read); anyone else one their role on it gives a tick of (`AccessRules.letInAtPlace`, what
 	 * `ThingPlace` answers by: also a row on the thing alone, in a place they aren't present in). Nobody one device
-	 * policy holds back (but the server where the block doesn't bind it, and one whose kind isn't registered, listed as
-	 * unavailable). Cost: as `#seesLine`'s, and for a person one index read of the thing's own role rows.
+	 * policy holds back (but the server where the block doesn't bind it; a view selects registered kinds alone, `#kindsOf`).
+	 * Cost: as `#seesLine`'s, and for a person one index read of the thing's own role rows.
 	 */
 	#seesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean {
 		const { viewer } = state;
 		const block = this.rules.blocked(row);
-		if (block !== undefined && block.reason !== "unregistered") {
-			if (viewer.kind !== "server" || bindsServer(block)) return false;
-		}
+		if (block !== undefined && (viewer.kind !== "server" || bindsServer(block))) return false;
 		// A role on a thing reads its place's walk, live lines only: the line itself is looked up for those with every role.
 		if (viewer.kind !== "server" && !state.owner)
 			return this.rules.letInAtPlace(this.#viewerWho(state, viewer), workspace, row.thing, row.kind);

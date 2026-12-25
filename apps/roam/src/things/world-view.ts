@@ -24,8 +24,9 @@
 // for each of the k touched rows of a view of n. One pass: every held row tested once against the touched keys (a Map
 // read, about a comparison's cost), the touched ones dropped and evaluated again, and the kept ones merged back (one
 // comparison a held row): about n. So a settle takes the pass when k * log2(n) > n (a mass removal: an archive, a group
-// taken out), else one by one. It takes the pass too where a touched row's order before can't be told (`loseOrder`): a
-// place's name is in a viewer's order only while they are present there, and only who is present now is known.
+// taken out), else one by one. A view ordering by places takes the pass too (`settleWhole`) where a touched row stood in a
+// place its viewer came to or left in the commit, or that is gone: a place's name is in a viewer's order only while they
+// are present there, and only who is present now is known, so the order that row had can't be told.
 //
 // A comparison allocates nothing: the row being placed or found has its order computed once (`Decorated`); the row it
 // is compared with is read field by field as far as the comparison needs, its records through reused keys, its viewer's
@@ -172,6 +173,10 @@ export type ViewCounts = {
 	sorted: number;
 	/** Candidates evaluated (a build's, a settle's). */
 	evaluated: number;
+	/** Rows a commit named to it, each as often as it did (`touch`). */
+	touched: number;
+	/** Candidates walked under a line a commit reached (`candidatesAt`). */
+	walked: number;
 	passes: number;
 };
 
@@ -223,7 +228,15 @@ export class View {
 	resolved: Resolved;
 	/** The row fields its where, sort and group read (a change of another field leaves its order alike). */
 	reads: ReadonlySet<string> = new Set();
-	readonly counts: ViewCounts = { decorated: 0, compared: 0, sorted: 0, evaluated: 0, passes: 0 };
+	readonly counts: ViewCounts = {
+		decorated: 0,
+		compared: 0,
+		sorted: 0,
+		evaluated: 0,
+		touched: 0,
+		walked: 0,
+		passes: 0,
+	};
 	/** Whether its spec no longer resolves (a mark or a summary field no longer declared): it holds nothing. */
 	#unresolved = false;
 	/** The sorts' comparator, counted (one function for its life: a sort allocates no comparator). */
@@ -247,8 +260,6 @@ export class View {
 	readonly observers = new Set<ViewObserver>();
 	/** The touched lines and things, by id. */
 	readonly #touches = new Map<ThingOrWorkspaceId, Touch>();
-	/** Whether a touched row's order before can't be told (`loseOrder`): the next settle takes the pass. */
-	#orderLost = false;
 	/** While a settle looks rows up where they were: the commit's rows, and its viewer's marks before. */
 	#old: Befores | undefined;
 	#oldMarks: ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>> | undefined;
@@ -336,7 +347,6 @@ export class View {
 	 */
 	build(): void {
 		this.#touches.clear();
-		this.#orderLost = false;
 		this.#w.dropExpiries(this);
 		this.#readNow();
 		const decorated: Decorated[] = [];
@@ -472,14 +482,16 @@ export class View {
 	}
 
 	/**
-	 * The candidates a change at line `line` (inside its scope, not its scope itself) can reach: the line and, for a
-	 * deep view, every candidate under it.
+	 * The candidates a change at line `line`, inside a deep view's scope and not the scope itself, can reach: the line, if
+	 * it selects its kind, and every one under it.
 	 */
 	*candidatesAt(line: WorkspaceLine): Generator<Candidate> {
-		yield { table: "line", workspace: line.workspace };
-		if (this.spec.depth === "here") return;
 		const scope = this.#w.c.workspaces.get({ workspace: this.spec.under });
-		if (scope !== undefined) yield* this.#candidatesUnder(line, scope);
+		if (scope === undefined) return;
+		for (const candidate of this.#candidatesUnder(line, scope)) {
+			this.counts.walked++;
+			yield candidate;
+		}
 	}
 
 	/**
@@ -487,20 +499,11 @@ export class View {
 	 * only takes the old one's slot; a touch to evaluate wins over a swap.
 	 */
 	touch(candidate: Candidate, swap: boolean): void {
+		this.counts.touched++;
 		const id = candidateKey(candidate);
 		const known = this.#touches.get(id);
 		if (known !== undefined && (swap || !known.swap)) return;
 		this.#touches.set(id, { candidate, swap });
-	}
-
-	/**
-	 * Says that the order its touched rows had can't be told any more: they are in a workspace that is gone, or in or below
-	 * one its viewer may have been present in before the commit and not after, or the other way round, and the place key it
-	 * orders by names a workspace only to those present. The next settle finds no row by its order: it takes the pass
-	 * (`#pass`).
-	 */
-	loseOrder(): void {
-		this.#orderLost = true;
 	}
 
 	/**
@@ -513,10 +516,17 @@ export class View {
 		this.#readNow();
 		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
 		const n = this.rows.length + k;
-		const pass = this.#orderLost || k * Math.log2(n + 1) > n;
-		this.#orderLost = false;
-		if (pass) this.#pass();
+		if (k * Math.log2(n + 1) > n) this.#pass();
 		else this.#oneByOne(befores);
+	}
+
+	/**
+	 * Applies what was touched in one pass, looking for no row by the order it had: a commit after which that order can't
+	 * be told (the file's head).
+	 */
+	settleWhole(): void {
+		this.#readNow();
+		this.#pass();
 	}
 
 	/**
@@ -660,7 +670,7 @@ export class View {
 		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
 		if (row === undefined) return compareIds(id, d.id);
-		const at = thing ? ref.workspace : ref.parent;
+		const at = this.#standsAt(ref);
 		if (this.spec.group !== undefined) {
 			const order = this.spec.group === "kind" ? compareText(row.kind, d.g) : this.#comparePlace(at, "", d.g);
 			if (order !== 0) return order;
@@ -696,15 +706,15 @@ export class View {
 
 	/**
 	 * The place key of workspace `workspace` for its viewer (`WorldReads.pathNames`), then `tail` (`""`: none), against
-	 * `other`: a container's is kept, a leaf's is its parent's and its own part (its line before, inside a lookup),
-	 * compared in parts.
+	 * `other`: a container's is kept, a leaf's is its parent's and its own name (its line before, inside a lookup; things
+	 * alone are placed by a leaf, one its viewer is present in: `#standsAt`), compared in parts.
 	 */
 	#comparePlace(workspace: WorkspaceId, tail: string, other: string): number {
 		const known = this.#containerKey(workspace);
 		if (known !== undefined) return compareJoined(known, tail, "", other);
 		const line = this.#lineOf(workspace);
 		if (line === undefined || line.parent === NO_PARENT) return compareJoined("", tail, "", other);
-		return compareJoined(this.#w.pathNames(this.state, line.parent), this.#partOf(line), tail, other);
+		return compareJoined(this.#w.pathNames(this.state, line.parent), line.sort, tail, other);
 	}
 
 	/** The place key of workspace `workspace` (see `#comparePlace`), built: a decorated row's. */
@@ -714,7 +724,7 @@ export class View {
 		const line = this.#lineOf(workspace);
 		return line === undefined || line.parent === NO_PARENT
 			? ""
-			: join(this.#w.pathNames(this.state, line.parent), this.#partOf(line));
+			: join(this.#w.pathNames(this.state, line.parent), line.sort);
 	}
 
 	/**
@@ -729,9 +739,21 @@ export class View {
 		return holds ? this.#w.pathNames(this.state, workspace) : undefined;
 	}
 
-	/** A leaf's own part of its place key: its folded name where its viewer is present, else its id. */
-	#partOf(line: WorkspaceLine): string {
-		return this.#w.seesLine(this.state, line) ? line.sort : line.workspace;
+	/**
+	 * The workspace `ref` is ordered by when its view orders by places: a line's parent, a thing's place; for a thing in
+	 * a place its viewer isn't present in (a role on it alone), the nearest above it they are present in, else none
+	 * (`NO_PARENT`): its order tells of no place they couldn't list something in. Any other view reads no place.
+	 */
+	#standsAt(ref: Ref): WorkspaceId {
+		if (!isThing(ref)) return ref.parent;
+		let at = ref.workspace;
+		if (!this.reads.has("where")) return at;
+		for (;;) {
+			const line = this.#lineOf(at);
+			if (line === undefined || line.parent === NO_PARENT) return NO_PARENT;
+			if (this.#w.seesLine(this.state, line)) return at;
+			at = line.parent;
+		}
 	}
 
 	/** Workspace `workspace`'s line: before the commit inside a lookup, else now. */
@@ -756,7 +778,7 @@ export class View {
 		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
 		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id };
-		const at = thing ? ref.workspace : ref.parent;
+		const at = this.#standsAt(ref);
 		const n1 = this.#numbers[0];
 		const n2 = this.#numbers[1];
 		return {
@@ -837,7 +859,7 @@ export class View {
 		if (row === undefined || !this.resolved.thingKinds.has(row.kind)) return undefined;
 		const placed = c.places.get({ thing: candidate.thing });
 		const place = placed === undefined ? undefined : c.workspaces.get({ workspace: placed.workspace });
-		if (placed === undefined || place === undefined || !this.#inScopePlace(place)) return undefined;
+		if (placed === undefined || place === undefined || !this.holdsThingsOf(place)) return undefined;
 		if (!this.#w.seesThing(this.state, row, placed.workspace)) return undefined;
 		return this.#kept(candidate.thing, row) ? placed : undefined;
 	}
@@ -849,7 +871,8 @@ export class View {
 		return scope !== undefined && line.pathText.startsWith(scope.pathText);
 	}
 
-	#inScopePlace(place: WorkspaceLine): boolean {
+	/** Whether what lives in workspace `place` is in its scope. */
+	holdsThingsOf(place: WorkspaceLine): boolean {
 		if (this.spec.depth === "here") return place.workspace === this.spec.under;
 		if (this.spec.depth === "below" && this.#w.isLeaf(place.kind)) return false;
 		const scope = this.#w.c.workspaces.get({ workspace: this.spec.under });
@@ -1027,8 +1050,12 @@ const INERT: ChildRow["presence"] = { kind: "inert" };
 const SUMMARY = "summary.";
 const SEPARATOR_CODE = PATH_SEPARATOR.charCodeAt(0);
 
-/** `head` and `tail` joined by `PATH_SEPARATOR` (`head` empty: `tail`). */
+/**
+ * `head` and `tail` joined by `PATH_SEPARATOR`, an empty one left out with its separator, as `compareJoined` reads them
+ * (the root has no name; a name of marks alone folds to none).
+ */
 export function join(head: string, tail: string): string {
+	if (tail === "") return head;
 	return head === "" ? tail : `${head}${PATH_SEPARATOR}${tail}`;
 }
 
