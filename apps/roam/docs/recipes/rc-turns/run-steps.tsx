@@ -1,6 +1,8 @@
-// A run of the agent's work with its steps listed in the chat: the built-in line, and below it each step as it comes.
+// A run of the agent's work with its steps listed in the chat: the built-in line, and below it each step as it comes,
+// until the reader hides them.
+import { Button } from "@earendil-works/elanor-react";
 import type { MessageData, TableItem } from "@earendil-works/pi-roam/v1";
-import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useMessages, useMessageText, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import {
 	type RunLineProps,
 	type RunStep,
@@ -8,22 +10,42 @@ import {
 	ToolCards,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useSyncExternalStore } from "react";
+import { messages } from "./messages.ts";
 import styles from "./run-steps.module.css";
+import { turnsWeb } from "./web-plugin.ts";
+
+/** Whether a run's steps show, by run. A page slot: the chat lets go of rows far away, and their state with them. */
+const StepsShown = turnsWeb.pageSlot<boolean>("steps-shown", { initial: true });
 
 /** The run's line, which still opens the Steps view, over its steps. */
-export function RunSteps({ run, root, children }: RunLineProps) {
+export function RunSteps({ session, conversation, run, root, children }: RunLineProps) {
 	const { steps } = useSyncExternalStore(run.subscribe, run.get);
+	const first = steps[0]; // it names the run, the same once the run is over; none before the first step
 	return (
 		<section ref={root}>
 			{children}
-			{steps.length === 0 ? null : (
+			{first === undefined ? null : <Steps run={`${session}/${conversation}/${first.step}`} steps={steps} />}
+		</section>
+	);
+}
+
+/** The steps of `run` and the button that hides them. */
+function Steps({ run, steps }: { readonly run: string; readonly steps: readonly RunStep[] }) {
+	const { t } = useMessages(messages);
+	const [shown, setShown] = usePageSlot(StepsShown, run);
+	return (
+		<>
+			<Button aria-expanded={shown} density="compact" hierarchy="tertiary" onClick={() => setShown(!shown)}>
+				{shown ? t("hideSteps") : t("showSteps")}
+			</Button>
+			{shown ? (
 				<ol className={styles.steps}>
 					{steps.map((step) => (
 						<Step key={step.step} step={step} />
 					))}
 				</ol>
-			)}
-		</section>
+			) : null}
+		</>
 	);
 }
 
@@ -34,7 +56,7 @@ const Step = memo(function Step({ step }: { readonly step: RunStep }) {
 	return <li data-turns-step={step.kind}>{wordsOf(step, cards, text)}</li>;
 });
 
-/** A thought's or a note's own words; a call in its tool's card's words, as the built-in line says it. */
+/** A thought's or a note's own words; a call in its tool's card's words, the present ones until it is over. */
 function wordsOf(
 	step: RunStep,
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
@@ -43,8 +65,8 @@ function wordsOf(
 	if (step.kind !== "call") return step.text;
 	const { call } = step;
 	const card = cards?.get(call.name)?.value.card;
-	const runs = call.status === "pending" || call.status === "running";
-	const label = (runs ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
+	const goesOn = call.status === "pending" || call.status === "running" || call.status === "parked";
+	const label = (goesOn ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
 	if (label === undefined) return call.name;
 	const verb = text(label.verb);
 	// A verb given the object says it where the reader's language wants it; any other is followed by it.

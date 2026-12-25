@@ -195,6 +195,9 @@ switch (hold.kind) {
 }
 ```
 
+A small part drawn again and again on one screen (a name above each turn) draws words that are true without the hold
+where it is refused or failed, instead of the same failure many times (`docs/recipes/rc-turns/turn-head.tsx`).
+
 - **One reference per object per page**, shared by every component that holds it through the same contract:
   `useHeld(Type, params, read)`, `useHeldEach(Type, params[], read)` for a set that changes (one answer per params,
   the same array while every answer is), and the things layer's `useThing`, `useWorkspace`, `usePerson`
@@ -482,6 +485,7 @@ per part (a session, a thing) kept by the base for the page's life.
 
 ```ts
 // plugins/markdown-documents/editing.ts, document-view.tsx
+// markdownDocumentsWeb = plugin("pi.markdown-documents"), `plugin` from "@earendil-works/pi-roam/v1/web" (not `/v1`'s)
 export const DocumentEditing = markdownDocumentsWeb.pageSlot<boolean>("editing", {
 	initial: false,
 	stored: { version: 1, schema: bool() },
@@ -1491,7 +1495,8 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 
 ```tsx
 <IconButton onClick={copy} /> // wrong: the composer loses its focus
-<IconButton onClick={copy} onPointerDown={keepFocus} onMouseDown={keepFocus} /> // right: preventDefault
+<IconButton onClick={copy} onPointerDown={keepFocus} onMouseDown={keepFocus} /> // right
+const keepFocus = (event: { preventDefault(): void }) => event.preventDefault(); // your own: nothing exports one
 ```
 
 

@@ -3958,8 +3958,10 @@ language can only put it last. `running` follows `describe`'s shape with its own
 summary joins its tools' parts with the transcript's `joined` message and never changes their case: a part's message
 takes `place` (`first`, `later`) where its language writes it differently there (English capitalizes the first).
 
-- `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
-  `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.
+- `call.status` is the call's state, live from its slot, then from its result. Going on: `pending` (not started, or
+  still being written), `running`, `parked` (it sleeps or waits, for an approval say, and goes on after). Over: `done`
+  (without an error), `error` (it failed: its `output`, else its `diagnostics`, say why), `interrupted` (a restart cut it: count it as failed) and
+  `cancelled` (stopped, no failure). `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
 - `hasResult` and `result` draw something made for the reader after the turn (a file, a forward with its link), never
   the tool's text answer, which the model reads. The transcript draws `result` and `detail` only when the call's
@@ -4038,26 +4040,32 @@ import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { TurnHeadProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { messages } from "./messages.ts";
 
-/** The name of the agent whose conversation this is; nothing (and no gap) until it is known. */
+/**
+ * The name of the agent whose conversation this is; nothing (and no gap) while it loads. "Agent" for one whose name the
+ * reader can't have (an archived subagent, a refused or failed hold): the same failure above every turn would say less.
+ */
 export function Speaker({ session, conversation }: TurnHeadProps) {
   const { t } = useMessages(messages);
   const listed = usePaneConversations(session); // one hold of the session's agents, shared by every turn's head
-  if (listed.kind !== "ready") return null;
-  const speaker = listed.conversations.find((each) => each.conversation === conversation);
-  if (speaker === undefined) return <Text data-turns-speaker="">{t("archived")}</Text>;
-  return <Text data-turns-speaker="">{speaker.kind === "main" ? t("main") : speaker.name}</Text>;
+  if (listed.kind === "loading") return null;
+  const speaker =
+    listed.kind === "ready" ? listed.conversations.find((each) => each.conversation === conversation) : undefined;
+  const name = speaker === undefined ? t("other") : speaker.kind === "main" ? t("main") : speaker.name;
+  return <Text data-turns-speaker="">{name}</Text>;
 }
 ```
 
-- `after` is the committed entry the turn follows: a message to the agent (also one it takes while it works: a new turn
-  begins there), the answer that ended the turn before, a reset or a handoff; `undefined` at the conversation's start. A
-  message people send each other in chat mode begins none. In a fork, a turn after an entry older than the fork is its
-  origin's.
+- A head stands above what the agent does or says first after a message to it (also one it takes while it works), after
+  a finished answer it goes on from without a message, after a reset ("New context") or a handoff ("Context handed off"),
+  and at the conversation's start. `after` is that message's, answer's or marker's committed entry, `undefined` at the
+  start. A message people send each other in chat mode begins none, nor does a compaction or a stopped or failed answer.
+  In a fork, a turn after an entry older than the fork is its origin's.
 - A turn whose start isn't loaded has no head until the reader scrolls up to it: never count turns by their heads.
 - Answer `null` for a turn you have nothing to say about: it leaves no gap. What you draw has the rows' own room
   around it, so it needs no margins.
 - Every turn on screen draws one: hold one object for the conversation or the session (as `usePaneConversations` does),
-  never one per turn.
+  never one per turn. For a hold refused or failed, draw words that are true without it, as here: `NotAvailable` or an
+  `ErrorLine` ([page.md](page.md) "Holds: read, data, can") would say the same failure once per turn.
 - One plugin fills the place: a second one's component is reported and not drawn.
 
 Test: `docs/recipes/rc-turns/test/turns.test.tsx`; the place itself,
@@ -4100,8 +4108,24 @@ export function MessageLink({ session, conversation, entry }: MessageFootProps) 
 }
 ```
 
-- You get ids, not the message: `session`, `conversation` and `entry`, its committed entry. What your plugin knows of the
-  message it looks up by `entry`, in one object it holds for the conversation, never a hold per message.
+- You get ids, not the message: `session`, `conversation` and `entry`, its committed entry. What your plugin keeps about
+  messages it keeps in one object per conversation and looks up by `entry`. Every foot calls the same `useHeld`, and the
+  page holds one reference for all of them, because the params are the same; an `entry` among them would make an object on
+  the server for every message drawn:
+
+  ```tsx
+  // MessageCosts: an object of your plugin's own, its state `costs`, a list of { entry, dollars }
+  const hold = useHeld(MessageCosts, { session, conversation, entry }, ["dollars"]); // wrong: one per message
+  const hold = useHeld(MessageCosts, { session, conversation }, ["costs"]); // right: one for all of them
+  const cost = hold.kind === "ready" ? hold.held.data.costs.find((each) => each.entry === entry) : undefined;
+  return cost === undefined ? null : <small>{formatNumber(cost.dollars)}</small>; // also while it loads, or refused
+  ```
+- **It doesn't tell who sent the message**, and it stands under everyone's: draw what is right under each of them. The
+  only way to the sender is to read the entry from the session's worker, a call for every message drawn, so don't build a
+  foot that depends on it. What your plugin keeps can hold the sender itself: whoever writes it on the worker has the entry,
+  and `inputAuthor(entry)` (`/v1/harness`) answers its `InputAuthor` (`kind`: `person`, another session's `agent`,
+  `subagent`, `conversation` for an agent of this session, `plugin`), or `undefined` for an entry that is no input. A chat
+  mode message is an entry of its own: `ChatEntry.is(entry)` (`/v1/sessions`), its person `entry.data.author`.
 - It stands on the bubble's side (the reader's own at the end), as wide as it is; `align-self: stretch` gives it the
   row's whole width. The space above it is yours to set. Answer `null` for a message you have nothing to say about.
 - A message queued or on its way has none: it has no entry yet.
@@ -4128,8 +4152,9 @@ import { RunSteps } from "./run-steps.tsx";
 ```
 ```tsx
 // rc-turns/run-steps.tsx
+import { Button } from "@earendil-works/elanor-react";
 import type { MessageData, TableItem } from "@earendil-works/pi-roam/v1";
-import { useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { useMessages, useMessageText, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import {
   type RunLineProps,
   type RunStep,
@@ -4137,22 +4162,42 @@ import {
   ToolCards,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useSyncExternalStore } from "react";
+import { messages } from "./messages.ts";
 import styles from "./run-steps.module.css";
+import { turnsWeb } from "./web-plugin.ts";
+
+/** Whether a run's steps show, by run. A page slot: the chat lets go of rows far away, and their state with them. */
+const StepsShown = turnsWeb.pageSlot<boolean>("steps-shown", { initial: true });
 
 /** The run's line, which still opens the Steps view, over its steps. */
-export function RunSteps({ run, root, children }: RunLineProps) {
+export function RunSteps({ session, conversation, run, root, children }: RunLineProps) {
   const { steps } = useSyncExternalStore(run.subscribe, run.get);
+  const first = steps[0]; // it names the run, the same once the run is over; none before the first step
   return (
     <section ref={root}>
       {children}
-      {steps.length === 0 ? null : (
+      {first === undefined ? null : <Steps run={`${session}/${conversation}/${first.step}`} steps={steps} />}
+    </section>
+  );
+}
+
+/** The steps of `run` and the button that hides them. */
+function Steps({ run, steps }: { readonly run: string; readonly steps: readonly RunStep[] }) {
+  const { t } = useMessages(messages);
+  const [shown, setShown] = usePageSlot(StepsShown, run);
+  return (
+    <>
+      <Button aria-expanded={shown} density="compact" hierarchy="tertiary" onClick={() => setShown(!shown)}>
+        {shown ? t("hideSteps") : t("showSteps")}
+      </Button>
+      {shown ? (
         <ol className={styles.steps}>
           {steps.map((step) => (
             <Step key={step.step} step={step} />
           ))}
         </ol>
-      )}
-    </section>
+      ) : null}
+    </>
   );
 }
 
@@ -4163,7 +4208,7 @@ const Step = memo(function Step({ step }: { readonly step: RunStep }) {
   return <li data-turns-step={step.kind}>{wordsOf(step, cards, text)}</li>;
 });
 
-/** A thought's or a note's own words; a call in its tool's card's words, as the built-in line says it. */
+/** A thought's or a note's own words; a call in its tool's card's words, the present ones until it is over. */
 function wordsOf(
   step: RunStep,
   cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
@@ -4172,8 +4217,8 @@ function wordsOf(
   if (step.kind !== "call") return step.text;
   const { call } = step;
   const card = cards?.get(call.name)?.value.card;
-  const runs = call.status === "pending" || call.status === "running";
-  const label = (runs ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
+  const goesOn = call.status === "pending" || call.status === "running" || call.status === "parked";
+  const label = (goesOn ? card?.running?.(call) : undefined) ?? card?.describe?.(call);
   if (label === undefined) return call.name;
   const verb = text(label.verb);
   // A verb given the object says it where the reader's language wants it; any other is followed by it.
@@ -4184,14 +4229,37 @@ function wordsOf(
 - `useSyncExternalStore(run.subscribe, run.get)` follows the run: `working` (the agent works on it now), `steps` so far
   in order, `startedAt` and `endedAt` (while it works, its newest step's time so far). It changes at most once a frame. A
   step's object stays while nothing of it changes, so a `memo` per step draws only the step that did.
-- A call's step has the `call` as its card gets it (`status`, `args`, `output` while it runs, then the result's); a
-  thought's or a note's its `text`. `streaming`: the model is still writing it.
+- A step is one of two shapes (`RunStep`):
+
+  ```ts
+  type RunStep =
+    | { kind: "call"; step: string; call: ToolCall; streaming: boolean }
+    | { kind: "thought" | "note"; step: string; text: string; streaming: boolean };
+  ```
+
+  `step` names it, the same while it is written and once it is stored. `streaming`: the model is still writing it, a
+  call its arguments (no tool runs yet). A `note` is a text of the agent's that calls follow, only at the reader's detail
+  level "Answers only"; at any other it is an answer in the chat between two runs.
+- `call` is the `ToolCall` a tool's card gets: `name` is the installed name (`pi__markdown_documents__document__edit`,
+  `ADD_TOOL`), the key of its card in `ToolCards`; `status` one of seven ([a card for my tool](#i-want-a-card-for-my-tool)
+  lists them); `output` what it printed so far, then its result's.
+- A script's calls of other tools are no steps: the script is one step (`codemode`), they are its `call.calls`, each with its
+  own `name`, `status` and `args`.
 - To open the Steps view at a step: `useSessionSide()?.open(StepsPane, { conversation, run: steps[0]!.step, step:
   step.step })` (`/v1/web/transcript`); a run is named by its first step.
+- State of a run (hidden, unfolded) goes in a page slot, never `useState`: the chat draws the rows near the reader and
+  unmounts the rest. Its key is the run's first step, with the session and the conversation: a thought's `step` is only
+  unique in its conversation. The first step keeps its `step` as the live run is stored. Another step becomes the first when
+  the loaded entries began in the middle of the run and the page with its beginning arrives, or when the reader picks
+  another detail level: the run then starts over at the slot's `initial`.
 - **Put `root` on the outermost element you draw.** By it the transcript marks an answer of only thinking as read and
   fades the waiting line into the answer that takes its place: without it a session can stay unread.
 - `children` rolls through the steps and opens the Steps view at a press. Drop it for a look of your own, or keep it, and
   then always at the same place in what you draw: moved, it is mounted anew and rolls no more.
+- `children` also tells screen readers, politely, what the agent begins with ("Working") and the run's summary as it ends.
+  Without it nothing says that: call Elanor's `announce(words, element)` in an effect when `working` changes while your
+  line shows, and as it mounts working; never for a run that was over when it mounted, nor by making the steps a live
+  region (every step would be read).
 - `steps` is empty before the first step ("Working…"): draw something for it, or `children`.
 - The reader's detail level (their settings) decides what is a run's: at "With thinking" thoughts are rows of their own, at
   "Every step" calls are too, and `RunLine` draws only the line that waits for a run's first step. A call whose result shows

@@ -5,7 +5,9 @@ import { turnsPlugin } from "./plugin.ts";
 export const messages = turnsPlugin.messages({
 	en: {
 		main: "Pi",
-		archived: "Archived subagent",
+		other: "Agent",
+		showSteps: "Show steps",
+		hideSteps: "Hide steps",
 		link: "Link to this message",
 	},
 });

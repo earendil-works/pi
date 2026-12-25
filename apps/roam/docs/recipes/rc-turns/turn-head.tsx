@@ -5,12 +5,16 @@ import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
 import type { TurnHeadProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { messages } from "./messages.ts";
 
-/** The name of the agent whose conversation this is; nothing (and no gap) until it is known. */
+/**
+ * The name of the agent whose conversation this is; nothing (and no gap) while it loads. "Agent" for one whose name the
+ * reader can't have (an archived subagent, a refused or failed hold): the same failure above every turn would say less.
+ */
 export function Speaker({ session, conversation }: TurnHeadProps) {
 	const { t } = useMessages(messages);
 	const listed = usePaneConversations(session); // one hold of the session's agents, shared by every turn's head
-	if (listed.kind !== "ready") return null;
-	const speaker = listed.conversations.find((each) => each.conversation === conversation);
-	if (speaker === undefined) return <Text data-turns-speaker="">{t("archived")}</Text>;
-	return <Text data-turns-speaker="">{speaker.kind === "main" ? t("main") : speaker.name}</Text>;
+	if (listed.kind === "loading") return null;
+	const speaker =
+		listed.kind === "ready" ? listed.conversations.find((each) => each.conversation === conversation) : undefined;
+	const name = speaker === undefined ? t("other") : speaker.kind === "main" ? t("main") : speaker.name;
+	return <Text data-turns-speaker="">{name}</Text>;
 }

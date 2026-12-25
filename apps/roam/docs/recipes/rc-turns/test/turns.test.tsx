@@ -1,5 +1,6 @@
 // The turns plugin's parts in a real transcript of a session, whose conversation a test plugin's worker writes as the
-// agent would (the page loads this plugin's own `web.tsx` by itself): who speaks above the turn, the run's steps under its line, a link under the message.
+// agent would (the page loads this plugin's own `web.tsx` by itself): who speaks above the turn, the run's steps under
+// its line, which stay hidden once hidden, a link under the message.
 
 // roam-test: plugins test/plugins/transcript-probe
 
@@ -7,14 +8,18 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { Transcript, TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { TranscriptProbe } from "../../../../test/plugins/transcript-probe/contract.ts";
-import { worldPage } from "../../../../test/world-page.tsx";
+import { gone, worldPage } from "../../../../test/world-page.tsx";
 
-it("draws who speaks above a turn, its steps as they run, and a link under a message", async () => {
+/** The texts of what `selector` finds, in order. */
+const texts = (selector: string) => [...document.querySelectorAll(selector)].map((each) => each.textContent);
+
+/** A session's chat with the plugin, its worker's writer, and `show`, which draws it. */
+async function chat() {
 	const { page, session } = await worldPage(
 		{
 			as: "owner",
@@ -25,12 +30,18 @@ it("draws who speaks above a turn, its steps as they run, and a link under a mes
 		async ({ place, team }) => ({ session: sessionOf(await place("Deploy fix", team, SessionWorkspace)) }),
 	);
 	const write = await page.host.get(TranscriptProbe, { session }, context);
-	const texts = (selector: string) => [...document.querySelectorAll(selector)].map((each) => each.textContent);
-	page.render(
-		<div style={{ display: "flex", height: "100dvh" }}>
-			<Transcript conversation={ROOT_CONVERSATION} session={session} />
-		</div>,
-	);
+	const show = () =>
+		page.render(
+			<div style={{ display: "flex", height: "100dvh" }}>
+				<Transcript conversation={ROOT_CONVERSATION} session={session} />
+			</div>,
+		);
+	return { page, write, show };
+}
+
+it("draws who speaks above a turn, its steps as they run, and a link under a message", async () => {
+	const { page, write, show } = await chat();
+	show();
 	await write.say({ from: { kind: "person", person: page.person, name: page.name }, text: "look" }, context);
 	const call = await write.slot(
 		{ tool: "lookup", what: "ls", status: "running", output: "", thinking: "Let me look." },
@@ -46,4 +57,24 @@ it("draws who speaks above a turn, its steps as they run, and a link under a mes
 	assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 1, "the built-in line above them");
 	const link = document.querySelector<HTMLAnchorElement>("[data-transcript-user] [data-turns-link]");
 	assert.equal(link?.getAttribute("href"), `/?entry=${link?.dataset.turnsLink}`);
+});
+
+it("keeps a run's steps hidden once its thought is stored, and as the chat is drawn anew", async () => {
+	const { page, write, show } = await chat();
+	const written = { thinking: "Let me look.", startedAt: ids.epochMs(777) };
+	await write.stream({ ...written, text: "", deltas: 1, commit: false }, context);
+	show();
+	const hide = await page.screen.findByRole("button", { name: "Hide steps" });
+	await page.loaded();
+	await page.user.click(hide);
+	await page.screen.findByRole("button", { name: "Show steps" });
+	const stored = { ...written, tool: "lookup", what: "ls", status: "running", output: "" };
+	await write.slot(stored, context);
+	await waitFor(() => assert.match(document.querySelector("[data-transcript-activity]")?.textContent ?? "", /lookup/));
+	assert.deepEqual(texts("[data-turns-step]"), [], "hidden, now that the thought is stored");
+	page.render(null);
+	await gone("[data-transcript-scroller]");
+	show();
+	await page.screen.findByRole("button", { name: "Show steps" });
+	assert.deepEqual(texts("[data-turns-step]"), [], "hidden as before");
 });
