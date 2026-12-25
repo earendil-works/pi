@@ -82,7 +82,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 			windowOpener: opener, windows: windows, linkOpener: linkOpener)
 		accountSource = radius
 		// Followed for the app's life, before the launch's first start.
-		_ = ServerUpdate(localPis: localPis)
+		ServerUpdate.follow(localPis)
 	}
 
 	/// The delegate running the launch with `localPis`, `directory`, `appMove`, `updater`, `background`,

@@ -1,6 +1,6 @@
-// The updater's items in the app menu (Updater.swift), and the restart an update left to do on a Pi (ServerUpdate.swift);
-// the menu bar item has AppKit items of the same words
-// (MenuBarItem.swift): both places, as the menu bar item may be hidden.
+// The updater's items in the app menu (Updater.swift), and the restart an update left to do on a Pi
+// (ServerUpdate.swift); the menu bar item has AppKit items of the same words (MenuBarItem.swift): both places, as the
+// menu bar item may be hidden.
 
 import SwiftUI
 

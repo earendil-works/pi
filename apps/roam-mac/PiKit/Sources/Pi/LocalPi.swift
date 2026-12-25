@@ -88,7 +88,7 @@ final class LocalPi {
 		apply(.leftOff)
 	}
 
-	/// The directory of Pis listed the Pi, `running` or stopped: one the app never started is compared with its build.
+	/// The directory of Pis listed the Pi, `running` or stopped: a running one is compared with the app's build.
 	func seen(running: Bool) {
 		apply(.seen(running: running))
 	}
@@ -103,11 +103,24 @@ final class LocalPi {
 		apply(.stopAsked)
 	}
 
-	/// A stop, unless a start runs: the person's Stop answer; returns once the stop under way, this one or an earlier
-	/// one, ended.
+	/// A stop: the person's Stop answer; returns once it ended, or the one under way before it.
+	///
+	/// A start or restart under way ends first: the app quits after this, and would leave the Pi it starts running.
 	func stop() async {
+		while state.isStarting { await changed() }
 		apply(.stopAsked)
 		await stopping?.value
+	}
+
+	/// Returns at the next change of state.
+	private func changed() async {
+		await withCheckedContinuation { continuation in
+			var follower: UUID?
+			follower = follow { [weak self] _ in
+				if let follower { self?.unfollow(follower) }
+				continuation.resume()
+			}
+		}
 	}
 
 	/// Calls `handler` at each change of state, on the main actor as it happens, after the followers before it, until
@@ -150,10 +163,8 @@ final class LocalPi {
 		case .compare(let payload):
 			let (channel, copies) = (channel, copies)
 			Task {
-				guard let pid = try? await channel.serverPid(), await copies.runsOlder(pid, than: payload) else {
-					return
-				}
-				apply(.olderBuild)
+				guard let pid = try? await channel.serverPid() else { return }
+				apply(.compared(older: await copies.runsOlder(pid, than: payload)))
 			}
 		case .copy(let payload):
 			let environment = environment
@@ -179,9 +190,7 @@ final class LocalPi {
 		case .start(let copy, let environment):
 			Task { apply(await started(copy, by: "start", environment, deadline: startDeadline)) }
 		case .restart(let copy, let environment):
-			// The stop's time on top of the start's.
-			let deadline = Self.stopDeadline + startDeadline
-			Task { apply(await started(copy, by: "restart", environment, deadline: deadline)) }
+			Task { apply(await restarted(copy, environment)) }
 		case .stop(let payload):
 			stopping = Task {
 				await runStop(payload)
@@ -189,6 +198,21 @@ final class LocalPi {
 				apply(.stopEnded)
 			}
 		}
+	}
+
+	/// Runs the copy's `pi-roam restart` in `environment` unless there is no older build's Pi left to replace: the person
+	/// may have answered long after the question, and `pi-roam restart` replaces a newer one and starts a stopped one too.
+	private func restarted(_ copy: RuntimeCopy, _ environment: [String: String]) async -> LocalPiMachine.Event {
+		do {
+			let pid = try await channel.serverPid()
+			guard let payload = machine.payload, await copies.runsOlder(pid, than: payload) else { return .startEnded }
+		} catch CommandChannelError.noPi {
+			return .gone
+		} catch {
+			// One that does not say who it is: `pi-roam restart` stops a hung one, as the person asked.
+		}
+		// The stop's time on top of the start's.
+		return await started(copy, by: "restart", environment, deadline: Self.stopDeadline + startDeadline)
 	}
 
 	/// Runs the copy's `pi-roam <command>` (`start` or `restart`) in `environment`, at most `deadline`: `startEnded`, or

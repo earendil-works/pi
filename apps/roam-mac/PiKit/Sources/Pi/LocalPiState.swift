@@ -27,9 +27,13 @@
 // An update of the app leaves the Pi running from the runtime before it (Updater.swift), so a running Pi used as it is
 // is compared with the bundle's build (`compare`): one the app started from an older build is `outdated`. It is used all
 // the same, and restarted only when the person says so (`restartAsked`; ServerUpdate.swift asks): the copy's `pi-roam
-// restart`, through the start's steps, which stops the old one only once the new one is copied and its Node ran. A Pi
-// the app was never asked to start, a named one that runs since before the update, is compared as the directory of Pis
-// sees it run (`seen`), and an outdated one it sees stopped is `stopped`: there is nothing left to restart.
+// restart`, through the start's steps, which stops the old one only once the new one is copied and its Node ran, and only
+// if the one that runs by then is still an older build's (LocalPi.swift; `gone` when none runs: it stays stopped).
+//
+// The directory of Pis tells each Pi it lists (`seen`), and a running one is compared again: so a named Pi the app was
+// never asked to start is found too, an older one `pi-roam start` waited for, one a failed restart left running, and an
+// outdated one someone else restarted or stopped is outdated no more. A stopped Pi is not compared: its listing may be
+// from before the stop.
 
 import Foundation
 
@@ -66,6 +70,14 @@ enum LocalPiState: Equatable {
 		switch self {
 		case .checking, .copying, .warming, .starting: true
 		case .idle, .attached, .outdated, .started, .failed, .unavailable, .stopping, .stopped: false
+		}
+	}
+
+	/// Whether a running Pi is compared with the app's build in it: a settled state of a Pi the person did not stop.
+	var isCompared: Bool {
+		switch self {
+		case .idle, .attached, .outdated, .started, .failed: true
+		case .checking, .copying, .warming, .starting, .unavailable, .stopping, .stopped: false
 		}
 	}
 
@@ -143,16 +155,18 @@ struct LocalPiMachine: Equatable {
 		case asked(answered: Bool)
 		/// The directory of Pis listed the Pi: `running`, or stopped.
 		case seen(running: Bool)
-		/// The running Pi was compared with the bundle's build: the app started it from an older one.
-		case olderBuild
+		/// The running Pi was compared with the bundle's build: `older`, the app started it from an older one.
+		case compared(older: Bool)
 		/// A restart of an outdated Pi is asked for: the person's Restart Now, or the menus' item.
 		case restartAsked
 		/// The runtime's copy is there, and the login shell's environment read.
 		case copied(RuntimeCopy, environment: [String: String])
 		/// The copy's Node ran once.
 		case warmed
-		/// `pi-roam start` or `pi-roam restart` ended: the Pi runs.
+		/// `pi-roam start` or `pi-roam restart` ended, or there was nothing older left to restart: the Pi runs.
 		case startEnded
+		/// The Pi to restart runs no more.
+		case gone
 		/// A step failed.
 		case failed(LocalPiFailure)
 		/// A stop is asked for: the person's switch, or their Stop answer.
@@ -167,7 +181,7 @@ struct LocalPiMachine: Equatable {
 	enum Effect: Equatable {
 		/// Ask the Pi's socket: `asked`.
 		case ask
-		/// Compare the running Pi's build with `payload`'s: `olderBuild`, or nothing.
+		/// Compare the running Pi's build with `payload`'s: `compared`, or nothing once none runs.
 		case compare(payload: URL)
 		/// Copy the runtime at `payload` out of the bundle and read the login shell's environment: `copied` or
 		/// `failed`.
@@ -176,7 +190,8 @@ struct LocalPiMachine: Equatable {
 		case warm(RuntimeCopy)
 		/// Run the copy's `pi-roam start` in `environment`: `startEnded` or `failed`.
 		case start(RuntimeCopy, environment: [String: String])
-		/// Run the copy's `pi-roam restart` in `environment`: `startEnded` or `failed`.
+		/// Run the copy's `pi-roam restart` in `environment` if an older build still runs: `startEnded`, `gone` or
+		/// `failed`.
 		case restart(RuntimeCopy, environment: [String: String])
 		/// Run the copy of the runtime at `payload`'s `pi-roam stop`: `stopEnded`.
 		case stop(payload: URL)
@@ -202,13 +217,16 @@ struct LocalPiMachine: Equatable {
 			state = .copying
 			restarts = false
 			return [.copy(payload: payload)]
-		case (.idle, .seen(running: true)):
+		case (_, .seen(running: true)) where state.isCompared:
 			return payload.map { [.compare(payload: $0)] } ?? []
-		case (.outdated, .seen(running: false)):
+		case (.outdated, .seen(running: false)), (.starting, .gone):
 			state = .stopped
 			return []
-		case (.idle, .olderBuild), (.attached, .olderBuild):
+		case (_, .compared(older: true)) where state.isCompared:
 			state = .outdated
+			return []
+		case (.outdated, .compared(older: false)):
+			state = .attached
 			return []
 		case (.outdated, .restartAsked):
 			guard let payload else { return [] }

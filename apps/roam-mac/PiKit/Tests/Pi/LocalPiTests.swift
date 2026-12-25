@@ -65,6 +65,48 @@ import Testing
 		#expect(run.contains("|mark=login|"), "in the login environment, as a start")
 	}
 
+	@Test(arguments: [LocalPiState.started, .stopped])
+	func aRestartAnsweredLateReplacesNoNewerServerAndStartsNoStoppedOne(_ end: LocalPiState) async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		let folder = fixture.folder.appending(path: "held", directoryHint: .isDirectory)
+		try FileManager.default.createDirectory(
+			at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+		let older = try OlderServer(fixture, committedAt: "2026-11-30T15:04:05Z", in: folder)
+		let pi = fixture.localPi(folder)
+		pi.startAsked()
+		try await until("the older build found") { pi.state == .outdated }
+		older.socket.stopListening()
+		// Someone else's restart put a newer build there, or their stop nothing.
+		try FileManager.default.removeItem(at: folder.appending(path: "server.sock"))
+		let newer =
+			end == .started
+			? try OlderServer(fixture, pid: 4343, committedAt: "2026-12-03T00:00:00Z", in: folder) : nil
+		defer { newer?.socket.close() }
+		pi.restartAsked()
+		try await settled(pi)
+		#expect(pi.state == end)
+		#expect(!fixture.runs.contains { $0.contains(" restart|") }, "\(fixture.runs)")
+	}
+
+	@Test func theStopAnswerWaitsForARestartUnderWayThenStops() async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		let older = try OlderServer(fixture, committedAt: "2026-11-30T15:04:05Z")
+		defer { older.socket.close() }
+		let pi = fixture.localPi(older.socket.directory)
+		pi.startAsked()
+		try await until("the older build found") { pi.state == .outdated }
+		fixture.touch(fixture.hold)
+		pi.restartAsked()
+		try await until("pi-roam restart runs") { fixture.runs.contains { $0.contains(" restart|") } }
+		let stopping = Task { await pi.stop() }
+		try FileManager.default.removeItem(at: fixture.hold)
+		await stopping.value
+		#expect(pi.state == .stopped)
+		#expect(fixture.runs.last?.contains(" stop|") == true, "stopped after the restart: \(fixture.runs)")
+	}
+
 	@Test func withNoPiTheCopysNodeRunsOnceThenPiRoamStartsTheDefaultPiWithoutDir() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }

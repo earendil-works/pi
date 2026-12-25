@@ -121,8 +121,8 @@ public final class LocalPis {
 		}
 	}
 
-	/// The directory of Pis listed `pis`: each of this Mac that runs is compared with the app's build, unless its start
-	/// did so, and an outdated one that stopped is outdated no more.
+	/// The directory of Pis listed `pis`: each of this Mac that runs is compared with the app's build, and an outdated one
+	/// that stopped is outdated no more.
 	func seen(_ pis: [Pi]) {
 		for pi in pis {
 			switch pi.state {

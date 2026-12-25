@@ -42,7 +42,7 @@ import Testing
 			(.idle, [], payload, false),
 			(.checking, [.startAsked], payload, true),
 			(.attached, [.startAsked, .asked(answered: true)], payload, false),
-			(.outdated, [.startAsked, .asked(answered: true), .olderBuild], payload, false),
+			(.outdated, [.startAsked, .asked(answered: true), .compared(older: true)], payload, false),
 			(.unavailable, [.startAsked, .asked(answered: false)], nil, false),
 			(.copying, [.startAsked, .asked(answered: false)], payload, true),
 			(
@@ -68,7 +68,8 @@ import Testing
 		("startAsked", .startAsked), ("answered", .asked(answered: true)), ("unanswered", .asked(answered: false)),
 		("copied", .copied(copy, environment: environment)), ("warmed", .warmed), ("startEnded", .startEnded),
 		("failed", .failed(.timedOut)), ("stopAsked", .stopAsked), ("stopEnded", .stopEnded), ("leftOff", .leftOff),
-		("olderBuild", .olderBuild), ("restartAsked", .restartAsked), ("seenStopped", .seen(running: false)),
+		("older", .compared(older: true)), ("notOlder", .compared(older: false)), ("gone", .gone),
+		("restartAsked", .restartAsked), ("seenStopped", .seen(running: false)),
 	]
 
 	@Test func everyStateIsReachedAsListed() {
@@ -110,7 +111,7 @@ import Testing
 	}
 
 	@Test func anOutdatedPiIsRestartedOnlyWhenAskedOnceTheNewRuntimeIsReady() {
-		var (machine, effects) = Self.taking([.startAsked, .asked(answered: true), .olderBuild])
+		var (machine, effects) = Self.taking([.startAsked, .asked(answered: true), .compared(older: true)])
 		#expect(machine.state == .outdated)
 		#expect(effects == [], "it waits for the person")
 		effects = machine.take(.restartAsked)
@@ -125,22 +126,36 @@ import Testing
 		#expect(machine.state == .started)
 	}
 
-	@Test func aPiNoStartWasAskedForIsComparedAsItIsSeenRunning() {
-		var (machine, effects) = Self.taking([.seen(running: true)])
-		#expect(machine.state == .idle, "nothing says where a start is")
-		#expect(effects == [.compare(payload: Self.payload)])
-		_ = machine.take(.olderBuild)
-		#expect(machine.state == .outdated)
-		for (state, events, payload, _) in Self.states where state != .idle {
+	@Test func aPiSeenRunningIsComparedInEverySettledStateButOneThePersonStopped() {
+		for (state, events, payload, starting) in Self.states {
 			var (machine, _) = Self.taking(events, payload: payload)
-			#expect(machine.take(.seen(running: true)) == [], "from \(state)")
+			let compared = !starting && ![.stopping, .stopped, .unavailable].contains(state)
+			#expect(
+				machine.take(.seen(running: true)) == (compared ? [.compare(payload: Self.payload)] : []), "\(state)")
 			#expect(machine.state == state)
+			_ = machine.take(.compared(older: true))
+			#expect((machine.state == .outdated) == compared, "from \(state), a failed restart among them")
 		}
+	}
+
+	@Test func anOutdatedPiThatSomeoneElseReplacedOrStoppedIsOutdatedNoMore() {
+		let outdated: [LocalPiMachine.Event] = [.startAsked, .asked(answered: true), .compared(older: true)]
+		#expect(Self.taking(outdated + [.compared(older: false)]).0.state == .attached)
+		#expect(Self.taking(outdated + [.seen(running: false)]).0.state == .stopped)
+	}
+
+	@Test func aRestartOfAPiThatRunsNoMoreLeavesItStopped() {
+		let (machine, effects) = Self.taking([
+			.startAsked, .asked(answered: true), .compared(older: true), .restartAsked,
+			.copied(Self.copy, environment: Self.environment), .warmed, .gone,
+		])
+		#expect(machine.state == .stopped)
+		#expect(effects == [])
 	}
 
 	@Test func aStartAfterARestartIsAStartAgain() {
 		let (_, effects) = Self.taking([
-			.startAsked, .asked(answered: true), .olderBuild, .restartAsked, .failed(.copy), .startAsked,
+			.startAsked, .asked(answered: true), .compared(older: true), .restartAsked, .failed(.copy), .startAsked,
 			.asked(answered: false), .copied(Self.copy, environment: Self.environment), .warmed,
 		])
 		#expect(effects == [.start(Self.copy, environment: Self.environment)])
@@ -241,7 +256,8 @@ import Testing
 			"idle stopAsked", "attached stopAsked", "started stopAsked", "failed: copy stopAsked", "stopped stopAsked",
 			"stopping stopEnded", "idle leftOff",
 			"checking answered", "checking unanswered",
-			"idle olderBuild", "attached olderBuild", "outdated seenStopped", "outdated restartAsked",
+			"idle older", "attached older", "started older", "failed: copy older", "outdated notOlder", "starting gone",
+			"outdated seenStopped", "outdated restartAsked",
 			"outdated startAsked", "outdated stopAsked",
 			"copying copied", "warming \(Self.copy.key) warmed", "starting startEnded",
 			"copying failed", "warming \(Self.copy.key) failed", "starting failed",

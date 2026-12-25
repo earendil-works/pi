@@ -3,7 +3,8 @@
 // app asks it two things, each one step of the window's sign-in (WindowState.swift): whether the Pi runs and on which
 // port (`status`: the effect `ask`), and a fresh one-time owner link (the sign-in plugin's command `owner-link`: the
 // effect `redeem`), which the app redeems to sign the Pi's data store in as the owner (PageSignIn.swift). The start's
-// model asks it too, at launch and at the person's Start Pi, before it starts a Pi (LocalPi.swift). The directory's
+// model asks it too, at launch and at the person's Start Pi, before it starts a Pi (LocalPi.swift), and which process
+// serves the Pi, to compare its build with the app's (`serverPid`). The directory's
 // sources run the Radius plugin's commands through it (RadiusCommands.swift): any server command, by its name, with its
 // arguments, its answer's value decoded as the caller reads it.
 //
@@ -53,12 +54,12 @@ struct CommandChannel: Hashable {
 		return URL(string: "http://127.0.0.1:\(port)")!
 	}
 
-	/// Asks for the pid of the Pi's running server.
+	/// Asks for the pid of the Pi's server, also of one that only starts.
 	@concurrent func serverPid() async throws -> pid_t {
 		let status = try await ask(#"{"kind":"status"}"#)
-		guard status["kind"] as? String == "running",
+		guard ["running", "starting"].contains(status["kind"] as? String),
 			let pid = HostBridgeWire.number(status["pid"]).flatMap({ pid_t(exactly: $0) }), pid > 1
-		else { throw CommandChannelError.unexpected("no running server's pid") }
+		else { throw CommandChannelError.unexpected("a status without a pid") }
 		return pid
 	}
 
@@ -117,7 +118,8 @@ struct CommandChannel: Hashable {
 	/// the caller's actor.
 	private func ask(_ request: String) async throws -> [String: Any] {
 		// A trust boundary: the answer of a process of this user's, checked by `exchange`.
-		guard let answer = try? JSONSerialization.jsonObject(with: try await exchange(request)) as? [String: Any] else {
+		let data = try await exchange(request)
+		guard let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
 			throw CommandChannelError.unexpected("no JSON object")
 		}
 		return answer

@@ -1,9 +1,9 @@
 // An alert shown as a window of its own, with no modal session (`runModal()` would hold the main actor for as long as
 // the alert stayed open), for the app's questions outside any window: whether to keep the Pi servers running
-// (Background.swift) and whether to sign the default Pi out of Radius (SignOutAlert.swift). Its buttons answer
-// through their actions, as the update's reminder's do (UpdateReminder.swift, which keeps its own: it floats and hides
-// while another app is active). The app comes forward with it: the question may come from the menu bar item, whose
-// click does not activate the app.
+// (Background.swift), whether to sign the default Pi out of Radius (SignOutAlert.swift) and whether to restart a Pi an
+// update left on an older build (ServerUpdate.swift). Its buttons answer through their actions, as the update's
+// reminder's do (UpdateReminder.swift, which keeps its own: it floats and hides while another app is active). The app
+// comes forward with it: the question may come from the menu bar item, whose click does not activate the app.
 
 import AppKit
 
