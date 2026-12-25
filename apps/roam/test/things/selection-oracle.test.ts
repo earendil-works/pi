@@ -1,18 +1,21 @@
-// People's open Selections of things against two oracles after EVERY commit (target §14, "Selections"): random sequences
-// of writes through `ThingsStore`, one per seed, each naming what is live then (`selection-writes.ts`, so nearly every
-// one changes something): roles at places and on things, None, groups, Private, makes, moves, removals, archives and
-// restores, hides, the owner flag, plugin roles, elevations, a group or a person removed, a kind's plugin reloaded with
-// another rung, removed and back, device policy holding a kind back and letting go of it; and what orders rows: activity,
-// marks, renames. Selections of every depth and order are held by persons (some with no role anywhere, some made owners
-// on the way), a group's member alone, a session's agents and the server. Inside each commit, right after the World
-// followed it, every open list (its rows as its screen was told them) must equal one opened then on a World made afresh
-// over the same caches (nothing memoized), and hold exactly the rows, at the places named exactly as, the reference model
-// says (`reference.ts`, over the caches' rows as they are, none of the World's rules); after each write the model reads
-// the store's file. A mismatch fails with its seed and the shortest sequence found that still fails: such a sequence goes
-// into a case of its own. Once every list is let go, the World holds nothing for them.
+// People's open Selections of things against two oracles after EVERY commit (target §14, "Selections"): random
+// sequences of writes through `ThingsStore`, one per seed, each naming what is live then (`selection-writes.ts`, so
+// nearly every one changes something): roles at places and on things, None, groups, Private, makes, moves, removals,
+// archives and restores (of places nested in each other), hides, the owner flag, plugin roles, elevations, roles a
+// thing gives at its place, roles its session's agents have on a thing, a group or a person removed, a kind's plugin
+// reloaded with another rung, removed and back, device policy holding a kind back and letting go of it; a place's only
+// thing moved and removed as often as any; and what orders rows: activity, marks, renames, some to a name of which
+// folding leaves nothing. Selections of every depth and order are held by persons (some with no role anywhere, some
+// made owners on the way), a group's member alone, a session's agents and the server. Inside each commit, right after
+// the World followed it, every open list (its rows as its screen was told them) must equal one opened then on a World
+// made afresh over the same caches (nothing memoized), and hold exactly the rows, at the places named exactly as, the
+// reference model says (`reference.ts`, over the caches' rows as they are, none of the World's rules); after each write
+// the model reads the store's file. No list walks what is under a place the write made or put back. A mismatch fails
+// with its seed and the shortest sequence found that still fails: such a sequence goes into a case of its own. Once
+// every list is let go, the World holds nothing for them.
 //
 // `PI_ROAM_WORLD_SEEDS`, `PI_ROAM_WORLD_STEPS`: more seeds, longer sequences (a full run takes 60 of 300, two minutes);
-// `PI_ROAM_WORLD_SEED` runs one.
+// `PI_ROAM_WORLD_FIRST`: the first of the seeds.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -37,7 +40,7 @@ import { isThing, type Ref, type View } from "../../src/things/world-view.ts";
 import { Page, Policed, Starred } from "../plugins/shelf/contract.ts";
 import { Board, TestArea, TestSession } from "./kinds.ts";
 import { Sequence, shrunk } from "./random-writes.ts";
-import { ALONE, aloneIn, type Everything, readEverything, selectionFrom } from "./reference.ts";
+import { ALONE, aloneIn, type Everything, foldedOf, readEverything, selectionFrom } from "./reference.ts";
 import { seeded } from "./seeded.ts";
 import {
 	afresh,
@@ -73,8 +76,11 @@ const SIZES: Sizes = {
 	staying: 1,
 };
 
-/** A Selection held open, its rows as its screen was told them, each projected as it was told. */
-type Held = { readonly id: string; readonly view: View; rows: SelectionRow[] };
+/**
+ * A Selection held open: its rows as its screen was told them, each projected as it was told, and the places it walked
+ * what is under (`View.candidatesAt`) since the last write began.
+ */
+type Held = { readonly id: string; readonly view: View; rows: SelectionRow[]; readonly walked: WorkspaceId[] };
 
 /** The Selections `viewer` holds: every depth, each order a row's place, presence or facts decide. */
 function specsOf(viewer: Viewer, places: readonly WorkspaceId[]): ViewSpec[] {
@@ -124,7 +130,12 @@ function heldOf({ engine, made }: Sequence): Held[] {
 			const id = `${viewer.kind === "server" ? "server" : partyKey(viewer)} ${i}`;
 			const view = engine.views.open(id, spec);
 			const projected = (refs: readonly Ref[]) => refs.map((ref) => view.project(ref));
-			const held: Held = { id, view, rows: projected(view.rows) };
+			const held: Held = { id, view, rows: projected(view.rows), walked: [] };
+			const candidatesAt = view.candidatesAt.bind(view);
+			view.candidatesAt = (line) => {
+				held.walked.push(line.workspace);
+				return candidatesAt(line);
+			};
 			view.observers.add((op) => {
 				if (op[0] === "r") held.rows = projected(op[1]);
 				else held.rows.splice(op[2], op[3], ...projected(op[4]));
@@ -175,7 +186,7 @@ function againstReference({ id, view, rows }: Held, engine: Engine, all: Everyth
 			name,
 			parent,
 			g: group === "where" ? at : "",
-			at: byPlace ? [at, name].filter((part) => part !== "").join("\u0001") : "",
+			at: byPlace ? [at, foldedOf(name)].filter((part) => part !== "").join("\u0001") : "",
 		})),
 	);
 }
@@ -275,8 +286,16 @@ async function play(
 			const write = outcome === undefined ? next(sequence, step) : undefined;
 			if (write === undefined) break;
 			step++;
+			const live = new Set([...engine.c.workspaces.rows()].map(({ workspace }) => workspace));
+			for (const { walked } of held) walked.length = 0;
 			await run(sequence, write, outside);
 			check("the write answered", readEverything(w.path));
+			// A place made or put back comes with its rows named: no list walks what is under it, nested or not.
+			for (const { id, walked } of held) {
+				const again = walked.filter((workspace) => !live.has(workspace));
+				const mismatch = differ(`${id}: the places made or put back it walked`, again, []);
+				if (mismatch !== undefined) outcome ??= { step, when: "the write answered", mismatch };
+			}
 			const people = held.filter(({ view }) => view.spec.viewer.kind === "person" && !view.state.owner);
 			const things = people.reduce((sum, { view }) => sum + view.rows.filter(isThing).length, 0);
 			counts.things = Math.max(counts.things, things);
@@ -301,9 +320,8 @@ const replayed = (writes: readonly Write[], from: number) => play((_sequence, st
 const words = ({ step, when, mismatch: { what, list, oracle } }: Outcome) =>
 	`after write ${step} (${when}): ${what}\nlist:   ${JSON.stringify(list)}\noracle: ${JSON.stringify(oracle)}`;
 
-const SEEDS = process.env.PI_ROAM_WORLD_SEED
-	? [Number(process.env.PI_ROAM_WORLD_SEED)]
-	: Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 6) }, (_, i) => i + 1);
+const FIRST = Number(process.env.PI_ROAM_WORLD_FIRST ?? 1);
+const SEEDS = Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 6) }, (_, i) => FIRST + i);
 const STEPS = Number(process.env.PI_ROAM_WORLD_STEPS ?? 200);
 
 describe("people's Selections of things after every commit of random writes", () => {

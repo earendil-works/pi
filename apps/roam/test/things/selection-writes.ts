@@ -27,6 +27,8 @@ type At = Extract<Op, { readonly op: "role" }>["at"];
 export type Write =
 	| Op
 	| { readonly op: "borrower"; readonly at: At; readonly party: PartyRef; readonly on: boolean }
+	| { readonly op: "given"; readonly by: number; readonly party: PartyRef }
+	| { readonly op: "nameless"; readonly what: "thing" | "workspace"; readonly i: number }
 	| { readonly op: "elevate"; readonly at: number; readonly party: PartyRef; readonly on: boolean }
 	| { readonly op: "owner"; readonly person: number; readonly on: boolean }
 	| { readonly op: "removeGroup"; readonly group: number }
@@ -41,6 +43,9 @@ export type ShelfAs = "raised" | "removed" | "as before";
 
 /** What a write outside the store does: the shelf plugin loaded again, device policy holding its policed kind back. */
 export type Outside = { kinds(how: ShelfAs): Promise<void>; policy(holds: boolean): Promise<void> };
+
+/** A name of an accent alone: folded, as names are ordered, nothing is left of it. */
+const NAMELESS = "\u0301";
 
 /** Runs `write` on `writes`; a refusal of the store's is an answer. */
 export async function run(writes: Writes, write: Write, outside: Outside): Promise<void> {
@@ -67,6 +72,22 @@ export async function run(writes: Writes, write: Write, outside: Outside): Promi
 			const target = { workspace, ...(placed === undefined ? {} : { thing: placed.thing }) };
 			const extras = write.on ? [Borrower.name] : [];
 			return answered(store.setRole({ ...target, party, role: "viewer", extras, source: BY, by: BY }, context));
+		}
+		case "given": {
+			// A role at a thing's place, the thing its source: it goes with the thing.
+			const [party, placed] = [writes.party(write.party), placeOf(write.by)];
+			if (party === undefined || placed === undefined) return;
+			const { workspace, thing } = placed;
+			const source = { kind: "thing", thing } as const;
+			return answered(store.setRole({ workspace, party, role: "viewer", source, by: source }, context));
+		}
+		case "nameless": {
+			const [thing, workspace] = [made.things[write.i], made.workspaces[write.i]];
+			if (write.what === "workspace")
+				return workspace === undefined || write.i === 0
+					? undefined
+					: answered(store.renameWorkspace({ workspace, name: NAMELESS }, context));
+			return thing === undefined ? undefined : answered(store.rename({ thing, name: NAMELESS }, context));
 		}
 		case "elevate": {
 			const [party, workspace] = [writes.party(write.party), made.workspaces[write.at]];
@@ -147,6 +168,8 @@ export class Writer {
 	readonly #sizes: Sizes;
 	/** The workspaces it archived and hasn't restored, each once. */
 	readonly #archived: number[] = [];
+	/** The things that gave a role at their place: removed, they take it with them. */
+	readonly #givers = new Set<number>();
 
 	constructor(random: () => number, writes: Writes, sizes: Sizes) {
 		this.#random = random;
@@ -210,6 +233,8 @@ export class Writer {
 		// Pi is the first made: never moved, archived or removed.
 		const below = workspaces.filter((i) => i !== 0);
 		const leaving = persons.filter((i) => i >= most.staying);
+		const givers = things.filter((i) => this.#givers.has(i));
+		if (givers.length > 0 && this.#chance(0.06)) return { op: "removeThing", thing: this.#pick(givers) };
 		const roll = this.#random() * 100;
 		if (roll < 24) return this.#role(live);
 		if (roll < 28)
@@ -219,9 +244,9 @@ export class Writer {
 		if (roll < 37) return { op: "owner", person: this.#pick(persons), on: this.#chance(0.4) };
 		if (roll < 44) return { op: "private", at: this.#pick(workspaces), on: this.#chance(0.5) };
 		if (roll < (things.length < most.things ? 52 : 50) && things.length < 2 * most.things) return this.#thing(live);
-		if (roll < 52 && things.length > 0) return { op: "removeThing", thing: this.#pick(things) };
+		if (roll < 52 && things.length > 0) return { op: "removeThing", thing: this.#leaving(live) };
 		if (roll < 59 && things.length > 0)
-			return { op: "moveThing", thing: this.#pick(things), to: this.#pick(workspaces) };
+			return { op: "moveThing", thing: this.#leaving(live), to: this.#pick(workspaces) };
 		if (roll < 63 && workspaces.length < 2 * most.workspaces)
 			return { op: "workspace", parent: this.#pick(containers), kind: this.#below(3), by: null };
 		if (roll < 68 && below.length > 0)
@@ -231,7 +256,11 @@ export class Writer {
 		if (roll < 74 && archived > 0 && (below.length === 0 || this.#chance(archived / (archived + 2))))
 			return { op: "archive", workspace: this.#archived.splice(this.#below(archived), 1)[0]!, archived: false };
 		if (roll < 74 && below.length > 0) {
-			const workspace = this.#pick(below);
+			// One with places below it as often as any: its restore puts back places nested in each other.
+			const nesting = below.filter(
+				(i) => this.#writes.engine.c.workspaces.index("children").get(this.#writes.made.workspaces[i]!).size > 0,
+			);
+			const workspace = this.#pick(nesting.length > 0 && this.#chance(0.5) ? nesting : below);
 			this.#archived.push(workspace);
 			return { op: "archive", workspace, archived: true };
 		}
@@ -252,10 +281,12 @@ export class Writer {
 		if (roll < 84.6 && groups.length > 0) return { op: "removeGroup", group: this.#pick(groups) };
 		if (roll < 85.4 && persons.length < 2 * most.persons) return { op: "person" };
 		if (roll < 85.8 && leaving.length > 0) return { op: "removePerson", person: this.#pick(leaving) };
-		if (roll < 91)
+		if (roll < 91) {
+			const op = this.#chance(0.25) ? "nameless" : "rename";
 			return this.#chance(0.5) || things.length === 0
-				? { op: "rename", what: "workspace", i: this.#pick(workspaces) }
-				: { op: "rename", what: "thing", i: this.#pick(things) };
+				? { op, what: "workspace", i: this.#pick(workspaces) }
+				: { op, what: "thing", i: this.#pick(things) };
+		}
 		if (roll < 95 && things.length > 0)
 			return { op: "facts", thing: this.#pick(things), touchedAt: this.#below(1000) };
 		if ((roll < 98 || !outside) && things.length > 0)
@@ -271,8 +302,45 @@ export class Writer {
 		return { op: "thing", at: this.#pick(live.workspaces), kind: this.#below(this.#sizes.thingKinds), by };
 	}
 
-	/** A role for a party at a place or, nearly as often, on a thing. */
+	/** Where thing `i` lives now, by its index. */
+	#placeOf(i: number): number {
+		const { made, engine } = this.#writes;
+		return made.workspaces.indexOf(engine.c.places.get({ thing: made.things[i]! })!.workspace);
+	}
+
+	/** A live thing to take out of its place: with probability `alone` the only thing there, if there is one. */
+	#leaving({ things }: Live, alone = 0.5): number {
+		const { made, engine } = this.#writes;
+		const only = things.filter(
+			(i) => engine.c.places.index("here").get(made.workspaces[this.#placeOf(i)]!).size === 1,
+		);
+		return this.#pick(only.length > 0 && this.#chance(alone) ? only : things);
+	}
+
+	/**
+	 * A role for a party at a place or, nearly as often, on a thing; now and then one a thing gives at its place, or one
+	 * the agents of the session a thing lives in have on it (handed on by a move, their session goes Private).
+	 */
 	#role(live: Live): Write {
+		if (live.things.length > 0 && this.#chance(0.12)) {
+			const by = this.#leaving(live, 0.8);
+			this.#givers.add(by);
+			// One of the first persons (a test's lists are theirs) the place is hidden from: it alone lets them in.
+			const { made, engine } = this.#writes;
+			const at = made.workspaces[this.#placeOf(by)]!;
+			const out = live.persons.filter(
+				(i) =>
+					i < this.#sizes.persons &&
+					!engine.rules.presentAt(at, engine.rules.who({ kind: "person", person: made.persons[i]! })),
+			);
+			return { op: "given", by, party: out.length > 0 ? { kind: "person", i: this.#pick(out) } : this.#party(live) };
+		}
+		if (live.things.length > 0 && this.#chance(0.08)) {
+			const thing = this.#pick(live.things);
+			const from = this.#placeOf(thing);
+			if (live.leaves.includes(from))
+				return { op: "role", at: { thing, from }, party: { kind: "agent", i: from }, role: "viewer" };
+		}
 		const role = this.#pick([
 			"none",
 			"viewer",
@@ -297,9 +365,7 @@ export class Writer {
 	#at(live: Live, onThing: number): At {
 		if (live.things.length === 0 || !this.#chance(onThing)) return { workspace: this.#pick(live.workspaces) };
 		const thing = this.#pick(live.things);
-		const { made, engine } = this.#writes;
-		const place = engine.c.places.get({ thing: made.things[thing]! })!.workspace;
-		return { thing, from: made.workspaces.indexOf(place) };
+		return { thing, from: this.#placeOf(thing) };
 	}
 }
 
