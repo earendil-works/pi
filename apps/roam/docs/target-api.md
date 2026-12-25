@@ -1162,7 +1162,7 @@ thingServer(host, McpServerKind, {
   and runs an attempt only while `runBlock(judged, captured)` admits what the attempt captured; a change ends a denied
   attempt. A registration change is judged at once, by the kinds the World installed.
 - **What follows a judgement.** A thing judged again is re-answered by key where it is available, and what its answer
-  gave elsewhere follows: its Share lists, the open previews (a session's agents' machines, a party's inherited role) and the move preview, an owner's Selections (a blocked thing is
+  gave elsewhere follows: its Share lists, the open previews (a session's agents' machines, a party's inherited role) and the move preview, the Selections (a blocked thing is
   in none). A make refusal changing asks only each workspace's own offer and the role places asking for that kind.
 - **The snapshot.** `policySnapshot(self)` (a factory's) is the installed policy, read synchronously anywhere, a
   transaction's check included; `policyNow(handle)` refuses `unavailable` while the things store isn't open. A
@@ -5887,10 +5887,10 @@ const marks = useHeld(MyMarks, {}, []); // ready: marks.held.plain.set({ workspa
 
 ### Selections
 
-A screen that lists rows across a subtree (the coding rail's sessions, a sidebar's pins, an owner's Everything) asks
-the things layer's World for a Selection: which rows (kinds as tokens, the kinds implementing an interface, or all),
-where (`depth`: right in the workspace, anywhere below but inside sessions, everything), which of them (`where`: the
-rows' facts, their summaries' declared fields, the viewer's marks, time windows), in which order (`sort`, then
+A screen that lists rows across a subtree (the coding rail's sessions, a sidebar's pins, every document in a project)
+asks the things layer's World for a Selection: which rows (kinds as tokens, the kinds implementing an interface, or
+all), where (`depth`: right in the workspace, anywhere below but inside sessions, everything), which of them (`where`:
+the rows' facts, their summaries' declared fields, the viewer's marks, time windows), in which order (`sort`, then
 `group`). A plugin registers each Selection it shows by name on the server, and a page or server code names it: no
 caller sends a spec.
 
@@ -5927,8 +5927,21 @@ const list = await ctx.get(SelectionList,
 - **Who holds one:** a person present in `workspace`; or the server, for any workspace id (one of no workspace is an
   empty view), which sees every row (lines and things) and has no marks (a `marked` or `unread` condition and a mark
   sort read every mark at its fallback). A Selection of a name no plugin registers is denied (`selectionUnknown`), for
-  the server too until a plugin registers it; one whose kinds may select thing kinds is denied for anyone but an owner
-  or the server (`selectionOwners`: anyone else's things are a workspace's lists).
+  the server too until a plugin registers it. A session's agents hold none: their things come through their tools
+  (section 6).
+- **Which rows a viewer gets,** whatever kinds it selects, by the rules every other list and an opened object use: a
+  workspace they have a role at (section 11), and a thing their role on it, where it lives, gives a tick of its kind for
+  people: their role at its place, a row on the thing itself first (None included), Admin from above, their groups' and
+  plugin roles. So a draft whose lowest tick is Editor's is in no Viewer's list, and a kind whose ticks are agents' alone
+  in no person's. A thing device policy blocks is in none. Each thing is one row, at the workspace it lives in: hiding
+  it further down takes it out of nothing.
+- **A thing shared alone:** a person with a role on one thing in a place they aren't present in has its row in a
+  Selection that covers the place, as `ThingPlace` answers for it and its page opens (`ThingsList` lists a place's things
+  to those present there, so it has none for them). `parent` is that place's id, and the place key names it by its id.
+- **What gives or takes a row reaches every open list it concerns in its own commit:** a role or an elevation given,
+  changed or taken, at a place, above it or on the thing, theirs or a group's; a membership, a group's removal, the owner
+  flag; Private on or off at the place or above; a thing or a place made, moved, archived, restored or removed; a kind
+  installed, removed or loaded again with other rungs; a policy change.
 - **A time window ages out:** a row passes `touchedWithin(ms, field)` while its field is after `now - ms`, so "the last
   7 days" moves with time: the World takes a row out when its field ages past the window (an ordinary row removal its
   windows are told), checking its whole `where` again then (a row another condition of an `or` keeps stays). Time only
@@ -5946,7 +5959,8 @@ const list = await ctx.get(SelectionList,
   restored exactly after a restart: `g` the group, each fact, summary or mark key three fields (`m` true when missing,
   so a missing one sorts last both ways; `n` a number's value, negated when descending; `s` a text summary field's value
   folded as names are), `t` the text key. A place (`group: "where"`, a sort by where) is named by the folded names of
-  the workspaces the viewer is present in and by the id of one above them they aren't: no hidden name leaves the server.
+  the workspaces the viewer is present in and by the id of one they aren't (above them, or where a thing shared with them
+  alone lives): no hidden name leaves the server.
 - **A registration changed** (the plugin reloaded with another spec, or uninstalled) builds that name's views again
   with the new spec, their screens told their rows whole; one whose name is unregistered holds nothing (reported).
 - **A move reaches the views near it:** the views scoped at
@@ -5955,7 +5969,11 @@ const list = await ctx.get(SelectionList,
   every other view is untouched. Place keys are read anew at and below it and for its two parents.
 - **A mark or a fact reaches only the views that can hold its row:** routed by where the row sits (a workspace's
   parent and the workspaces above it, each thing's place and those above), to the views of the mark's person that
-  select its kind.
+  select its kind. A role row reaches the views of those it names (a person, a group's members): at a place, the rows at
+  and below it, evaluated again; on a thing, its one row (in no owner's: their Admin passes it).
+- **What a view of things costs its viewer:** a row what a session's costs, the viewer's role at its place (memoized for
+  places holding others), and one index read of the thing's own role rows; an owner's reads none. A role changed high in
+  the tree evaluates what is below it in each view of those it names, as one of sessions does.
 
 Pickers use actor projections, not raw rows:
 - **Model picker:** the model lists are split per model provider, and the worker gets one model's full definition only

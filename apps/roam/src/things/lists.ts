@@ -753,8 +753,9 @@ export const ArchivedList = thingsPlugin.remote("archived-list", {
 /**
  * One screen's list of a registered Selection (`useSelection`; target §14, "Selections"): `selection` its registered
  * name, `workspace` the workspace it runs under (`PI_WORKSPACE`: Pi), `screen` whose paging window it is (never whose
- * eyes: the viewer is the caller), paged. The viewer is a person present in `workspace` (a Selection of thing kinds an
- * owner's only), or the server (present everywhere, every row, no marks); an unknown name is denied.
+ * eyes: the viewer is the caller), paged. The viewer is a person present in `workspace` (shown the workspaces they have a
+ * role at and the things on which their role gives a tick), or the server (present everywhere, every row, no marks); an
+ * unknown name is denied.
  */
 export const SelectionList = thingsPlugin.remote("selection-list", {
 	version: 1,

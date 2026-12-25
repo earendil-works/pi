@@ -60,7 +60,7 @@ import {
 	ticksThrough,
 	type WorkspaceAccess,
 } from "./rules.ts";
-import type { Audience, RungTable } from "./rung-table.ts";
+import { type Audience, type RungTable, ticksAt } from "./rung-table.ts";
 import { admin, editor, type PartyRungs, participant, type Role, type Rung, reaches } from "./rungs.ts";
 import { judgedOf } from "./runs-facts.ts";
 import { CHANGING, NO_PARENT } from "./tables.ts";
@@ -220,6 +220,9 @@ const BLOCKED = new WeakMap<
 	WeakMap<ThingLine, { readonly facts: KindFacts; readonly block: Block | undefined }>
 >();
 
+/** No row at a place or on a thing: one map every such step shares (most things have none). */
+const NO_PARTY_ROWS: ReadonlyMap<string, RoleRowView> = new Map();
+
 /** The server's role: Admin everywhere (trusted server code). */
 const SERVER_ROLE: RoleAnswer = { role: admin, extras: [], decided: null };
 
@@ -375,8 +378,9 @@ export class AccessRules implements Asks {
 	 */
 	#partyRowsAt(at: ThingOrWorkspaceId, parties: CallerParties): ReadonlyMap<string, RoleRowView> {
 		const roles = this.reads.roles;
-		const found = new Map<string, RoleRowView>();
 		const here = roles.index("here").get(at);
+		if (here.size === 0) return NO_PARTY_ROWS;
+		const found = new Map<string, RoleRowView>();
 		if (here.size <= parties.groups.length + 1) {
 			for (const row of here.values()) {
 				if (row.partyKey === parties.own || parties.groups.includes(row.partyKey)) found.set(row.partyKey, row);
@@ -400,6 +404,17 @@ export class AccessRules implements Asks {
 		const side = this.#thingSide(who, who.parties, thing, given.at);
 		if (given.at === workspace) return thingRole(side, { kind: "home" });
 		return thingRole(side, { kind: "below", through: this.roleAt(who, workspace) });
+	}
+
+	/**
+	 * Whether `who` gets a tick on thing `thing` of kind `kind` at `place`, where it lives (rule (c) with X = L): their
+	 * role there, a row on the thing itself counted first, looked up in the kind's rung table. The rule of `ThingPlace`
+	 * (`placedOf`) and of a Selection's things; device policy is each caller's to ask (`blocked`). One index read of the
+	 * thing's own rows besides their role at its place; a walk of its own only where one of them is theirs.
+	 */
+	letInAtPlace(who: Who, place: WorkspaceId, thing: ThingId, kind: KindName): boolean {
+		const { role, extras } = this.roleOn(who, place, thing, { kind, at: place });
+		return role !== "none" && ticksAt(this.#s.kinds().tableOf(kind), role, who.audience, extras).size > 0;
 	}
 
 	/** Whether `who` is present at `workspace`: a role there other than none (target §11: presence is a role). */

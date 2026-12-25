@@ -11,7 +11,6 @@ export const catalog = {
 		notAvailable: "無法使用",
 		noView: "目前此處沒有可顯示此項目的檢視。",
 		selectionUnknown: "無法使用此清單。",
-		selectionOwners: "只有擁有者可以查看此清單。",
 		targetNamesTooMany: "一次要求的名稱太多。",
 		catchingUp: "此項目剛剛更新過。請稍後再試。",
 		restoreInProgress: "正在進行還原：完成前 Pi 不接受任何變更。",

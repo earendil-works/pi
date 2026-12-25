@@ -1,10 +1,11 @@
 // The World's views (`world-views.ts`, `world-view.ts`; target §14, "Views"), against two oracles: after every one of
 // hundreds of random commits of every kind (a session made or removed, people put in and taken out, hides, a workspace
-// made private, facts and summaries for one session or many at once, what no view reads, marks, group memberships,
-// renames, a board linked or an owner's tick withheld, a project or a session archived and restored), every open
-// view's rows equal a view built afresh over the same caches by a fresh World
-// (nothing memoized) and are the current records, and the lines a view without `where` holds are those the reference
-// model (`reference.ts`, reading the store's file) lets its viewer into. Then counted cases: a fact asks only the views
+// made private, facts and summaries for one session or many at once, what no view reads, marks, group memberships, an
+// owner flag, an elevation, renames, a board made, moved or removed, a role on one, a project or a session archived and
+// restored), every open view's rows equal a view built afresh over the same caches by a fresh World
+// (nothing memoized) and are the current records, and the rows a view without `where` holds, workspaces and things, are
+// those the reference model (`reference.ts`, reading the store's file) lets its viewer into, their places named as it
+// says. The things a person's Selections hold, change by change, through the store: `selection-people.test.ts`. Then counted cases: a fact asks only the views
 // that can hold its row, a mark only its person's; a chain of commits with no event between them leaves no view stale;
 // a comparison decorates and allocates nothing (one row changed: three orders computed, no mark read from the cache); a
 // mass change settles in one pass, a small one row by row; a row not migrated shows no summary; views opened and closed
@@ -41,7 +42,7 @@ import { WorkspaceContractKind } from "../../src/things/workspace.ts";
 import { isThing, type Ref, type View, type ViewOp } from "../../src/things/world-view.ts";
 import { collected } from "../until.ts";
 import { Board, TestArea } from "./kinds.ts";
-import { kindTicksOf, ownFrom, readEverything } from "./reference.ts";
+import { ALONE, aloneIn, type Caller, kindTicksOf, readEverything, selectionFrom } from "./reference.ts";
 import { seeded } from "./seeded.ts";
 import { probe, probeKinds } from "./world-probe.ts";
 
@@ -58,7 +59,7 @@ const ReadAt = testNames.mark("read-at", int(), 0);
 const KINDS = probeKinds([Session], [Pinned, ReadAt]);
 /** How many rows a window of the oracle's holds. */
 const WINDOW = 20;
-const REFERENCE_KINDS = kindTicksOf([WorkspaceContractKind]);
+const REFERENCE_KINDS = kindTicksOf([WorkspaceContractKind, Board]);
 
 const PERSONS = ["ada", "bo", "cy", "owner"].map(ids.person);
 const PROJECTS = ["p0", "p1", "p2", "p3"].map(ids.workspace);
@@ -127,7 +128,37 @@ function specs(): Map<string, ViewSpec> {
 				{ by: "touchedAt", dir: "desc" },
 			],
 		});
+		// The things they may see, with the workspaces and alone, by activity, by place and in one place.
+		all.set(`all-${person}`, {
+			viewer: { kind: "person", person },
+			rows: { kind: "all" },
+			under: ids.workspace("pi"),
+			depth: "everything",
+			sort: [{ by: "touchedAt", dir: "desc" }],
+		});
+		all.set(`boards-${person}`, {
+			viewer: { kind: "person", person },
+			rows: { kind: "kinds", kinds: [Board.name] },
+			under: ids.workspace("coding"),
+			depth: "everything",
+			sort: [{ by: "where", dir: "asc" }],
+		});
+		all.set(`here-${person}`, {
+			viewer: { kind: "person", person },
+			rows: { kind: "kinds", kinds: [Board.name] },
+			under: ids.workspace("p1"),
+			depth: "here",
+			sort: [{ by: "name", dir: "asc" }],
+		});
 	}
+	all.set("team-boards", {
+		viewer: { kind: "group", group: ids.group("team") },
+		rows: { kind: "kinds", kinds: [Board.name] },
+		under: ids.workspace("pi"),
+		depth: "below",
+		group: "where",
+		sort: [{ by: "name", dir: "asc" }],
+	});
 	all.set("team-projects", {
 		viewer: { kind: "group", group: ids.group("team") },
 		rows: { kind: "kinds", kinds: [Session.name] },
@@ -195,8 +226,12 @@ async function setUp(t: TestContext, kinds = KINDS) {
 	return p;
 }
 
+/** The random runs' seeds and commits each: more by `PI_ROAM_WORLD_SEEDS` and `PI_ROAM_WORLD_STEPS`. */
+const SEEDS = Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 3) }, (_, i) => i + 1);
+const STEPS = Number(process.env.PI_ROAM_WORLD_STEPS ?? 400);
+
 describe("the views against a fresh build and the reference", () => {
-	for (const seed of [1, 2, 3]) {
+	for (const seed of SEEDS) {
 		it(`random commits leave every view equal to one built afresh, seed ${seed}`, async (t) => {
 			const { world, write, put, tables, fresh, archive, file, owner, caches, clock } = await setUp(t);
 			// A view holds the cached records themselves, current: never one a commit replaced.
@@ -251,6 +286,8 @@ describe("the views against a fresh build and the reference", () => {
 					const maker = pick(PERSONS);
 					const container = pick(containers);
 					parents.set(session, container);
+					// A name apart from its id: a place key tells one from the other.
+					const name = `n${Math.floor(random() * 100)}`;
 					return write((tx) => {
 						put.line(tx, session, container, { kind: Session.name, private: chance(0.5) });
 						put.role(tx, session, { kind: "person", person: maker }, "editor");
@@ -258,7 +295,7 @@ describe("the views against a fresh build and the reference", () => {
 						tx.update(
 							tables.workspaces,
 							{ workspace: session },
-							{ touchedAt: now, attention: pick(["none", "working"]) },
+							{ touchedAt: now, attention: pick(["none", "working"]), name, sort: name },
 						);
 					});
 				},
@@ -310,9 +347,15 @@ describe("the views against a fresh build and the reference", () => {
 							},
 						),
 					),
-				// Someone given a role or their row removed, at a session or a container.
+				// Someone given a role or their row removed, at a session, a container or where a board lives (one whose
+				// place's name they read only now, or no more).
 				() => {
-					const at = chance(0.6) && sessions.length > 0 ? pick(sessions) : pick(containers);
+					const at =
+						chance(0.4) && boards.length > 0
+							? pick(boards).at
+							: chance(0.6) && sessions.length > 0
+								? pick(sessions)
+								: pick(containers);
 					const who = party();
 					return write((tx: Tx) => {
 						if (chance(0.4))
@@ -323,6 +366,16 @@ describe("the views against a fresh build and the reference", () => {
 							});
 						else put.role(tx, at, who, pick(["viewer", "participant", "editor", "admin"] as const));
 					});
+				},
+				// Someone elevated to Admin at a session or a container, or their elevation gone.
+				() => {
+					const elevated = [...caches.elevations.rows()];
+					if (elevated.length > 0 && chance(0.6)) {
+						const { at, partyKey: key } = pick(elevated);
+						return write((tx) => tx.delete(tables.elevations, { at, partyKey: key }));
+					}
+					const at = pick([...containers, ...sessions].filter((id) => caches.workspaces.get({ workspace: id })));
+					return at === undefined ? Promise.resolve() : write((tx) => put.elevation(tx, at, party()));
 				},
 				// A person's None row at a container (they are out there and below), or that row removed.
 				() => {
@@ -397,19 +450,58 @@ describe("the views against a fresh build and the reference", () => {
 						tx.deleteWhere(tables.roles, (m) => eq(m.at, session));
 					});
 				},
-				// A board made; a person's row on one set or removed.
+				// A board made, in a project or a session (its id apart from its place's name in any order).
 				() => {
-					if (boards.length > 0 && chance(0.5)) {
-						const { thing } = pick(boards);
-						const person = { kind: "person", person: pick(PERSONS) } as const;
-						return write((tx) => {
-							if (chance(0.4)) tx.delete(tables.roles, { at: thing, partyKey: partyKey(person) });
-							else put.role(tx, thing, person, pick(["none", "viewer", "editor"] as const));
-						});
-					}
-					const board = { thing: ids.thing(`b${boards.length}`), at: pick(containers) };
+					const board = {
+						thing: ids.thing(`b${boards.length}`),
+						at:
+							chance(0.5) && sessions.length > 0
+								? pick(sessions.filter((id) => !removed.has(id)))
+								: pick(containers),
+					};
+					if (board.at === undefined || caches.workspaces.get({ workspace: board.at }) === undefined)
+						return Promise.resolve();
 					boards.push(board);
 					return write((tx) => put.board(tx, board.thing, board.at));
+				},
+				// A role on one board given, changed or taken, for a person or the team.
+				() => {
+					if (boards.length === 0) return Promise.resolve();
+					const { thing } = pick(boards);
+					const who = party();
+					return write((tx) => {
+						if (chance(0.4)) tx.delete(tables.roles, { at: thing, partyKey: partyKey(who) });
+						else put.role(tx, thing, who, pick(["none", "viewer", "editor", "admin"] as const));
+					});
+				},
+				// A board moved to another live place, or removed (its rows with it, or cleared later).
+				() => {
+					const placed = boards.filter(({ thing }) => caches.places.get({ thing }) !== undefined);
+					const to = pick([...containers, ...sessions].filter((id) => caches.workspaces.get({ workspace: id })));
+					const board = pick(placed);
+					if (board === undefined || to === undefined) return Promise.resolve();
+					if (chance(0.7)) {
+						board.at = to;
+						return write((tx) => tx.update(tables.places, { thing: board.thing }, { workspace: to }));
+					}
+					boards.splice(boards.indexOf(board), 1);
+					return write((tx) => {
+						tx.delete(tables.places, { thing: board.thing });
+						tx.delete(tables.things, { thing: board.thing });
+						if (chance(0.5)) tx.deleteWhere(tables.roles, (r) => eq(r.at, board.thing));
+					});
+				},
+				// A person made an owner, with their Admin row at Pi, or no longer (as the store's `setOwner` writes them).
+				() => {
+					const person = pick(PERSONS.filter((each) => each !== "owner"));
+					const party = { kind: "person", person } as const;
+					const owner = caches.persons.get({ person })!.owner === 1;
+					if (!owner && chance(0.7)) return Promise.resolve();
+					return write((tx) => {
+						tx.update(tables.persons, { person }, { owner: owner ? 0 : 1 });
+						if (owner) tx.delete(tables.roles, { at: ids.workspace("pi"), partyKey: partyKey(party) });
+						else put.role(tx, ids.workspace("pi"), party, "admin");
+					});
 				},
 				// A project or a session archived with its subtree, or an archived one restored through the nearest live
 				// workspace above it (the store's archive writes).
@@ -454,7 +546,7 @@ describe("the views against a fresh build and the reference", () => {
 			const made: number[] = [];
 			// The most rows the views held after a commit (an archive takes many out for a while).
 			let peak = 0;
-			for (let step = 0; step < 250; step++) {
+			for (let step = 0; step < STEPS; step++) {
 				const which = Math.floor(random() * commits.length);
 				made.push(which);
 				await commits[which]!();
@@ -488,33 +580,31 @@ describe("the views against a fresh build and the reference", () => {
 							built.rows.slice(0, WINDOW).map((ref) => built.project(ref)),
 							`step ${step}: view ${id}'s window after commits ${made.join()}`,
 						);
-						// Without `where`, a view of lines holds every line of its scope its viewer is let into; a group
+						// Without `where`, a view holds every line and thing of its scope its viewer is let into; a group
 						// viewer sees as a person in that group alone would.
-						const viewer = view.spec.viewer;
-						if (view.spec.where !== undefined || view.spec.rows.kind === "all") continue;
-						const [seen, caller] =
+						const { viewer, rows, under, depth, where } = view.spec;
+						if (where !== undefined) continue;
+						const [seen, caller]: [typeof all, Caller] =
 							viewer.kind === "person"
-								? [all, viewer.person]
+								? [all, viewer]
 								: [aloneIn(all, viewer.kind === "group" ? viewer.group : ""), ALONE];
-						const expected = all.workspaces
-							.filter(
-								(line) =>
-									view.spec.rows.kind === "kinds" && view.spec.rows.kinds.some((kind) => kind === line.kind),
-							)
-							.filter((line) => inScope(all.workspaces, line, view.spec))
-							.filter(
-								(line) =>
-									ownFrom(seen, REFERENCE_KINDS, [], ids.workspace(line.id), {
-										kind: "person",
-										person: ids.person(caller),
-									}) !== undefined,
-							)
-							.map((line) => line.id)
-							.sort();
+						const selected = rows.kind === "kinds" ? rows.kinds : [Session.name, TestArea.name, Board.name];
+						const expected = selectionFrom(
+							seen,
+							REFERENCE_KINDS,
+							{ kinds: selected, under, depth, leaves: [Session.name] },
+							caller,
+						);
 						assert.deepEqual(
-							[...view.rows.map(keyOfRef)].sort(),
-							expected,
-							`step ${step}: view ${id} against the reference`,
+							projected.map(({ row, parent }) => ({ row: String(row), parent: String(parent) })).sort(byRow),
+							expected.map(({ row, parent }) => ({ row, parent })),
+							`step ${step}: view ${id} against the reference after commits ${made.join()}`,
+						);
+						if (view.spec.group !== "where") continue;
+						assert.deepEqual(
+							projected.map(({ row, g }) => ({ row: String(row), where: g })).sort(byRow),
+							expected.map(({ row, where: at }) => ({ row, where: at })),
+							`step ${step}: view ${id}'s places as the reference names them`,
 						);
 					}
 				} finally {
@@ -529,29 +619,8 @@ describe("the views against a fresh build and the reference", () => {
 	}
 });
 
-/** A person only the reference knows of, in one group alone: what a group viewer sees as. */
-const ALONE = "~alone";
-
-/** `all` with `ALONE` a person in group `group` alone. */
-function aloneIn(all: ReturnType<typeof readEverything>, group: string): ReturnType<typeof readEverything> {
-	return {
-		...all,
-		persons: [...all.persons, { id: ALONE, owner: false, name: "" }],
-		memberships: [...all.memberships, { group, person: ALONE }],
-	};
-}
-
-/** Whether reference line `line` is in `spec`'s scope (right in its workspace, or anywhere below it). */
-function inScope(
-	lines: ReturnType<typeof readEverything>["workspaces"],
-	line: { id: string; parent: string },
-	spec: ViewSpec,
-): boolean {
-	if (spec.depth === "here") return line.parent === spec.under;
-	for (let at: string = line.parent; at !== ""; at = lines.find((each) => each.id === at)?.parent ?? "")
-		if (at === spec.under) return true;
-	return false;
-}
+/** Rows by their ids, as the reference orders them. */
+const byRow = (a: { readonly row: string }, b: { readonly row: string }) => (a.row < b.row ? -1 : 1);
 
 describe("what a view's upkeep costs", () => {
 	it("an activity report re-checks the row in the views that can hold it only, and a mark only its person's", async (t) => {
@@ -574,7 +643,12 @@ describe("what a view's upkeep costs", () => {
 			tx.put(tables.marks, { person: ids.person("ada"), row: ids.thing("s0"), mark: Pinned.name, value: true }),
 		);
 		// Rows carry every mark their viewer has: each of Ada's views holding s0, and no one else's.
-		assert.deepEqual([...told.keys()].map((view) => view.id).sort(), ["newest-ada", "places-ada", "project-ada"]);
+		assert.deepEqual([...told.keys()].map((view) => view.id).sort(), [
+			"all-ada",
+			"newest-ada",
+			"places-ada",
+			"project-ada",
+		]);
 		assert.equal(world.views.held().views, views.length);
 	});
 

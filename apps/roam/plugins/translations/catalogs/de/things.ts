@@ -10,7 +10,6 @@ export const catalog = {
 		notAvailable: "Nicht verfügbar",
 		noView: "Hier gibt es noch keine Ansicht dafür.",
 		selectionUnknown: "Diese Liste ist nicht verfügbar.",
-		selectionOwners: "Nur Eigentümer dürfen diese Liste sehen.",
 		targetNamesTooMany: "Zu viele Namen auf einmal angefragt.",
 		catchingUp: "Dies wurde gerade aktualisiert. Versuche es gleich erneut.",
 		restoreInProgress: "Eine Wiederherstellung läuft: Pi nimmt keine Änderungen an, bis sie fertig ist.",

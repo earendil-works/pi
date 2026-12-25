@@ -19,7 +19,6 @@ import {
 	thingRow,
 } from "./list-rows.ts";
 import type { LocateAnswer, PathRow } from "./locate.ts";
-import { ticksAt } from "./rung-table.ts";
 import type { Rung } from "./rungs.ts";
 import { NO_PARENT, opensWithOf } from "./tables.ts";
 import type { PlacedAnswer } from "./thing-place.ts";
@@ -106,10 +105,7 @@ export function placedOf(r: ListReads, source: PlaceSource): ComputedValue<Place
 	const place = r.c.places.get({ thing });
 	// Its place's line and every one above it live (the server's role reads no line: checked here for everyone).
 	if (place === undefined || r.rules.walkOf(place.workspace) === undefined) return NOT_PLACED;
-	const who = r.rules.who(asker);
-	const { role, extras } = r.rules.roleOn(who, place.workspace, thing, { kind: place.kind, at: place.workspace });
-	if (role === "none" || ticksAt(r.kinds().tableOf(place.kind), role, who.audience, extras).size === 0)
-		return NOT_PLACED;
+	if (!r.rules.letInAtPlace(r.rules.who(asker), place.workspace, thing, place.kind)) return NOT_PLACED;
 	return { value: { kind: "ready", workspace: place.workspace }, named: [] };
 }
 

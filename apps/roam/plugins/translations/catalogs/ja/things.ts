@@ -10,7 +10,6 @@ export const catalog = {
 		notAvailable: "利用できません",
 		noView: "これを表示するビューはまだありません。",
 		selectionUnknown: "このリストは利用できません。",
-		selectionOwners: "このリストを表示できるのはオーナーのみです。",
 		targetNamesTooMany: "一度に要求された名前が多すぎます。",
 		catchingUp: "これは更新されたばかりです。しばらくしてからもう一度お試しください。",
 		restoreInProgress: "復元中です。完了するまでPiは変更を受け付けません。",

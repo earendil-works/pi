@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-shelf",
+	"version": "0.0.0",
+	"title": "Shelf",
+	"description": "A test plugin of Pi Roam's suite: shelf."
+}

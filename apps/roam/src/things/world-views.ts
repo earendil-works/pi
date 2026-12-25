@@ -9,15 +9,24 @@
 //   are built again), another's, the things living there (those rows checked again); a move changes every scope (rare:
 //   built again); a cut forgets the names at and below it, and a leaf put back brings the things living there back;
 // - a thing's place or the thing: its row, in the views covering the workspace it lives in (and lived in, moved);
-// - a role row at W: in the views of the viewers it concerns (by party key; never one who sees every line, an owner or
-//   the server), the rows at and under W checked again; a view at or below W, or W a container, is marked stale and
-//   built again at the end of the commit's `apply` (a row on a thing decides no line and nothing an owner sees); and
-//   W's own row in every children list right above it, for every viewer: its own access counts the rows at W;
+// - a role row (or an elevation) at W, given, changed or taken: in the views of the viewers it concerns (by party key: a
+//   person's, a group's members'), the rows at and under W checked again, lines and things; a view at or below W, or W a
+//   container, is marked stale and built again at the end of the commit's `apply`; and W's own row in every children list
+//   right above it, for every viewer: its own access counts the rows at W;
+// - a role row on a thing: that thing's row in the views of the viewers it concerns covering its place (never an owner's:
+//   their Admin passes it), and the child on the way to it in their children lists above; it makes nobody present at a
+//   workspace, so no other row and no view whole;
 // - a group membership, a group, a person: that viewer's parties read again, their views stale; a person's rows at
 //   workspaces, in the children lists right above them (an owner flag given or taken changes those counts);
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark;
 // - a row's time window ended (no commit: the World's timer queue, `expiries.ts`): that row in its view, evaluated
 //   again and settled at once.
+//
+// What a view of things costs its viewer: evaluating one reads the viewer's role at its place, as evaluating a session's
+// line does (memoized at places holding others), and the thing's own role rows, one index read (none for an owner). A
+// role changed at a place evaluates the lines and things of a view's scope under it, one changed on a thing that thing
+// alone. A view ordering by places goes over its rows once where the viewer's presence at a leaf holding things changed,
+// or that leaf went: the name they stood by can't be read any more (`View.loseOrder`).
 //
 // The World hands each adopted commit to `apply`, inside the commit (`self.subscribeCommit`): it maps the commit's
 // rows, settles each touched view once with the rows and marks as they were before (`Befores`: where a view finds
@@ -156,8 +165,8 @@ export class Views implements WorldReads {
 		return this.#w.seesLine(state, line);
 	}
 
-	ownerSeesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean {
-		return this.#w.ownerSeesThing(state, row, workspace);
+	seesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean {
+		return this.#w.seesThing(state, row, workspace);
 	}
 
 	summaryIn(kind: KindName) {
@@ -312,8 +321,8 @@ export class Views implements WorldReads {
 	/**
 	 * Attaches one screen's `observer` to the view of registered Selection `name` (its spec now `registered`,
 	 * `undefined`: no plugin registers it) as `frame` sees it: the open view of the same key, else one opened now. A
-	 * spec that does not resolve (no registration; a mark nobody declares, a summary field a kind lacks, things for a
-	 * non-owner) holds nothing, reported. The key is built once.
+	 * spec that does not resolve (no registration; a mark nobody declares, a summary field a kind lacks) holds nothing,
+	 * reported. The key is built once.
 	 */
 	attach(
 		name: string,
@@ -528,12 +537,6 @@ export class Views implements WorldReads {
 		const sorted = sortRefusal(spec.sort);
 		if (sorted !== undefined) throw invalid("args", `things: ${sorted}`);
 		const { lines, things } = this.#w.kindsOf(spec.rows);
-		// The server sees every row, as an owner does.
-		const owner =
-			spec.viewer.kind === "server" || (spec.viewer.kind === "person" && this.#w.isOwner(spec.viewer.person));
-		if (things.size > 0 && !owner) {
-			throw invalid("args", "things: a view of things is an owner's (anyone else's things are a workspace's lists)");
-		}
 		const fields = [
 			...conditionsOf(spec.where).flatMap((condition) =>
 				condition.op === "within" || condition.op === "before" ? [condition.field] : [],
@@ -646,7 +649,12 @@ export class Views implements WorldReads {
 			this.c.workspaces.get({ workspace })?.pathText ?? gone.get(workspace)?.pathText;
 		const thingAt = (thing: ThingId, at: WorkspaceId, kind: KindName) => {
 			const path = pathOf(at);
-			if (path !== undefined) this.#thingAt(thing, path, kind, touch);
+			if (path === undefined) return;
+			this.#thingAt(thing, path, kind, (view, candidate) => {
+				touch(view, candidate);
+				// Nobody is present in a workspace gone: the name its things were ordered by can't be read any more.
+				if (gone.has(at) && this.#placeReaders.has(view)) view.loseOrder();
+			});
 		};
 		this.#viewersChanged(b, rebuild);
 		const placedAgain: WorkspaceId[] = [];
@@ -656,18 +664,20 @@ export class Views implements WorldReads {
 		for (const line of gone.values()) goneParents.add(line.parent);
 		for (const line of gone.values()) this.#cut(line, goneParents.has(line.workspace), touch, rebuild, thingAt);
 		const befores = beforesOf(b);
-		// A thing's place now, or before this commit: a role row on a thing removed in it.
-		const placeOf = (thing: ThingId) =>
-			this.c.places.get({ thing })?.workspace ?? befores.places.get(thing)?.workspace;
 		for (const { before, after } of b.roles.values()) {
 			const row = (after ?? before)!;
-			// A row at a workspace decides its party's presence there and below; a row on a thing its party's path to
-			// the thing's place (a children list's inert crumbs), and nothing an owner's view of things reads (their
-			// Admin passes it).
+			// A row at a workspace decides its party's presence there and below; a row on a thing what they see of that
+			// thing, and their path to its place.
 			const line = this.c.workspaces.get({ workspace: asWorkspace(row.at) });
-			const at = line?.workspace ?? placeOf(asThing(row.at));
-			if (at !== undefined) this.#at(at, row.partyKey, touch, rebuild);
-			if (line !== undefined) this.#ownAccessOf(line, touch);
+			if (line !== undefined) {
+				this.#at(line.workspace, row.partyKey, touch, rebuild);
+				this.#ownAccessOf(line, touch);
+			} else {
+				// Its place now, or before this commit: a row on a thing removed in it.
+				const thing = asThing(row.at);
+				const place = this.c.places.get({ thing }) ?? befores.places.get(thing);
+				if (place !== undefined) this.#onThing(place, row.partyKey, touch);
+			}
 			// An agents' row, an elevation perhaps: their session's row counts its elevations (`ownAccess`).
 			const party = partyOf(row.partyKey);
 			if (party.kind !== "agent") continue;
@@ -691,8 +701,8 @@ export class Views implements WorldReads {
 			thingAt(after.thing, after.workspace, after.kind);
 			if (before === undefined) continue;
 			for (const { partyKey } of this.c.roles.index("here").get(after.thing).values()) {
-				this.#at(before.workspace, partyKey, touch, rebuild);
-				this.#at(after.workspace, partyKey, touch, rebuild);
+				this.#onThing(before, partyKey, touch);
+				this.#onThing(after, partyKey, touch);
 			}
 		}
 		for (const { before, after } of b.things.values()) {
@@ -971,7 +981,36 @@ export class Views implements WorldReads {
 			rebuild(view);
 			return;
 		}
-		for (const candidate of view.candidatesAt(line)) touch(view, candidate);
+		for (const candidate of view.candidatesAt(line)) {
+			touch(view, candidate);
+			// The leaf's name is in its things' place key only while the viewer is present there: before, unknown now. An
+			// owner and the server are present before and after.
+			if (candidate.table === "thing" && !view.state.owner && this.#placeReaders.has(view)) view.loseOrder();
+		}
+	}
+
+	/**
+	 * A row of party `partyKey` on the thing at `place` (where it lives, or lived before this commit) given, changed or
+	 * taken, or that thing moved: in the views of the viewers it concerns whose scope holds the place, the thing's row
+	 * where they select its kind, and in a children list the scope's child on the way there (whether it still leads toward
+	 * the thing, inert). An owner's Admin passes it: nothing in theirs. Nobody's presence changed, so no line's row and no
+	 * place key.
+	 */
+	#onThing(place: PlaceLine, partyKey: PartyKey, touch: (view: View, candidate: Candidate) => void): void {
+		const line = this.c.workspaces.get({ workspace: place.workspace });
+		// Its place gone in this commit: the line's own change takes it out.
+		if (line === undefined) return;
+		for (const state of this.#viewersOf.get(partyKey) ?? []) {
+			if (state.owner) continue;
+			for (const view of this.#byViewer.get(state.key) ?? []) {
+				const scope = this.c.workspaces.get({ workspace: view.spec.under });
+				if (scope === undefined || !line.pathText.startsWith(scope.pathText)) continue;
+				const right = line.workspace === scope.workspace;
+				if (view.paths !== undefined && !right) touch(view, { table: "line", workspace: childOnPath(line, scope) });
+				if ((right || view.spec.depth !== "here") && view.selects("thing", place.kind))
+					touch(view, { table: "thing", thing: place.thing });
+			}
+		}
 	}
 
 	/**

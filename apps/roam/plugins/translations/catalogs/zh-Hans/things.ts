@@ -11,7 +11,6 @@ export const catalog = {
 		notAvailable: "不可用",
 		noView: "此处还没有可显示它的视图。",
 		selectionUnknown: "此列表不可用。",
-		selectionOwners: "只有所有者可以查看此列表。",
 		targetNamesTooMany: "一次请求的名称过多。",
 		catchingUp: "此内容刚刚更新。请稍后重试。",
 		restoreInProgress: "正在恢复：完成前 Pi 不接受任何更改。",

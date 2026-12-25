@@ -3683,3 +3683,30 @@ builds it.
      - **The page:** Move is offered only where Share's check holds: a place's own Share (`usePlaceActs`' `moveTo`,
        the rail's and the Settings' Move), a thing row's `shares` (`RailRow.shares`, the row sheet, the thing's
        Settings); a bare row never offers Move.
+
+## A Selection of things is everyone's (2026-12-25)
+
+274. DECIDED (Mario, 2026-12-24: "there must be a reason this is owner only? figure it out. seems like a shitty limit";
+     "have it built and scrutinized by reviewer agents in multiple rounds and stress tested"; target §14 "Selections"):
+     **a person present in a Selection's workspace holds it whatever it selects, and gets the things they may see.**
+     Amends 206 and 222 (a Selection of thing kinds was an owner's or the server's).
+     - **Why it was an owner's:** no reason was written down. It came with the first World views (ERNDL-1379,
+       2026-12-01), built for Super Admin's "Everything", when a thing could be linked into several workspaces with
+       ticks given per link: who saw a row was a union over links and rows, and an owner was the one viewer for whom it
+       was simple. Both are gone: a thing lives in one place and people have roles (228), Super Admin is removed (232).
+     - **The rule is the one there is:** the viewer's role on the thing where it lives gives at least one tick of its
+       kind for people (`AccessRules.letInAtPlace`, which `ThingPlace` answers by). No rule of its own, so a Selection
+       shows exactly what opens. An owner and the server see what they saw.
+     - **A role on one thing alone** puts its row in, in a place the person isn't present in: `ThingPlace` answers for it,
+       `Locate` finds it at its home and its page opens; `ThingsList` is empty there because it lists a place to those
+       present in it, which a Selection above the place is not about. The row names the place by its id (`parent`, the
+       place key), which the hidden-names rule allows and opening the thing needs. Rejected: leaving it out (the one way
+       to find what was shared would be its link).
+     - **Agents** still hold none: nothing asks for it, and what an agent reaches comes through its tools.
+     - **Found on the way:** an owner's Selection grouped or sorted by place kept the things of a session archived or
+       removed: a row is looked for by the order it had, and a place's name is in that order only while the viewer is
+       present there, which nobody is once it is gone. The same would have hit every person given or losing a role at a
+       place holding no others. Such a view now goes over its rows once (`View.loseOrder`), as a mass change does.
+     - **Cost:** a row what a session's costs, and one index read of the thing's own role rows (`docs/performance.md`,
+       "People's Selections"). A role row on a thing, the maker's among them, used to build every view of its party around
+       the thing's place again; it now evaluates that thing's row in them.

@@ -1,5 +1,6 @@
 // A registered Selection as a page or server code lists it (target §14, "Selections").
-// Admitted for a person present in its workspace (a Selection of thing kinds: an owner) or the server.
+// Admitted for a person present in its workspace, or the server; which rows a person gets is the World's to say
+// (`World.#seesLine`, `#seesThing`): the workspaces they have a role at, and the things on which their role gives a tick.
 // Its source attaches to the World's view of its key, shared by every screen with an equal key; its rows are the
 // cached records themselves, projected only for what a window shows. Time windows age rows out in the World: no param
 // of the list moves with time.
@@ -13,33 +14,21 @@ import {
 	contribute,
 	deny,
 	type FacetHost,
-	type KindName,
 	type OrderedValueObserver,
 	type PiRoamPrincipal,
 	SelectionList,
 	str,
-	type TableItem,
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { DENIED } from "./admission.ts";
 import { callerOfKey } from "./callers.ts";
-import {
-	AccessHandles,
-	attachToWorld,
-	Gives,
-	heldIdOf,
-	OwnerAccess,
-	Selections,
-	WorkspaceKinds,
-} from "./contract.server.ts";
+import { AccessHandles, attachToWorld, Gives, heldIdOf, Selections } from "./contract.server.ts";
 import type { Caller } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { thingsPlugin } from "./plugin.ts";
-import type { Selection, SelectionSpec } from "./selection-spec.ts";
-import { SelectionRowOrder } from "./selection-spec.ts";
-import type { WorkspaceKindInfo } from "./workspace.ts";
+import { type Selection, SelectionRowOrder } from "./selection-spec.ts";
 import type { SelectionViewer } from "./world.ts";
 import type { Ref } from "./world-view.ts";
 import type { ViewHold } from "./world-views.ts";
@@ -122,7 +111,7 @@ function viewerOf(caller: Caller): SelectionViewer {
 /**
  * `SelectionList`'s admission, live: its name registered; then the server, for any workspace id (one of no workspace
  * is an empty view); a person present in its workspace (their answer on its own thing, through `Gives`; Pi's id read
- * for `PI_WORKSPACE`), and an owner for a Selection of thing kinds (anyone else's things are a workspace's lists).
+ * for `PI_WORKSPACE`), whatever kinds it selects: the World judges each row for them. An agent is refused.
  */
 function admitSelection(
 	{ selection, workspace }: { readonly selection: string; readonly workspace: WorkspaceId },
@@ -136,27 +125,10 @@ function admitSelection(
 	const caller = callerKey(principal);
 	// For `""` (Pi) the sources resolve it themselves (the World); its own answer is keyed by Pi's id.
 	const gives = self.get(Gives, { workspace, callerKey: caller }).answers;
-	const owner = self.get(OwnerAccess, { callerKey: caller }).owner;
-	return self.derive(
-		[selections, self.registry(WorkspaceKinds), heldIdOf(workspace, self), gives, owner],
-		([views, workspaceKinds, id, answers, isOwner]) => {
-			const registered = views.get(selection)?.value;
-			if (registered === undefined) return UNKNOWN;
-			if (answers[id] === undefined) return DENIED;
-			return !isOwner && selectsThings(registered.spec.rows, workspaceKinds) ? OWNERS : PRESENT;
-		},
-	);
-}
-
-/**
- * Whether `rows` may select thing kinds: every kind, an interface's, or a name that is no registered workspace kind (an
- * uninstalled one counts as a thing kind: the narrower admission).
- */
-function selectsThings(
-	rows: SelectionSpec["rows"],
-	workspaceKinds: ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>,
-): boolean {
-	return rows.kind !== "kinds" || rows.kinds.some((kind) => !workspaceKinds.has(kind));
+	return self.derive([selections, heldIdOf(workspace, self), gives], ([views, id, answers]) => {
+		if (!views.has(selection)) return UNKNOWN;
+		return answers[id] === undefined ? DENIED : PRESENT;
+	});
 }
 
 /** What a present caller is admitted with: nothing (a list has no ticks). */
@@ -170,7 +142,3 @@ const NOT_A_PERSON: Admission<never> = deny(
 	messages.message("notGiven"),
 );
 const UNKNOWN: Admission<never> = deny("things: no such Selection", messages.message("selectionUnknown"));
-const OWNERS: Admission<never> = deny(
-	"things: a Selection of things is an owner's",
-	messages.message("selectionOwners"),
-);

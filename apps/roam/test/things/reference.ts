@@ -175,6 +175,8 @@ export type Everything = {
 	readonly things: { thing: string; kind: string; name: string; fixed: boolean }[];
 	readonly places: { workspace: string; thing: string; kind: string }[];
 	readonly roles: { at: string; party: string; role: string; extras: string[] }[];
+	/** The live elevations: each an Admin row at its place beside the party's role row there. */
+	readonly elevations: { at: string; party: string }[];
 	readonly switches: { workspace: string; thing: string; shown: boolean }[];
 	readonly memberships: { group: string; person: string }[];
 	readonly persons: { id: string; owner: boolean; name: string }[];
@@ -236,6 +238,7 @@ export function readEverything(path: string, owner = "pi.things.store"): Everyth
 			role: String(r.role),
 			extras: JSON.parse(String(r.extras)) as string[],
 		})),
+		elevations: live("elevations").map((r) => ({ at: String(r.at), party: keyOf(parsed(r.party)) })),
 		switches: live("switches").map((r) => {
 			const item = parsed(r.item);
 			return { workspace: String(r.workspace), thing: String(item.thing), shown: r.shown === 1 };
@@ -277,6 +280,7 @@ export function answersFrom(
 		places: all.places.filter(onPath),
 		switches: all.switches.filter(onPath),
 		roles: all.roles.filter((row) => row.party === parties.own || parties.groups.includes(row.party)),
+		elevations: all.elevations.filter((row) => row.party === parties.own || parties.groups.includes(row.party)),
 	};
 	for (const { thing } of all.things) {
 		const answer = answerFrom(forCaller, kinds, workspace, thing, caller);
@@ -317,7 +321,7 @@ function partiesOf(all: Everything, caller: Caller): { own: string; groups: stri
 }
 
 /**
- * Who wins (target §11), read literally: an Admin row of the caller's anywhere on the walk; else, up to the first
+ * Who wins (target §11), read literally: an Admin row or an elevation of the caller's anywhere on the walk; else, up to the first
  * Private place, their own nearest row (None: none) unless a group's nearest row strictly nearer and higher raises it
  * (each group's nearest row; a group's None ends that group); the plugin roles of the deciding rows add up.
  */
@@ -332,8 +336,9 @@ function roleOfParties(
 	walk: readonly Step[],
 ): Held {
 	const row = (at: string, party: string) => all.roles.find((r) => r.at === at && r.party === party);
+	const elevated = (at: string, party: string) => all.elevations.some((e) => e.at === at && e.party === party);
 	for (const step of walk)
-		if ([own, ...groups].some((party) => row(step.at, party)?.role === "admin"))
+		if ([own, ...groups].some((party) => row(step.at, party)?.role === "admin" || elevated(step.at, party)))
 			return {
 				role: "admin",
 				extras: [],
@@ -686,7 +691,7 @@ export function shareListFrom(
 		if (!letIn && !shares) return [];
 	}
 	const ats = new Set([...way.map((w) => w.id), ...(thing === "" ? [] : [thing])]);
-	const keys = new Set(all.roles.filter((r) => ats.has(r.at)).map((r) => r.party));
+	const keys = new Set([...all.roles, ...all.elevations].filter((r) => ats.has(r.at)).map((r) => r.party));
 	const rows: ShareRowSeen[] = [];
 	for (const key of keys) {
 		const parties = partiesOfKey(all, key);
@@ -743,7 +748,8 @@ export function pathsFrom(all: Everything, caller: Caller): Set<string> {
 	const parties = partiesOf(all, caller);
 	const mine = new Set([parties.own, ...parties.groups]);
 	const on = new Set<string>();
-	for (const row of all.roles) {
+	const elevations = all.elevations.map((elevation) => ({ ...elevation, role: "admin" }));
+	for (const row of [...all.roles, ...elevations]) {
 		// A None row gives no role: presence there comes down from a row above, whose path starts there.
 		if (!mine.has(row.party) || row.role === "none") continue;
 		let start: string | undefined;
@@ -789,4 +795,76 @@ export function rolePlacesFrom(all: Everything, under: string, caller: Caller): 
 		rows.push(`${w.id}:${role} ${path.join("/")}`);
 	}
 	return rows.sort();
+}
+
+/**
+ * What a Selection selects, as the reference reads it: the kinds (thing kinds and workspace kinds) by name, under which
+ * workspace, how deep (`here`: right in it; `below`: anywhere under it but inside a leaf; `everything`), and which
+ * workspace kinds are leaves.
+ */
+export type Selected = {
+	readonly kinds: readonly string[];
+	readonly under: string;
+	readonly depth: "here" | "below" | "everything";
+	readonly leaves: readonly string[];
+};
+
+/** A Selection's row as compared: its id, the workspace it is in, and that workspace's place key for the viewer. */
+export type SelectedRow = { readonly row: string; readonly parent: string; readonly where: string };
+
+/**
+ * A Selection's rows for `viewer` (target §14, "Selections"), by id: each live workspace in its scope they have a role
+ * at, and each thing living in a workspace of its scope that gives them a tick opened there (`answerFrom` at its own
+ * place: their role there, the thing's own rows first); the server every one.
+ */
+export function selectionFrom(
+	all: Everything,
+	kinds: KindTicks,
+	{ kinds: selected, under, depth, leaves }: Selected,
+	viewer: Caller | "server",
+): SelectedRow[] {
+	/** Whether what is right in `workspace` is in scope. */
+	const holds = (workspace: string) => {
+		const way = wayUp(all, workspace);
+		if (way === undefined) return false;
+		if (depth === "here") return workspace === under;
+		return way.some((w) => w.id === under);
+	};
+	const rows: SelectedRow[] = [];
+	const put = (row: string, parent: string) => rows.push({ row, parent, where: placeKeyFrom(all, viewer, parent) });
+	for (const { id, kind, parent } of all.workspaces) {
+		if (!selected.includes(kind) || !holds(parent)) continue;
+		if (viewer === "server" || roleAtFrom(all, viewer, id) !== "none") put(id, parent);
+	}
+	for (const { thing, kind, workspace } of all.places) {
+		if (!selected.includes(kind) || !holds(workspace)) continue;
+		if (depth === "below" && leaves.includes(all.workspaces.find((w) => w.id === workspace)!.kind)) continue;
+		if (viewer === "server" || answerFrom(all, kinds, workspace, thing, viewer) !== undefined) put(thing, workspace);
+	}
+	return rows.sort((a, b) => (a.row < b.row ? -1 : 1));
+}
+
+/**
+ * Where a Selection's row in `workspace` is, as its order names it to `viewer`: from below Pi down to it, each
+ * workspace's name (the tests' names fold to themselves) where they have a role, its id where they have none.
+ */
+export function placeKeyFrom(all: Everything, viewer: Caller | "server", workspace: string): string {
+	const way = wayUp(all, workspace) ?? [];
+	return way
+		.slice(0, -1)
+		.reverse()
+		.map((w) => (viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none" ? w.name : w.id))
+		.join("\u0001");
+}
+
+/** A person only the reference knows of, in one group alone: what a group viewer sees as. */
+export const ALONE: Caller = { kind: "person", person: "~alone" as PersonId };
+
+/** `all` with `ALONE` a person in group `group` alone. */
+export function aloneIn(all: Everything, group: string): Everything {
+	return {
+		...all,
+		persons: [...all.persons, { id: "~alone", owner: false, name: "" }],
+		memberships: [...all.memberships, { group, person: "~alone" }],
+	};
 }

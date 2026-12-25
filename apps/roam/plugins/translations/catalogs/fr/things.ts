@@ -10,7 +10,6 @@ export const catalog = {
 		notAvailable: "Non disponible",
 		noView: "Aucune vue ne permet d’afficher ceci ici pour l’instant.",
 		selectionUnknown: "Cette liste n’est pas disponible.",
-		selectionOwners: "Seul un propriétaire peut voir cette liste.",
 		targetNamesTooMany: "Trop de noms demandés à la fois.",
 		catchingUp: "Ceci vient d’être mis à jour. Réessayez dans un instant.",
 		restoreInProgress:

@@ -18,7 +18,6 @@ export const messages = thingsPlugin.messages({
 		noView: "Nothing here shows this yet.",
 		// A screen names a Selection no plugin registers now (its plugin uninstalled, or not yet loaded).
 		selectionUnknown: "This list isn't available.",
-		selectionOwners: "Only an owner may see this list.",
 		// A `TargetNames` chunk past its bound: the page's hook never sends one.
 		targetNamesTooMany: "Too many names asked at once.",
 		catchingUp: "This was just updated. Try again in a moment.",

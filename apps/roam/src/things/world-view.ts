@@ -5,9 +5,9 @@
 // window holds (`project`).
 //
 // Built on open: its candidates (a plan over the cache's indexes when `where` gives one, else every candidate under its
-// scope), admitted for its viewer by the World's rules (a line: the owner, or counted there, or, in a children list, on
-// its viewer's paths to presence, inert; a thing: an owner viewer whose route there keeps a tick), kept by `where`,
-// sorted once. After a commit the World touches the candidates a change can concern, or marks the view stale (built
+// scope), admitted for its viewer by the World's rules (a line: a viewer with a role there, or, in a children list, on
+// its viewer's paths to presence, inert; a thing: a viewer whose role on it, where it lives, gives a tick), kept by
+// `where`, sorted once. After a commit the World touches the candidates a change can concern, or marks the view stale (built
 // again at the end of that commit's `apply`).
 //
 // A time window in `where` (`within`) is measured against the view's moment, read from the World's clock once per
@@ -24,7 +24,8 @@
 // for each of the k touched rows of a view of n. One pass: every held row tested once against the touched keys (a Map
 // read, about a comparison's cost), the touched ones dropped and evaluated again, and the kept ones merged back (one
 // comparison a held row): about n. So a settle takes the pass when k * log2(n) > n (a mass removal: an archive, a group
-// taken out), else one by one.
+// taken out), else one by one. It takes the pass too where a touched thing's order before can't be told (`loseOrder`): a
+// place's name is in a viewer's order only while they are present there, and only who is present now is known.
 //
 // A comparison allocates nothing: the row being placed or found has its order computed once (`Decorated`); the row it
 // is compared with is read field by field as far as the comparison needs, its records through reused keys, its viewer's
@@ -84,10 +85,10 @@ export type ViewerState = {
 /** What a view reads of the World besides its caches. */
 export type WorldReads = {
 	readonly c: Caches;
-	/** Whether `state` sees line `line` (the owner, or counted there). */
+	/** Whether `state` sees line `line` (a role there; the server every one). */
 	seesLine(state: ViewerState, line: WorkspaceLine): boolean;
-	/** Whether owner `state` sees thing `row` living in `workspace` (a route there keeps a tick). */
-	ownerSeesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean;
+	/** Whether `state` sees thing `row` living in `workspace` (their role on it there gives a tick). */
+	seesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean;
 	/**
 	 * The place key of `workspace` for viewer `state`: from below the root down to it, each workspace's folded name
 	 * (`sort`) where the viewer is present, else its id (no hidden name leaves the server in a row's order), joined by
@@ -246,6 +247,8 @@ export class View {
 	readonly observers = new Set<ViewObserver>();
 	/** The touched lines and things, by id. */
 	readonly #touches = new Map<ThingOrWorkspaceId, Touch>();
+	/** Whether a touched row's order before can't be told (`loseOrder`): the next settle takes the pass. */
+	#orderLost = false;
 	/** While a settle looks rows up where they were: the commit's rows, and its viewer's marks before. */
 	#old: Befores | undefined;
 	#oldMarks: ReadonlyMap<string, ReadonlyMap<string, MarkValue | undefined>> | undefined;
@@ -333,6 +336,7 @@ export class View {
 	 */
 	build(): void {
 		this.#touches.clear();
+		this.#orderLost = false;
 		this.#w.dropExpiries(this);
 		this.#readNow();
 		const decorated: Decorated[] = [];
@@ -490,6 +494,15 @@ export class View {
 	}
 
 	/**
+	 * Says that the order its touched things had can't be told any more: they live in a workspace that is gone, or where
+	 * its viewer may have been present before the commit and not after, or the other way round, and the place key it orders
+	 * by names a workspace only to those present. The next settle finds no row by its order: it takes the pass (`#pass`).
+	 */
+	loseOrder(): void {
+		this.#orderLost = true;
+	}
+
+	/**
 	 * Applies what was touched, one by one or in one pass (the file's head), its observers told each change.
 	 * `befores`: the commit's rows and marks before it.
 	 */
@@ -499,7 +512,9 @@ export class View {
 		this.#readNow();
 		// The view's size after the settle at most: an empty view filled by many rows is one sorted batch too.
 		const n = this.rows.length + k;
-		if (k * Math.log2(n + 1) > n) this.#pass();
+		const pass = this.#orderLost || k * Math.log2(n + 1) > n;
+		this.#orderLost = false;
+		if (pass) this.#pass();
 		else this.#oneByOne(befores);
 	}
 
@@ -822,7 +837,7 @@ export class View {
 		const placed = c.places.get({ thing: candidate.thing });
 		const place = placed === undefined ? undefined : c.workspaces.get({ workspace: placed.workspace });
 		if (placed === undefined || place === undefined || !this.#inScopePlace(place)) return undefined;
-		if (!this.#w.ownerSeesThing(this.state, row, placed.workspace)) return undefined;
+		if (!this.#w.seesThing(this.state, row, placed.workspace)) return undefined;
 		return this.#kept(candidate.thing, row) ? placed : undefined;
 	}
 
