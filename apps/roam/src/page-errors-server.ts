@@ -26,9 +26,9 @@ export function pageErrorsFacet(store: PageErrorsStore): Facet<PiRoamPrincipal> 
 		host.serve(
 			PageErrors,
 			(_params, principal, { owner }) => ({
-				report: async (report) => {
-					// Admitted people only (`admit`).
-					const name = principal.kind === "person" ? principal.name : "";
+				report: async (report, ctx) => {
+					// Admitted people only (`admit`). The call's name: the object may be older than a rename.
+					const name = ctx.principal?.kind === "person" ? ctx.principal.name : "";
 					store.report({ by: callerOfPrincipal(principal), key: callerKey(principal), name, owner }, report);
 					return null;
 				},

@@ -26,7 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { OneThing } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner,
@@ -223,6 +223,26 @@ describe("comments", () => {
 		);
 		// The agent named no range: all changes, the oldest commit to the working copy.
 		assert.equal(rows[1]?.anchor.range.to, "working");
+	});
+
+	it("keeps the name its author has as they write it, on a link from before a rename", async () => {
+		const mia = await person(w.server, { name: "Mia", in: [w.session], role: "participant" }, context);
+		const runtime = (await w.server.host.registry(ServerRuntime, context)).value;
+		const anchor = { path: "a.txt", side: "new", line: 1, endLine: 1 } as const;
+		// Held over one link of hers, as her page holds it.
+		const review = await (await w.server.client(mia, context)).get(Vcs, { session: w.session }, context);
+		const { comment } = await review.comment({ at: here(), anchor, body: "a" }, context);
+		runtime.nameLinks(new Map([[mia.person, "Mia Lee"]]));
+		await review.comment({ at: here(), anchor, body: "b" }, context);
+		await review.reply({ comment, body: "c" }, context);
+		assert.deepEqual(
+			(await review.list({}, context)).map(({ body, authorName }) => [body, authorName]),
+			[
+				["a", "Mia"],
+				["b", "Mia Lee"],
+				["c", "Mia Lee"],
+			],
+		);
 	});
 
 	it("joins a reply to its thread's start, also a reply to a reply", async () => {

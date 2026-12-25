@@ -103,7 +103,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 							session,
 							anchor: await anchorOf(at.machine, found, anchor, ctx),
 							body,
-							...authorOf(principal, caller),
+							...authorOf(ctx.principal, caller),
 							state: caller.kind === "person" ? "draft" : "open",
 						},
 						ctx,
@@ -115,7 +115,7 @@ export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 							session,
 							parent: comment,
 							body,
-							...authorOf(principal, caller),
+							...authorOf(ctx.principal, caller),
 							state: caller.kind === "person" ? "draft" : "open",
 						},
 						ctx,
@@ -252,9 +252,12 @@ async function linesOf(found: Found, path: string, line: number, endLine: number
 	return lines.slice(line - 1, Math.min(endLine, line - 1 + QUOTE_LINES_MAX)).map((each) => each.slice(0, 4000));
 }
 
-/** Who writes a comment, and their name now (a person's; an agent is "Agent", which the page says in its language). */
-function authorOf(principal: PiRoamPrincipal, caller: Caller): { author: Caller; authorName: string } {
-	return { author: caller, authorName: principal.kind === "person" ? principal.name : "" };
+/**
+ * Who writes a comment, and their name now: the call's, not the object's, which was made before a rename maybe (a
+ * person's; an agent is "Agent", which the page says in its language).
+ */
+function authorOf(principal: PiRoamPrincipal | undefined, caller: Caller): { author: Caller; authorName: string } {
+	return { author: caller, authorName: principal?.kind === "person" ? principal.name : "" };
 }
 
 /** The refusal of a folder in no repository a backend reads. */

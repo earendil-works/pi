@@ -1,8 +1,8 @@
 // `pi.page-errors` on Pi Roam's real server (`src/page-errors-server.ts`), reported over `/chord` as a page reports
 // (`src/web/page-errors.ts`; the browser's own runs are `test/page-errors.test.ts`): every signed-in person's report
-// reaches the plugins view's `pageErrors` with who sent it and whether they are an owner (read live), and is told to
-// the server's log once; a session's worker is refused. One server for the file: each case reports errors of its own
-// messages, read back by them.
+// reaches the plugins view's `pageErrors` with who sent it, by their name now, and whether they are an owner (read
+// live), and is told to the server's log once; a session's worker is refused. One server for the file: each case
+// reports errors of its own messages, read back by them.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -76,6 +76,20 @@ describe("a page's report of its errors", () => {
 		);
 		assert.equal(server.pageErrors.filter((line) => line.includes("Leo's page")).length, 1);
 		assert.deepEqual(server.errors, []);
+	});
+
+	it("names who sent it as they are named now, on a link and an object from before a rename", async () => {
+		const mia = await person(server, { name: "Mia" }, context);
+		const client = await server.client(mia, context);
+		const errors = await client.get(PageErrors, {}, context);
+		await errors.report(one("Error: Mia's page"), context);
+		const runtime = (await server.host.registry(ServerRuntime, context)).value;
+		runtime.nameLinks(new Map([[mia.person, "Mia Lee"]]));
+		await errors.report(one("Error: Mia Lee's page"), context);
+		assert.deepEqual(
+			["Error: Mia's page", "Error: Mia Lee's page"].map((message) => entry(message)?.name),
+			["Mia", "Mia Lee"],
+		);
 	});
 
 	it("reads the owner flag live: a person made an owner reports as one", async () => {
