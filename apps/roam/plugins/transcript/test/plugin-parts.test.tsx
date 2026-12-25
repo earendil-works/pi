@@ -49,9 +49,9 @@ function Steps({ run, root }: RunLineProps) {
 			: `${step.kind}: ${step.text}`,
 	);
 	return (
-		<section ref={root} data-test-run="">
+		<div ref={root} data-test-run="">
 			{[working ? "working" : "over", ...words].join(" | ")}
-		</section>
+		</div>
 	);
 }
 

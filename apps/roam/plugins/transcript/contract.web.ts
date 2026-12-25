@@ -38,7 +38,15 @@ import {
 	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
 import type { Found, MentionChip } from "@earendil-works/pi-roam/v1/web/mentions";
-import { type ComponentType, createElement, type ReactNode, type Ref, type RefObject, useContext } from "react";
+import {
+	type ComponentType,
+	createElement,
+	type ReactNode,
+	type Ref,
+	type RefCallback,
+	type RefObject,
+	useContext,
+} from "react";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
@@ -455,7 +463,7 @@ export type RunLineProps = {
 	 * Put it on the outermost element you draw: by it the transcript marks an answer of only thinking read, and fades a
 	 * waiting line into the answer that takes its place. The line in `children` does both for itself.
 	 */
-	readonly root: Ref<HTMLElement>;
+	readonly root: RefCallback<HTMLElement>;
 	/** The built-in line, which opens the steps view. */
 	readonly children: ReactNode;
 };
