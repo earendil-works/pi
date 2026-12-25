@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonValue } from "@earendil-works/chord/json";
@@ -11,6 +11,7 @@ import {
 } from "@earendil-works/pi-ai";
 import {
 	defineTool,
+	type JsonObject,
 	MemoryStorage,
 	NestedCallDoc,
 	type NestedCallState,
@@ -22,6 +23,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { nul, num, obj } from "@earendil-works/pi-schema";
 import { describe, expect, it } from "vitest";
+import { type ExecutionEnv, FileError } from "../src/env/index.ts";
 import { NodeExecutionEnv } from "../src/env/node.ts";
 import { createBashTool } from "../src/tools/index.ts";
 import { allEntries, type ChatSetup, chatSetup, openChat } from "./chat-support.ts";
@@ -48,7 +50,12 @@ function call(name: string): AssistantMessage {
 const DONE = fauxAssistantMessage([fauxText("done")]);
 
 /** Run `name` as a nested call of a `probe` tool and return what the probe received. */
-async function nested(setup: ChatSetup, name: string): Promise<NestedToolExecutionResult> {
+async function nested(
+	setup: ChatSetup,
+	name: string,
+	args: JsonObject = {},
+	env?: ExecutionEnv,
+): Promise<NestedToolExecutionResult> {
 	let received: NestedToolExecutionResult | undefined;
 	addTool(
 		setup.registry,
@@ -57,13 +64,13 @@ async function nested(setup: ChatSetup, name: string): Promise<NestedToolExecuti
 			description: "probe",
 			parameters: obj({}),
 			execute: async (_args, api, callContext) => {
-				received = await api.executeTool(name, {}, callContext);
+				received = await api.executeTool(name, args, callContext);
 				return {};
 			},
 		}),
 	);
 	setup.faux.setResponses([call("probe"), DONE]);
-	const { harness, root } = await openChat(new MemoryStorage(), setup);
+	const { harness, root } = await openChat(new MemoryStorage(), setup, { env });
 	await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
 	await harness.close(context);
 	return received!;
@@ -361,7 +368,7 @@ describe("structured output", () => {
 		expect(codes(other!)).toEqual(["invalid_structured_output"]);
 	});
 
-	it("gives callers of bash its retained output and exit code, also for a nonzero exit", async () => {
+	it("gives callers of bash its output and exit code, also for a nonzero exit", async () => {
 		const directory = mkdtempSync(join(tmpdir(), "pi-durable-structured-"));
 		try {
 			const setup = chatSetup();
@@ -397,5 +404,208 @@ describe("structured output", () => {
 		} finally {
 			rmSync(directory, { recursive: true, force: true });
 		}
+	});
+});
+
+describe("shell output for programs", () => {
+	const MIB = 1024 * 1024;
+
+	/** Counts the files opened to be read, and keeps spill files in its folder, removed with it. */
+	class ReadingEnv extends NodeExecutionEnv {
+		opened = 0;
+		override async createTempDir(prefix = "tmp-"): ReturnType<NodeExecutionEnv["createTempDir"]> {
+			return { ok: true, value: mkdtempSync(join(this.cwd, prefix)) };
+		}
+		override openBinaryReader(
+			...args: Parameters<NodeExecutionEnv["openBinaryReader"]>
+		): ReturnType<NodeExecutionEnv["openBinaryReader"]> {
+			this.opened++;
+			return super.openBinaryReader(...args);
+		}
+	}
+
+	/** Run `cat` over a file holding `content` with `tool`, called by another tool. */
+	async function cat(content: string | Uint8Array, tool = createBashTool()): Promise<JsonObject> {
+		return withEnv(async (env, directory) => {
+			writeFileSync(join(directory, "file"), content);
+			const setup = chatSetup();
+			addTool(setup.registry, tool);
+			return (await nested(setup, "bash", { command: "cat file" }, env)).structuredOutput as JsonObject;
+		});
+	}
+
+	async function withEnv<T>(use: (env: ReadingEnv, directory: string) => Promise<T>): Promise<T> {
+		const directory = mkdtempSync(join(tmpdir(), "pi-durable-program-output-"));
+		try {
+			return await use(new ReadingEnv({ cwd: directory }), directory);
+		} finally {
+			rmSync(directory, { recursive: true, force: true });
+		}
+	}
+
+	it("gives a program the whole output past the model's limits, up to 1 MiB", async () => {
+		const oneLine = `HEAD${"A".repeat(MIB - 4)}`;
+		expect(await cat(oneLine)).toEqual({
+			output: oneLine,
+			truncated: false,
+			fullOutputPath: expect.any(String),
+			exitCode: 0,
+		});
+		const lines = "x\n".repeat(3000);
+		expect(await cat(lines)).toMatchObject({ output: lines, truncated: false });
+	});
+
+	it("gives a program no less than the model's limit when that is higher", async () => {
+		const content = "A".repeat(2 * MIB);
+		const tool = createBashTool({ maxBytes: 3 * MIB, maxLines: 1 });
+		expect(await cat(`x\n${content}`, tool)).toMatchObject({ output: `x\n${content}`, truncated: false });
+	});
+
+	it("keeps both ends of longer output, cut between characters, and counts what it left out", async () => {
+		// Three-byte characters after one byte: both cuts fall inside one.
+		const content = `a${"€".repeat(MIB / 2)}`;
+		const { output, truncated } = await cat(content);
+		expect(truncated).toBe(true);
+		const [, first, omitted, last] = /^(a€+)\n\n\[\.\.\. (\d+) bytes omitted \.\.\.\]\n\n(€+)$/.exec(
+			output as string,
+		)!;
+		const kept = Buffer.byteLength(first!) + Buffer.byteLength(last!);
+		// All but the bytes of the character the head's end cut.
+		const uncounted = Buffer.byteLength(content) - kept - Number(omitted);
+		expect(uncounted).toBeGreaterThanOrEqual(0);
+		expect(uncounted).toBeLessThanOrEqual(3);
+		expect(kept).toBeGreaterThan(MIB - 6);
+		expect(kept).toBeLessThanOrEqual(MIB);
+	});
+
+	it("keeps both ends of output that is not UTF-8", async () => {
+		const { output } = await cat(new Uint8Array(MIB + 10).fill(0x80));
+		expect((output as string).length).toBeGreaterThan(MIB - 10);
+	});
+
+	it("sanitizes it like the retained output", async () => {
+		const { output } = await cat(`\x1b[31mred\x1b[0m\r\n${"x\n".repeat(3000)}`);
+		expect((output as string).startsWith("red\nx\n")).toBe(true);
+	});
+
+	it("keeps the retained tail when a wrapper transforms the output, whose file holds the text before it", async () => {
+		const bash = createBashTool();
+		const redacting = defineTool({
+			...bash,
+			execute: (args, api, callContext) =>
+				bash.execute(
+					args,
+					{
+						...api,
+						outputWindow: undefined,
+						output: (chunk) => api.output(String(chunk).replaceAll("secret", "[redacted]")),
+					},
+					callContext,
+				),
+		});
+		const { output, truncated } = await cat("secret\n".repeat(3000), redacting);
+		expect(truncated).toBe(true);
+		expect(output).toBe("[redacted]\n".repeat(2000));
+	});
+
+	it("keeps the retained tail when the full output's file cannot be read", async () => {
+		await withEnv(async (env) => {
+			env.openBinaryReader = async (path) => ({
+				ok: false,
+				error: new FileError("not_found", "gone", path),
+			});
+			const setup = chatSetup();
+			addTool(setup.registry, createBashTool());
+			const command = "i=1; while [ $i -le 3000 ]; do echo $i; i=$((i + 1)); done; exit 7";
+			const result = await nested(setup, "bash", { command }, env);
+			expect(result).toMatchObject({ isError: true, structuredOutput: { truncated: true, exitCode: 7 } });
+			expect((result.structuredOutput as { output: string }).output.startsWith("1001\n")).toBe(true);
+		});
+	});
+
+	it("keeps the retained tail when the file was cut while it was read", async () => {
+		await withEnv(async (env, directory) => {
+			writeFileSync(join(directory, "file"), "x\n".repeat(3000));
+			const open = env.openBinaryReader.bind(env);
+			env.openBinaryReader = async (path, ...rest) => {
+				const opened = await open(path, ...rest);
+				if (!opened.ok) return opened;
+				const reader = opened.value;
+				const info = await reader.info(context);
+				truncateSync(path, 3);
+				reader.info = async () => info;
+				return opened;
+			};
+			const setup = chatSetup();
+			addTool(setup.registry, createBashTool());
+			const result = await nested(setup, "bash", { command: "cat file" }, env);
+			expect(result.structuredOutput).toMatchObject({ output: "x\n".repeat(2000), truncated: true });
+		});
+	});
+
+	it("hands afterTool no success when an abort cut off the read", async () => {
+		await withEnv(async (env, directory) => {
+			writeFileSync(join(directory, "file"), "x\n".repeat(3000));
+			const reading = Promise.withResolvers<void>();
+			env.openBinaryReader = async (path, _options, readContext) => {
+				reading.resolve();
+				await new Promise((resolve) => readContext.abortSignal!.addEventListener("abort", resolve, { once: true }));
+				return { ok: false, error: new FileError("aborted", "aborted", path) };
+			};
+			const setup = chatSetup();
+			addTool(setup.registry, createBashTool());
+			const errors: (boolean | undefined)[] = [];
+			addHooks(setup.registry, ToolTask, {
+				afterTool: (hookCall, result) => {
+					if (hookCall.name === "bash") errors.push(result.isError);
+					return undefined;
+				},
+			});
+			addTool(
+				setup.registry,
+				defineTool({
+					name: "probe",
+					description: "probe",
+					parameters: obj({}),
+					execute: async (_args, api, callContext) => {
+						await api.executeTool("bash", { command: "cat file" }, callContext);
+						return {};
+					},
+				}),
+			);
+			setup.faux.setResponses([call("probe"), DONE]);
+			const { harness, root } = await openChat(new MemoryStorage(), setup, { env });
+			const submission = await root.submit({ type: "input", content: "go" }, context);
+			await reading.promise;
+			await root.abort(context);
+			await submission.wait(context);
+			await harness.close(context);
+			expect(errors.length).toBeGreaterThan(0);
+			expect(errors.every((isError) => isError === true)).toBe(true);
+		});
+	});
+
+	it("reads the file for a program's call, not for the model's", async () => {
+		await withEnv(async (env, directory) => {
+			writeFileSync(join(directory, "file"), "x\n".repeat(3000));
+			const calling = chatSetup();
+			addTool(calling.registry, createBashTool());
+			await nested(calling, "bash", { command: "cat file" }, env);
+			expect(env.opened).toBe(1);
+			const setup = chatSetup();
+			addTool(setup.registry, createBashTool());
+			setup.faux.setResponses([
+				fauxAssistantMessage([fauxToolCall("bash", { command: "cat file" }, { id: "c1" })], {
+					stopReason: "toolUse",
+				}),
+				DONE,
+			]);
+			const { harness, root } = await openChat(new MemoryStorage(), setup, { env });
+			await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+			const entry = (await allEntries(root)).find((candidate) => ToolResultEntry.is(candidate))!;
+			await harness.close(context);
+			expect(JSON.stringify(entry.model)).toContain("Full output: ");
+			expect(env.opened).toBe(1);
+		});
 	});
 });

@@ -29,7 +29,7 @@ export { createWriteTool, type WriteToolInput } from "./write.ts";
 /**
  * The `coding-tools` extension: `read`, `write`, `edit`, and `bash`; nothing installs it automatically.
  * `createPowerShellTool()` adds `powershell`. `images` prepares the images `read` returns (see `ReadToolOptions`);
- * `maxLines` and `maxBytes` bound what `read` and `bash` return (the defaults without them).
+ * `maxLines` and `maxBytes` bound what `read` returns and what the model sees of `bash` (the defaults without them).
  */
 export function createCodingTools(options: ReadToolOptions = {}) {
 	const limits = {

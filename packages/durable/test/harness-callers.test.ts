@@ -76,6 +76,23 @@ describe("who may call a tool", () => {
 		await harness.close(context);
 	});
 
+	it("tells a tool who called it", async () => {
+		const seen: string[] = [];
+		const asked = tool("asked", {
+			execute: async (_args, api) => {
+				seen.push(api.caller);
+				return {};
+			},
+		});
+		const probe = prober(["asked"]);
+		const setup = await setupWith([asked, probe.registration]);
+		setup.faux.setResponses([call("asked"), call("probe", "c2"), DONE]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
+		expect(seen).toEqual(["model", "tools"]);
+		await harness.close(context);
+	});
+
 	it("narrows what the model is offered with modelTools, leaving the rest callable by tools", async () => {
 		const read = tool("read");
 		const bash = tool("bash");

@@ -299,7 +299,9 @@ server: its `send` is `SessionHarness.submit` with the author the server code de
   describe their fields yet; descriptions in Chord's helpers are open work
   ([ERNDL-1597 Chord: schema helpers take field descriptions, so tools explain their fields to the model](https://linear.app/earendil/issue/ERNDL-1597)).
 - **Values for scripts.** A tool behind code mode declares `structuredOutputSchema` and returns `structuredOutput`
-  on every success (`answered(value)` gives both); `output` is the model's text. A text-only tool declares `str()`.
+  on every success (`answered(value)` gives both); `output` is the model's text. Only scripts and other tools read
+  the value: a direct tool can check `api.caller` (`"model"` or `"tools"`) before costly work for it, but still
+  returns one. A text-only tool declares `str()`.
   `defineTool` (from `/v1/worker/harness`; `/v1/worker`'s is Durable's, which types no value) types the value by the
   schema (`CodeModeReply`): a success without it, or with a value of another shape, fails the type check; an error
   result (`isError: true`) and a park may leave it out. An object answer must be a JSON object, so `obj({})` (a

@@ -159,7 +159,7 @@ function configure() {
 		description:
 			`Changes the values you give of coding tools you may edit (${CODING_TOOLS_FROM}): \`maxLines\` and ` +
 			"`maxBytes`, the most output read and bash return (past them, read says where to go on and bash keeps the " +
-			"output's end, the whole of it in a file). Answers the values now.",
+			"output's end, the whole of it in a file; a script's bash gets at least 1 MiB before it cuts). Answers the values now.",
 		parameters: obj({ thing: CodingToolsId, ...CODING_CHANGE_FIELDS }),
 		structuredOutputSchema: CodingValues,
 		execute: async ({ thing, ...change }, _api, context) =>

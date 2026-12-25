@@ -318,6 +318,11 @@ export interface ToolExecutionApi<TDetails extends JsonValue = JsonValue, C exte
 	readonly taskId: TaskId;
 	readonly conversationId: ConversationId;
 	readonly callId: string;
+	/**
+	 * Who made this call: the model, or another tool through `executeTool()`. No program reads the `structuredOutput` of
+	 * a model's call, so a tool can skip costly work for its value there, never the value itself.
+	 */
+	readonly caller: "model" | "tools";
 	/** Why this run started after a park; undefined on a fresh call, and in `cancel`. */
 	readonly wake: WakeReason | undefined;
 	/** What the call last parked with; undefined on a fresh call or after a park without one. */
@@ -340,7 +345,8 @@ export interface ToolExecutionApi<TDetails extends JsonValue = JsonValue, C exte
 	/**
 	 * The tail this call's output keeps and the pace of its progress commits, for `ShellExecOptions.window`; `undefined`
 	 * when the tool keeps the head of its output, which cannot accept skips. A wrapper that replaces `output` and
-	 * transforms text must also replace this with `undefined`, so skipped text cannot bypass its transform.
+	 * transforms text must also replace this with `undefined`, so neither skipped text nor the complete output a tool
+	 * reads back from a file (`bash` does for programs) bypasses its transform.
 	 */
 	readonly outputWindow: ShellOutputWindow | undefined;
 	/**

@@ -40,7 +40,8 @@ The switches are behind code mode, in `pi__tools__coding`:
   the coding tools are in effect, the agents there don't get `make`, `config`, `switch` and `configure` (a call is
   refused) until a person switches it on again.
 - `configure({ thing, maxLines?, maxBytes? })`: the values given, the others kept (Edit: Admin for agents).
-  `maxLines` 100 to 100,000, `maxBytes` 4 KB to 10 MB: the most output read and bash return. Answers
+  `maxLines` 100 to 100,000, `maxBytes` 4 KB to 10 MB: the most output read and bash return. A script's
+  `tools.bash()` gets at least 1 MiB before it cuts, whatever they are (more when `maxBytes` is higher). Answers
   `{ maxLines, maxBytes }`.
 
 A coding tools thing's id comes from `pi__things__workspace__things` (`thing`) or a make's answer.

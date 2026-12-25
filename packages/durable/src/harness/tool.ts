@@ -798,6 +798,7 @@ async function startAttempt(
 		taskId: runtime.taskId,
 		conversationId: runtime.conversationId,
 		callId: call.id,
+		caller: input.kind === "nested" ? "tools" : "model",
 		wake: resumed.wake,
 		checkpoint: resumed.checkpoint,
 		registry: runtime.registry,

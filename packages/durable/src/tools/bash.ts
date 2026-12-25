@@ -1,6 +1,13 @@
 import type { Context } from "@earendil-works/chord/context";
+import { sanitizeOutput } from "@earendil-works/chord/output";
 import { bool, num, obj, opt, type Static, str } from "@earendil-works/pi-schema";
-import type { ExecutionError } from "../env/index.ts";
+import {
+	type BinaryReader,
+	type ExecutionEnv,
+	type ExecutionError,
+	rangeDecoder,
+	StreamDecoder,
+} from "../env/index.ts";
 import { defineTool } from "../harness/define.ts";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "../harness/types.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatLimit } from "../truncate.ts";
@@ -28,8 +35,11 @@ const powershellSchema = obj(
 /** What a program that calls `bash` or `powershell` receives. */
 const shellStructuredOutputSchema = obj(
 	{
-		output: str({ description: "Combined stdout and stderr: the retained tail, as the model sees it" }),
-		truncated: bool({ description: "Whether earlier output was dropped" }),
+		output: str({
+			description:
+				"Combined stdout and stderr, whole up to 1 MiB (or the tool's own byte limit, when higher). Longer output keeps its start and end around an omission marker; when the full output's file cannot be read, only its end.",
+		}),
+		truncated: bool({ description: "Whether `output` omits part of the command's output" }),
 		fullOutputPath: opt(str({ description: "File with the complete output, when it was spilled" })),
 		exitCode: num(),
 	},
@@ -50,7 +60,10 @@ export interface BashExecution {
 
 export type BashPrepare = (execution: BashExecution, api: ToolExecutionApi, context: Context) => void | Promise<void>;
 
-/** The most output a shell call returns, as its retained tail; past either, the whole output is spilled to a file. */
+/**
+ * The most output a shell call returns to the model, as its retained tail; past either, the whole output is spilled to a
+ * file, from which a call another tool makes gets more (`PROGRAM_OUTPUT_BYTES`).
+ */
 export interface ShellOutputOptions {
 	/** Default `DEFAULT_MAX_LINES`. */
 	maxLines?: number;
@@ -81,7 +94,7 @@ function shellLimits(options: ShellOutputOptions | undefined): ShellLimits {
 
 /** What a shell tool's description says of its output, within `limits`. */
 function outputLine({ maxLines, maxBytes }: ShellLimits): string {
-	return `Output is truncated to last ${maxLines} lines or ${formatLimit(maxBytes)} (whichever is hit first). If truncated, full output is saved to a temp file.`;
+	return `The output you see is truncated to last ${maxLines} lines or ${formatLimit(maxBytes)} (whichever is hit first). If truncated, full output is saved to a temp file.`;
 }
 
 function validateTimeout(timeout: number | undefined): void {
@@ -114,7 +127,7 @@ async function prepareExecution(
 /**
  * Run each command form in turn until one starts, streaming output to `api.output()` within the retained window, and
  * turn the result into the tool's result: a spill diagnostic, an error result for a nonzero exit, and a thrown error for
- * a failure such as a timeout. The structured output repeats the retained output with the exit code.
+ * a failure such as a timeout. The structured output has the output for programs (`programOutput`) and the exit code.
  */
 async function runCommand(
 	commands: readonly (string | readonly string[])[],
@@ -156,16 +169,92 @@ async function runCommand(
 		throw result.error;
 	}
 	const exitCode = result.value.exitCode;
-	const retained = api.retainedOutput();
+	const output = await programOutput(env, spillPath, api, context);
 	const structuredOutput: ShellStructuredOutput = {
-		output: retained.text,
-		truncated: retained.truncated,
+		output: output.text,
+		truncated: output.truncated,
 		...(spillPath === undefined ? {} : { fullOutputPath: spillPath }),
 		exitCode,
 	};
 	if (exitCode === 0) return { structuredOutput };
 	const exited = { severity: "error", code: "exit_code", message: `Command exited with code ${exitCode}` } as const;
 	return { structuredOutput, isError: true, diagnostics: [exited] };
+}
+
+type ProgramOutput = { readonly text: string; readonly truncated: boolean };
+
+/** The most bytes of the spill file a program gets; more when the model's limit is higher, so it never gets less. */
+const PROGRAM_OUTPUT_BYTES = 1024 * 1024;
+
+/**
+ * The output for `structuredOutput`: the retained tail, or, when that dropped something and another tool made the call,
+ * what the spill file holds. No program reads a model's call's value, so those calls don't pay for the read. A wrapper
+ * that transforms the output unsets `outputWindow`; the file holds the text before its transform, so the tail stands
+ * then, as it does when the file cannot be read: the command ran, and its result must not be lost to that.
+ */
+async function programOutput(
+	env: ExecutionEnv,
+	spillPath: string | undefined,
+	api: ToolExecutionApi,
+	context: Context,
+): Promise<ProgramOutput> {
+	const retained = api.retainedOutput();
+	const window = api.outputWindow;
+	if (!retained.truncated || spillPath === undefined || api.caller === "model" || window === undefined)
+		return retained;
+	const spilled = await readSpill(env, spillPath, Math.max(PROGRAM_OUTPUT_BYTES, window.maxBytes), context);
+	// An abort fails the read too; it ends the call, which must not reach `afterTool` as a success.
+	context.abortSignal?.throwIfAborted();
+	return spilled ?? retained;
+}
+
+/**
+ * The spilled output, sanitized like the retained one: whole within `maxBytes`, else its first and last halves of that
+ * around a marker. `undefined` when the file cannot be read, or not all that is asked of it.
+ */
+async function readSpill(
+	env: ExecutionEnv,
+	path: string,
+	maxBytes: number,
+	context: Context,
+): Promise<ProgramOutput | undefined> {
+	const opened = await env.openBinaryReader(path, undefined, context);
+	if (!opened.ok) return undefined;
+	const reader = opened.value;
+	try {
+		const info = await reader.info(context);
+		if (!info.ok) return undefined;
+		const { size } = info.value;
+		if (size <= maxBytes) {
+			const whole = await readAll(reader, 0, size, context);
+			return whole && { text: sanitizeOutput(new TextDecoder().decode(whole)), truncated: false };
+		}
+		const half = Math.floor(maxBytes / 2);
+		const head = await readAll(reader, 0, half, context);
+		const tail = head && (await readAll(reader, size - half, half, context));
+		if (tail === undefined) return undefined;
+		// A character cut by the tail's start: at most three continuation bytes, though output that is not UTF-8 may have
+		// any number in a row. The head's decoder holds back the one its end cuts, which `omitted` leaves uncounted.
+		let start = 0;
+		while (start < 3 && ((tail[start] ?? 0) & 0xc0) === 0x80) start++;
+		const first = sanitizeOutput(new StreamDecoder().decode(head));
+		const last = sanitizeOutput(rangeDecoder().decode(tail.subarray(start)));
+		const omitted = size - 2 * half + start;
+		return { text: `${first}\n\n[... ${omitted} bytes omitted ...]\n\n${last}`, truncated: true };
+	} finally {
+		await reader.close(context);
+	}
+}
+
+/** Exactly `length` bytes at `offset`; `undefined` on a failure, or when the file ends before, cut since its size was read. */
+async function readAll(
+	reader: BinaryReader,
+	offset: number,
+	length: number,
+	context: Context,
+): Promise<Uint8Array | undefined> {
+	const read = await reader.read(offset, length, context);
+	return read.ok && read.value.length === length ? read.value : undefined;
 }
 
 /**
