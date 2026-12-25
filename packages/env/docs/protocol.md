@@ -64,7 +64,7 @@ request finishes with `aborted` and the program keeps running.
 
 File operations run on a fixed pool of worker threads; `exec`, `pty`, `process` and `watch` run on their own threads.
 `ptyWrite`, `ptyResize`, `ptyForeground`, `processWrite` and `processCloseStdin` are answered in arrival order by the
-thread that reads frames, so keystrokes and protocol messages never swap. Chunk writes to one handle run in arrival order. Results, errors, pings and `watch` events are sent before queued
+thread that reads frames, so keystrokes and protocol messages never swap. Chunk writes to one handle run in arrival order; staged chunks carry their offset instead. Results, errors, pings and `watch` events are sent before queued
 command output, and results with payloads above 64 KiB queue behind output too, so a slow link delays bulk data, not
 replies. Output of a command without an output window waits while more than 4 MiB of output is unsent, which slows the
 command as a full pipe would.
@@ -91,7 +91,7 @@ places Pi's folders there ([paths.md](paths.md)); `tmpdir` follows the remote No
 `driveCwds` (Windows' `=C:` variables) are what Node's `path.resolve` falls back to for drive-relative paths. `exe` is
 the full path of the running binary, which a client runs to start its other modes (`pi-env http`); older daemons omit
 it, and so does a system that cannot tell. `features` lists operations added to protocol 1 after its first release
-(`listFiles`, `process`, `fsyncdir`, `search`, `pty`, `keptPty`); older daemons omit the field and refuse those operations as
+(`listFiles`, `process`, `fsyncdir`, `search`, `pty`, `keptPty`, `stagedWrite`); older daemons omit the field and refuse those operations as
 unknown, so clients check it first. `pty` marks a daemon that runs terminals on every system: Unix daemons always did,
 Windows daemons before it answered `pty` with `ENOTSUP`. Sessions of `pi-env agent` also list `forwards`; `serve` never does.
 
@@ -103,6 +103,9 @@ File operations take `{ path }` (and the listed fields) and return `{}` unless n
 | `realpath` | | `{ path }` |
 | `write` | `append`, `parents?` (default true), `keep?`, payload | creates missing parents like Node's recursive `mkdir`, opens like `writeFile` (`w`) or `appendFile` (`a`), writes the payload; with `keep`, `{ handle }` for `writeChunk` |
 | `writeChunk` | `handle`, payload | appends to a kept write handle; after a failed chunk, later chunks fail with `EBADF` |
+| `write` with `stage` | `size`, `parents?`, payload | feature `stagedWrite`: `{ handle }` of a staged write of `size` bytes, the payload at its start; nothing on disk changes until `commit`. The daemon holds the whole content in memory meanwhile; a size it cannot reserve fails with `ENOMEM`. Closing the handle or losing the connection drops it |
+| `stageChunk` | `handle`, `offset`, payload | places the payload at `offset` of a staged write; chunks may arrive in any order; one outside `size` or over an earlier chunk fails with `EINVAL` |
+| `commit` | `handle` | writes a staged write's content like `write` (`w`) and drops the handle, also on failure; fails with `EINVAL` before touching the file if bytes are missing |
 | `truncate` | `size` | |
 | `fsync` | | |
 | `fsyncdir` | | feature `fsyncdir`: flushes the directory's list of names (`flushDir`); a path that is no directory fails with `ENOTDIR` |

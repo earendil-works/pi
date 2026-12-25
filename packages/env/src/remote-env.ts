@@ -581,8 +581,11 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 	}
 
 	/**
-	 * Node's `writeFile` (abort checked before each 512 KiB write) or `appendFile` (no checks, one after): the first
-	 * request creates parents, opens, and writes the first chunk; later chunks go to the same open file.
+	 * Node's `writeFile` (abort checked before each 512 KiB write) or `appendFile` (no checks, one after). Content of
+	 * one chunk goes in one request, which the daemon writes only once it has all of it. Larger content of `writeFile`
+	 * is staged (feature `stagedWrite`): the daemon keeps the chunks and writes the file at `commit`, so a connection
+	 * lost or a write aborted midway leaves the file as it was. Otherwise, and for `appendFile`, the first request
+	 * creates parents, opens, and writes the first chunk; later chunks go to the same open file.
 	 */
 	async #write(path: string, content: string | Uint8Array, append: boolean, context: Context) {
 		const bytes = typeof content === "string" ? Buffer.from(content, "utf8") : content;
@@ -592,11 +595,19 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			context,
 			async (resolved) => {
 				const first = bytes.subarray(0, WRITE_CHUNK);
-				const keep = bytes.length > WRITE_CHUNK;
-				const reply = await this.connection.request("write", { path: resolved, append, keep }, { payload: first });
-				if (!keep) return;
+				if (bytes.length <= WRITE_CHUNK) {
+					await this.connection.request("write", { path: resolved, append }, { payload: first });
+					return;
+				}
+				const stage = !append && ((await this.connection.info(signal)).features?.includes("stagedWrite") ?? false);
+				const reply = await this.connection.request(
+					"write",
+					stage ? { path: resolved, stage, size: bytes.length } : { path: resolved, append, keep: true },
+					{ payload: first },
+				);
 				const handle = new Handle(this, reply.json.handle as number, reply.session, resolved);
 				const inFlight: Promise<unknown>[] = [];
+				let committed = false;
 				try {
 					for (let offset = WRITE_CHUNK; offset < bytes.length; offset += WRITE_CHUNK) {
 						if (signal?.aborted) {
@@ -605,20 +616,26 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 							if (failed !== undefined) throw failed.reason;
 							throw new FileError("aborted", "The operation was aborted", resolved);
 						}
-						const written = handle.request(
-							"writeChunk",
-							{},
-							{ payload: bytes.subarray(offset, offset + WRITE_CHUNK) },
-						);
+						const payload = bytes.subarray(offset, offset + WRITE_CHUNK);
+						// Staged chunks carry their offset, so the daemon may place them in any order.
+						const written = stage
+							? handle.request("stageChunk", { offset }, { payload })
+							: handle.request("writeChunk", {}, { payload });
 						written.catch(() => {});
 						inFlight.push(written);
 						if (inFlight.length >= WRITE_DEPTH) await inFlight.shift();
 					}
-					// The first failure; later chunks are refused by the daemon, so the file has no gaps.
+					// The first failure. Unstaged, the daemon refuses later chunks, so the file has no gaps; staged, the
+					// write ends before `commit` and the file stays as it was.
 					for (const written of inFlight) await written;
+					if (stage) {
+						// The daemon drops the handle at `commit`, also when the write fails.
+						committed = true;
+						await handle.request("commit");
+					}
 				} finally {
 					await Promise.allSettled(inFlight);
-					await handle.close();
+					if (!committed) await handle.close();
 				}
 			},
 			append ? "both" : "before",

@@ -21,6 +21,7 @@ mod process;
 mod pty;
 mod scan;
 mod search;
+mod staged;
 mod sys;
 mod watch;
 mod window;
@@ -30,6 +31,7 @@ use exec::Control;
 use frame::{CANCEL, ERROR, Frame, REQUEST, RESULT};
 use output::Output;
 use serde_json::{Value, json};
+use staged::StagedWrite;
 use std::collections::{HashMap, VecDeque};
 use std::env;
 use std::fs::{File, ReadDir};
@@ -42,7 +44,7 @@ use std::thread;
 const PROTOCOL: u64 = 1;
 /// Operations added after protocol 1's first release; clients check `hello.features` before using them. `pty` marks
 /// terminals on every system (Windows' daemons before it answered `pty` with `ENOTSUP`), `keptPty` kept terminals
-/// (Windows' daemons before it had none).
+/// (Windows' daemons before it had none), `stagedWrite` `write`'s `stage` with `stageChunk` and `commit`.
 const FEATURES: &[&str] = &[
     "listFiles",
     "process",
@@ -50,6 +52,7 @@ const FEATURES: &[&str] = &[
     "search",
     "pty",
     "keptPty",
+    "stagedWrite",
 ];
 /// The npm package version this daemon ships with (build.rs).
 const VERSION: &str = env!("PI_ENV_VERSION");
@@ -85,6 +88,7 @@ enum Handle {
     File(Arc<FileHandle>),
     Dir(Arc<Mutex<DirHandle>>),
     Search(Arc<search::Search>),
+    Staged(Arc<StagedWrite>),
 }
 
 type Job = Box<dyn FnOnce() + Send>;
@@ -152,6 +156,14 @@ impl Server {
         }
     }
 
+    fn staged(&self, json: &Value) -> Result<Arc<StagedWrite>, Failure> {
+        match self.handles.lock().unwrap().get(&number(json, "handle")?) {
+            Some(Handle::Staged(staged)) => Ok(staged.clone()),
+            Some(_) => Err(Failure::new("EBADF", "not a staged write handle")),
+            None => Err(Failure::new("EBADF", "unknown handle")),
+        }
+    }
+
     fn insert(&self, handle: Handle) -> Result<u64, Failure> {
         let mut handles = self.handles.lock().unwrap();
         if handles.len() >= MAX_HANDLES {
@@ -193,6 +205,14 @@ impl Server {
             ))),
             "lstat" => plain(fs::lstat(field(json, "path")?)),
             "realpath" => plain(fs::realpath(field(json, "path")?)),
+            "write" if flag(json, "stage") => {
+                let path = field(json, "path")?;
+                let parents = json["parents"].as_bool().unwrap_or(true);
+                let staged = StagedWrite::new(path, parents, number(json, "size")?, &payload)?;
+                plain(Ok(
+                    json!({ "handle": self.insert(Handle::Staged(Arc::new(staged)))? }),
+                ))
+            }
             "write" => {
                 let path = field(json, "path")?;
                 let parents = json["parents"].as_bool().unwrap_or(true);
@@ -212,6 +232,30 @@ impl Server {
                     Failure::io(&error, "write", &handle.path)
                 })?;
                 plain(Ok(json!({})))
+            }
+            "stageChunk" => {
+                let staged = self.staged(json)?;
+                plain(
+                    staged
+                        .put(number(json, "offset")?, &payload)
+                        .map(|()| json!({})),
+                )
+            }
+            "commit" => {
+                // Taken out under one lock, so a second commit cannot write again; a failed commit leaves nothing to
+                // retry, as a failed `write` would.
+                let id = number(json, "handle")?;
+                let mut handles = self.handles.lock().unwrap();
+                let staged = match handles.remove(&id) {
+                    Some(Handle::Staged(staged)) => staged,
+                    Some(other) => {
+                        handles.insert(id, other);
+                        return Err(Failure::new("EBADF", "not a staged write handle"));
+                    }
+                    None => return Err(Failure::new("EBADF", "unknown handle")),
+                };
+                drop(handles);
+                plain(staged.commit().map(|()| json!({})))
             }
             "truncate" => plain(fs::truncate(field(json, "path")?, number(json, "size")?)),
             "fsync" => plain(fs::fsync(field(json, "path")?)),

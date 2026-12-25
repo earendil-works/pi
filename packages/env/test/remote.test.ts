@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { getOrThrow, type ShellOutputInfo } from "@earendil-works/pi-durable/env";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { Connection, nodePlatform } from "../src/connection.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
 import { daemon } from "./daemon.ts";
@@ -258,4 +258,71 @@ describe("RemoteExecutionEnv", () => {
 		await reader.close(context);
 		expect(Buffer.compare(Buffer.from(range), Buffer.from(read.subarray(1_000_003, 3_000_003)))).toBe(0);
 	}, 60_000);
+});
+
+// ERNDL-2001: a large edit over a dropped connection used to leave the remote file truncated.
+describe("RemoteExecutionEnv staged writes", () => {
+	const before = "before\n";
+	const large = new Uint8Array(3_500_017).fill(120);
+
+	/** An environment with `big.txt` holding `before`; `onFirstChunk` runs as the chunk after the first is sent. */
+	function staged(onFirstChunk: (connection: Connection) => Promise<void> | void) {
+		const { env, connection } = environment();
+		writeFileSync(join(env.cwd, "big.txt"), before);
+		const request = connection.request.bind(connection);
+		let first = true;
+		vi.spyOn(connection, "request").mockImplementation(async (op, json, options) => {
+			if ((op === "stageChunk" || op === "writeChunk") && first) {
+				first = false;
+				await onFirstChunk(connection);
+			}
+			return request(op, json, options);
+		});
+		return { env, file: join(env.cwd, "big.txt") };
+	}
+
+	it("leaves the file as it was when the connection is lost midway", async () => {
+		const { env, file } = staged(async (connection) => {
+			process.kill((await connection.info()).pid, "SIGKILL");
+		});
+		const written = await env.writeFile("big.txt", large, context);
+		expect(written.ok ? "ok" : written.error.code).toBe("unknown");
+		expect(readFileSync(file, "utf8")).toBe(before);
+	});
+
+	it("leaves the file as it was when the write is aborted midway", async () => {
+		const controller = new AbortController();
+		const { env, file } = staged(() => controller.abort());
+		const written = await env.writeFile("big.txt", large, withAbortSignal(controller.signal, context));
+		expect(written.ok ? "ok" : written.error.code).toBe("aborted");
+		expect(readFileSync(file, "utf8")).toBe(before);
+	});
+
+	it("writes over the open file on a daemon without stagedWrite", async () => {
+		const { env, connection } = environment();
+		const info = connection.info.bind(connection);
+		vi.spyOn(connection, "info").mockImplementation(async (signal) => {
+			const { features, ...rest } = await info(signal);
+			return { ...rest, features: features?.filter((feature) => feature !== "stagedWrite") };
+		});
+		const request = vi.spyOn(connection, "request");
+		getOrThrow(await env.writeFile("big.txt", large, context));
+		expect(request.mock.calls.some(([op]) => op === "writeChunk")).toBe(true);
+		expect(request.mock.calls.some(([op]) => op === "stageChunk")).toBe(false);
+		expect(Buffer.compare(readFileSync(join(env.cwd, "big.txt")), Buffer.from(large))).toBe(0);
+	});
+
+	it("refuses to commit an incomplete staged write and leaves the file as it was", async () => {
+		const { env, connection } = environment();
+		const file = join(env.cwd, "big.txt");
+		writeFileSync(file, before);
+		const opened = await connection.request(
+			"write",
+			{ path: file, append: false, stage: true, size: 10 },
+			{ payload: new Uint8Array(5) },
+		);
+		const commit = connection.request("commit", { handle: opened.json.handle }, { session: opened.session });
+		await expect(commit).rejects.toMatchObject({ code: "EINVAL" });
+		expect(readFileSync(file, "utf8")).toBe(before);
+	});
 });
