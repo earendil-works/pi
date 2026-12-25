@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-prompt-probe",
+	"version": "0.0.0",
+	"title": "Prompt probe",
+	"description": "A test plugin of Pi Roam's suite: prompt probe."
+}
