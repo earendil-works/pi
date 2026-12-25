@@ -53,8 +53,9 @@ jobs:
           EVENT: ${{ github.event.workflow_run.event }}
           CONCLUSION: ${{ github.event.workflow_run.conclusion }}
         run: |
-          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" \
-            --jq '[.artifacts[] | select(.name == "preview-packages")] | length')
+          # By name: the list comes 30 to a page, and CI uploads more (the logs of Pi Roam's test jobs).
+          count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?name=preview-packages" \
+            --jq '.artifacts | length')
           # A passing push run packed, so its artifact expired (after 3 days); a release tag would go unreleased.
           if [ "$count" = 0 ] && [ "$EVENT" = push ] && [ "$CONCLUSION" = success ]; then
             echo "::error::The CI artifact expired; re-run CI to publish this commit"
