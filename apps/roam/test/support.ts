@@ -135,8 +135,8 @@ export const WITHOUT_SESSIONS = ["sessions", "coding", "search"] as const;
  * order where no default is set) and the onboarding, which contributes Home's parts; with the coding app the plugins contributing to its registries (a contribution to a
  * registry no plugin serves is reported on the page), the plugins that read the environments plugin's machine
  * connections on the server (the backup and Files: an object of theirs held waits for that registry and
- * is reported once it waited long), the SSH hosts, Radius machines and terminals, which contribute to its machine
- * registries, and Auth and the MCP servers (which contribute their flow to Auth).
+ * is reported once it waited long), the SSH hosts, Radius machines, terminals and port forwards, which contribute to its
+ * machine registries, and Auth and the MCP servers (which contribute their flow to Auth).
  */
 export const WITHOUT_APPS = [
 	"home",
@@ -153,6 +153,7 @@ export const WITHOUT_APPS = [
 	"files",
 	"radius",
 	"terminals",
+	"ports",
 	"mcp",
 ] as const;
 

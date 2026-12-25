@@ -38,7 +38,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a session's Settings lists only what its agents opened",
-		file: `${P}/forwards-settings.tsx`,
+		file: `${P}/machine-forwards-part.tsx`,
 		find: "const rows = session === null ? listed.rows : listed.rows.filter((row) => openedBy(row.opened, session));",
 		replace: "const rows = listed.rows;",
 		tests: WEB,

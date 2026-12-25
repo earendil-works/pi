@@ -18,26 +18,18 @@ import {
 import { RemoteAccessOffer } from "@earendil-works/pi-roam/v1/web/radius";
 import { messages } from "./messages.ts";
 
-/** The short reason to show beside the setup link, without the carrier's navigation instructions. */
-export function setupReason({ message }: Problem): "signedOut" | "remoteOff" | undefined {
-	if (message.namespace !== radius.namespace) return undefined;
-	if (message.key === "forwardsSignedOut") return "signedOut";
-	if (message.key === "forwardsRemoteOff") return "remoteOff";
-	return undefined;
-}
-
-/** Each affected machine keeps its reason. Only the first links to the shared setup. */
-export function ForwardProblem({ problem, link }: { readonly problem: Problem; readonly link: boolean }) {
+/** Why the machine can't forward now: a setup problem in short with its way on, anything else with its details. */
+export function ForwardProblem({ problem }: { readonly problem: Problem }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { message, details } = problem;
 	const reason = setupReason(problem);
-	if (reason === "remoteOff" && link) return <RemoteOff />;
+	if (reason === "remoteOff") return <RemoteOff />;
 	if (reason !== undefined) {
 		return (
 			<RowNote data={{ "data-ports-unavailable": message.key }}>
 				{t(reason)}
-				{link ? <Setup /> : null}
+				<Setup />
 			</RowNote>
 		);
 	}
@@ -65,6 +57,14 @@ export function ForwardProblem({ problem, link }: { readonly problem: Problem; r
 			)}
 		</Notice.Root>
 	);
+}
+
+/** The short reason to show beside the setup link, without the carrier's navigation instructions. */
+function setupReason({ message }: Problem): "signedOut" | "remoteOff" | undefined {
+	if (message.namespace !== radius.namespace) return undefined;
+	if (message.key === "forwardsSignedOut") return "signedOut";
+	if (message.key === "forwardsRemoteOff") return "remoteOff";
+	return undefined;
 }
 
 /** Remote access off, with the way on: an owner's offer from Radius under the reason, else the link beside it. */

@@ -36,3 +36,11 @@ export type TestCarrier = ForwardCarrier & {
 	withoutAddress(machine: MachineId, forward: ForwardId): void;
 	holdAnswers(): () => void;
 };
+
+/**
+ * `errors` without the terminals part's: a box's Settings draw every plugin's part, and a box has no daemon to keep
+ * terminals.
+ */
+export function withoutTerminals(errors: readonly unknown[]): readonly unknown[] {
+	return errors.filter((error) => !JSON.stringify(error).includes("pi.terminals.kept-rows"));
+}

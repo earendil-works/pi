@@ -11,6 +11,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { Settings } from "@earendil-works/pi-roam/v1/web";
@@ -99,13 +100,16 @@ describe("Global → Radius, models and tools", () => {
 });
 
 describe("Global → Radius, read only", () => {
-	it("links to Global Port forwards only while readable, even signed out", async () => {
+	it("links to This device's port forwards only while they are readable, even signed out", async () => {
 		// A Participant of Pi, who reads its things, with Manage on the Radius thing.
 		let ports: ThingId | undefined;
+		let device: ThingId | undefined;
 		const { page, at } = await accountPage({
 			owner: false,
 			before: async (at, { pi, role, things }) => {
-				ports = (await things.placesIn(pi)).find(({ kind }) => kind === PortsKind.name)!.thing;
+				const seeded = await things.placesIn(pi);
+				ports = seeded.find(({ kind }) => kind === PortsKind.name)!.thing;
+				device = seeded.find(({ kind }) => kind === ThisDevice.name)!.thing;
 				await role(pi, "participant");
 				await role(pi, "admin", { thing: at.thing });
 			},
@@ -113,7 +117,7 @@ describe("Global → Radius, read only", () => {
 		});
 		page.render(<AccountPart {...at} />);
 		const link = await page.screen.findByRole("link", { name: "Port forwards" });
-		assert.equal(link.getAttribute("href"), `/at/w/${page.pi}/t/${ports}/settings`);
+		assert.equal(link.getAttribute("href"), `/at/w/${page.pi}/t/${device}/settings`);
 		assert.ok(page.screen.queryByText("Remote access") === null, "no heading for the link alone");
 		const reader = { workspace: page.pi, thing: ports!, party: { kind: "person", person: page.person } } as const;
 		const shutOut = () => page.things.setRole({ ...reader, role: "none", source: BY, by: BY });

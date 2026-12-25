@@ -41,7 +41,7 @@ export default defineFacet((host, self) => {
 			const tools = portTools(nearest, session).filter((tool) => !off.includes(switchOf(tool.name)));
 			return {
 				tools,
-				...(tools.length === 0 ? { description: "Port forwards: settings only." } : {}),
+				...(tools.length === 0 ? { description: "Port forward tools: settings only." } : {}),
 				...managedPart(off),
 				// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
 				// no-serialized-compare rule (a rare flip; simple), as the harness's tool switches do.
@@ -53,7 +53,7 @@ export default defineFacet((host, self) => {
 		description: PORTS_DESCRIPTION,
 		// `manage` too: an agent may switch the kind's own tools off, and `config` reads it.
 		names: PORTS_SWITCHES,
-		seed: "Port forwards",
+		seed: "Port forward tools",
 		makes: "a port forward",
 	});
 });

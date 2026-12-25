@@ -111,11 +111,12 @@ export type PortsSwitch = Static<typeof PortsSwitch>;
 const Disabled = arr(PortsSwitch);
 
 /**
- * Port forwards: one seeded in Pi, an `override` kind (as the coding tools: the nearest in effect at a place applies;
- * people at Editor and agents at Admin make one nearer, Override here), one of the agent tools. Its ticks say who sees
- * the forwards of the machines at a place and the tools' switches (Read: `disabled`, and a flag `ForwardsOn` admits
- * by), who opens, makes public and closes them in Settings (Manage: people, an Admin's, and only an owner's, as the
- * forwards go through the owner's relay), whether the agents have the tools (Use: forwarding a port of the machine
+ * Port forward tools: one seeded in Pi, an `override` kind (as the coding tools: the nearest in effect at a place
+ * applies; people at Editor and agents at Admin make one nearer, Override here), one of the agent tools. Its Settings
+ * hold the tools' switches alone; the forwards are listed in their machine's (`machine-forwards-part.tsx`). Its ticks
+ * say who sees the forwards of the machines at a place and the tools' switches (Read: `disabled`, and a flag
+ * `ForwardsOn` admits by), who opens, makes public and closes them there (Manage: people, an Admin's, and only an
+ * owner's, as the forwards go through the owner's relay), whether the agents have the tools (Use: forwarding a port of the machine
  * their conversation works on, each tool while its switch is on; an owner takes the agents' Use away to keep them from
  * forwarding) and who switches the tools (Edit: people at Editor, agents at Admin, as it changes what agents may do).
  * The switches are a value per thing of the plugin's (`ports-kind.ts`). Every forwarding method names the machine,
@@ -174,7 +175,7 @@ export const PortsKind = portsPlugin.thing("forwards", {
 	},
 	// The switches off (a make's), left out all on.
 	input: obj({ disabled: opt(Disabled) }),
-	seed: { name: "Port forwards", input: {} },
+	seed: { name: "Port forward tools", input: {} },
 });
 
 /** A port forwards thing's id. */

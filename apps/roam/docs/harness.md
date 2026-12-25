@@ -577,14 +577,15 @@ thingHarness(self, Kind, (things) => managedHeld(things)); // spread it in the p
 ```
 
 A kind with values of its own (coding tools' output limits, code mode's budget, context tools' search hits), or whose
-things do more than switch (port forwards: people see and manage the forwards there), declares its kind and serves its
-part itself, with the same pieces: `manage` in its `disabled` (`MANAGE`, `/v1/harness`), its part spreading
-`managedPart(off)` and giving itself again when a switch flips, its own tools wrapped in `managedTools(here, Kind,
-tools)` (`/v1/worker/harness`), and `ManageRow` last in its page's switches (`/v1/web/harness`). Its switches and values
-are a value per thing of its plugin (code mode's, context tools', port forwards'), or its own store where one came first
-(coding tools, model tools, subagents). Every page opens with what the agents do with the tools ("Agents read, write
-and edit files and run commands on the machine their session works on."), one row per tool in a person's words, a line
-under a row only where there is something to know.
+things do more than switch (port forward tools: their roles say who sees and manages the forwards), declares its kind
+and serves its part itself, with the same pieces: `manage` in its `disabled` (`MANAGE`, `/v1/harness`), its part
+spreading `managedPart(off)` and giving itself again when a switch flips, its own tools wrapped in `managedTools(here,
+Kind, tools)` (`/v1/worker/harness`), and `ManageRow` last in its page's switches (`/v1/web/harness`); a page of
+switches alone is `switchesPage`'s here too (port forward tools). Its switches and values are a value per thing of its
+plugin (code mode's, context tools', port forward tools'), or its own store where one came first (coding tools, model
+tools, subagents). Every page opens with what the agents do with the tools ("Agents read, write and edit files and run
+commands on the machine their session works on."), one row per tool in a person's words, a line under a row only where
+there is something to know.
 
 For a numeric limit, use `LimitRow` from `/v1/web/harness` after the switches. It shows the formatted value, including
 its unit, and opens a checked list in place at both widths. Pass ascending presets; the row includes a non-preset
@@ -604,7 +605,8 @@ code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, re
 `pi__mcp__server`), widget tools (`pi.html-widgets.tools`:
 `pi__html_widgets__widget`), board tools (`pi.canvas.tools`:
 `pi__canvas__board`), terminal tools (`pi.terminals.tools`), review
-tools (`pi.vcs.tools`), plugin tools (`pi.control.tools`: `pi__control__plugins`), port forwards (`pi.ports.forwards`).
+tools (`pi.vcs.tools`), plugin tools (`pi.control.tools`: `pi__control__plugins`), port forward tools (`pi.ports.forwards`:
+`pi__ports__forwards`).
 
 ### Handing off to fresh context
 

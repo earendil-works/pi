@@ -1,9 +1,10 @@
-// The port forwards' Settings part (`forwards-settings.tsx`, `forward-sheet.tsx`, `open-sheet.tsx`) in a page, over a build
-// box in Pi whose forwards the test carrier keeps (`test/plugins/ports-carrier`): a machine's forwards live by port under
-// its name, and a machine whose forwards can't be read keeps its section and says why (it dropped out without a word). At
+// A machine's port forwards in its Settings (`machine-forwards-part.tsx`, `forward-sheet.tsx`, `open-sheet.tsx`) in a page,
+// over a build box in Pi whose forwards the test carrier keeps (`test/plugins/ports-carrier`): the forwards live by port
+// under their heading, and one whose forwards can't be read keeps the section and says why (it dropped out without a
+// word); nothing where the place has no port forward tools (hidden here) or the reader has no Read on them. At
 // a desktop's width: the owner forwards a port (the open sheet's call), opens its row's sheet (its address with Open and
 // Copy link), makes it public (its public address shows) and closes it, each through its call; a machine whose kind carries
-// no forwards isn't shown; one that can't forward now says why and offers no Forward a port, the open sheet closed by
+// no forwards shows nothing; one that can't forward now says why and offers no Forward a port, the open sheet closed by
 // Back; an Admin who is no owner reads the forwards with nothing to press; with remote access off, the owner of a Pi signed
 // in to Radius (a stand-in's) gets Radius's offer of it (turning it on in place) instead of the link to Global → Radius.
 // In the whole page (`web.test.ts`): the owner's forward at a phone's width, and a session's Settings listing what its
@@ -19,41 +20,23 @@ import { RadiusAccount, messages as radius } from "@earendil-works/pi-roam/v1/ra
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Bare, Box } from "../../../test/plugins/ports-carrier/contract.ts";
 import { radiusSignedIn } from "../../../test/radius-case.node.ts";
 import { BY, gone, absent as none, present, worldPage } from "../../../test/world-page.tsx";
 import { type Forward, type ForwardStatus, ForwardsOn, type PortsId, PortsKind } from "../contract.ts";
-import { ForwardsSettings } from "../forwards-settings.tsx";
+import { MachineForwardsPart } from "../machine-forwards-part.tsx";
 import { forward, setStatus } from "./boxes.node.ts";
 
-/** The part at `workspace`, held as its host holds it. */
-function Settings({ workspace, ports }: { readonly workspace: WorkspaceId; readonly ports: PortsId }) {
-	const hold = useThing(PortsKind, workspace, ports, NO_READ);
-	return hold.kind === "ready" ? (
-		<ForwardsSettings
-			held={hold.held}
-			readOnly={false}
-			kept={null}
-			route={NO_ROUTE}
-			thing={ports}
-			workspace={workspace}
-		/>
-	) : null;
-}
-
-const NO_READ = [] as const;
-
-/** A part's route: none. */
-const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
-
-/** The page, with the build box and an old host, a machine whose kind carries no forwards. */
+/** The page: the parts of a build box and of an old host, a machine whose kind carries no forwards. */
 type Opened = {
 	readonly page: ComponentPage;
 	readonly box: MachineId;
 	readonly bare: MachineId;
 	readonly account: ThingId;
+	/** The port forward tools, in effect everywhere below Pi, and the place the parts are at. */
+	readonly ports: PortsId;
+	readonly at: WorkspaceId;
 	/** The forward of port 5173 the box had, named Web, private; its id "" where none was asked for. */
 	readonly web: Forward;
 	/** The page's calls on port forwards and on Radius since `from`, each its method and arguments. */
@@ -61,23 +44,26 @@ type Opened = {
 };
 
 /**
- * The part at Team for the machine's owner, or for Anna, another owner or an Admin of Pi who is no owner; the box forwards port 5173 where
+ * The parts at Team for the machine's owner, or for Anna, another owner or an Admin of Pi who is no owner; the box forwards port 5173 where
  * `forwards` says so, as the session's agents' where the part is a session's (`session`).
  */
 async function opened({
 	reader = "owner",
 	forwards = false,
 	session = false,
+	readOnly = false,
 	refused,
 }: {
 	/** The machine's owner; another owner; an Admin of Pi. */
 	readonly reader?: "owner" | "second" | "admin";
 	readonly forwards?: boolean;
 	readonly session?: boolean;
+	/** The Settings are shown from below where the machine lives. */
+	readonly readOnly?: boolean;
 	/** The words the box's forwards can't be read with. */
 	readonly refused?: string;
 } = {}): Promise<Opened> {
-	const { page, ports, at, ...world } = await worldPage(
+	const { page, at, ...world } = await worldPage(
 		{
 			as: reader === "owner" ? "owner" : "outsider",
 			builtIns: ["things", "environments", "transcript", "preferences", "mentions", "ports", "radius"],
@@ -111,13 +97,18 @@ async function opened({
 		},
 	);
 	if (refused !== undefined) page.calls.refuseHolds(ForwardsOn, refused);
-	page.render(<Settings ports={ports} workspace={at} />);
+	page.render(
+		<>
+			<MachineForwardsPart machine={world.box} readOnly={readOnly} workspace={at} />
+			<MachineForwardsPart machine={world.bare} readOnly={readOnly} workspace={at} />
+		</>,
+	);
 	const called = (from = 0) =>
 		page.calls.log
 			.filter(({ contract }) => contract === PortsKind.name || contract === RadiusAccount.name)
 			.slice(from)
 			.map(({ method, args }) => ({ method, args: args[0] }));
-	return { page, called, ...world };
+	return { page, called, at, ...world };
 }
 
 /** Gives the page's person `role` at Pi. */
@@ -132,32 +123,59 @@ const unavailable = (message: MessageData, details: string): ForwardStatus => ({
 	problem: { message, details },
 });
 
-describe("port forwards' Settings", () => {
-	it("lists a machine's forwards under its name", async () => {
+describe("a machine's port forwards in its Settings", () => {
+	it("lists the machine's forwards under their heading", async () => {
 		const { box, web } = await opened({ forwards: true });
 		await present(row(web));
 		assert.ok(
-			document.querySelector(`[data-ports-machine="${box}"]`)?.textContent?.includes("Build box"),
-			"under the machine's name",
+			document.querySelector(`[data-ports-machine="${box}"]`)?.textContent?.startsWith("Port forwards"),
+			"under their heading",
 		);
 	});
 
 	// Page audit round 2 (auth-small-1 P7): a failed `ForwardsOn` dropped the machine's section, heading and all.
-	it("keeps a machine's section and says why when its forwards can't be read", async () => {
+	it("keeps the section and says why when the forwards can't be read", async () => {
 		const { box } = await opened({ refused: "the carrier can't be reached" });
 		await present(`[data-ports-machine="${box}"] [data-error-line]`);
 		assert.ok(
-			document.querySelector(`[data-ports-machine="${box}"]`)?.textContent?.includes("Build box"),
-			"under the machine's name",
+			document.querySelector(`[data-ports-machine="${box}"]`)?.textContent?.startsWith("Port forwards"),
+			"under their heading",
 		);
+	});
+
+	it("shows them only where port forward tools apply, to a reader with Read on them", async () => {
+		const { page, box, web, ports, at } = await opened({ forwards: true });
+		const show = (shown: boolean) =>
+			page.things.setSwitch({ workspace: at, item: { kind: "thing", thing: ports }, shown });
+		await present(row(web));
+		await show(false);
+		await gone(`[data-ports-machine="${box}"]`);
+		await show(true);
+		await present(row(web));
+	});
+
+	it("shows a Viewer shut out of the port forward tools no forwards", async () => {
+		const { page, box, web, ports } = await opened({ reader: "admin", forwards: true });
+		await roleAtPi(page, "viewer");
+		await present(row(web));
+		const reader = { workspace: page.pi, thing: ports, party: { kind: "person", person: page.person } } as const;
+		await page.things.setRole({ ...reader, role: "none", source: BY, by: BY });
+		await gone(`[data-ports-machine="${box}"]`);
+	});
+
+	it("offers the owner nothing to change where the machine's Settings are read only", async () => {
+		const { page, box, web } = await opened({ forwards: true, readOnly: true });
+		await page.user.click(await present(row(web)));
+		await present("[data-ports-public-switch][data-disabled]");
+		assert.ok(none("[data-ports-close]") && none(`[data-ports-forward-port="${box}"]`), "nothing to press");
 	});
 });
 
-describe("port forwards' Settings (desktop)", () => {
+describe("a machine's port forwards in its Settings (desktop)", () => {
 	it("the owner forwards a port, makes it public and closes it", async () => {
 		const { page, box, bare, called } = await opened();
 		await page.user.click(await present(`[data-ports-forward-port="${box}"]`));
-		assert.ok(none(`[data-ports-machine="${bare}"]`), "a kind carrying none isn't shown");
+		assert.ok(none(`[data-ports-machine="${bare}"]`), "a kind carrying none shows nothing");
 		await page.user.type(await present("[data-ports-port]"), "5173");
 		await page.user.type(await present("[data-ports-name]"), "Web");
 		await page.user.click(await present("[data-ports-submit]"));
@@ -267,16 +285,15 @@ describe("port forwards' Settings (desktop)", () => {
 		await gone("[data-ports-sheet], [data-ports-inline]");
 	});
 
-	it("ends a draft if the machine stops forwarding, and explains when no machine supports it", async () => {
+	it("ends a draft if the machine stops forwarding", async () => {
 		const { page, box } = await opened();
 		await page.user.click(await present("[data-ports-forward-port]"));
 		await present("[data-ports-open-sheet]");
 		await setStatus(box, { kind: "none" });
-		await present("[data-ports-unsupported]");
-		await gone("[data-ports-open-sheet]");
+		await gone("[data-ports-open-sheet], [data-ports-machine]");
 		await setStatus(box, { kind: "ready" });
 		await present("[data-ports-forward-port]");
-		await gone("[data-ports-unsupported], [data-ports-open-sheet]");
+		assert.ok(none("[data-ports-open-sheet]"), "the draft gone for good");
 	});
 
 	it("retains all three creation fields on refusal and retries only on submit", async () => {

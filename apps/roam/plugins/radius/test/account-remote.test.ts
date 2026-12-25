@@ -97,7 +97,7 @@ describe("the Radius thing's remote access", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await browser.evaluate(`document.querySelector("[data-radius-remote-url]") === null`), true);
 				// A link, not a second copy of the management UI. Back restores this account.
 				await browser.click("[data-radius-open-ports]");
-				await browser.wait(`document.querySelector('[data-ports-settings="place"]') !== null`);
+				await browser.wait(`document.querySelector('[data-ports-from="place"]') !== null`);
 				await browser.back();
 				await at(w.page, pathTo([w.pi], `/t/${thing}/-/~settings?app=pi.coding.app`));
 				await browser.wait(`document.querySelector("input[data-radius-remote-name]")?.value === "Desk"`);

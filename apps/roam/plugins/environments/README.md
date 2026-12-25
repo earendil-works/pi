@@ -37,8 +37,8 @@ Read (watching), an agent Work.
   when the machine is deleted or a change of its settings needs a new one. On a session's worker it gives the agents'
   tools their environment on the machine their conversation works on, and lets other plugins start programs, send HTTP
   requests and write uploads there (stdio MCP servers, `mcp.json` servers named by URL, generated images).
-- **A machine's Settings** end with the parts other plugins add to every machine (the terminals plugin's list of the
-  machine's terminals). This device's Settings show only those.
+- **A machine's Settings** end with the parts other plugins add to every machine (the machine's terminals, its
+  port forwards). This device's Settings show only those.
 
 ## For agents
 

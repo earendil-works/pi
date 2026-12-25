@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { NAME_MAX } from "./contract.ts";
-import type { Managed } from "./forwards-settings.tsx";
+import type { Managed } from "./machine-forwards-part.tsx";
 import { messages } from "./messages.ts";
 
 type Target = { readonly machine: MachineId; readonly name: string; readonly manage: Managed };

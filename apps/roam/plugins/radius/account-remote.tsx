@@ -1,13 +1,16 @@
-// Global → Radius: the remote access switch, status and name, and a link to Global Port forwards even signed out.
+// Global → Radius: the remote access switch, status and name, and a link to This device's port forwards (its
+// Settings in Global) even signed out.
 // Only an owner turns the switch or edits the name; anyone else reads them. Enter or Save commits a changed name;
 // Save stays visible. An empty name restores the device's name, shown as the field's placeholder.
 
 import { Button, Link } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { PortsKind, messages as portsMessages } from "@earendil-works/pi-roam/v1/ports";
 import {
 	ErrorLine,
 	InputRow,
+	inEffectOf,
 	RowHeading,
 	RowList,
 	RowNote,
@@ -141,26 +144,29 @@ function NameField({ manage, name }: { readonly manage: Managed; readonly name: 
 	);
 }
 
-/** Existing forwards can still be managed while signed out or remote access is off. Never open a session's override. */
+/** Existing forwards can still be managed while signed out or remote access is off: in Global, never seen from a session. */
 export function PortForwards() {
 	const global = useWorkspace(PI_WORKSPACE, ["info"]);
 	const info = global.kind === "ready" ? global.held.data.info : undefined;
 	return info?.present ? <OpenPorts pi={info.workspace} /> : null;
 }
 
-/** Only link to the Global thing while this reader is let in. */
+/** Only link while this reader is let in on This device and on the forwards there (the port forward tools' Read). */
 function OpenPorts({ pi }: { readonly pi: WorkspaceId }) {
 	const ports = useMessages(portsMessages);
 	const links = useLinks();
-	const list = useThings(pi, { kind: PortsKind });
-	const row = list.kind === "ready" ? list.rows[0] : undefined;
-	if (!row?.available || !row.ticks.includes("read")) return null;
+	const tools = useThings(pi, { kind: PortsKind });
+	const devices = useThings(pi, { kind: ThisDevice });
+	if (tools.kind !== "ready" || devices.kind !== "ready") return null;
+	const given = inEffectOf(tools.rows, PortsKind.name);
+	const device = inEffectOf(devices.rows, ThisDevice.name);
+	if (!given?.available || !given.ticks.includes("read") || !device?.available) return null;
 	return (
 		<RowList>
 			<ValueRow
 				data={{ "data-radius-open-ports": "" }}
-				href={links.href({ kind: "thing", workspace: pi, thing: row.thing }, SETTINGS)}
-				label={ports.t("kindTitle")}
+				href={links.href({ kind: "thing", workspace: pi, thing: device.thing }, SETTINGS)}
+				label={ports.t("forwards")}
 			/>
 		</RowList>
 	);

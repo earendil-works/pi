@@ -1,4 +1,4 @@
-// A forward's sheet, opened from its row in the port forwards' Settings: a bottom sheet on a phone, a small modal on a
+// A forward's sheet, opened from its row in its machine's Settings: a bottom sheet on a phone, a small modal on a
 // desktop, Back closing it.
 
 import { Button, CopyButton, Link, ProgressiveDisclosure, Stack } from "@earendil-works/elanor-react";
@@ -18,8 +18,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { RefObject } from "react";
 import type { Forward } from "./contract.ts";
-import type { Managed } from "./forwards-settings.tsx";
-import { OpenedBy } from "./forwards-settings.tsx";
+import type { Managed } from "./machine-forwards-part.tsx";
+import { OpenedBy } from "./machine-forwards-part.tsx";
 import { messages } from "./messages.ts";
 
 type Detail = {

@@ -9,6 +9,7 @@ import { PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
 import { WidgetToolsKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { McpServerToolsKind } from "@earendil-works/pi-roam/v1/mcp";
+import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { InstructionsToolsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { SessionToolsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
@@ -169,5 +170,12 @@ describe("agent tools in Settings and Override here", () => {
 			["terminals", "commands", "environments"],
 			[["", ["open", "send", "read", "capture", "list", "close", "manage"]]],
 			"Stops running programs, including ones you started.",
+		));
+	it("says that agents may make a port public", () =>
+		checkPage(
+			PortsKind,
+			["ports", "environments", "radius"],
+			[["", ["list", "open", "close", "manage"]]],
+			"Agents can make a port public to anyone with the link.",
 		));
 });

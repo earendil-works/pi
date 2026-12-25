@@ -19,7 +19,7 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
   its switch, and `maxOutputTokens`, a script's output budget when the script sets none (10,000 tokens by default).
 - **Agent tools** (the interface `pi.harness.agent-tools`): every kind giving the agents a set of tools implements
   it (coding tools, code mode, places and things, context tools, docs, document tools, session tools, project tools, instructions tools, MCP server tools, widget tools, board tools, model tools, subagents, terminal
-  tools, review tools, plugin tools, port forwards, agent to agent), so a place's Settings shows them together under
+  tools, review tools, plugin tools, port forward tools, agent to agent), so a place's Settings shows them together under
   "Agent tools". Each keeps its own switches, values and ticks; their agents' tools are named alike: `make`, `config`
   (switches and values), `switch`, and `configure` (values) where a kind has values.
 - **The things tools** (namespace `pi__things__workspace`), given by the places and things tools thing in effect
