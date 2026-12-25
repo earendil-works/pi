@@ -188,6 +188,8 @@ export type Everything = {
 		expiresAt: number;
 		uses: number | "unlimited";
 		used: number;
+		/** Whether anyone it brought is still here: a role row, a membership or a person says it came from the link. */
+		brought: boolean;
 	}[];
 };
 
@@ -212,6 +214,11 @@ export function readEverything(path: string, owner = "pi.things.store"): Everyth
 	const live = (table: string) =>
 		db.prepare(`SELECT * FROM "${owner}:pi.things.${table}" WHERE "archivedAt" = 0`).all();
 	const parsed = (value: unknown) => JSON.parse(String(value)) as Json;
+	const sources = [
+		...live("roles").map((r) => r.source),
+		...all("group-members").map((r) => r.source),
+		...all("persons").map((r) => r.madeBy),
+	].map(parsed);
 	const everything: Everything = {
 		workspaces: live("workspaces").map((r) => ({
 			id: String(r.workspace),
@@ -253,6 +260,7 @@ export function readEverything(path: string, owner = "pi.things.store"): Everyth
 			expiresAt: Number(r.expiresAt),
 			uses: JSON.parse(String(r.uses)) as number | "unlimited",
 			used: Number(r.used),
+			brought: sources.some((source) => source.kind === "invite" && source.invite === r.invite),
 		})),
 	};
 	db.close();
@@ -768,13 +776,14 @@ export function pathsFrom(all: Everything, caller: Caller): Set<string> {
 }
 
 /**
- * `InviteLinks` (target §10): for a Share holder at `workspace`, its open links (not expired by `now`, not used up),
- * a link to a thing only while that thing is available there; their ids, sorted.
+ * `InviteLinks` (target §10): for a Share holder at `workspace`, its links that are open (not expired by `now`, not used
+ * up) or whose people are still here, a link to a thing only while that thing is available there; their ids, sorted.
  */
 export function linksFrom(all: Everything, kinds: KindTicks, workspace: string, caller: Caller, now: number): string[] {
 	if (!workspaceTicks(all, kinds, caller, workspace).includes("share")) return [];
 	return all.invites
-		.filter((i) => i.workspace === workspace && i.expiresAt > now && (i.uses === "unlimited" || i.used < i.uses))
+		.filter((i) => i.workspace === workspace)
+		.filter((i) => i.brought || (i.expiresAt > now && (i.uses === "unlimited" || i.used < i.uses)))
 		.filter((i) => i.target === "" || placeOf(all, kinds, workspace, i.target) !== undefined)
 		.map((i) => i.invite)
 		.sort();
