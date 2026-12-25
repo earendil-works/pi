@@ -451,7 +451,10 @@ export type RunLineProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly run: RunSource;
-	/** For the outermost element drawn in place of `children`: the transcript marks answers read by it. */
+	/**
+	 * Put it on the outermost element you draw: by it the transcript marks an answer of only thinking read, and fades a
+	 * waiting line into the answer that takes its place. The line in `children` does both for itself.
+	 */
 	readonly root: Ref<HTMLElement>;
 	/** The built-in line, which opens the steps view. */
 	readonly children: ReactNode;
@@ -459,7 +462,9 @@ export type RunLineProps = {
 
 /**
  * A run's line in the transcript. Built in, it is its `children`; a plugin that draws runs its own way (its steps
- * unfolded in place, say) replaces it and draws `run`, or `children` where it has nothing of its own to show.
+ * unfolded in place, say) replaces it and draws `run`, or `children` where it has nothing of its own to show. Keep
+ * `children` at one place in what it draws: a line mounted anew no longer rolls. The reader's detail level decides what
+ * a run holds: at 3 no thoughts (rows of their own), at 4 no calls either (only the line that waits is one).
  */
 export const RunLine = transcriptWeb.component<RunLineProps>("run-line");
 

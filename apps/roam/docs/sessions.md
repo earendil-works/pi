@@ -365,8 +365,7 @@ open or close) at the step in front, the run named by its first step (`stepId`),
 row's key, which follows the row before it; the line keeps its pressed look while its area's view shows its run
 (`steps-shown.ts`, a page slot per session in which each steps view keeps its own entry with its area's key,
 `SessionSide.area`, so closing one view leaves another's line pressed and two areas showing different runs each press
-only their own line; a line reads only whether its own run shows in its area). Each line stands in the `RunLine` token
-(`rows/run-row.tsx`), so a plugin draws a run its own way from `run-source.ts`; the built-in line reads nothing of it. The view finds the run in the rows it
+only their own line; a line reads only whether its own run shows in its area). The view finds the run in the rows it
 builds as the transcript does, from the same model (`ConversationModels`), with the streaming answer's steps while the run goes on
 (`streaming-steps.ts`); a run the loaded entries don't hold shows what to press, while the feed loads, without Read
 or when it failed the view says that instead (`conversation-hold.ts`, the transcript's and the composer's hold too). What a turn's calls made for the reader
@@ -501,6 +500,19 @@ left to keep them by.
   every width. Both call `withdraw`; Edit then puts the message's words and mentions back into the composer's draft
   (`DraftStore.takenBack`: before what is written there, the focus in the field), Cancel drops it. One the run
   already took (`gone`) stays as it is, and the composer says so above the field.
+- `RunLine { session, conversation, run, root, children }` (`rows/run-row.tsx`): around each run's line, its `children`;
+  built in it draws them. A plugin's draws the run its own way from `run` (`run-source.ts`: its steps as plain values,
+  live, a step's object the same while nothing of it changes); nothing of the run is read until it asks, so the built-in
+  line pays nothing. Its `root` does for the plugin's element what the built-in line does for its own: an answer of only
+  thinking reported shown, the waiting line an answer takes the place of.
+- `MessageFoot { session, conversation, entry }` (`rows/user-row.tsx`, `Foot`): below the bubble of every stored message,
+  a drawn input's and a chat message's too, never a queued or handed one's. Nothing is built in, and without a plugin's
+  no element is there.
+- `TurnHead { session, conversation, after }` (`rows/turn-row.tsx`): a row above each turn, from the agent's first row
+  after a message to it, a reset or handoff, or a final answer (`withTurns` in `rows.ts`, over the committed rows and the
+  live tail alike); a chat message begins none, and what goes on after a stopped or failed answer is the same turn. Keyed
+  by the entry it follows: the row stays as the live turn is committed and as earlier pages load, and Back finds it by
+  that entry. Nothing is built in, and without a plugin's the list has no such row.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
   `check` over the mentions plugin's `Mentions` (held beside the feed: the same worker, never a start of its own).
@@ -853,7 +865,8 @@ Paths under `apps/roam/plugins/`.
   edited by its plugin, `transcript/detail.ts`, `transcript/server.ts`, `transcript/detail-picker.tsx`.
 - Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `promptsOf`), drawn by
   `transcript/figures.tsx` (`ConversationFigures`).
-- Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
+- Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`, the tokens
+  `RunLine`, `MessageFoot`, `TurnHead`; a plugin using all three, `docs/recipes/rc-turns`); the
   smallest card: `transcript/codemode-card.ts`.
 - Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/mark-read.ts` (`useMarkRead`, `markRead`).
 

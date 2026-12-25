@@ -16,8 +16,9 @@ their own entries and tool cards.
 - **Page parts** other plugins place and may swap (`/v1/web/transcript`): `Transcript` (the rows), `SessionComposer`
   (the composer wired to a conversation; its footer row `ComposerFooterView`: the pickers, where it works, the figures),
   `AnswerFoot` (the row under a finished answer: Copy, Quote, its time), `Composer` (the field alone),
-  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`,
-  `RunLine` (a run's line, given the run to draw another way); the extension points `toolCard`,
+  `TranscriptColumn`, `TranscriptDock`, `AttachDrop`, `SenderLine`, `WorkingMark`, `RunLine` (a run's line, given the
+  run to draw another way), and two places empty until a plugin fills them: `MessageFoot` (under a message) and
+  `TurnHead` (above each agent turn); the extension points `toolCard`,
   `entryRenderer`, `composerPart` (`ComposerParts`: buttons, completions, attachments) and `SessionParts` (a session
   frame's header items and side entries).
 - **Links to committed entries** (`TranscriptEntryLink`, `/v1/web/transcript`). An app provides the component

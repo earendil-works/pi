@@ -1256,7 +1256,11 @@ kinds, by what a replacement does with them:
   hands the rest to `BuiltIn`, so it never draws again what it keeps: `TitleBarView` (the items' nodes by `id`, the
   title's place, the end pieces), `CodingScreenTitle { shows, BuiltIn }`, `ComposerFooterView { pickers, location,
   figures, BuiltIn }`. A token may give both, so a replacement draws from the data or rearranges the pieces:
-  `AnswerFoot` (the answer's data and `quote`, the pieces `copy`, `quoteButton`, `timeNode`, and `BuiltIn`).
+  `AnswerFoot` (the answer's data and `quote`, the pieces `copy`, `quoteButton`, `timeNode`, and `BuiltIn`), `RunLine`
+  (the `run` to follow, and the built-in line drawn as its `children`).
+
+A few tokens have no built-in implementation: a place that is empty until a plugin fills it (`MessageFoot`, `TurnHead`).
+Fill one the same way, with `replaces: true`; one plugin does, a second is reported and not drawn.
 
 **2. Add at a place.** Every registry whose entries draw at a place in another plugin's layout takes one entry shape,
 plus the fields its slot adds:

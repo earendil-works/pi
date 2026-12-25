@@ -1,0 +1,10 @@
+/* The steps under a run's line: quiet, a long thought or command broken anywhere, its words selectable as content is. */
+.steps {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
