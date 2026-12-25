@@ -26,12 +26,12 @@ import {
 	goingRow,
 	type ResultPlacement,
 	type Row,
+	type RunHeadRow,
 	scrollAnchor,
 	scrollAnchorAlias,
 	type TailRow,
-	type TurnRow,
 	tailRows,
-	withTurns,
+	withRunHeads,
 } from "../rows.ts";
 
 let id = 0;
@@ -882,14 +882,18 @@ describe("an answer in its place", () => {
 	});
 });
 
-describe("turns", () => {
-	const turnsOf = (items: readonly TranscriptItem[], tail: readonly TailRow[] = []) =>
-		withTurns(
+describe("the heads of runs", () => {
+	/** The rows with their heads, by kind, a head by what it follows; no two rows share a key. */
+	const headsOf = (items: readonly TranscriptItem[], tail: readonly TailRow[] = []) => {
+		const rows = withRunHeads(
 			[...committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2), ...tail],
 			new RowCache(),
-		).map((row) => (row.kind === "turn" ? `turn after ${row.after}` : row.kind));
+		);
+		assert.equal(new Set(rows.map((row) => row.key)).size, rows.length, "each row a key of its own");
+		return rows.map((row) => (row.kind === "run-head" ? `run after ${row.after}` : row.kind));
+	};
 
-	it("has a row above each turn's first own row, not above its later texts", () => {
+	it("has a row above each run's first own row, not above its later texts", () => {
 		id = 0;
 		const items = [
 			user("one"),
@@ -902,15 +906,15 @@ describe("turns", () => {
 			entry("pi.compaction", undefined, { reason: "threshold" }),
 			assistant([{ type: "text", text: "Done too." }]),
 		];
-		assert.deepEqual(turnsOf(items), [
+		assert.deepEqual(headsOf(items), [
 			"edge",
 			"user",
-			"turn after 1",
+			"run after 1",
 			"answer",
 			"activity",
 			"answer",
 			"user",
-			"turn after 5",
+			"run after 5",
 			"activity",
 			"marker",
 			"answer",
@@ -924,12 +928,12 @@ describe("turns", () => {
 		const next = assistant([{ type: "text", text: "Seen." }, call("c1")], "toolUse");
 		const card = entry("card", undefined, {});
 		const last = assistant([{ type: "text", text: "And done." }]);
-		assert.deepEqual(turnsOf([done, drawn, next, card, last]), [
+		assert.deepEqual(headsOf([done, drawn, next, card, last]), [
 			"edge",
-			"turn after undefined",
+			"run after undefined",
 			"answer",
 			"entry",
-			"turn after 2",
+			"run after 2",
 			"answer",
 			"activity",
 			"entry",
@@ -937,36 +941,36 @@ describe("turns", () => {
 		]);
 	});
 
-	it("keeps a cut-off answer and what goes on after it in one turn", () => {
+	it("keeps a cut-off answer and what goes on after it in one run", () => {
 		id = 0;
 		const asked = user("one");
 		const cut = assistant([{ type: "text", text: "partial" }], "aborted");
 		const on = assistant([{ type: "text", text: "Done." }]);
-		assert.deepEqual(turnsOf([asked, cut, on]), ["edge", "user", "turn after 1", "answer", "marker", "answer"]);
+		assert.deepEqual(headsOf([asked, cut, on]), ["edge", "user", "run after 1", "answer", "marker", "answer"]);
 		const failed = assistant([], "error");
-		assert.deepEqual(turnsOf([asked, failed]), ["edge", "user", "turn after 1", "failed"]);
+		assert.deepEqual(headsOf([asked, failed]), ["edge", "user", "run after 1", "failed"]);
 	});
 
-	it("has none for a turn whose start isn't loaded", () => {
+	it("has none for a run whose start isn't loaded", () => {
 		id = 0;
 		const rest = assistant([{ type: "text", text: "Its start is above." }]);
-		assert.deepEqual(turnsOf([{ kind: "earlier" }, rest]), ["edge", "answer"]);
+		assert.deepEqual(headsOf([{ kind: "earlier" }, rest]), ["edge", "answer"]);
 	});
 
-	it("keeps its row and key from the live tail to the committed turn", () => {
+	it("keeps its row and key from the live tail to the committed run", () => {
 		id = 0;
-		const cache = new RowCache<TurnRow>();
+		const cache = new RowCache<RunHeadRow>();
 		const asked = user("one");
 		const rowsOf = (items: readonly TranscriptItem[]) =>
 			committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2);
 		const working = { kind: "working", key: "act:e:1", after: false, state: "going" } as const;
-		const live = withTurns([...rowsOf([asked]), working], cache)[2];
-		const committed = withTurns(rowsOf([asked, assistant([{ type: "text", text: "Done." }])]), cache)[2];
-		assert.equal(live?.key, "turn:1");
+		const live = withRunHeads([...rowsOf([asked]), working], cache)[2];
+		const committed = withRunHeads(rowsOf([asked, assistant([{ type: "text", text: "Done." }])]), cache)[2];
+		assert.equal(live?.key, "head:1");
 		assert.equal(committed, live);
 	});
 
-	it("begins no turn after an answer of only thinking while its run's end is still on its way, at 3 and 4", () => {
+	it("begins no run after an answer of only thinking while its run's end is still on its way, at 3 and 4", () => {
 		id = 0;
 		const items = [user("one"), assistant([{ type: "thinking", thinking: "hmm" }])];
 		for (const detail of [3, 4] as const) {
@@ -981,8 +985,8 @@ describe("turns", () => {
 			};
 			const tail = tailRows(slices, new Set(rows.map((row) => row.key)), rows.at(-1)!, NONE, detail, []);
 			assert.deepEqual(
-				withTurns([...rows, ...tail], new RowCache()).map((row) => row.kind),
-				["edge", "user", "turn", "thought"],
+				withRunHeads([...rows, ...tail], new RowCache()).map((row) => row.kind),
+				["edge", "user", "run-head", "thought"],
 			);
 		}
 	});
@@ -994,12 +998,12 @@ describe("turns", () => {
 			assistant([{ type: "thinking", thinking: "hmm" }]),
 			assistant([{ type: "text", text: "Done." }]),
 		];
-		const turnKey = (items: readonly TranscriptItem[]) =>
-			withTurns(committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2), new RowCache())
-				.filter((row) => row.kind === "turn")
+		const headKey = (items: readonly TranscriptItem[]) =>
+			withRunHeads(committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2), new RowCache())
+				.filter((row) => row.kind === "run-head")
 				.at(-1)?.key;
-		assert.equal(turnKey([{ kind: "earlier" }, thought, more]), "turn:2");
-		assert.equal(turnKey([asked, thought, more]), "turn:2");
+		assert.equal(headKey([{ kind: "earlier" }, thought, more]), "head:2");
+		assert.equal(headKey([asked, thought, more]), "head:2");
 	});
 
 	it("goes on over a message people say to each other while the agent works", () => {
@@ -1011,19 +1015,19 @@ describe("turns", () => {
 			entry(ChatEntry.kind, undefined, {}),
 			assistant([{ type: "text", text: "Done." }]),
 		];
-		assert.deepEqual(turnsOf(items), ["edge", "user", "turn after 1", "activity", "user", "answer"]);
+		assert.deepEqual(headsOf(items), ["edge", "user", "run after 1", "activity", "user", "answer"]);
 	});
 
 	it("is put back on Back by the entry it follows, loaded around it", () => {
 		id = 0;
 		const asked = [user("one"), assistant([{ type: "text", text: "Done." }])];
-		const rows = withTurns(
+		const rows = withRunHeads(
 			committedRows(asked, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2),
 			new RowCache(),
 		);
-		const turn = rows.find((row) => row.kind === "turn")!;
-		assert.equal(anchoredEntry(scrollAnchor(turn)), 1);
-		assert.equal(anchoredEntry("turn:start"), undefined);
+		const head = rows.find((row) => row.kind === "run-head")!;
+		assert.equal(anchoredEntry(scrollAnchor(head)), 1);
+		assert.equal(anchoredEntry("head:start"), undefined);
 	});
 });
 

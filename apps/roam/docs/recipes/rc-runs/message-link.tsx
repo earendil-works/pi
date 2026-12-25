@@ -10,7 +10,7 @@ export function MessageLink({ session, conversation, entry }: MessageFootProps) 
 	return (
 		<TranscriptEntryLink session={session} conversation={conversation} entry={entry}>
 			{(href) => (
-				<ButtonLink data-turns-link={entry} density="compact" hierarchy="tertiary" href={href}>
+				<ButtonLink data-runs-link={entry} density="compact" hierarchy="tertiary" href={href}>
 					{t("link")}
 				</ButtonLink>
 			)}

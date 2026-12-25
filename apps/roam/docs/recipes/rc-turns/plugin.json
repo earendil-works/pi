@@ -1,8 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "acme.turns",
-	"version": "1.0.0",
-	"title": "Turns",
-	"description": "Who speaks above each of the agent's turns, a run's steps in the chat, and a link under each message.",
-	"icon": "forum"
-}

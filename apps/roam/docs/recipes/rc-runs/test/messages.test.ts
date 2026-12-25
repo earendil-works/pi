@@ -1,4 +1,4 @@
-// The turns plugin's texts: every key has a text, and a second catalog renders in its place.
+// The runs plugin's texts: every key has a text, and a second catalog renders in its place.
 import { it } from "node:test";
 import "@earendil-works/pi-roam/v1";
 import { checkCatalog } from "../../../../test/things/catalog.ts";

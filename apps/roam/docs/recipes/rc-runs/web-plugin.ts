@@ -2,4 +2,4 @@
 import { plugin } from "@earendil-works/pi-roam/v1/web";
 
 /** The maker of the plugin's names on the page. */
-export const turnsWeb = plugin("acme.turns");
+export const runsWeb = plugin("acme.runs");

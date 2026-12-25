@@ -69,8 +69,8 @@
 	padding-inline: var(--transcript-column-padding, 0px);
 }
 
-/* A plugin that draws nothing above a turn (`TurnHead` answering null) leaves no gap there. */
-.row[data-row-key^="turn:"]:empty {
+/* A plugin that draws nothing above a run (`RunHead` answering null) leaves no gap there. */
+.row[data-row-key^="head:"]:empty {
 	padding-block: 0;
 }
 

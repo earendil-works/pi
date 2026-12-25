@@ -1,8 +1,8 @@
-// The turns plugin's texts people read.
+// The runs plugin's texts people read.
 
-import { turnsPlugin } from "./plugin.ts";
+import { runsPlugin } from "./plugin.ts";
 
-export const messages = turnsPlugin.messages({
+export const messages = runsPlugin.messages({
 	en: {
 		main: "Pi",
 		other: "Agent",

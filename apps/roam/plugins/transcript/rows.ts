@@ -173,11 +173,11 @@ export type TailRow =
 	/** A running script's call of a `standalone` tool (`toolCall`), its script's call `parent`. */
 	| { readonly kind: "live-nested"; readonly key: string; readonly parent: string; readonly toolCall: string };
 
-/** The place above an agent's turn (the `TurnHead` token); `after`: the entry the turn follows. */
-export type TurnRow = { readonly kind: "turn"; readonly key: string; readonly after: EntryId | undefined };
+/** The place above a run of the agent (the `RunHead` token); `after`: the entry the run follows. */
+export type RunHeadRow = { readonly kind: "run-head"; readonly key: string; readonly after: EntryId | undefined };
 
 /** Any row the list draws. */
-export type AnyRow = Row | TailRow | TurnRow;
+export type AnyRow = Row | TailRow | RunHeadRow;
 
 /** The raw HTML an answer's Markdown draws, GitHub's (`answer-markdown.tsx`); the streaming row repairs with it too. */
 export const ANSWER_TAGS = githubTags;
@@ -207,11 +207,11 @@ export function scrollAnchorAlias(row: AnyRow): string | undefined {
 }
 
 /**
- * The committed entry of a scroll anchor (a message's own, the one a turn follows), checked because Chrome restores it
+ * The committed entry of a scroll anchor (a message's own, the one a run follows), checked because Chrome restores it
  * from tab storage.
  */
 export function anchoredEntry(anchor: string): EntryId | undefined {
-	const prefix = ["entry:", "turn:"].find((each) => anchor.startsWith(each));
+	const prefix = ["entry:", "head:"].find((each) => anchor.startsWith(each));
 	if (prefix === undefined) return undefined;
 	const id = anchor.slice(prefix.length);
 	const entry = Number(id);
@@ -761,11 +761,12 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 }
 
 /**
- * `rows` with a row above each turn of the agent: before its first row after a message to it, a reset or the answer that
- * ended the turn before. Keyed by the entry it follows, so it stays as the turn's first row goes from the live tail to
- * its committed one. A turn whose start isn't loaded (below the edge with more above, or a gap) has none.
+ * `rows` with a head above each run of the agent, all it does from a message to its answer: before its first row after a
+ * message to it (also one it takes while it works, which no new run begins with), a reset or the answer that ended the
+ * run before. Keyed by the entry it follows, so it stays as the run's first row goes from the live tail to its committed
+ * one. A run whose start isn't loaded (below the edge with more above, or a gap) has none.
  */
-export function withTurns(rows: readonly AnyRow[], cache: RowCache<TurnRow>): readonly AnyRow[] {
+export function withRunHeads(rows: readonly AnyRow[], cache: RowCache<RunHeadRow>): readonly AnyRow[] {
 	const all: AnyRow[] = [];
 	let start: { readonly after: EntryId | undefined } | undefined;
 	for (const row of rows) {
@@ -773,16 +774,16 @@ export function withTurns(rows: readonly AnyRow[], cache: RowCache<TurnRow>): re
 		const isCutOff = (row.kind === "marker" && row.marks === "stopped") || row.kind === "failed";
 		if (start !== undefined && isAgents(row) && !(isCutOff && row.entry.id === start.after)) {
 			const { after } = start;
-			const key = `turn:${after ?? "start"}`;
-			all.push(cache.row(key, [after], () => ({ kind: "turn", key, after })));
+			const key = `head:${after ?? "start"}`;
+			all.push(cache.row(key, [after], () => ({ kind: "run-head", key, after })));
 			start = undefined;
 		}
 		all.push(row);
 		if (row.kind === "edge") start = row.more ? undefined : { after: undefined };
-		// What follows a cut-off answer without a message is the same turn going on.
+		// What follows a cut-off answer without a message is the same run going on.
 		else if (row.kind === "gap" || isCutOff) start = undefined;
 		else {
-			const after = turnBoundary(row);
+			const after = runBoundary(row);
 			if (after !== undefined) start = { after };
 		}
 	}
@@ -800,7 +801,7 @@ function isAgents(row: AnyRow): boolean {
 		case "queued":
 		case "handed":
 		case "compacting":
-		case "turn":
+		case "run-head":
 			return false;
 		case "marker":
 			return row.marks === "stopped";
@@ -809,11 +810,11 @@ function isAgents(row: AnyRow): boolean {
 	}
 }
 
-/** The entry of `row` where a turn may start right after it; none for a row inside a turn. */
-function turnBoundary(row: AnyRow): EntryId | undefined {
+/** The entry of `row` where a head may stand right after it; none for a row inside a run. */
+function runBoundary(row: AnyRow): EntryId | undefined {
 	switch (row.kind) {
 		case "user":
-			// Said to the people here (chat mode), not to the agent: its turn goes on.
+			// Said to the people here (chat mode), not to the agent: its run goes on.
 			return row.entry.kind === KNOWN.chat ? undefined : row.entry.id;
 		case "entry":
 			return drawnInput(row.entry) === undefined ? undefined : row.entry.id;
@@ -823,7 +824,7 @@ function turnBoundary(row: AnyRow): EntryId | undefined {
 			return row.final ? row.entry.id : undefined;
 		case "activity":
 		case "thought":
-			// An answer of only thinking ended its turn.
+			// An answer of only thinking ended its run.
 			if (row.answeredAt === undefined) return undefined;
 			return row.kind === "thought" ? row.entry.id : entryOf(row.steps.at(-1)!).id;
 		default:

@@ -94,7 +94,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   or harness work, `page.md` for page work; about 49k; `harness.md` adds 12k, `page.md` 14k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)"; for a part of the chat drawn by a plugin "I want to show who is speaking, or
-  something else, above each agent turn", "I want something under a message: a link to it, what it cost", "I want the
+  something else, above each run of the agent", "I want something under a message: a link to it, what it cost", "I want the
   agent's steps shown in the chat, not only one line".
 - **target-api:** §9.
 - **Source:** `plugins/sessions/agent-thing.ts`, `store.ts` (the report fence), `start-pass.ts`, `facts.ts`,

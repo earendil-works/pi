@@ -508,10 +508,10 @@ left to keep them by.
 - `MessageFoot { session, conversation, entry }` (`rows/user-row.tsx`, `Foot`): below the bubble of every stored message,
   a drawn input's and a chat message's too, never a queued or handed one's. Nothing is built in, and without a plugin's
   no element is there.
-- `TurnHead { session, conversation, after }` (`rows/turn-row.tsx`): a row above each turn, from the agent's first row
-  after a message to it, a reset or handoff, or a final answer (`withTurns` in `rows.ts`, over the committed rows and the
-  live tail alike); a chat message begins none, and what goes on after a stopped or failed answer is the same turn. Keyed
-  by the entry it follows: the row stays as the live turn is committed and as earlier pages load, and Back finds it by
+- `RunHead { session, conversation, after }` (`rows/run-head-row.tsx`): a row above each run, from the agent's first row
+  after a message to it (also one it takes while it works), a reset or handoff, or a final answer (`withRunHeads` in
+  `rows.ts`, over the committed rows and the live tail alike); a chat message begins none, and what goes on after a
+  stopped or failed answer is the same run. Keyed by the entry it follows (`head:<entry>`): the row stays as the live run is committed and as earlier pages load, and Back finds it by
   that entry. Nothing is built in, and without a plugin's the list has no such row.
 - `SessionComposer { session, conversation, ref? }`: the field wired to `submit` and `abort`, `ModelPicker` over its
   conversation's choice (`ConversationChoice`) in its footer (the ghost look; plain text without Configure on A), and
@@ -866,7 +866,7 @@ Paths under `apps/roam/plugins/`.
 - Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `promptsOf`), drawn by
   `transcript/figures.tsx` (`ConversationFigures`).
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`, the tokens
-  `RunLine`, `MessageFoot`, `TurnHead`; a plugin using all three, `docs/recipes/rc-turns`); the
+  `RunLine`, `MessageFoot`, `RunHead`; a plugin using all three, `docs/recipes/rc-runs`); the
   smallest card: `transcript/codemode-card.ts`.
 - Read marks: `transcript/shown.ts` (`ShownTracker`), `transcript/mark-read.ts` (`useMarkRead`, `markRead`).
 

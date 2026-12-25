@@ -1,7 +1,7 @@
-// The places in the transcript where a plugin's component draws, on the probe's page over a real session: `TurnHead`
-// above each turn of the agent, `MessageFoot` under a stored message, `RunLine` in place of a run's line. Each is drawn,
+// The places in the transcript where a plugin's component draws, on the probe's page over a real session: `RunHead`
+// above each run of the agent, `MessageFoot` under a stored message, `RunLine` in place of a run's line. Each is drawn,
 // where its contract says and with what its props promise, and nothing of them is there without a plugin. Which rows
-// begin a turn is `rows.test.ts`'s, what a run holds `run-source.test.ts`'s.
+// begin a run is `rows.test.ts`'s, what a run holds `run-source.test.ts`'s.
 
 // roam-test: plugins test/plugins/transcript-probe
 
@@ -17,10 +17,10 @@ import { absent, present } from "../../../test/world-page.tsx";
 import {
 	MessageFoot,
 	type MessageFootProps,
+	RunHead,
+	type RunHeadProps,
 	RunLine,
 	type RunLineProps,
-	TurnHead,
-	type TurnHeadProps,
 } from "../contract.web.ts";
 import { transcriptPage } from "./transcript-page.tsx";
 
@@ -30,13 +30,13 @@ async function world(components: NonNullable<ComponentPageOptions["components"]>
 	return { ...world, write: await world.probe() };
 }
 
-/** The rows drawn, in order: a turn's head by its words, any other row by the kind its key starts with. */
+/** The rows drawn, in order: a run's head by its words, any other row by the kind its key starts with. */
 const rows = () =>
 	[...document.querySelectorAll<HTMLElement>("[data-transcript-scroller] [data-row-key]")].map(
 		(row) => row.querySelector("[data-test-head]")?.textContent ?? row.dataset.rowKey!.split(":")[0]!,
 	);
 
-const Head = ({ after }: TurnHeadProps) => <p data-test-head="">{`after ${after}`}</p>;
+const Head = ({ after }: RunHeadProps) => <p data-test-head="">{`after ${after}`}</p>;
 
 const Foot = ({ entry }: MessageFootProps) => <small data-test-foot={entry}>foot</small>;
 
@@ -56,7 +56,7 @@ function Steps({ run, root }: RunLineProps) {
 }
 
 describe("a plugin's parts of the transcript", () => {
-	it("are not there without a plugin: no row above a turn, nothing under a message, the built-in line", async () => {
+	it("are not there without a plugin: no row above a run, nothing under a message, the built-in line", async () => {
 		const { write, reader, show, page } = await world();
 		await write.say({ from: reader, text: "look" }, context);
 		await write.call({ tool: "lookup", what: "ls", result: "a" }, context);
@@ -69,9 +69,9 @@ describe("a plugin's parts of the transcript", () => {
 		assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 1);
 	});
 
-	it("TurnHead: a row above each turn, given what the turn follows, the same element once the answer is stored", async () => {
+	it("RunHead: a row above each run, given what the run follows, the same element once the answer is stored", async () => {
 		const { write, reader, show, page } = await world([
-			componentOf(TurnHead, Head),
+			componentOf(RunHead, Head),
 			componentOf(MessageFoot, Foot), // tells the messages' entries
 		]);
 		const answer = { text: "Looked.", deltas: 1, startedAt: ids.epochMs(777) };
@@ -88,17 +88,17 @@ describe("a plugin's parts of the transcript", () => {
 		await page.loaded();
 		const [one, two] = [...document.querySelectorAll<HTMLElement>("[data-test-foot]")].map((e) => e.dataset.testFoot);
 		assert.deepEqual(rows(), ["edge", "e", `after ${one}`, "a", "e", `after ${two}`, "a"]);
-		assert.ok(document.querySelector("[data-test-head]") === first, "mounted once for its turn");
+		assert.ok(document.querySelector("[data-test-head]") === first, "mounted once for its run");
 	});
 
-	it("TurnHead: a plugin that draws nothing above a turn leaves no gap", async () => {
-		const { write, reader, show, page } = await world([componentOf(TurnHead, () => null)]);
+	it("RunHead: a plugin that draws nothing above a run leaves no gap", async () => {
+		const { write, reader, show, page } = await world([componentOf(RunHead, () => null)]);
 		await write.say({ from: reader, text: "look" }, context);
 		await write.stream({ text: "Looked.", deltas: 1 }, context);
 		show();
 		await present('[data-transcript-answer="final"]');
 		await page.loaded();
-		assert.equal((await present('[data-row-key^="turn:"]')).getBoundingClientRect().height, 0);
+		assert.equal((await present('[data-row-key^="head:"]')).getBoundingClientRect().height, 0);
 	});
 
 	it("MessageFoot: below every stored message on its bubble's side, whoever sent it, none under a queued one", async () => {

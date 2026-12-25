@@ -12,10 +12,10 @@ import {
 import { memo, useSyncExternalStore } from "react";
 import { messages } from "./messages.ts";
 import styles from "./run-steps.module.css";
-import { turnsWeb } from "./web-plugin.ts";
+import { runsWeb } from "./web-plugin.ts";
 
 /** Whether a run's steps show, by run. A page slot: the chat lets go of rows far away, and their state with them. */
-const StepsShown = turnsWeb.pageSlot<boolean>("steps-shown", { initial: true });
+const StepsShown = runsWeb.pageSlot<boolean>("steps-shown", { initial: true });
 
 /** The run's line, which still opens the Steps view, over its steps. */
 export function RunSteps({ session, conversation, run, root, children }: RunLineProps) {
@@ -53,7 +53,7 @@ function Steps({ run, steps }: { readonly run: string; readonly steps: readonly 
 const Step = memo(function Step({ step }: { readonly step: RunStep }) {
 	const cards = useRegistry(ToolCards);
 	const text = useMessageText();
-	return <li data-turns-step={step.kind}>{wordsOf(step, cards, text)}</li>;
+	return <li data-runs-step={step.kind}>{wordsOf(step, cards, text)}</li>;
 });
 
 /** A thought's or a note's own words; a call in its tool's card's words, the present ones until it is over. */

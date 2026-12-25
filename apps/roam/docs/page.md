@@ -195,8 +195,8 @@ switch (hold.kind) {
 }
 ```
 
-A small part drawn again and again on one screen (a name above each turn) draws words that are true without the hold
-where it is refused or failed, instead of the same failure many times (`docs/recipes/rc-turns/turn-head.tsx`).
+A small part drawn again and again on one screen (a name above each run) draws words that are true without the hold
+where it is refused or failed, instead of the same failure many times (`docs/recipes/rc-runs/run-head.tsx`).
 
 - **One reference per object per page**, shared by every component that holds it through the same contract:
   `useHeld(Type, params, read)`, `useHeldEach(Type, params[], read)` for a set that changes (one answer per params,
@@ -1263,7 +1263,7 @@ kinds, by what a replacement does with them:
   `AnswerFoot` (the answer's data and `quote`, the pieces `copy`, `quoteButton`, `timeNode`, and `BuiltIn`), `RunLine`
   (the `run` to follow, and the built-in line drawn as its `children`).
 
-A few tokens have no built-in implementation: a place that is empty until a plugin fills it (`MessageFoot`, `TurnHead`).
+A few tokens have no built-in implementation: a place that is empty until a plugin fills it (`MessageFoot`, `RunHead`).
 Fill one the same way, with `replaces: true`; one plugin does, a second is reported and not drawn.
 
 **2. Add at a place.** Every registry whose entries draw at a place in another plugin's layout takes one entry shape,

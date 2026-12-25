@@ -6,15 +6,15 @@ Each recipe is a task: how, the code, the rules that bite, a test, and where to 
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
-Read on a machine reach), `rc-turns` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
+Read on a machine reach), `rc-runs` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
 server) and `rc-approvals` (a gate a person answers: bash rules and approvals). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
-declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.turns`,
+declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
 `acme.ops`, `acme.approvals`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `turnsPlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -1394,8 +1394,8 @@ self.contribute(Components, [componentOf(Transcript, TerseTranscript, { replaces
 - A preference of your own: contribute a watchable that holds the entry only while it is on.
 - For less than the whole transcript, change a part of it, in any transcript: [a card for a
   tool](#i-want-a-card-for-my-tool) (`toolCard`), [your own entries](#i-want-to-draw-my-entry-kind-in-the-transcript)
-  (`entryRenderer`), [above each agent turn](#i-want-to-show-who-is-speaking-or-something-else-above-each-agent-turn)
-  (`TurnHead`), [under a message](#i-want-something-under-a-message-a-link-to-it-what-it-cost) (`MessageFoot`), [the
+  (`entryRenderer`), [above each run of the agent](#i-want-to-show-who-is-speaking-or-something-else-above-each-run-of-the-agent)
+  (`RunHead`), [under a message](#i-want-something-under-a-message-a-link-to-it-what-it-cost) (`MessageFoot`), [the
   agent's steps](#i-want-the-agents-steps-shown-in-the-chat-not-only-one-line) (`RunLine`), the row under an answer
   (`AnswerFoot`). A transcript of your own places these itself.
 
@@ -4018,57 +4018,58 @@ import { TallyNote } from "./contract.ts";
 Test: `apps/roam/plugins/transcript/test/transcript-view.test.ts`, "draws another plugin's entry kind". See: target
 [§18](target-api.md#18-reusing-built-ins).
 
-### I want to show who is speaking, or something else, above each agent turn
+### I want to show who is speaking, or something else, above each run of the agent
 
-A name, a picture or a model above what the agent does and says goes in `TurnHead` (`/v1/web/transcript`): a row of its
+A name, a picture or a model above what the agent does and says goes in `RunHead` (`/v1/web/transcript`): a row of its
 own before the first thing the agent does or says after a message to it, while it works and after a reload alike. Without a
 plugin there is no such row. Contribute your component from your web facet:
 
 ```tsx
-// rc-turns/web.tsx
+// rc-runs/web.tsx
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
-import { TurnHead } from "@earendil-works/pi-roam/v1/web/transcript";
-import { Speaker } from "./turn-head.tsx";
+import { RunHead } from "@earendil-works/pi-roam/v1/web/transcript";
+import { Speaker } from "./run-head.tsx";
 
-  self.contribute(Components, [componentOf(TurnHead, Speaker, { replaces: true })]);
+  self.contribute(Components, [componentOf(RunHead, Speaker, { replaces: true })]);
 ```
 ```tsx
-// rc-turns/turn-head.tsx
+// rc-runs/run-head.tsx
 import { Text } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
-import type { TurnHeadProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import type { RunHeadProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { messages } from "./messages.ts";
 
 /**
  * The name of the agent whose conversation this is; nothing (and no gap) while it loads. "Agent" for one whose name the
- * reader can't have (an archived subagent, a refused or failed hold): the same failure above every turn would say less.
+ * reader can't have (an archived subagent, a refused or failed hold): the same failure above every run would say less.
  */
-export function Speaker({ session, conversation }: TurnHeadProps) {
+export function Speaker({ session, conversation }: RunHeadProps) {
   const { t } = useMessages(messages);
-  const listed = usePaneConversations(session); // one hold of the session's agents, shared by every turn's head
+  const listed = usePaneConversations(session); // one hold of the session's agents, shared by every run's head
   if (listed.kind === "loading") return null;
   const speaker =
     listed.kind === "ready" ? listed.conversations.find((each) => each.conversation === conversation) : undefined;
   const name = speaker === undefined ? t("other") : speaker.kind === "main" ? t("main") : speaker.name;
-  return <Text data-turns-speaker="">{name}</Text>;
+  return <Text data-runs-speaker="">{name}</Text>;
 }
 ```
 
-- A head stands above what the agent does or says first after a message to it (also one it takes while it works), after
-  a finished answer it goes on from without a message, after a reset ("New context") or a handoff ("Context handed off"),
-  and at the conversation's start. `after` is that message's, answer's or marker's committed entry, `undefined` at the
-  start. A message people send each other in chat mode begins none, nor does a compaction or a stopped or failed answer.
-  In a fork, a turn after an entry older than the fork is its origin's.
-- A turn whose start isn't loaded has no head until the reader scrolls up to it: never count turns by their heads.
-- Answer `null` for a turn you have nothing to say about: it leaves no gap. What you draw has the rows' own room
+- A head stands above what the agent does or says first after a message to it (also one it takes while it works, though
+  its run goes on), after a finished answer it goes on from without a message, after a reset ("New context") or a handoff
+  ("Context handed off"), and at the conversation's start. `after` is that message's, answer's or marker's committed
+  entry, `undefined` at the start. A message people send each other in chat mode begins none, nor does a compaction or a
+  stopped or failed answer.
+  In a fork, a run after an entry older than the fork is its origin's.
+- A run whose start isn't loaded has no head until the reader scrolls up to it: never count runs by their heads.
+- Answer `null` for a run you have nothing to say about: it leaves no gap. What you draw has the rows' own room
   around it, so it needs no margins.
-- Every turn on screen draws one: hold one object for the conversation or the session (as `usePaneConversations` does),
-  never one per turn. For a hold refused or failed, draw words that are true without it, as here: `NotAvailable` or an
-  `ErrorLine` ([page.md](page.md) "Holds: read, data, can") would say the same failure once per turn.
+- Every run on screen draws one: hold one object for the conversation or the session (as `usePaneConversations` does),
+  never one per run. For a hold refused or failed, draw words that are true without it, as here: `NotAvailable` or an
+  `ErrorLine` ([page.md](page.md) "Holds: read, data, can") would say the same failure once per run.
 - One plugin fills the place: a second one's component is reported and not drawn.
 
-Test: `docs/recipes/rc-turns/test/turns.test.tsx`; the place itself,
+Test: `docs/recipes/rc-runs/test/runs.test.tsx`; the place itself,
 `apps/roam/plugins/transcript/test/plugin-parts.test.tsx`. See: [ui-extension-points.md](ui-extension-points.md)
 "Sessions, the transcript and the composer".
 
@@ -4079,7 +4080,7 @@ message, whoever sent it: a person's to the agent or, in chat mode, to the peopl
 plugin nothing is there. Under an answer of the agent stands `AnswerFoot` instead.
 
 ```tsx
-// rc-turns/web.tsx
+// rc-runs/web.tsx
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { MessageFoot } from "@earendil-works/pi-roam/v1/web/transcript";
 import { MessageLink } from "./message-link.tsx";
@@ -4087,7 +4088,7 @@ import { MessageLink } from "./message-link.tsx";
   self.contribute(Components, [componentOf(MessageFoot, MessageLink, { replaces: true })]);
 ```
 ```tsx
-// rc-turns/message-link.tsx
+// rc-runs/message-link.tsx
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type MessageFootProps, TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -4099,7 +4100,7 @@ export function MessageLink({ session, conversation, entry }: MessageFootProps) 
   return (
     <TranscriptEntryLink session={session} conversation={conversation} entry={entry}>
       {(href) => (
-        <ButtonLink data-turns-link={entry} density="compact" hierarchy="tertiary" href={href}>
+        <ButtonLink data-runs-link={entry} density="compact" hierarchy="tertiary" href={href}>
           {t("link")}
         </ButtonLink>
       )}
@@ -4131,7 +4132,7 @@ export function MessageLink({ session, conversation, entry }: MessageFootProps) 
 - A message queued or on its way has none: it has no entry yet.
 - One plugin fills the place: a second one's component is reported and not drawn.
 
-Test: `docs/recipes/rc-turns/test/turns.test.tsx`; the place itself,
+Test: `docs/recipes/rc-runs/test/runs.test.tsx`; the place itself,
 `apps/roam/plugins/transcript/test/plugin-parts.test.tsx`. See: [ui-extension-points.md](ui-extension-points.md)
 "Sessions, the transcript and the composer".
 
@@ -4143,7 +4144,7 @@ its steps in the Steps view. To draw it another way (its steps unfolded, live co
 `children`:
 
 ```tsx
-// rc-turns/web.tsx
+// rc-runs/web.tsx
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { RunLine } from "@earendil-works/pi-roam/v1/web/transcript";
 import { RunSteps } from "./run-steps.tsx";
@@ -4151,7 +4152,7 @@ import { RunSteps } from "./run-steps.tsx";
   self.contribute(Components, [componentOf(RunLine, RunSteps, { replaces: true })]);
 ```
 ```tsx
-// rc-turns/run-steps.tsx
+// rc-runs/run-steps.tsx
 import { Button } from "@earendil-works/elanor-react";
 import type { MessageData, TableItem } from "@earendil-works/pi-roam/v1";
 import { useMessages, useMessageText, usePageSlot, useRegistry } from "@earendil-works/pi-roam/v1/web";
@@ -4164,10 +4165,10 @@ import {
 import { memo, useSyncExternalStore } from "react";
 import { messages } from "./messages.ts";
 import styles from "./run-steps.module.css";
-import { turnsWeb } from "./web-plugin.ts";
+import { runsWeb } from "./web-plugin.ts";
 
 /** Whether a run's steps show, by run. A page slot: the chat lets go of rows far away, and their state with them. */
-const StepsShown = turnsWeb.pageSlot<boolean>("steps-shown", { initial: true });
+const StepsShown = runsWeb.pageSlot<boolean>("steps-shown", { initial: true });
 
 /** The run's line, which still opens the Steps view, over its steps. */
 export function RunSteps({ session, conversation, run, root, children }: RunLineProps) {
@@ -4205,7 +4206,7 @@ function Steps({ run, steps }: { readonly run: string; readonly steps: readonly 
 const Step = memo(function Step({ step }: { readonly step: RunStep }) {
   const cards = useRegistry(ToolCards);
   const text = useMessageText();
-  return <li data-turns-step={step.kind}>{wordsOf(step, cards, text)}</li>;
+  return <li data-runs-step={step.kind}>{wordsOf(step, cards, text)}</li>;
 });
 
 /** A thought's or a note's own words; a call in its tool's card's words, the present ones until it is over. */
@@ -4266,7 +4267,7 @@ function wordsOf(
   it is stored, so `steps` can get shorter. A call whose result shows in the chat ends one line and the next call starts
   another.
 
-Test: `docs/recipes/rc-turns/test/turns.test.tsx`; the run,
+Test: `docs/recipes/rc-runs/test/runs.test.tsx`; the run,
 `apps/roam/plugins/transcript/test/run-source.test.ts`. See: [ui-extension-points.md](ui-extension-points.md)
 "Sessions, the transcript and the composer".
 

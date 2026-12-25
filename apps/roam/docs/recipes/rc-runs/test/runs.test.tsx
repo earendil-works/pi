@@ -1,5 +1,5 @@
-// The turns plugin's parts in a real transcript of a session, whose conversation a test plugin's worker writes as the
-// agent would (the page loads this plugin's own `web.tsx` by itself): who speaks above the turn, the run's steps under
+// The runs plugin's parts in a real transcript of a session, whose conversation a test plugin's worker writes as the
+// agent would (the page loads this plugin's own `web.tsx` by itself): who speaks above the run, the run's steps under
 // its line, which stay hidden once hidden, a link under the message.
 
 // roam-test: plugins test/plugins/transcript-probe
@@ -39,7 +39,7 @@ async function chat() {
 	return { page, write, show };
 }
 
-it("draws who speaks above a turn, its steps as they run, and a link under a message", async () => {
+it("draws who speaks above a run, its steps as they run, and a link under a message", async () => {
 	const { page, write, show } = await chat();
 	show();
 	await write.say({ from: { kind: "person", person: page.person, name: page.name }, text: "look" }, context);
@@ -47,16 +47,16 @@ it("draws who speaks above a turn, its steps as they run, and a link under a mes
 		{ tool: "lookup", what: "ls", status: "running", output: "", thinking: "Let me look." },
 		context,
 	);
-	await waitFor(() => assert.deepEqual(texts("[data-turns-step]"), ["Let me look.", "lookup"]));
+	await waitFor(() => assert.deepEqual(texts("[data-runs-step]"), ["Let me look.", "lookup"]));
 	await write.settle({ toolCall: call, result: "a" }, context);
 	await write.stream({ text: "Looked.", deltas: 1 }, context);
 	await page.screen.findByText("Looked.");
 	await page.loaded();
-	assert.deepEqual(texts("[data-turns-speaker]"), ["Pi"], "one head for the turn");
-	assert.deepEqual(texts("[data-turns-step]"), ["Let me look.", "lookup"], "the steps stay");
+	assert.deepEqual(texts("[data-runs-speaker]"), ["Pi"], "one head for the run");
+	assert.deepEqual(texts("[data-runs-step]"), ["Let me look.", "lookup"], "the steps stay");
 	assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 1, "the built-in line above them");
-	const link = document.querySelector<HTMLAnchorElement>("[data-transcript-user] [data-turns-link]");
-	assert.equal(link?.getAttribute("href"), `/?entry=${link?.dataset.turnsLink}`);
+	const link = document.querySelector<HTMLAnchorElement>("[data-transcript-user] [data-runs-link]");
+	assert.equal(link?.getAttribute("href"), `/?entry=${link?.dataset.runsLink}`);
 });
 
 it("keeps a run's steps hidden once its thought is stored, and as the chat is drawn anew", async () => {
@@ -71,10 +71,10 @@ it("keeps a run's steps hidden once its thought is stored, and as the chat is dr
 	const stored = { ...written, tool: "lookup", what: "ls", status: "running", output: "" };
 	await write.slot(stored, context);
 	await waitFor(() => assert.match(document.querySelector("[data-transcript-activity]")?.textContent ?? "", /lookup/));
-	assert.deepEqual(texts("[data-turns-step]"), [], "hidden, now that the thought is stored");
+	assert.deepEqual(texts("[data-runs-step]"), [], "hidden, now that the thought is stored");
 	page.render(null);
 	await gone("[data-transcript-scroller]");
 	show();
 	await page.screen.findByRole("button", { name: "Show steps" });
-	assert.deepEqual(texts("[data-turns-step]"), [], "hidden as before");
+	assert.deepEqual(texts("[data-runs-step]"), [], "hidden as before");
 });

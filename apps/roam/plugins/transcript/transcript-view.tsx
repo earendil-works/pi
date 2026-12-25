@@ -38,10 +38,10 @@ import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import {
 	type Quote,
+	RunHead,
 	type ToolCardEntry,
 	ToolCards,
 	type TranscriptProps,
-	TurnHead,
 	useSessionSide,
 } from "./contract.web.ts";
 import { useConversationHold } from "./conversation-hold.ts";
@@ -73,13 +73,13 @@ import {
 	goingRow,
 	messageEntry,
 	type Row,
+	type RunHeadRow,
 	scrollAnchor,
 	scrollAnchorAlias,
 	streamingParts,
 	type TailRow,
-	type TurnRow,
 	tailRows,
-	withTurns,
+	withRunHeads,
 } from "./rows.ts";
 import { SendersContext, useSenders } from "./senders.ts";
 import { ShownTracker } from "./shown.ts";
@@ -417,16 +417,16 @@ function Conversation(
 	const line = committed[index]!;
 	const current = useMemo(() => goingRow(line, busy, answering && detail !== 1), [line, busy, answering, detail]);
 	const { handed } = props;
-	const hasTurnHead = useComponent(TurnHead) !== undefined;
-	const [turns] = useState(() => new RowCache<TurnRow>());
+	const hasRunHead = useComponent(RunHead) !== undefined;
+	const [heads] = useState(() => new RowCache<RunHeadRow>());
 	const rows = useMemo<readonly AnyRow[]>(() => {
 		const shown =
 			tail.length === 0 && current === line
 				? committed
 				: [...committed.slice(0, index), current, ...committed.slice(index + 1), ...tail];
 		const all = handed.length === 0 ? shown : [...shown, ...handed.map(handedRow)];
-		return hasTurnHead ? withTurns(all, turns) : all;
-	}, [committed, index, line, current, tail, handed, hasTurnHead, turns]);
+		return hasRunHead ? withRunHeads(all, heads) : all;
+	}, [committed, index, line, current, tail, handed, hasRunHead, heads]);
 	// The host's callbacks, read when used (an answer shown, a press): a new function each render of the host re-renders
 	// no row. Written after each commit: a render React drops never reaches them.
 	const host = useRef(props);

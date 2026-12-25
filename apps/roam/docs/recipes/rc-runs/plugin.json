@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.runs",
+	"version": "1.0.0",
+	"title": "Runs",
+	"description": "Who speaks above each run of the agent, a run's steps in the chat, and a link under each message.",
+	"icon": "forum"
+}
