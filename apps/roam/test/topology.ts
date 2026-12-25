@@ -36,7 +36,7 @@ import { CurrentWorkers } from "../src/current-workers.ts";
 import { inOneDirectory, serverLog } from "../src/files.ts";
 import { idlePluginsView } from "../src/idle-plugins-view.ts";
 import { PluginFailures } from "../src/plugin-failures.ts";
-import { admitRoute, serverCoreFacet, usedRunner } from "../src/server.ts";
+import { admitRoute, nameLinks, serverCoreFacet, usedRunner } from "../src/server.ts";
 import thingsServer from "../src/things/server.ts";
 import { workerCoreFacet, workerRuntime } from "../src/worker.ts";
 import agentsProbeServer from "./plugins/agents-probe/server.ts";
@@ -195,6 +195,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 		log: serverLog(dirs.state),
 		// No listener: no link to close.
 		closeLinks: () => {},
+		nameLinks: (names) => nameLinks(server, names, context),
 		newPlugin: () => Promise.reject(new Error("topology: no plugin repositories")),
 	};
 	// Chord's HTTP component without a listener: its registries are served (the probe's route, `LinkOpened`).

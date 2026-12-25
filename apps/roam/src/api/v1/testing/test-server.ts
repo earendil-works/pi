@@ -280,6 +280,7 @@ function serverStubs(
 		log: serverLog(dirs.state),
 		// The plugin tier opens no link.
 		closeLinks: () => {},
+		nameLinks: () => {},
 		newPlugin: () => Promise.reject(new Error("testPlugin: the plugin tier makes no plugin repositories")),
 	};
 	// The server's core as a Pi loads it: the base's facet and the things layer's.

@@ -50,6 +50,11 @@ session }` (a `SessionId`), `{ kind: "server" }`. A session worker's host addres
 keys principals by `callerKey` (`person:<id>`, a `CallerKey`), the one writer of that text with the things layer's
 `callerKeyOf`: a
 person's phone and laptop are one caller. What someone may do, being the owner included, is data admissions read.
+A link carries the name its sign-in had when it opened, until `ServerRuntime.nameLinks` gives the person's open links
+another (the sign-in plugin does, for a rename): only the name can be changed so, no link closes, and the next call has
+it, also in a session's worker (Chord's `host.updatePrincipal`, design §4). An object is shared by a person's devices
+and outlives a rename, so its factory's `principal` may have an older name than the call's: write a name from
+`ctx.principal`.
 The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAccess`
 ([sessions.md](sessions.md)).
 
@@ -695,6 +700,16 @@ return ends.length === 0 ? undefined : disposerOf(ends);
 
 **Revoking a device with `host.revoke`** ends shared objects on every device. Delete the sign-in's row, then
 `runtime.value.closeLinks(signIn)`.
+
+**A name taken from a factory's `principal`** is the one the person had when the object was made; the object lives on
+through a rename.
+
+```ts
+// wrong
+host.serve(Comments, (_params, principal, _admitted, self) => ({ add: async (text, ctx) => put(nameOf(principal), text) }));
+// right: the call's
+host.serve(Comments, (_params, _principal, _admitted, self) => ({ add: async (text, ctx) => put(nameOf(ctx.principal), text) }));
+```
 
 **A persisted state with a random `initial`:** initial values are never stored, so every start would make a new key
 and sign every browser out. Use an empty initial value and write a generated one once; a restart test pins it.

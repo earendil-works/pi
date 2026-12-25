@@ -90,7 +90,7 @@ import {
 import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { acceptInstalls } from "./accepted-installs.ts";
-import { mintedFolder } from "./api/v1/shared/ids.ts";
+import { mintedFolder, type PersonId } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
 	HEAD_SIGNED_OUT,
@@ -778,6 +778,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			failedStarts: options.failedStarts,
 			log: serverLog(dirs.state),
 			closeLinks: (signIn) => signInLinks.close(signIn),
+			nameLinks: (names) => nameLinks(host, names, own.context),
 			newPlugin: async (request, ctx) => {
 				// One name rule: a name any plugin of this Pi has, a source's, a root's or a built-in's, is taken.
 				if (plugins.rows().byName(request.name) !== undefined)
@@ -1243,6 +1244,19 @@ function linkOpened(
 		if (end !== undefined) ends.push({ plugin, end });
 	}
 	return ends.length === 0 ? undefined : disposerOf(ends);
+}
+
+/** Gives the open links of the people in `names` their name now (`ServerRuntime.nameLinks`). */
+export function nameLinks(
+	host: Pick<Host<PiRoamPrincipal>, "updatePrincipal">,
+	names: ReadonlyMap<PersonId, string>,
+	context: Context,
+): void {
+	host.updatePrincipal((principal) => {
+		if (principal.kind !== "person") return undefined;
+		const name = names.get(principal.person);
+		return name === undefined || name === principal.name ? undefined : { ...principal, name };
+	}, context);
 }
 
 /**

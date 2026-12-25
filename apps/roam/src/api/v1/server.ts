@@ -26,7 +26,7 @@ import type { NameScope, PluginRows } from "../../plugin-rows.ts";
 import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
 import type { MessageData, Session } from "./index.ts";
-import type { FolderPath, PluginName, SessionId, SignInId } from "./shared/ids.ts";
+import type { FolderPath, PersonId, PluginName, SessionId, SignInId } from "./shared/ids.ts";
 import type { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 import type { PluginOrigin } from "./shared/plugin-manifest.ts";
 import type {
@@ -527,6 +527,14 @@ export type ServerRuntime = {
 	 * sign-in before any hook sees it): the sign-in plugin calls it after deleting the sign-in's row.
 	 */
 	closeLinks(signIn: SignInId): void;
+	/**
+	 * Gives the open links of the people in `names` their name now (each by its person): what they do from then on, on
+	 * the server and in every session's worker, is done under it (`ctx.principal`), while a call under way keeps the name
+	 * it started with. No link closes, and nothing else of who they are can be changed so. Someone without an open link
+	 * is left alone: their next one has the name their sign-in answers. The sign-in plugin calls it once a rename is
+	 * written to their sign-ins.
+	 */
+	nameLinks(names: ReadonlyMap<PersonId, string>): void;
 };
 
 /**

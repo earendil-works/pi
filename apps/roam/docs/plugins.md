@@ -677,6 +677,9 @@ contribute(host, notesPlugin.id("forget"), (self) => {
 - Per-person rows (pins, marks) are filtered by the person.
 - No `self.job` in an admitted type: work for a person lives in a local store and asks again each run.
 - Never read a caller from a `ctx` that passed through another plugin's store: hooks get `by`.
+- A person's name to store or show comes from the call, `ctx.principal`, never from the principal an object's factory got:
+  one object serves all of a person's devices and lives on when they rename themselves, so its factory's name may be old.
+  Their id (`principal.person`) never changes, so the factory's is fine for it.
 
 **Store only placed paths.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`, an NFC name the disk
 keeps as NFD, a link) is not the machine's spelling, and two spellings of one folder compare as two. Place it on its
