@@ -91,6 +91,16 @@ describe("a plugin's parts of the transcript", () => {
 		assert.ok(document.querySelector("[data-test-head]") === first, "mounted once for its turn");
 	});
 
+	it("TurnHead: a plugin that draws nothing above a turn leaves no gap", async () => {
+		const { write, reader, show, page } = await world([componentOf(TurnHead, () => null)]);
+		await write.say({ from: reader, text: "look" }, context);
+		await write.stream({ text: "Looked.", deltas: 1 }, context);
+		show();
+		await present('[data-transcript-answer="final"]');
+		await page.loaded();
+		assert.equal((await present('[data-row-key^="turn:"]')).getBoundingClientRect().height, 0);
+	});
+
 	it("MessageFoot: below every stored message on its bubble's side, whoever sent it, none under a queued one", async () => {
 		const { write, reader, show, page } = await world([componentOf(MessageFoot, Foot)]);
 		const ci = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" } as const;
