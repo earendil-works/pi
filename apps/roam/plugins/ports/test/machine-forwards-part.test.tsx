@@ -1,7 +1,7 @@
 // A machine's port forwards in its Settings (`machine-forwards-part.tsx`, `forward-sheet.tsx`, `open-sheet.tsx`) in a page,
 // over a build box in Pi whose forwards the test carrier keeps (`test/plugins/ports-carrier`): the forwards live by port
 // under their heading, and one whose forwards can't be read keeps the section and says why (it dropped out without a
-// word); nothing where the place has no port forward tools (hidden here) or the reader has no Read on them. At
+// word); shown and changed also where the place disables the port forward tools, to whoever sees the machine. At
 // a desktop's width: the owner forwards a port (the open sheet's call), opens its row's sheet (its address with Open and
 // Copy link), makes it public (its public address shows) and closes it, each through its call; a machine whose kind carries
 // no forwards shows nothing; one that can't forward now says why and offers no Forward a port, the open sheet closed by
@@ -105,7 +105,7 @@ async function opened({
 	);
 	const called = (from = 0) =>
 		page.calls.log
-			.filter(({ contract }) => contract === PortsKind.name || contract === RadiusAccount.name)
+			.filter(({ contract }) => contract === ForwardsOn.name || contract === RadiusAccount.name)
 			.slice(from)
 			.map(({ method, args }) => ({ method, args: args[0] }));
 	return { page, called, at, ...world };
@@ -143,24 +143,52 @@ describe("a machine's port forwards in its Settings", () => {
 		);
 	});
 
-	it("shows them only where port forward tools apply, to a reader with Read on them", async () => {
+	it("shows and changes them where the port forward tools are disabled: those are the agents'", async () => {
 		const { page, box, web, ports, at } = await opened({ forwards: true });
-		const show = (shown: boolean) =>
-			page.things.setSwitch({ workspace: at, item: { kind: "thing", thing: ports }, shown });
 		await present(row(web));
-		await show(false);
-		await gone(`[data-ports-machine="${box}"]`);
-		await show(true);
-		await present(row(web));
+		await page.things.setSwitch({ workspace: at, item: { kind: "thing", thing: ports }, shown: false });
+		await page.loaded();
+		await page.user.click(await present(row(web)));
+		await page.user.click(await present(`[data-ports-close="${web.forward}"]`));
+		await gone(row(web));
+		await present(`[data-ports-forward-port="${box}"]`);
 	});
 
-	it("shows a Viewer shut out of the port forward tools no forwards", async () => {
+	it("shows them to whoever sees the machine, whatever their role on the port forward tools", async () => {
 		const { page, box, web, ports } = await opened({ reader: "admin", forwards: true });
 		await roleAtPi(page, "viewer");
+		const party = { kind: "person", person: page.person } as const;
+		const shutOut = (thing: ThingId) =>
+			page.things.setRole({ workspace: page.pi, thing, party, role: "none", source: BY, by: BY });
+		await shutOut(ports);
+		await page.loaded();
 		await present(row(web));
-		const reader = { workspace: page.pi, thing: ports, party: { kind: "person", person: page.person } } as const;
-		await page.things.setRole({ ...reader, role: "none", source: BY, by: BY });
+		await shutOut(box);
 		await gone(`[data-ports-machine="${box}"]`);
+	});
+
+	it("lists every forward of a machine that lives in the session, each to close: no other page shows them", async () => {
+		const { page, box, web } = await opened({ forwards: true, session: true });
+		const other = await forward(box, { port: 8080, name: "Shop", opened: { kind: "person", person: page.person } });
+		await present(row(web));
+		await page.loaded();
+		assert.ok(!none(row(other)), "a person's forward is listed too");
+		assert.ok(
+			!document.querySelector(`[data-ports-machine="${box}"]`)?.textContent?.includes("this session's agents"),
+			"the note doesn't say some are left out",
+		);
+		await page.user.click(await present(row(other)));
+		await page.user.click(await present(`[data-ports-close="${other.forward}"]`));
+		await gone(row(other));
+	});
+
+	it("lists only what the session's agents opened where the machine comes from above", async () => {
+		const { page, box, web } = await opened({ forwards: true, session: true, readOnly: true });
+		const other = await forward(box, { port: 8080, name: "Shop", opened: { kind: "person", person: page.person } });
+		await present(row(web));
+		await page.loaded();
+		assert.ok(none(row(other)), "a person's forward isn't the session's");
+		assert.match(document.querySelector(`[data-ports-machine="${box}"]`)!.textContent!, /this session's agents/);
 	});
 
 	it("offers the owner nothing to change where the machine's Settings are read only", async () => {
@@ -180,7 +208,7 @@ describe("a machine's port forwards in its Settings (desktop)", () => {
 		await page.user.type(await present("[data-ports-name]"), "Web");
 		await page.user.click(await present("[data-ports-submit]"));
 		await gone("[data-ports-open-sheet]");
-		assert.deepEqual(called(), [{ method: "open", args: { machine: box, port: 5173, public: false, name: "Web" } }]);
+		assert.deepEqual(called(), [{ method: "open", args: { port: 5173, public: false, name: "Web" } }]);
 		const listed = await present("[data-ports-forward]");
 		const web = listed.dataset.portsForward!;
 		await page.user.click(listed);
@@ -194,10 +222,10 @@ describe("a machine's port forwards in its Settings (desktop)", () => {
 		assert.ok(none('[data-ports-open="public"]'), "no public address yet");
 		await page.user.click(await present(`[data-ports-public-switch="${web}"]`));
 		await present('[data-ports-open="public"]');
-		assert.deepEqual(called(1), [{ method: "setPublic", args: { machine: box, forward: web, public: true } }]);
+		assert.deepEqual(called(1), [{ method: "setPublic", args: { forward: web, public: true } }]);
 		await page.user.click(await present(`[data-ports-close="${web}"]`));
 		await gone(`[data-ports-forward="${web}"]`);
-		assert.deepEqual(called(2), [{ method: "close", args: { machine: box, forward: web } }]);
+		assert.deepEqual(called(2), [{ method: "close", args: { forward: web } }]);
 	});
 
 	it("says why a machine can't forward now, and closes the open sheet with Back", async () => {
@@ -259,7 +287,7 @@ describe("a machine's port forwards in its Settings (desktop)", () => {
 
 	it("drops the session sheet on narrowing and keeps a pending write and refusal through folding Details", async () => {
 		const { page, web, called } = await opened({ forwards: true, session: true });
-		const write = page.calls.hold(PortsKind, "setPublic");
+		const write = page.calls.hold(ForwardsOn, "setPublic");
 		await page.user.click(await present(row(web)));
 		await present("[data-ports-sheet]");
 		await page.setViewport(PHONE);
@@ -297,8 +325,8 @@ describe("a machine's port forwards in its Settings (desktop)", () => {
 	});
 
 	it("retains all three creation fields on refusal and retries only on submit", async () => {
-		const { page, box, called } = await opened();
-		page.calls.refuse(PortsKind, "open", refusal("forwardsFailed", "offline"));
+		const { page, called } = await opened();
+		page.calls.refuse(ForwardsOn, "open", refusal("forwardsFailed", "offline"));
 		await page.user.click(await present("[data-ports-forward-port]"));
 		await page.user.type(await present("[data-ports-port]"), "5173");
 		await page.user.type(await present("[data-ports-name]"), "Web");
@@ -308,7 +336,7 @@ describe("a machine's port forwards in its Settings (desktop)", () => {
 		await present("[data-ports-open-sheet] [data-error-line]");
 		await page.user.click(await present("[data-ports-submit]"));
 		await gone("[data-ports-open-sheet]");
-		const request = { method: "open", args: { machine: box, port: 5173, name: "Web", public: true } };
+		const request = { method: "open", args: { port: 5173, name: "Web", public: true } };
 		assert.deepEqual(called(), [request, request]);
 	});
 
@@ -326,7 +354,7 @@ describe("a machine's port forwards in its Settings (desktop)", () => {
 
 	it("keeps the saved access during a public switch refusal and lets the owner retry", async () => {
 		const { page, web } = await opened({ forwards: true });
-		const first = page.calls.hold(PortsKind, "setPublic");
+		const first = page.calls.hold(ForwardsOn, "setPublic");
 		await page.user.click(await present(row(web)));
 		const toggle = await present("[data-ports-public-switch]");
 		await page.user.click(toggle);

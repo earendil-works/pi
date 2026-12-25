@@ -1,5 +1,5 @@
-// The carrier a call reaches a machine's forwards through, after the machine rule for the caller where the port
-// forwards thing is held. The machine's kind is read from the things layer's answer there, never from the caller.
+// The carrier a call reaches a machine's forwards through, after the machine rule for the caller in the workspace the
+// call names the machine in. The machine's kind is read from the things layer's answer there, never from the caller.
 
 import {
 	type Caller,

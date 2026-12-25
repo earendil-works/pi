@@ -8,14 +8,13 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		kindTitle: "Werkzeuge für Portweiterleitungen",
-		hiddenLine:
-			"Hier deaktiviert: Niemand hier und darunter sieht Portweiterleitungen, und Agenten hier und darunter erhalten keine Werkzeuge für Portweiterleitungen.",
-		tickRead: "Portweiterleitungen und aktive Werkzeuge ansehen",
+		hiddenLine: "Hier deaktiviert: Agenten hier und darunter erhalten keine Werkzeuge für Portweiterleitungen.",
+		tickRead: "Ansehen, welche Werkzeuge aktiv sind",
 		tickUse: "Ports weiterleiten",
 		tickManage: "Portweiterleitungen öffnen und schließen",
 		tickEdit: "Werkzeuge für Portweiterleitungen ein- und ausschalten",
 		toolsNote:
-			"Agenten können Weiterleitungen auf dem Rechner verwalten, auf dem sie arbeiten. Um sie selbst zu sehen oder zu schließen, öffne die Einstellungen des Rechners.",
+			"Agenten können einem Programm auf ihrem Rechner, etwa einer Website, an der sie arbeiten, einen eigenen Link geben. Ein Eigentümer sieht und schließt diese Links in den Einstellungen des Rechners.",
 		toolList: "Weiterleitungen auflisten",
 		toolOpen: "Weiterleitungen öffnen",
 		toolOpenLine: "Agenten können einen Port für alle mit dem Link freigeben.",

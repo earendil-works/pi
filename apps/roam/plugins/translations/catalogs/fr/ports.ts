@@ -8,14 +8,13 @@ export const catalog = {
 	locale: "fr",
 	messages: {
 		kindTitle: "Outils de redirection de port",
-		hiddenLine:
-			"Désactivé ici : personne ici et en dessous ne voit les redirections de port, et les agents d’ici et en dessous n’ont aucun outil de redirection de port.",
-		tickRead: "Voir les redirections de port et les outils activés",
+		hiddenLine: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de redirection de port.",
+		tickRead: "Voir quels outils sont activés",
 		tickUse: "Rediriger des ports",
 		tickManage: "Ouvrir et fermer des redirections de port",
 		tickEdit: "Activer et désactiver les outils de redirection de port",
 		toolsNote:
-			"Les agents peuvent gérer les redirections sur la machine où ils travaillent. Pour les voir ou les fermer vous-même, ouvrez les paramètres de la machine.",
+			"Les agents peuvent donner son propre lien à un programme de leur machine, comme un site web qu’ils créent. Un propriétaire voit et ferme ces liens dans les paramètres de la machine.",
 		toolList: "Lister les redirections",
 		toolOpen: "Ouvrir des redirections",
 		toolOpenLine: "Les agents peuvent rendre un port public pour toute personne disposant du lien.",

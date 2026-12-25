@@ -4,12 +4,12 @@
 // call's arguments (its address is gone with it), so the open's row never stands empty.
 
 import { CopyButton, FileCard, IconButton, Stack, Tooltip } from "@earendil-works/elanor-react";
-import { idOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, LanIcon, OpenInNewIcon, useHeldEach, useMessages, useThings } from "@earendil-works/pi-roam/v1/web";
+import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, LanIcon, OpenInNewIcon, useHeldEach, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import type { CardCall, Label, ToolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Fragment, useMemo } from "react";
-import { type Forward, ForwardsOn, PortsKind } from "./contract.ts";
+import { type Forward, ForwardsOn } from "./contract.ts";
 import { messages } from "./messages.ts";
 import styles from "./tool-cards.module.css";
 import { CLOSE_TOOL, LIST_TOOL, OPEN_TOOL } from "./tool-names.ts";
@@ -79,20 +79,17 @@ function portLabel(
  */
 function Forwards({ call, port }: { readonly call: CardCall; readonly port: number | undefined }) {
 	const machines = useMachines(call.session);
-	const listed = useThings(call.session, { kind: PortsKind });
-	const row = listed.kind === "ready" ? listed.rows.find((each) => idOf(PortsKind, each) !== undefined) : undefined;
-	const forwards = row === undefined ? undefined : idOf(PortsKind, row);
 	const rows = machines.kind === "ready" ? machines.rows : undefined;
 	const params = useMemo(
 		() =>
-			rows === undefined || forwards === undefined
+			rows === undefined
 				? NO_PARAMS
-				: rows.map((machine) => ({ workspace: call.session, forwards, machine: machine.machine })),
-		[rows, forwards, call.session],
+				: rows.map((machine) => ({ workspace: call.session, machine: machine.machine })),
+		[rows, call.session],
 	);
 	const holds = useHeldEach(ForwardsOn, params, FORWARDS);
 	if (machines.kind === "failed") return <ErrorLine text={machines.error} />;
-	if (machines.kind !== "ready" || forwards === undefined) return null;
+	if (machines.kind !== "ready") return null;
 	const shown = holds.map((hold) =>
 		hold.kind === "ready" ? shownOf(hold.held.data.forwards.rows, port, call.session) : undefined,
 	);

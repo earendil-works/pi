@@ -9,12 +9,13 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		kindTitle: "連接埠轉送工具",
-		hiddenLine: "此處已停用：此處及下層的使用者都看不到連接埠轉送，此處及下層的 Agent 也不會取得連接埠轉送工具。",
-		tickRead: "查看連接埠轉送及已開啟的工具",
+		hiddenLine: "此處已停用：此處及下層的 Agent 不會取得連接埠轉送工具。",
+		tickRead: "查看哪些工具已開啟",
 		tickUse: "轉送連接埠",
 		tickManage: "開啟和關閉連接埠轉送",
 		tickEdit: "開啟或關閉連接埠轉送工具",
-		toolsNote: "Agent 可以管理其工作所在機器上的轉送。若要自行查看或關閉，請開啟該機器的設定。",
+		toolsNote:
+			"Agent 可以為其機器上的程式（例如正在開發的網站）提供專屬連結。擁有者可在該機器的設定中查看和關閉這些連結。",
 		toolList: "列出轉送",
 		toolOpen: "開啟轉送",
 		toolOpenLine: "Agent 可以將連接埠公開給任何知道連結的人。",

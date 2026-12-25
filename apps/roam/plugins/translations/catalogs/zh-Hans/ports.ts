@@ -9,12 +9,13 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		kindTitle: "端口转发工具",
-		hiddenLine: "此处已停用：此处及下级的任何人都看不到端口转发，此处及下级的 Agent 不会获得端口转发工具。",
-		tickRead: "查看端口转发及哪些工具已开启",
+		hiddenLine: "此处已停用：此处及下级的 Agent 不会获得端口转发工具。",
+		tickRead: "查看哪些工具已开启",
 		tickUse: "转发端口",
 		tickManage: "打开或关闭端口转发",
 		tickEdit: "开启或关闭端口转发工具",
-		toolsNote: "Agent 可以管理其工作所在机器上的端口转发。要自行查看或关闭，请打开该机器的设置。",
+		toolsNote:
+			"Agent 可以为其机器上的程序（如正在开发的网站）提供专属链接。所有者可在该机器的设置中查看和关闭这些链接。",
 		toolList: "列出转发",
 		toolOpen: "打开转发",
 		toolOpenLine: "Agent 可以将端口公开给任何拥有链接的人。",

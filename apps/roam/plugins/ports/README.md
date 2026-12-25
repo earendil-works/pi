@@ -8,11 +8,10 @@ their tools; an owner sees, opens, makes public and closes forwards in the Setti
 - **Port forward tools** (kind `pi.ports.forwards`, configuration, one of the agent tools): one seeded at Global,
   named "Port forward tools" ("Port forwards" in a Pi older than that name; rename it there), holding only the agents'
   tools' switches (`disabled`, a value per thing): one per tool (`list`, `open`, `close`) and `manage` (Agents in here
-  can change this). Its roles also decide who sees the forwards of the machines at a place and who opens and closes them.
-  An `override` kind: the nearest one in effect at a place applies. People at Editor make one nearer (Override here),
+  can change this). The agents' alone: what people see and change of a machine's forwards doesn't depend on it. An `override` kind: the nearest one in effect at a place applies. People at Editor make one nearer (Override here),
   agents only at Admin.
 - **A machine's port forwards** (a part at the end of every machine's Settings, `MachineSettingsParts`): its forwards,
-  which are its carrier's, or why it can't forward now.
+  which are its carrier's, or why it can't forward now, for whoever sees the machine there (`ForwardsOn`).
 - **Forward carriers** (server registry `pi.ports.carriers`): what forwards a machine kind's ports. The Radius plugin
   carries This device's and the Radius machine's; a machine kind without a carrier (an SSH host) can't forward.
 
@@ -53,23 +52,24 @@ can use. A closed forward shows **Closed** without links.
 - **Forward a port** there submits the port, optional name and **Anyone with the link** checkbox together. Open an
   existing forward to open or copy its links, change access immediately or close it. Where the machine comes from above,
   its Settings are read only: change its forwards where it lives.
-- **In a session's Settings** a machine lists only the forwards that session's agents opened. On a phone, expand
-  **Details** in the same drawer.
+- **In a session's Settings** a machine from above lists only the forwards that session's agents opened; one that lives
+  in the session lists them all. On a phone, expand **Details** in the same drawer.
 - **Settings → Things → Agent tools → Port forward tools**: a switch per tool ("List forwards", "Open forwards", "Close
   forwards") and "Agents in here can change this"; a flip changes its own setting at once. Override here starts its
   checkboxes from the switches of the one it overrides and submits the selection with Make.
-- Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others with
-  Read see the list.
+- Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others who see
+  the machine see the list.
 
 ## Rules
-- Ticks: Read ("See port forwards and which tools are on", Viewer) lets a person see the forwards and the switches;
-  Use ("Forward ports", Viewer, agents only) gives the tools switched on; Manage ("Open and close port forwards",
-  people) is an Admin's, and the methods also require an owner; Edit ("Switch the port forward tools on and off",
-  people at Editor, agents at Admin) flips the switches. Every call also passes the machine rule: a person needs Use on
-  the machine, the agents Work.
+- People: the machine rule alone. Use or Read on the machine shows its forwards; an owner with Use on it opens, makes
+  public and closes them. Disabling or overriding the tools changes nothing for people: it never hides an open forward,
+  nor its public link. To hide them from somebody, take away their access to the machine.
+- The tools' ticks: Read ("See which tools are on", Viewer); Use ("Forward ports", Viewer, agents only) gives the tools
+  switched on, each call also needing the agents' Work on the machine; Edit ("Switch the port forward tools on and off",
+  people at Editor, agents at Admin) flips the switches.
 - To keep agents from forwarding, switch the tools off, take the agents' Use away on the port forward tools, or
-  Disable here: "nobody here and below sees port forwards, and agents here and below get no port forward tools". What
-  is open stays open: a forward ends only when it is closed.
+  Disable here: "agents here and below get no port forward tools". What is open stays open: a forward ends only when it
+  is closed.
 - One forward per port per machine; reopening a port keeps how it was first opened.
 - This device forwards only while the Pi is signed in to Radius and remote access is on (Global → Radius connection); otherwise
   its forwards are still listed, closed or made private, but none opens. While remote access is off, an owner turns it

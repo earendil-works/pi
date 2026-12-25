@@ -577,7 +577,7 @@ thingHarness(self, Kind, (things) => managedHeld(things)); // spread it in the p
 ```
 
 A kind with values of its own (coding tools' output limits, code mode's budget, context tools' search hits), or whose
-things do more than switch (port forward tools: their roles say who sees and manages the forwards), declares its kind
+things do more than switch (port forward tools: the agents forward through the thing's own methods), declares its kind
 and serves its part itself, with the same pieces: `manage` in its `disabled` (`MANAGE`, `/v1/harness`), its part
 spreading `managedPart(off)` and giving itself again when a switch flips, its own tools wrapped in `managedTools(here,
 Kind, tools)` (`/v1/worker/harness`), and `ManageRow` last in its page's switches (`/v1/web/harness`); a page of

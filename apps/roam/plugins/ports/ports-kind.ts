@@ -1,5 +1,5 @@
-// Port forwards on the server (`PortsKind`): each forwarding method reaches its machine's carrier as the caller where
-// the thing is held. Manage's methods (people) are an owner's only. The forwards are their carriers'; the kind keeps
+// Port forward tools on the server (`PortsKind`): each forwarding method reaches its machine's carrier as the agents
+// where the thing is held. The forwards are their carriers'; the kind keeps
 // only the agents' tools' switches, a value per thing of the plugin's (`switchesValue`): written by `making` from the
 // input, read in the kind's order with `manage` last, flipped one switch at a time in the value's transaction (two
 // flips at once both hold), and retired with its thing by the base.
@@ -18,7 +18,6 @@ import { Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ForwardCarriers } from "./contract.server.ts";
 import { PORTS_SWITCHES, PortsKind, type PortsSwitch } from "./contract.ts";
 import { carrierFor } from "./machine-carrier.ts";
-import { ownerOf } from "./owner.ts";
 import { portsPlugin } from "./plugin.ts";
 
 /** The port forward tools' switches off, a value per thing (`switchesValue`). */
@@ -44,23 +43,6 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 						return written;
 					}, ctx);
 					return written;
-				},
-				open: async ({ machine, port, ...change }, ctx) => {
-					const person = await ownerOf(caller, ctx);
-					return (await on(machine, ctx)).open(
-						machine,
-						{ port, ...change, opened: { kind: "person", person } },
-						ctx,
-					);
-				},
-				setPublic: async ({ machine, ...request }, ctx) => {
-					await ownerOf(caller, ctx);
-					return (await on(machine, ctx)).setPublic(machine, request, ctx);
-				},
-				close: async ({ machine, forward }, ctx) => {
-					await ownerOf(caller, ctx);
-					await (await on(machine, ctx)).close(machine, forward, ctx);
-					return null;
 				},
 				forwardsOn: async ({ machine }, ctx) => (await on(machine, ctx)).read(machine, ctx),
 				forwardPort: async ({ machine, conversation, port, ...change }, ctx) => {

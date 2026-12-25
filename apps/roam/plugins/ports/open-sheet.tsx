@@ -51,7 +51,7 @@ export function OpenSheet({ machine, name, manage, onClose }: Target & { readonl
 		setSubmitted(true);
 		if (number === undefined || named.length > NAME_MAX) return;
 		const opened = await action.run((ctx) =>
-			manage.open({ machine, port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
+			manage.open({ port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
 		);
 		if (opened.kind === "done") close();
 	};

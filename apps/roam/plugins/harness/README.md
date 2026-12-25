@@ -54,9 +54,12 @@ no longer have its make, config and switch either. Until now they could make the
 **Agents need Admin to delete, move or disable** a tool set, a setting, instructions, an MCP server, a machine or a login.
 Before, Editor was enough, and a session's own agents are Editor of it. People delete and move them as before.
 
-A Pi that exists keeps the names its things have: its tool sets still read "Docs", "Subagents", "Agent to agent" and
-"Places and things". Rename them where you want the new ones ("Documentation tools", "Subagent tools",
-"Agent to agent tools", "Places and things tools").
+A Pi that exists keeps the names its things have: its tool sets still read "Docs", "Subagents", "Agent to agent", "Places
+and things" and "Port forwards". Rename them where you want the new ones ("Documentation tools", "Subagent tools",
+"Agent to agent tools", "Places and things tools", "Port forward tools").
+
+Whoever sees a machine now sees its open port forwards and their public links, also where the tools for them were
+disabled before. To hide them from somebody, take away their access to the machine.
 
 ## For agents
 

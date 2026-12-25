@@ -7,16 +7,16 @@ import { portsPlugin } from "./plugin.ts";
 export const messages = portsPlugin.messages({
 	en: {
 		kindTitle: "Port forward tools",
-		// What hiding port forwards from above means at a place (`thingPage`'s `hiddenLine`).
-		hiddenLine:
-			"Disabled here: nobody here and below sees port forwards, and agents here and below get no port forward tools.",
-		tickRead: "See port forwards and which tools are on",
+		// What disabling the tools from above means at a place (`thingPage`'s `hiddenLine`).
+		hiddenLine: "Disabled here: agents here and below get no port forward tools.",
+		tickRead: "See which tools are on",
 		tickUse: "Forward ports",
+		// Version 1's tick alone (`PortsKindV1`): no thing of today's gives it.
 		tickManage: "Open and close port forwards",
 		tickEdit: "Switch the port forward tools on and off",
 		// The agents' tools' switches (Settings and the make form): the note above them, a row per tool.
 		toolsNote:
-			"Agents can manage forwards on the machine they work on. To see or close them yourself, open the machine's Settings.",
+			"Agents can give a program on their machine, such as a website they are building, its own link. An owner sees and closes these links in the machine's Settings.",
 		toolList: "List forwards",
 		toolOpen: "Open forwards",
 		toolOpenLine: "Agents can make a port public to anyone with the link.",

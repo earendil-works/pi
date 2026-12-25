@@ -6,7 +6,7 @@
 import { Button, Link } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { PortsKind, messages as portsMessages } from "@earendil-works/pi-roam/v1/ports";
+import { messages as portsMessages } from "@earendil-works/pi-roam/v1/ports";
 import {
 	ErrorLine,
 	InputRow,
@@ -151,16 +151,13 @@ export function PortForwards() {
 	return info?.present ? <OpenPorts pi={info.workspace} /> : null;
 }
 
-/** Only link while this reader is let in on This device and on the forwards there (the port forward tools' Read). */
+/** Only link while this reader is let in on This device: its Settings list its forwards to whoever sees it. */
 function OpenPorts({ pi }: { readonly pi: WorkspaceId }) {
 	const ports = useMessages(portsMessages);
 	const links = useLinks();
-	const tools = useThings(pi, { kind: PortsKind });
 	const devices = useThings(pi, { kind: ThisDevice });
-	if (tools.kind !== "ready" || devices.kind !== "ready") return null;
-	const given = inEffectOf(tools.rows, PortsKind.name);
-	const device = inEffectOf(devices.rows, ThisDevice.name);
-	if (!given?.available || !given.ticks.includes("read") || !device?.available) return null;
+	const device = devices.kind === "ready" ? inEffectOf(devices.rows, ThisDevice.name) : undefined;
+	if (!device?.available) return null;
 	return (
 		<RowList>
 			<ValueRow

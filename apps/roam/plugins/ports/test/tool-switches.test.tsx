@@ -45,7 +45,7 @@ describe("the port forward tools' switches in Settings", () => {
 		await p.loaded();
 		assert.match(
 			(await present("[data-switches-settings]")).textContent ?? "",
-			/^Agents can manage forwards on the machine they work on\. To see or close them yourself, open the machine's Settings\.List forwards/,
+			/^Agents can give a program on their machine, .* its own link\. An owner sees and closes these links in the machine's Settings\.List forwards/,
 		);
 		assert.ok(document.querySelector("[data-ports-machine]") === null, "no machine's forwards here");
 		assert.deepEqual(rows(), [

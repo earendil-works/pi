@@ -9,13 +9,13 @@ export const catalog = {
 	messages: {
 		kindTitle: "Herramientas de reenvío de puerto",
 		hiddenLine:
-			"Desactivado aquí: nadie de aquí ni de los lugares inferiores ve los reenvíos de puerto, y los agentes de aquí y de los lugares inferiores no reciben herramientas de reenvío de puerto.",
-		tickRead: "Ver los reenvíos de puerto y qué herramientas están activadas",
+			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de reenvío de puerto.",
+		tickRead: "Ver qué herramientas están activadas",
 		tickUse: "Reenviar puertos",
 		tickManage: "Abrir y cerrar reenvíos de puerto",
 		tickEdit: "Activar y desactivar las herramientas de reenvío de puerto",
 		toolsNote:
-			"Los agentes pueden gestionar reenvíos en el equipo en el que trabajan. Para verlos o cerrarlos tú, abre los ajustes del equipo.",
+			"Los agentes pueden dar su propio enlace a un programa de su equipo, como un sitio web que están creando. Un propietario ve y cierra estos enlaces en los ajustes del equipo.",
 		toolList: "Listar reenvíos",
 		toolOpen: "Abrir reenvíos",
 		toolOpenLine: "Los agentes pueden hacer público un puerto para cualquiera que tenga el enlace.",
