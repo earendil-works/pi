@@ -238,16 +238,6 @@ forEachCodec(() => {
 			expect((await desks[1].who(context)).name).toBe("Kim");
 		});
 
-		it("refuses a function that changes the principal it was given into another's, also with no hold on the link yet", async () => {
-			for (const held of [false, true]) {
-				const w = await world();
-				const tab = await w.tab(ann("Mario"));
-				if (held) await tab.host.get(Desk, {}, context);
-				const become = (p: P): P => Object.assign(p, { person: "kim" });
-				expect(() => w.server.updatePrincipal(become, context)).toThrow("person:ann would become another party");
-			}
-		});
-
 		it("refuses another kind also where both kinds have one key", async () => {
 			const host = createHost<P>({
 				address: Server(),

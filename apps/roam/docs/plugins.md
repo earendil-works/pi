@@ -679,7 +679,8 @@ contribute(host, notesPlugin.id("forget"), (self) => {
 - Never read a caller from a `ctx` that passed through another plugin's store: hooks get `by`.
 - A person's name to store or show comes from the call, `ctx.principal`, never from the principal an object's factory got:
   one object serves all of a person's devices and lives on when they rename themselves, so its factory's name may be old.
-  Their id (`principal.person`) never changes, so the factory's is fine for it.
+  Their id (`principal.person`) never changes, so the factory's is fine for it. In a person's object's routine, and in a
+  call that comes through another object's `self.get`, `ctx.principal` is that object's, so its name may be old too.
 
 **Store only placed paths.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`, an NFC name the disk
 keeps as NFD, a link) is not the machine's spelling, and two spellings of one folder compare as two. Place it on its

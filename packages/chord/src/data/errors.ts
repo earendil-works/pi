@@ -6,9 +6,9 @@ import type { JsonValue } from "../json.ts";
 /**
  * The link protocol's version, announced in `hello`: a peer of another version is refused at its hello. Changing a
  * message, a wire format, what an index means or the error table below (adding or moving a code or reason) bumps it.
- * 6 since the `principal` message (`host.updatePrincipal`), 5 since ERNDL-1477 (`hold.rebind`: a relay's re-hold of a hold that had its first `bound`), 4 since a `bound`'s
- * `granted` indexed a version's ticks and the members they give, 3 since ERNDL-1242 (the `follow` message,
- * `hold.follows`, `state` entries' `fresh`).
+ * 6 since the `principal` message (`host.updatePrincipal`), 5 since ERNDL-1477 (`hold.rebind`: a relay's re-hold of a
+ * hold that had its first `bound`), 4 since a `bound`'s `granted` indexed a version's ticks and the members they give,
+ * 3 since ERNDL-1242 (the `follow` message, `hold.follows`, `state` entries' `fresh`).
  */
 export const PROTOCOL_VERSION = 6;
 

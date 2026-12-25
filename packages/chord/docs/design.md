@@ -3727,9 +3727,9 @@ per person or origin are derived by the app from the principals and origins. The
 (a closed tab closes its link); provider-side `linger` keeps a just-closed object warm and keeps the worker alive
 (section 3). Replaces the presence, viewer and login-abandon leases. "Leaving" is never derived from an unmount
 (section 21). A holder of an admitted object (slice 14) is listed from its first allow until a denial or its
-end. A hold whose principal was updated (section 4) has its
-entry replaced where it is. Event subscriptions add no presence entries, counts or principals (nor to `host.activity`, nor
-revocation): a reference is listed once, subscribed or not.
+end. A hold whose principal was updated (section 4) has its entry replaced where it is. Event subscriptions add no
+presence entries, counts or principals (nor to `host.activity`, nor revocation): a reference is listed once, subscribed
+or not.
 
 ---
 

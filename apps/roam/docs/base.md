@@ -54,7 +54,8 @@ A link carries the name its sign-in had when it opened, until `ServerRuntime.nam
 another (the sign-in plugin does, for a rename): only the name can be changed so, no link closes, and the next call has
 it, also in a session's worker (Chord's `host.updatePrincipal`, design §4). An object is shared by a person's devices
 and outlives a rename, so its factory's `principal` may have an older name than the call's: write a name from
-`ctx.principal`.
+`ctx.principal`. In such an object's routine, and in a call that comes through another object's `self.get`,
+`ctx.principal` is that object's, so its name may be old too.
 The route to workers (`admitRoute`) lets the server in, never a worker, and a person by `SessionAccess`
 ([sessions.md](sessions.md)).
 
