@@ -14,10 +14,10 @@
 		"node": ">=26.15.1"
 	},
 	"peerDependencies": {
-		"@earendil-works/pi-roam": "^1.11.0"
+		"@earendil-works/pi-roam": "^1.12.0"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-roam": "1.11.0",
+		"@earendil-works/pi-roam": "1.12.0",
 		"@biomejs/biome": "2.3.5",
 		"@testing-library/dom": "10.4.2",
 		"@types/node": "22.19.19",
