@@ -13,16 +13,32 @@ import {
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { BoardTexts, retexted, retired, serveBoardTexts } from "./board-texts.ts";
-import { type BoardId, BoardKind, ITEMS_MAX, type Item, type Rect, type Viewer } from "./contract.ts";
+import {
+	BOARD_SWITCHES,
+	type BoardId,
+	BoardKind,
+	BoardToolsKind,
+	ITEMS_MAX,
+	type Item,
+	type Rect,
+	type Viewer,
+} from "./contract.ts";
 import { meets } from "./geometry.ts";
 import { BoardsHere, NO_VIEWERS, serveHere } from "./here.ts";
 import { BoardMotion, serveMotion } from "./motion.ts";
+import { canvasPlugin } from "./plugin.ts";
 import { sent } from "./sends.ts";
 import { CanvasStore, serveStore } from "./store.ts";
 
+/** The board tools' switches, a value per thing (`switchesValue`). */
+const BoardToolSwitches = canvasPlugin.thingValue(BoardToolsKind, "switches", switchesValue(BOARD_SWITCHES));
+
 export default defineFacet((host) => {
+	serveToolSwitches(host, BoardToolsKind, BOARD_SWITCHES, BoardToolSwitches);
 	serveStore(host);
 	serveHere(host);
 	serveMotion(host);

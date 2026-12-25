@@ -81,5 +81,16 @@ export const catalog = {
 		noSession:
 			"La sélection d’un tableau va à l’agent de la session où se trouve le tableau : celui-ci n’est dans aucune.",
 		mayNotSend: "Vous ne pouvez pas envoyer de messages à l’agent de cette session.",
+		toolsTitle: "Outils de tableaux",
+		toolsNote: "Les agents dessinent avec vous sur des tableaux partagés.",
+		toolsHidden: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de tableaux.",
+		toolView: "Regarder les tableaux",
+		toolViewLine: "En image, avec la liste de ce qui s’y trouve.",
+		toolRead: "Lister ce qui est sur un tableau",
+		toolDraw: "Dessiner sur les tableaux",
+		toolChange: "Modifier ce qui est dessiné",
+		toolErase: "Effacer sur les tableaux",
+		toolEraseLine: "Aussi ce que des personnes ont dessiné.",
+		toolMake: "Créer des tableaux",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

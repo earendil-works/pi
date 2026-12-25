@@ -15,6 +15,9 @@ strokes and text from a script. This doc says what a board holds, the agents' to
 - **Items**: each a box in board units (x right, y down, no edge) rotated about its centre, a look (a palette colour,
   a stroke width, a fill) and a body: a pencil stroke, a rectangle, an ellipse, a line with its arrowheads, or a text
   wrapped at the box's width.
+- **Board tools** (kind `pi.canvas.tools`) in a place's Settings under Agent tools: one switch per tool the agents get
+  over boards. Pi has one at Global with every tool on; a place overrides or disables it. With **Make boards** off,
+  agents work on the boards that are there and make none.
 - **Board sends** (transcript entry `pi.canvas.send`): what a person's view of a board shows, with a note, placed in
   the session's transcript as their message to its main agent.
 - **The board view** (`pi.canvas.board`), its keys (pen `p`, text `t`, eraser `e`, undo, redo, fit, zoom), the agents'
@@ -22,7 +25,8 @@ strokes and text from a script. This doc says what a board holds, the agents' to
 
 ## For agents
 
-`pi__canvas__board` (behind code mode; `api("pi__canvas__board")` gives the instructions). A `board` comes from
+`pi__canvas__board` (behind code mode; `api("pi__canvas__board")` gives the instructions), each tool given while its switch is
+on in the board tools in effect, the set's own `pi__canvas__tools__make`, `__config` and `__switch` beside them. A `board` comes from
 `pi__things__workspace__things` or a make's answer:
 
 - `make({ workspace?, name })`: an empty board in your session, or in a place (Editor there). Answers `{ board }`.

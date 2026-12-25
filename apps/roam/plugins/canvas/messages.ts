@@ -81,5 +81,17 @@ export const messages = canvasPlugin.messages({
 		viewOnly: "You can look at this board, not draw on it.",
 		noSession: "A board's selection goes to the agent of the session the board is in: this one is in none.",
 		mayNotSend: "You may not send messages to this session's agent.",
+		// The Board tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
+		toolsTitle: "Board tools",
+		toolsNote: "Agents sketch with you on shared boards.",
+		toolsHidden: "Disabled here: agents here and below get no board tools.",
+		toolView: "Look at boards",
+		toolViewLine: "As a picture, with a list of what is on it.",
+		toolRead: "List what is on a board",
+		toolDraw: "Draw on boards",
+		toolChange: "Change what is drawn",
+		toolErase: "Erase from boards",
+		toolEraseLine: "Also what people drew.",
+		toolMake: "Make boards",
 	},
 });

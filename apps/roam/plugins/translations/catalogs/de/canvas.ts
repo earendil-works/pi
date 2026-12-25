@@ -80,5 +80,16 @@ export const catalog = {
 		noSession:
 			"Eine Auswahl auf einem Board geht an den Agenten der Sitzung, in der das Board liegt: Dieses liegt in keiner.",
 		mayNotSend: "Du darfst dem Agenten dieser Sitzung keine Nachrichten senden.",
+		toolsTitle: "Board-Werkzeuge",
+		toolsNote: "Agenten skizzieren mit dir auf geteilten Boards.",
+		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Board-Werkzeuge.",
+		toolView: "Boards ansehen",
+		toolViewLine: "Als Bild, mit einer Liste dessen, was darauf ist.",
+		toolRead: "Auflisten, was auf einem Board ist",
+		toolDraw: "Auf Boards zeichnen",
+		toolChange: "Gezeichnetes ändern",
+		toolErase: "Auf Boards radieren",
+		toolEraseLine: "Auch, was Personen gezeichnet haben.",
+		toolMake: "Boards erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

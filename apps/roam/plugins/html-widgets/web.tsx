@@ -1,10 +1,11 @@
 // The HTML widgets plugin's web facet.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CodeIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, CodeIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
-import { WidgetKind, WidgetSend, WidgetView } from "./contract.ts";
+import { WIDGET_SWITCHES, WidgetKind, WidgetSend, WidgetToolsKind, WidgetView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { WidgetSendBody } from "./send-row.tsx";
 import { WidgetMake } from "./widget-make.tsx";
@@ -32,4 +33,23 @@ export default defineFacet((_host, self) => {
 	thingMention(self, WidgetKind, { title: messages.message("kindTitle"), icon: CodeIcon });
 	entryRenderer(self, WidgetSend, WidgetSendBody);
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, WidgetToolsKind, {
+		makeRow: CheckRow,
+		title: messages.message("toolsTitle"),
+		icon: CodeIcon,
+		switches: WIDGET_SWITCHES,
+		note: messages.message("toolsNote"),
+		hiddenLine: messages.message("toolsHidden"),
+		labels: {
+			read: { label: messages.message("toolRead") },
+			write: { label: messages.message("toolWrite"), line: messages.message("toolWriteLine") },
+			edit: { label: messages.message("toolEdit"), line: messages.message("toolEditLine") },
+			state: { label: messages.message("toolState"), line: messages.message("toolStateLine") },
+			change_state: { label: messages.message("toolChangeState") },
+			errors: { label: messages.message("toolErrors") },
+			frames: { label: messages.message("toolFrames") },
+			run: { label: messages.message("toolRun"), line: messages.message("toolRunLine") },
+			make: { label: messages.message("toolMake") },
+		},
+	});
 });

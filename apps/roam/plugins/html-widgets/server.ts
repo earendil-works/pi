@@ -25,6 +25,7 @@ import {
 	WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import {
 	abortWhenLost,
 	Gives,
@@ -35,14 +36,17 @@ import {
 	thingServer,
 	WorkspaceKindOf,
 } from "@earendil-works/pi-roam/v1/server";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	type FrameRow,
 	type PresentRow,
 	type VersionRow,
+	WIDGET_SWITCHES,
 	type WidgetErrors,
 	WidgetId,
 	WidgetKind,
+	WidgetToolsKind,
 } from "./contract.ts";
 import { framedPage, frameHeaders } from "./frame.ts";
 import { OpenFrames, serveOpenFrames } from "./frames.ts";
@@ -55,7 +59,11 @@ import { serveStore, WidgetsStore } from "./store.ts";
 /** No open frame: a widget's `frames` while none is listed. */
 const NO_FRAMES: FrameRow[] = [];
 
+/** The widget tools' switches, a value per thing (`switchesValue`). */
+const WidgetToolSwitches = htmlWidgetsPlugin.thingValue(WidgetToolsKind, "switches", switchesValue(WIDGET_SWITCHES));
+
 export default defineFacet((host) => {
+	serveToolSwitches(host, WidgetToolsKind, WIDGET_SWITCHES, WidgetToolSwitches);
 	serveStore(host);
 	serveOpenFrames(host);
 	thingServer(host, WidgetKind, {

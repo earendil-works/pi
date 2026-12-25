@@ -2,8 +2,8 @@
 // person (a chart, a form, a small tool), run in a sandboxed frame, every version kept. Its state (`pi.state`: one JSON
 // object per widget, across its versions) is kept on the server and shared live between everyone who has it open and
 // the agents. Whoever may write a widget sees its open frames and runs code in one of them; a frame sends a value to the
-// main agent of the session the widget lives in (`pi.send`), by the person who has it open. Data only: every facet
-// imports it.
+// main agent of the session the widget lives in (`pi.send`), by the person who has it open. And the widget tools
+// (`pi.html-widgets.tools`): which of the tools over widgets a place's agents get. Data only: every facet imports it.
 
 import {
 	arr,
@@ -33,6 +33,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { htmlWidgetsPlugin } from "./plugin.ts";
 
@@ -407,3 +408,25 @@ export const WidgetFrame = htmlWidgetsPlugin.remote("frame", {
 		present: method(obj({ json: str({ min: 1, max: PRESENCE_MAX }) })),
 	},
 });
+
+/** The widget tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const WIDGET_SWITCHES = [
+	"read",
+	"write",
+	"edit",
+	"state",
+	"change_state",
+	"errors",
+	"frames",
+	"run",
+	"make",
+] as const;
+
+/**
+ * The widget tools (`pi.html-widgets.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). What the agents may do with a widget stays the widget's: its Read, Source and Write.
+ */
+export const WidgetToolsKind = htmlWidgetsPlugin.thing("tools", toolSwitches(WIDGET_SWITCHES, "Widget tools"));
+
+/** A widget tools thing's id. */
+export type WidgetToolsId = IdOf<typeof WidgetToolsKind>;

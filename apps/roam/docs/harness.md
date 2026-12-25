@@ -550,7 +550,9 @@ instead and pass the form's `blocked` as `pending`. See `plugins/tools/switches.
 The kinds: coding tools (`pi.tools.coding`), model tools (`pi.model-tools.tools`), subagents (`pi.subagents.tools`),
 code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, read, handoff), places and things
 (`pi.harness.places`: `pi__things__workspace`), docs (`pi.docs.tools`), document tools (`pi.markdown-documents.tools`:
-`pi__markdown_documents__document`), terminal tools (`pi.terminals.tools`), review
+`pi__markdown_documents__document`), widget tools (`pi.html-widgets.tools`:
+`pi__html_widgets__widget`), board tools (`pi.canvas.tools`:
+`pi__canvas__board`), terminal tools (`pi.terminals.tools`), review
 tools (`pi.vcs.tools`), plugin tools (`pi.control.tools`: `pi__control__plugins`), port forwards (`pi.ports.forwards`).
 
 ### Handing off to fresh context

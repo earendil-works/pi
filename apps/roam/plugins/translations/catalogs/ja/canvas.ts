@@ -80,5 +80,16 @@ export const catalog = {
 		noSession:
 			"ボードの選択範囲は、ボードがあるセッションのエージェントに送られます。このボードはどのセッションにもありません。",
 		mayNotSend: "このセッションのエージェントにメッセージを送信する権限がありません。",
+		toolsTitle: "ボードツール",
+		toolsNote: "エージェントは、共有ボードにあなたと一緒に描きます。",
+		toolsHidden: "ここでは無効：ここと下位のエージェントにはボードツールが提供されません。",
+		toolView: "ボードを見る",
+		toolViewLine: "画像と、そこにあるものの一覧で表示します。",
+		toolRead: "ボードにあるものを一覧表示",
+		toolDraw: "ボードに描く",
+		toolChange: "描かれたものの変更",
+		toolErase: "ボードから消去",
+		toolEraseLine: "ほかの人が描いたものも消去できます。",
+		toolMake: "ボードの作成",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

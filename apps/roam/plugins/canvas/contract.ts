@@ -2,7 +2,8 @@
 // together. Its items (pencil strokes, shapes, lines and arrows, text) are rows, each with a box, a rotation and a
 // style; who has the board open is Chord's presence (one `BoardViewer` per open tab); what moves (cursors, items being
 // drawn) travels as events, never stored. What a person's view shows goes with their note to the main agent of the
-// session the board lives in, as their input (`send`). Data only: every facet imports it.
+// session the board lives in, as their input (`send`). And the board tools (`pi.canvas.tools`): which of the tools over
+// boards a place's agents get. Data only: every facet imports it.
 
 import {
 	arr,
@@ -28,6 +29,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { canvasPlugin } from "./plugin.ts";
 
@@ -412,3 +414,15 @@ export const BoardTextView = canvasPlugin.remote("text-view", {
 	methods: { ...BoardText.methods },
 	events: { ...BoardText.events },
 });
+
+/** The board tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const BOARD_SWITCHES = ["view", "read", "draw", "change", "erase", "make"] as const;
+
+/**
+ * The board tools (`pi.canvas.tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). What the agents may do with a board stays the board's: its Look and Draw.
+ */
+export const BoardToolsKind = canvasPlugin.thing("tools", toolSwitches(BOARD_SWITCHES, "Board tools"));
+
+/** A board tools thing's id. */
+export type BoardToolsId = IdOf<typeof BoardToolsKind>;

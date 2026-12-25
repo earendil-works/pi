@@ -81,5 +81,17 @@ export const catalog = {
 		noSession:
 			"La selección de un tablero va al agente de la sesión en la que está el tablero: este no está en ninguna.",
 		mayNotSend: "No puedes enviar mensajes al agente de esta sesión.",
+		toolsTitle: "Herramientas de tableros",
+		toolsNote: "Los agentes dibujan contigo en tableros compartidos.",
+		toolsHidden:
+			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de tableros.",
+		toolView: "Mirar tableros",
+		toolViewLine: "Como imagen, con una lista de lo que contienen.",
+		toolRead: "Listar lo que hay en un tablero",
+		toolDraw: "Dibujar en tableros",
+		toolChange: "Cambiar lo dibujado",
+		toolErase: "Borrar de los tableros",
+		toolEraseLine: "También lo que dibujaron las personas.",
+		toolMake: "Crear tableros",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

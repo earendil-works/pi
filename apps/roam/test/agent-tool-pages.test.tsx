@@ -3,8 +3,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type AnyKind, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BoardToolsKind } from "@earendil-works/pi-roam/v1/canvas";
 import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
+import { WidgetToolsKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -103,6 +105,20 @@ describe("agent tools in Settings and Override here", () => {
 			["markdown-documents", "mentions"],
 			[["", ["read", "write", "edit", "make", "manage"]]],
 			"Replaces the whole text at once.",
+		));
+	it("says where a widget's code runs", () =>
+		checkPage(
+			WidgetToolsKind,
+			["html-widgets", "mentions"],
+			[["", ["read", "write", "edit", "state", "change_state", "errors", "frames", "run", "make", "manage"]]],
+			"Runs on the screen of whoever has the widget open.",
+		));
+	it("says that agents erase what people drew too", () =>
+		checkPage(
+			BoardToolsKind,
+			["canvas", "mentions", "sessions", "commands"],
+			[["", ["view", "read", "draw", "change", "erase", "make", "manage"]]],
+			"Also what people drew.",
 		));
 	it("keeps the scope of review comments next to the review switches", () =>
 		checkPage(

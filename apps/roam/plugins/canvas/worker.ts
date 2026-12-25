@@ -1,5 +1,7 @@
-// The canvas plugin on a session's worker: the board kind's tools for the agents and what a mentioned board expands
-// to. Each tool opens the board it acts on for its call, as the agents, and checks its tick then. `view` and a mention
+// The canvas plugin on a session's worker: the agents' tools over boards, given through the board tools thing in effect,
+// each while its switch is on (`switchedTools`), and what a mentioned board expands to. The tools are named under the
+// board kind (`pi__canvas__board`), the board tools kind's own listed there too. Each tool opens the board it acts on
+// for its call, as the agents, and checks its tick then. `view` and a mention
 // give the board as a picture (`raster.ts`, `png.ts`) with its items as JSON beside it; `draw` walks the agent's cursor
 // over what it adds (`agent-cursor.ts`). Nothing comes back to the agent on its own: a person mentions a board or sends
 // a selection (`sends.ts`), so the kind has no prompt section.
@@ -7,6 +9,7 @@
 // Showing a board to a person is the things tools' `open`; removing one, their `remove`.
 
 import {
+	agentKind,
 	agentTool,
 	arr,
 	type Ctx,
@@ -31,12 +34,23 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
-	thingTools,
+	switchedTools,
+	switchesTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { type Budget, thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { walkedAdd } from "./agent-cursor.ts";
-import { BoardId, BoardKind, ITEMS_PER_CALL, type Item, ItemChange, ItemId, Rect } from "./contract.ts";
+import {
+	BOARD_SWITCHES,
+	BoardId,
+	BoardKind,
+	BoardToolsKind,
+	ITEMS_PER_CALL,
+	type Item,
+	ItemChange,
+	ItemId,
+	Rect,
+} from "./contract.ts";
 import { DrawItem, newItemOf, ShownItem, shownOf } from "./drawn.ts";
 import { png } from "./png.ts";
 import { frameOf, regionOf, render } from "./raster.ts";
@@ -45,31 +59,29 @@ import { frameOf, regionOf, render } from "./raster.ts";
 const OPEN = agentTool(Workspace.name, "open");
 
 export default defineFacet((_host, self) => {
-	thingTools(self, BoardKind, {
-		description: "Boards: canvases people and you sketch on together live (pencil strokes, shapes, arrows, text).",
-		instructions: INSTRUCTIONS,
-		tools: ({ here }) => [make(here), view(), read(), draw(), change(), erase()],
+	switchedTools(self, BoardToolsKind, ({ here }) => [view(), read(), draw(), change(), erase(), make(here)], BOARDS);
+	switchesTools(self, BoardToolsKind, {
+		namespace: BOARDS,
+		makes: "a board",
+		names: BOARD_SWITCHES,
+		seed: "Board tools",
 	});
 	thingMention(self, BoardKind, { expand: boardMention });
 });
 
-/** How to use the tools, on demand (`api("pi__canvas__board")`). */
-const INSTRUCTIONS = [
-	"A board is a shared canvas: people and you draw on it at once and see each other's cursors. Coordinates are board " +
-		"units, x to the right and y down, with no edge; every item has a box (x, y, w, h) and a rotation in radians " +
-		"about the box's centre.",
-	"Look before you draw: view gives the board as a picture with a labelled coordinate grid, and its items as JSON " +
-		"(ids, boxes, texts); read gives the items alone. Both take a `region` to look closer.",
-	"draw adds items: rect, ellipse (a box), line (two points, arrowheads with `arrow`), pencil (a freehand stroke " +
-		"through points) and text (top left, `size` units high, wrapped at `width`). Colours by name: ink, gray, red, " +
-		"orange, yellow, green, blue, violet; stroke thin, medium or thick; fill none, tint or solid. People watch your " +
-		"cursor draw them. View again to check what you drew.",
-	"change moves, resizes, rotates, restyles or rewrites items by id; erase removes them (anyone's). Make small " +
-		"changes: people may be working on the board at the same time.",
-	"A person can send you, the main agent of the session the board lives in, what their view of it shows as their " +
-		"message (`<canvas-send>` with a `<region>` and an optional `<note>`): view that region before you answer. A " +
-		"mentioned board comes with its picture.",
-].join("\n");
+/**
+ * The tools' namespace: the board kind's agent form. Its instructions (`api()`'s) hold only what every tool of it
+ * needs, a tool's own rules being in its description, gone with it while its switch is off; under code mode's 400
+ * characters, past which `api()` drops them.
+ */
+const BOARDS = {
+	name: agentKind(BoardKind.name),
+	description: "Boards: canvases people and you sketch on together live (pencil strokes, shapes, arrows, text).",
+	instructions:
+		"Units: x right, y down, no edge; each item a box (x, y, w, h) with a rotation in radians about its center. People " +
+		"may be drawing too: look before you draw and after, and change little at a time. `<canvas-send>` is a person's " +
+		"message about the `<region>` of a board they had in view: look at that region before you answer.",
+};
 
 /** Where a board's id comes from, as the tools' descriptions say it. */
 const BOARD_FROM = `\`board\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -118,7 +130,7 @@ function madeBoard(_args: object, outcome: ToolOutcome | undefined): JsonObject 
 /** `make`: a board in the session or at `workspace`. */
 function make(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "make",
+		name: agentTool(BoardKind.name, "make"),
 		description:
 			`Makes an empty board in your session, or in a place (${WORKSPACE_FROM}). Answers \`{ board }\`; show it with ` +
 			`${OPEN}. ${MAKER_NOTE}`,
@@ -135,15 +147,13 @@ function make(here: SessionObjects["here"]) {
 /** `view`: a board as a picture, with its items as JSON. */
 function view() {
 	return defineTool({
-		name: "view",
+		name: agentTool(BoardKind.name, "view"),
 		subject: onBoard,
 		description:
-			`Shows a board (${BOARD_FROM}) as a picture with a coordinate grid labelled in board units, and the items in ` +
-			"it as JSON: `{ region, items, more, next? }`. `region` (`{ x, y, w, h }`) looks at part of the board, " +
-			"closer; left out, the part the items cover. Items come by stacking order, 50 KiB of them at most: `more` " +
-			"says how many are left, `next` goes into `after` for the next page (or narrow `region`; items reordered " +
-			"between pages may repeat or be skipped). A picture of a very busy board draws what its work budget allows: " +
-			"`left` counts the items not drawn.",
+			`Shows a board (${BOARD_FROM}) as a picture with a coordinate grid labelled in board units, and what is on it as ` +
+			"JSON, by stacking order. `region` looks closer at a part; left out, the part the items cover. At most 50 KiB of " +
+			"items: `more` are left, `next` goes into `after` for the next page (items reordered in between may repeat or be " +
+			"skipped). `left`: items of a very busy board the picture leaves out.",
 		parameters: obj({ board: BoardId, region: REGION, after: AFTER }),
 		structuredOutputSchema: obj({ image: Picture, region: Rect, left: int(), ...ItemsPage }),
 		replay: "safe",
@@ -166,12 +176,11 @@ function view() {
 /** `read`: a board's items as JSON. */
 function read() {
 	return defineTool({
-		name: "read",
+		name: agentTool(BoardKind.name, "read"),
 		subject: onBoard,
 		description:
-			`Reads the items of a board (${BOARD_FROM}) as JSON, by stacking order (the lowest first): ` +
-			"`{ items, more, next? }`, each item with its id, kind, box, rotation, look, who drew it, a text's words; 50 " +
-			"KiB of them at most, `next` going into `after` for the next page. `region` keeps only the items that touch it.",
+			`Reads the items of a board (${BOARD_FROM}), the lowest first, at most 50 KiB: \`more\` are left, \`next\` goes ` +
+			"into `after` for the next page. `region` keeps only the items that touch it.",
 		parameters: obj({ board: BoardId, region: REGION, after: AFTER }),
 		structuredOutputSchema: obj(ItemsPage),
 		replay: "safe",
@@ -189,12 +198,13 @@ function read() {
 /** `draw`: items added to a board, the agent's cursor walking over them first. */
 function draw() {
 	return defineTool({
-		name: "draw",
+		name: agentTool(BoardKind.name, "draw"),
 		subject: onBoard,
 		description:
 			`Draws items on a board you may draw on (${BOARD_FROM}), above everything there, in order: rect, ellipse, ` +
-			"line, pencil, text (see the namespace's instructions). People with the board open watch your cursor draw " +
-			"them. Answers `{ items }`: the new items' ids, in order.",
+			"line (between two points, arrowheads with `arrow`), pencil (a freehand stroke through points), text (its top " +
+			"left, `size` units high, wrapped at `width`). People with the board open watch your cursor draw them. Answers " +
+			"the new ids, in order.",
 		parameters: obj({ board: BoardId, items: arr(DrawItem, { min: 1, max: ITEMS_PER_CALL }) }),
 		structuredOutputSchema: obj({ items: arr(ItemId) }),
 		execute: async ({ board, items }, _api, context) => {
@@ -213,12 +223,11 @@ function draw() {
 /** `change`: items moved, resized, rotated, restyled or rewritten, by id. */
 function change() {
 	return defineTool({
-		name: "change",
+		name: agentTool(BoardKind.name, "change"),
 		subject: onBoard,
 		description:
-			`Changes items of a board you may draw on (${BOARD_FROM}) by id (from view or read): only the fields given ` +
-			"change (x, y, w, h, rotation; color, stroke, fill; a text's text), all at once: words for an item that is no " +
-			"text refuse the whole call. Answers `{ items }`: the ids changed (an item erased meanwhile is skipped).",
+			`Changes items of a board you may draw on (${BOARD_FROM}) by id: only the fields given, all at once; \`text\` for ` +
+			"an item that is no text refuses the whole call. Answers the ids changed (one erased meanwhile is skipped).",
 		parameters: obj({ board: BoardId, items: arr(ItemChange, { min: 1, max: ITEMS_PER_CALL }) }),
 		structuredOutputSchema: obj({ items: arr(ItemId) }),
 		execute: async ({ board, items }, _api, context) =>
@@ -234,11 +243,9 @@ function change() {
 /** `erase`: items removed from a board, by id. */
 function erase() {
 	return defineTool({
-		name: "erase",
+		name: agentTool(BoardKind.name, "erase"),
 		subject: onBoard,
-		description:
-			`Erases items of a board you may draw on (${BOARD_FROM}) by id (from view or read), anyone's. Answers ` +
-			"`{ items }`: the ids erased.",
+		description: `Erases items of a board you may draw on (${BOARD_FROM}) by id, anyone's. Answers the ids erased.`,
 		parameters: obj({ board: BoardId, items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }),
 		structuredOutputSchema: obj({ items: arr(ItemId) }),
 		execute: async ({ board, items }, _api, context) =>

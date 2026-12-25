@@ -80,5 +80,16 @@ export const catalog = {
 		noSession:
 			"보드에서 선택한 내용은 보드가 속한 세션의 에이전트에게 갑니다. 이 보드는 어떤 세션에도 속하지 않습니다.",
 		mayNotSend: "이 세션의 에이전트에게 메시지를 보낼 권한이 없습니다.",
+		toolsTitle: "보드 도구",
+		toolsNote: "에이전트가 공유 보드에서 함께 스케치합니다.",
+		toolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 보드 도구가 제공되지 않습니다.",
+		toolView: "보드 보기",
+		toolViewLine: "그림과 보드에 있는 요소 목록으로 봅니다.",
+		toolRead: "보드에 있는 요소 목록 보기",
+		toolDraw: "보드에 그리기",
+		toolChange: "그린 내용 변경",
+		toolErase: "보드에서 지우기",
+		toolEraseLine: "사람이 그린 것도 지울 수 있습니다.",
+		toolMake: "보드 만들기",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

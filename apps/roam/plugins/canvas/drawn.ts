@@ -35,8 +35,7 @@ const SHAPE_BOX = { x: Coordinate, y: Coordinate, w: Extent, h: Extent, rotation
  * - `text`: `text` with its top left at `x`, `y`, `size` units high (24 by default), wrapped at `width` when given.
  */
 export const DrawItem = union([
-	obj({ kind: lit("rect"), ...SHAPE_BOX }),
-	obj({ kind: lit("ellipse"), ...SHAPE_BOX }),
+	obj({ kind: oneOf("rect", "ellipse"), ...SHAPE_BOX }),
 	obj({
 		kind: lit("line"),
 		x1: Coordinate,
@@ -103,23 +102,31 @@ export function newItemOf(drawn: DrawItem): NewItem {
 }
 
 /** An item as the agent reads it: its box, look and author, a text's words, a line's arrowheads, a stroke's size. */
-export const ShownItem = obj({
-	id: ItemId,
-	kind: oneOf("pencil", "rect", "ellipse", "line", "text"),
-	x: num(),
-	y: num(),
-	w: num(),
-	h: num(),
-	rotation: num(),
-	color: Palette,
-	stroke: StrokeWidth,
-	fill: Fill,
-	by: Caller,
-	text: opt(str()),
-	size: opt(num()),
-	arrow: opt(Arrowheads),
-	points: opt(num()),
-});
+export const ShownItem = titled(
+	obj({
+		id: ItemId,
+		kind: oneOf("pencil", "rect", "ellipse", "line", "text"),
+		x: num(),
+		y: num(),
+		w: num(),
+		h: num(),
+		rotation: num(),
+		color: Palette,
+		stroke: StrokeWidth,
+		fill: Fill,
+		by: Caller,
+		text: opt(str()),
+		size: opt(num()),
+		arrow: opt(Arrowheads),
+		points: opt(num()),
+	}),
+	"BoardItem",
+);
+
+/** `schema` with a name for code mode's types: `api()` writes it once, not in every answer that lists items. */
+function titled<S extends object>(schema: S, title: string): S {
+	return { ...schema, title };
+}
 
 /** An item as the agent reads it (see `ShownItem`). */
 export type ShownItem = Static<typeof ShownItem>;

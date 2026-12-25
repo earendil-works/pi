@@ -16,6 +16,9 @@ widget can do, the agents' tools and who may do what.
 - **State** (`pi.state` in the widget's script): one JSON object per widget, at most 1 MiB, kept on the server across
   its versions, shared live between everyone who has it open and the agents; gone with the widget.
 - **Presence** (`pi.presence`): who has the widget open now, each with a live value their frame set; never saved.
+- **Widget tools** (kind `pi.html-widgets.tools`) in a place's Settings under Agent tools: one switch per tool the agents
+  get over widgets. Pi has one at Global with every tool on; a place overrides or disables it. With **Make widgets**
+  off, agents work on the widgets that are there and make none.
 - **Widget sends** (transcript entry `pi.html-widgets.send`): a value a widget's script sends (`pi.send`), placed in
   the session's transcript as the message of the person whose frame sent it.
 - **The widget view** (`pi.html-widgets.widget`): a version in its frame under a bar stepping through the versions,
@@ -23,8 +26,9 @@ widget can do, the agents' tools and who may do what.
 
 ## For agents
 
-`pi__html_widgets__widget` (behind code mode; read `api("pi__html_widgets__widget")` before making one: it teaches
-`pi.state`, `pi.presence` and `pi.send`). A `widget` comes from `pi__things__workspace__things` or a make's answer:
+`pi__html_widgets__widget` (behind code mode; read `describeNamespace("pi__html_widgets__widget")` before making one: its
+instructions teach `pi.state`, `pi.presence` and `pi.send`), each tool given while its switch is on in the widget tools in
+effect, the set's own `pi__html_widgets__tools__make`, `__config` and `__switch` beside them. A `widget` comes from `pi__things__workspace__things` or a make's answer:
 
 - `make({ workspace?, name, html })`: a widget in your session, or in a place (Editor there), its first version.
   Answers `{ widget, version }`.
