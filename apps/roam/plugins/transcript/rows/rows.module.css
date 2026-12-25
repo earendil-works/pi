@@ -477,6 +477,7 @@
 	align-items: flex-start;
 	grid-column: 1 / -1;
 	min-inline-size: 0;
+	overflow-wrap: anywhere;
 }
 
 [data-align="end"] > .messageFoot {

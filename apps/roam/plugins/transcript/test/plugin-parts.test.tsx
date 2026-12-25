@@ -107,10 +107,11 @@ describe("a plugin's parts of the transcript", () => {
 		await write.say({ from: reader, text: "look" }, context);
 		await write.chat({ from: reader, text: "at noon" }, context);
 		await write.drawn({ from: ci, note: "page", text: "build failed", queued: false }, context);
+		await write.foreign({ text: "x".repeat(300), queued: false }, context); // another plugin's, without a renderer
 		await write.busy({ on: true }, context);
 		await write.queue({ from: reader, text: "and then" }, context);
 		show();
-		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user]").length, 4));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-user]").length, 5));
 		await page.loaded();
 		/** Each message's foot: whether it is below the bubble, and which of the bubble's sides it ends at. */
 		const feet = () =>
@@ -126,10 +127,21 @@ describe("a plugin's parts of the transcript", () => {
 							: "off";
 				return `${foot.top >= bubble.bottom ? "below" : "beside"} ${side}`;
 			});
-		assert.deepEqual(feet(), ["below end", "below end", "below start", "none"], "on a desktop");
+		assert.deepEqual(feet(), ["below end", "below end", "below start", "below start", "none"], "on a desktop");
 		await page.setViewport(PHONE);
 		await waitFor(() => assert.ok(matchMedia("(width < 48rem)").matches));
-		assert.deepEqual(feet(), ["below end", "below end", "below start", "none"], "on a phone");
+		assert.deepEqual(feet(), ["below end", "below end", "below start", "below start", "none"], "on a phone");
+	});
+
+	it("MessageFoot: a long word under the reader's own message stays on a phone's screen", async () => {
+		const { write, reader, show, page } = await world([
+			componentOf(MessageFoot, () => <small data-test-foot="">{"x".repeat(300)}</small>),
+		]);
+		await write.say({ from: reader, text: "look" }, context);
+		show();
+		await page.setViewport(PHONE);
+		await waitFor(() => assert.ok(matchMedia("(width < 48rem)").matches));
+		assert.ok((await present("[data-test-foot]")).getBoundingClientRect().left >= 0);
 	});
 
 	it("RunLine: a plugin's in place of the built-in line, its run live, an answer of only thinking read by its root", async () => {
