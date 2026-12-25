@@ -3960,8 +3960,8 @@ takes `place` (`first`, `later`) where its language writes it differently there 
 
 - `call.status` is the call's state, live from its slot, then from its result. Going on: `pending` (not started, or
   still being written), `running`, `parked` (it sleeps or waits, for an approval say, and goes on after). Over: `done`
-  (without an error), `error` (it failed: its `output`, else its `diagnostics`, say why), `interrupted` (a restart cut it: count it as failed) and
-  `cancelled` (stopped, no failure). `call.session` is the session, for `useThing` in a card.
+  (without an error), `error` (it failed: its `output`, else its `diagnostics`, say why), `interrupted` (a restart cut
+  it: count it as failed) and `cancelled` (stopped, no failure). `call.session` is the session, for `useThing` in a card.
 - The first card in plugin order wins a tool name; a second is reported.
 - `hasResult` and `result` draw something made for the reader after the turn (a file, a forward with its link), never
   the tool's text answer, which the model reads. The transcript draws `result` and `detail` only when the call's
@@ -4261,9 +4261,10 @@ function wordsOf(
   line shows, and as it mounts working; never for a run that was over when it mounted, nor by making the steps a live
   region (every step would be read).
 - `steps` is empty before the first step ("Working…"): draw something for it, or `children`.
-- The reader's detail level (their settings) decides what is a run's: at "With thinking" thoughts are rows of their own, at
-  "Every step" calls are too, and `RunLine` draws only the line that waits for a run's first step. A call whose result shows
-  in the chat ends one line and the next call starts another.
+- The reader's detail level (their settings) decides what is a run's: at "With thinking" stored thoughts are rows of their
+  own, at "Every step" stored calls are too. One still being written is a step of the run at every level and leaves it as
+  it is stored, so `steps` can get shorter. A call whose result shows in the chat ends one line and the next call starts
+  another.
 
 Test: `docs/recipes/rc-turns/test/turns.test.tsx`; the run,
 `apps/roam/plugins/transcript/test/run-source.test.ts`. See: [ui-extension-points.md](ui-extension-points.md)

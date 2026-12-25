@@ -144,6 +144,28 @@ describe("a plugin's parts of the transcript", () => {
 		assert.ok((await present("[data-test-foot]")).getBoundingClientRect().left >= 0);
 	});
 
+	it("RunLine: an answer fades in over a plugin's waiting line, not over one that showed a thought", async () => {
+		const { write, reader, show } = await world([componentOf(RunLine, Steps, { replaces: true })]);
+		await write.say({ from: reader, text: "look" }, context);
+		await write.busy({ on: true }, context);
+		show();
+		const said = (words: string) =>
+			waitFor(() => assert.equal(document.querySelector("[data-test-run]")?.textContent, words));
+		await said("working");
+		await write.stream({ text: "Here.", deltas: 1, startedAt: ids.epochMs(777), commit: true }, context);
+		await present('[data-transcript-answer="final"][data-handover]');
+		await write.say({ from: reader, text: "again" }, context);
+		await write.busy({ on: true }, context);
+		await said("working");
+		await write.stream({ text: "", thinking: "Hm.", deltas: 1, startedAt: ids.epochMs(888), commit: false }, context);
+		await said("working | thought: Hm.");
+		// Another attempt's answer takes its place, with no thinking before its words.
+		await write.stream({ text: "There.", deltas: 1, startedAt: ids.epochMs(999), commit: false }, context);
+		const answer = await present('[data-transcript-answer="note"]');
+		assert.equal(answer.dataset.transcriptAlone, "", "where the line stood");
+		assert.equal(answer.dataset.handover, undefined);
+	});
+
 	it("RunLine: a plugin's in place of the built-in line, its run live, an answer of only thinking read by its root", async () => {
 		const { write, reader, show } = await world([componentOf(RunLine, Steps, { replaces: true })]);
 		await write.say({ from: reader, text: "look" }, context);

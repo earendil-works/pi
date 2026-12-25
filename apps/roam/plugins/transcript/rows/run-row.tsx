@@ -15,16 +15,23 @@ export function RunRow(props: ActivityRowProps) {
 		() => runSource(model.live, { session, steps, state, after }, kept),
 		[model.live, session, steps, state, after, kept],
 	);
-	const waits = state === "going" && steps.length === 0;
+	// The run while its line may wait for a first step: until then an answer may take the line's place.
+	const waits = state === "going" && steps.length === 0 ? run : undefined;
 	// What the built-in line does with its own element: an answer of only thinking counts as read once it was on screen,
-	// and an answer may take the place of a line that waits.
+	// and an answer may take the place of a line that waits; no more once it showed a step, also one still being written.
 	const root = useCallback(
 		(element: HTMLElement | null) => {
 			if (element === null) return undefined;
-			const stops = [
-				...(answeredAt === undefined ? [] : [shown.watch(element, answeredAt)]),
-				...(waits ? [waiting.show(line, element)] : []),
-			];
+			const stops = answeredAt === undefined ? [] : [shown.watch(element, answeredAt)];
+			if (waits !== undefined && waits.get().steps.length === 0) {
+				const hide = waiting.show(line, element);
+				stops.push(
+					hide,
+					waits.subscribe(() => {
+						if (waits.get().steps.length > 0) hide();
+					}),
+				);
+			}
 			return () => {
 				for (const stop of stops) stop();
 			};

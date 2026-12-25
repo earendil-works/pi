@@ -855,8 +855,8 @@ function inPlaceOf(previous: Row): string | undefined {
 
 /**
  * Whether the run goes on after committed row `last` with a line of its own: not after an activity (the run's line
- * already), a final answer (one of only thinking too) or a stop (the run is over: the busy slice lags them by a frame); after a failure only while
- * a fresh answer streams (a retry).
+ * already), a final answer (one of only thinking too) or a stop (the run is over: the busy slice lags them by a
+ * frame); after a failure only while a fresh answer streams (a retry).
  */
 function goesOn(last: Row, fresh: boolean): boolean {
 	switch (last.kind) {
