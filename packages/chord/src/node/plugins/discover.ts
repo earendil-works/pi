@@ -14,7 +14,7 @@
 
 import type { Dirent, Stats } from "node:fs";
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Context } from "../../context/index.ts";
 import { isPluginName } from "../../host/staging.ts";
 import { outOfDescriptors } from "../files/content-reads.ts";
@@ -651,7 +651,9 @@ function overlap(plugin: Plugin, owners: PathOwners): string | undefined {
 /**
  * The paths of the plugins kept or shadowed so far: a directory plugin's directory, a single-file plugin's files
  * (single-file plugins share their root, never a file: one file reached through two roots, a root and a link to it, has
- * one owner). A check walks the new plugin's paths' ancestors, never the plugins.
+ * one owner). A check walks the new plugin's paths' ancestors, never the plugins. A walk stops at a `node_modules`
+ * folder: nothing in one is part of the plugin around it (never a source, never watched), so a plugin installed in
+ * another's dependencies (an app's built-ins in a plugin author's `node_modules`) lies inside no plugin.
  */
 class PathOwners {
 	/** The kept directory plugins by directory. */
@@ -670,7 +672,7 @@ class PathOwners {
 			for (let at = path; ; at = dirname(at)) {
 				const owner = this.#directories.get(at);
 				if (owner !== undefined) return owner;
-				if (at === dirname(at)) break;
+				if (at === dirname(at) || basename(at) === "node_modules") break;
 			}
 		}
 		return undefined;
@@ -684,7 +686,7 @@ class PathOwners {
 			// An ancestor known already has its own ancestors known too.
 			for (let at = dirname(path); !this.#above.has(at); at = dirname(at)) {
 				this.#above.set(at, plugin);
-				if (at === dirname(at)) break;
+				if (at === dirname(at) || basename(at) === "node_modules") break;
 			}
 		}
 	}

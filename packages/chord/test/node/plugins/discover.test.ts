@@ -830,6 +830,21 @@ describe("discovery: overlapping roots (ERNDL-1292, D113)", () => {
 		await writePlugin(b, "three", { "server.ts": "" });
 		expect((await discoverPlugins([b], { kinds: KINDS }, context)).problems).toEqual([]);
 	});
+
+	it("keeps both when one lies in the other's node_modules: an app's built-ins installed in a plugin author's folder", async () => {
+		const authors = await realpath(await tempRoot());
+		const hello = await writePlugin(authors, "hello", { "server.ts": "" });
+		const builtIns = join(hello, "node_modules", "@acme", "app", "plugins");
+		await writePlugin(builtIns, "chrome", { "server.ts": "" });
+		for (const roots of [
+			[builtIns, authors],
+			[authors, builtIns],
+		]) {
+			const found = await discoverPlugins(roots, { kinds: KINDS }, context);
+			expect(found.problems).toEqual([]);
+			expect(found.plugins.map(({ name }) => name).sort()).toEqual(["chrome", "hello"]);
+		}
+	});
 });
 
 describe("discovery: repositories of several plugins (chord.plugins)", () => {

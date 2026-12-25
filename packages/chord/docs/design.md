@@ -4398,7 +4398,9 @@ app's API publishes are the API's, so a plugin copies the running app's, as it u
   (its plugin stays dirty, with a retry mark if it had none); builds are retired per facet, records with the facet. **A
   plugin whose build fails keeps its loaded facet and stays dirty until an apply ships a successful build**, its first
   build too and whether or not a host reported it. Plugins never overlap: a plugin inside or around another's directory
-  (a root inside another root's plugin) is a discovery problem, so every path has one owner. **No identity across
+  (a root inside another root's plugin) is a discovery problem, so every path has one owner. A plugin in another's
+  `node_modules` (an app's built-ins installed in a plugin author's folder) lies inside none: nothing there is part of
+  the plugin around it. **No identity across
   plugins:** each importer runs its own copy of a contract file it imports (copied by relative path, or bundled from a
   pinned dependency: one module instance per plugin script, a new one at every rebuild), so nothing compares the
   declarations in it (contracts, registries, column sets, an app's kinds) by object identity across plugins: Chord
