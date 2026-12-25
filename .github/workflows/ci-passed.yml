@@ -1,0 +1,67 @@
+# Passes once ci.yml, the whole test suite (Pi Roam's and its browser tests included), passed for a commit: what a
+# release's workflow puts before the jobs that publish (build-binaries.yml, nix.yml). ci.yml's run is the one the push of
+# the commit or its tag started: waited for, never run a second time here. The Mac and Windows apps' releases wait for
+# it too, in their own `plan` jobs, where a run that may not publish goes on as a check.
+
+name: CI passed
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: Full SHA of the commit to publish
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      actions: read # ci.yml's runs of the commit
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ inputs.sha }}
+    steps:
+      - name: Wait for CI to pass
+        run: |
+          set -euo pipefail
+
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=100"
+          # The tag's push starts ci.yml beside this run, so its run may not exist yet: none is waited for 3 minutes.
+          none_deadline=$((SECONDS + 3 * 60))
+          deadline=$((SECONDS + 45 * 60))
+          while true; do
+            # A request that fails is asked again at the next turn, until the deadline.
+            ci="$(gh api "$runs" --jq '.workflow_runs
+              | if any(.conclusion == "success") then "passed"
+                elif length == 0 then "none"
+                elif all(.status == "completed") then "failed \(.[0].html_url)"
+                else "running" end')" || ci=unknown
+            case "$ci" in
+              passed)
+                echo "CI passed for $SHA"
+                exit 0
+                ;;
+              none)
+                if [ "$SECONDS" -ge "$none_deadline" ]; then
+                  echo "::error::CI has no run for $SHA, so nothing is published. It runs on pushes to main (their" \
+                    "newest commit) and on tags v*.*.*: release a commit it ran on."
+                  exit 1
+                fi
+                ;;
+              failed\ *)
+                echo "::error::CI did not pass for $SHA, so nothing is published: ${ci#failed }. If the failure is" \
+                  "not the commit's, re-run CI's failed jobs, then this run's failed jobs."
+                exit 1
+                ;;
+            esac
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::CI has no result for $SHA after 45 minutes, so nothing is published. Once it passed," \
+                "re-run this run's failed jobs."
+              exit 1
+            fi
+            sleep 15
+          done

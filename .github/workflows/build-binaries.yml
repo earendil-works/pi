@@ -29,16 +29,16 @@ jobs:
   # a draft release first; cleanup removes the draft if later publishing fails.
   build:
     runs-on: ubuntu-latest
+    needs: release-commit
     permissions:
       contents: read
     env:
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      SOURCE_REF: ${{ github.event.inputs.source_ref || github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.SOURCE_REF }}
+          ref: ${{ needs.release-commit.outputs.sha }}
           persist-credentials: false
 
       - name: Setup Bun
@@ -133,7 +133,7 @@ jobs:
 
   smoke-test-binaries:
     runs-on: ${{ matrix.runner }}
-    needs: build
+    needs: [release-commit, build]
     strategy:
       fail-fast: false
       matrix:
@@ -145,12 +145,11 @@ jobs:
       actions: read
     env:
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      SOURCE_REF: ${{ github.event.inputs.source_ref || github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout smoke tests
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.SOURCE_REF }}
+          ref: ${{ needs.release-commit.outputs.sha }}
           persist-credentials: false
 
       - name: Download binary archives
@@ -210,59 +209,14 @@ jobs:
           "${{ steps.binary.outputs.binary }}" --version
           node scripts/smoke-test-codemode-binary.mjs "${{ steps.binary.outputs.binary }}"
 
-  # The whole test suite, Pi Roam's and its browser tests included, is ci.yml's run of the release's commit, which the
-  # tag's push starts beside this one: waited for, never run a second time here. The Mac and Windows apps' releases wait
-  # for it the same way.
+  # The whole test suite passed for the release's commit: ci.yml's run of it, which the tag's push starts beside this one.
   ci-passed:
-    runs-on: ubuntu-latest
     needs: release-commit
-    timeout-minutes: 50
+    uses: ./.github/workflows/ci-passed.yml # zizmor: ignore[self-repository]
     permissions:
-      actions: read # ci.yml's runs of the commit
-    env:
-      GH_TOKEN: ${{ github.token }}
-      SHA: ${{ needs.release-commit.outputs.sha }}
-    steps:
-      - name: Wait for CI to pass
-        run: |
-          set -euo pipefail
-
-          runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=100"
-          # The tag's push starts ci.yml beside this run, so its run may not exist yet: none is waited for 3 minutes.
-          none_deadline=$((SECONDS + 3 * 60))
-          deadline=$((SECONDS + 45 * 60))
-          while true; do
-            # A request that fails is asked again at the next turn, until the deadline.
-            ci="$(gh api "$runs" --jq '.workflow_runs
-              | if any(.conclusion == "success") then "passed"
-                elif length == 0 then "none"
-                elif all(.status == "completed") then "failed \(.[0].html_url)"
-                else "running" end')" || ci=unknown
-            case "$ci" in
-              passed)
-                echo "CI passed for $SHA"
-                exit 0
-                ;;
-              none)
-                if [ "$SECONDS" -ge "$none_deadline" ]; then
-                  echo "::error::CI has no run for $SHA, so nothing is published. It runs on pushes to main (their" \
-                    "newest commit) and on tags v*.*.*: release a commit it ran on."
-                  exit 1
-                fi
-                ;;
-              failed\ *)
-                echo "::error::CI did not pass for $SHA, so nothing is published: ${ci#failed }. If the failure is" \
-                  "not the commit's, re-run CI's failed jobs, then this run's failed jobs."
-                exit 1
-                ;;
-            esac
-            if [ "$SECONDS" -ge "$deadline" ]; then
-              echo "::error::CI has no result for $SHA after 45 minutes, so nothing is published. Once it passed," \
-                "re-run this run's failed jobs."
-              exit 1
-            fi
-            sleep 15
-          done
+      actions: read
+    with:
+      sha: ${{ needs.release-commit.outputs.sha }}
 
   stage-github-release:
     runs-on: ubuntu-latest
@@ -372,19 +326,18 @@ jobs:
 
   publish-npm:
     runs-on: ubuntu-latest
-    needs: [stage-github-release, env-daemons]
+    needs: [release-commit, stage-github-release, env-daemons]
     environment: npm-publish
     permissions:
       contents: read
       id-token: write
     env:
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      SOURCE_REF: ${{ github.event.inputs.source_ref || github.event.inputs.tag || github.ref_name }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.SOURCE_REF }}
+          ref: ${{ needs.release-commit.outputs.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
@@ -435,10 +388,8 @@ jobs:
       - name: Publish npm packages
         run: node scripts/publish.mjs
 
-  # The release's commit, once: the pi-env daemons and Pi Roam's package build from it. Pi Roam (apps/roam) goes to npm
-  # with each release, at the packages' version (scripts/sync-versions.js), once they are published: its dependencies
-  # are theirs. The tarball published is the one pi-roam-release.yml packed, installed and tested on the release's
-  # commit, checked by its sha256; npm never packs it again here.
+  # The release's commit, resolved once: every job that builds, tests or publishes takes this SHA, never the tag or
+  # `source_ref` again, which could name another commit by then. What is published is what `ci-passed` checked.
   release-commit:
     runs-on: ubuntu-latest
     permissions:
@@ -454,11 +405,13 @@ jobs:
           ref: ${{ env.SOURCE_REF }}
           persist-credentials: false
 
-      # The release test takes a commit, never a ref that could move before its jobs start.
       - name: The release's commit
         id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+  # Pi Roam (apps/roam) goes to npm with each release, at the packages' version (scripts/sync-versions.js), once they are
+  # published: its dependencies are theirs. The tarball published is the one pi-roam-release.yml packed, installed and
+  # tested on the release's commit, checked by its sha256; npm never packs it again here.
   pi-roam-release:
     needs: [release-commit, env-daemons]
     uses: ./.github/workflows/pi-roam-release.yml # zizmor: ignore[self-repository]
@@ -506,7 +459,7 @@ jobs:
 
   announce-pi-dev-release:
     runs-on: ubuntu-latest
-    needs: publish-npm
+    needs: [release-commit, publish-npm]
     environment: pi-model-upload
     concurrency:
       group: announce-pi-dev-release
@@ -515,7 +468,6 @@ jobs:
       contents: read
     env:
       RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-      SOURCE_REF: ${{ github.event.inputs.source_ref || github.event.inputs.tag || github.ref_name }}
       AWS_ACCESS_KEY_ID: ${{ secrets.PI_ARTIFACTS_R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.PI_ARTIFACTS_R2_SECRET_ACCESS_KEY }}
       AWS_DEFAULT_REGION: auto
@@ -525,7 +477,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.SOURCE_REF }}
+          ref: ${{ needs.release-commit.outputs.sha }}
           persist-credentials: false
 
       - name: Setup Node.js
