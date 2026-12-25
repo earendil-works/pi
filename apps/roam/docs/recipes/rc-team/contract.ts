@@ -2,8 +2,10 @@
 // may make one anywhere but in a leaf; a new team gives everyone present Make for documents, Link, Hide and Rename, and
 // its agents Make for documents; a quiet team starts without the things from above), and the plugin's one message of
 // the day in Pi (`acme.team.motd`: everyone reads it, people with Edit change it), the hub
-// `acme.team.hub` (it opens with the hub app), and the Selection of a workspace's sessions.
+// `acme.team.hub` (it opens with the hub app), and the Selections of a workspace's sessions and of every document below
+// one.
 import { bool, editor, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { teamPlugin } from "./plugin.ts";
@@ -22,6 +24,9 @@ export const OverviewView = teamPlugin.view("overview");
 
 /** The sessions view (`acme.team.sessions`), on Pi, the root (another plugin's workspace kind). */
 export const SessionsView = teamPlugin.view("sessions");
+
+/** Every document of a team (`acme.team.documents`), a view of teams. */
+export const DocumentsView = teamPlugin.view("documents");
 
 /** The teams' home (`acme.team.home`), a global app. */
 export const TeamsHomeApp = teamPlugin.app("home");
@@ -62,4 +67,11 @@ export const TeamSessions = teamPlugin.selection("sessions", {
 	kinds: [SessionWorkspace],
 	depth: "here",
 	sort: [{ by: "touchedAt", dir: "desc" }],
+});
+
+/** Every document of a workspace and of everything below it, sessions too, the newest first. */
+export const TeamDocuments = teamPlugin.selection("documents", {
+	kinds: [DocumentKind],
+	depth: "everything",
+	sort: [{ by: "madeAt", dir: "desc" }],
 });

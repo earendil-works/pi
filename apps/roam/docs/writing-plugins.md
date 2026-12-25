@@ -85,6 +85,8 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 - A setting on a thing: recipe "I want a setting on a thing"; on a place's Settings face: "I want my plugin's settings on
   a place's Settings face".
 - A workspace kind: recipe "I want a workspace kind".
+- A list of things: of one workspace, recipe "I want a list of things in a view"; of a project with everything below it,
+  "I want every document in a project, with those of its sessions and the projects below it".
 - One thing of your kind in the Pi: recipe "I want one thing of my kind in Pi".
 
 ## 5. Configuration and policy in your plugin

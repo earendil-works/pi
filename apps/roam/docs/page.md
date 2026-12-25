@@ -556,6 +556,8 @@ The rules (whole or paged, no caps, `more`): [plugins.md](plugins.md) §7. On th
 
 - Whole lists (`useThings`, `usePeople`, `useManagedThings`; the kit's `usePicker`) are sorted and filtered
   on the page (`compareNames`, `matchesWords`).
+- A list across everything below a workspace (every document in a project) is a Selection, `useSelection`: recipe "I want
+  every document in a project, with those of its sessions and the projects below it". `useThings` lists one workspace.
 - Paged lists (`useArchived`, `useSelection`, a kind's `listOf`) answer `{ rows, moreAfter }`; More calls `more`.
 - A list hook answers in a hold's words (`WholeHold`, `PagedHold`): `loading`, `unavailable` (`why`, a refusal's words
   where the host gave some), `failed` (`error`, its words in the reader's language) or `ready` with its `rows`;

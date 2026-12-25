@@ -1,15 +1,15 @@
 // The team plugin on the server: its store, the team workspace kind's hook, the hub (opening with the hub app), the
-// sessions Selection, the message of the day, the owners' settings.
+// Selections of sessions and documents, the message of the day, the owners' settings.
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveSelections, thingServer, workspaceServer } from "@earendil-works/pi-roam/v1/server";
-import { Hub, HubApp, MotdKind, Team, TeamSessions } from "./contract.ts";
+import { Hub, HubApp, MotdKind, Team, TeamDocuments, TeamSessions } from "./contract.ts";
 import { serveStore, TeamStore } from "./store.ts";
 import { serveTeamSettings } from "./team-settings.ts";
 
 export default defineFacet((host) => {
 	serveStore(host);
 	serveTeamSettings(host);
-	serveSelections(host, [TeamSessions]);
+	serveSelections(host, [TeamSessions, TeamDocuments]);
 	workspaceServer(host, Team, {
 		/**
 		 * Before the team's commit: a quiet team starts with things from above hidden (written in the same commit); asked

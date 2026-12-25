@@ -5500,7 +5500,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
 | one thing's reference | `self.get(Kind.contract, { workspace, thing })` (a workspace: `self.get(Workspace, { workspace })`) | `useThing(Kind, workspace, thing, read)` (a `Hold`, section 5), `useWorkspace(workspace, read)` (the same) | `HeldThing.ref`; a tool: `getThing(Kind, thing, ctx)`, with a tick `getThingWith(Kind, thing, tick, ctx)` (section 6) |
 | what a workspace offers to make | `Workspace.makes` | `useWorkspace(workspace, ["makes"])`'s `held.data.makes` | `here.makes` (the session's), a make tool through `makeAsAgents` (section 6) |
-| rows across a subtree as a registered Selection (a sidebar's sessions, its pins, every session for a backup) | `SelectionList { screen, selection, workspace }` held as the server (every row, no marks) | `useSelection(Selection, { workspace, screen? })` (sessions: section 20) | |
+| rows across a subtree as a registered Selection (every document in a project, a sidebar's sessions, its pins, every session for a backup) | `SelectionList { screen, selection, workspace }` held as the server (every row, no marks) | `useSelection(Selection, { workspace, screen? })` (sessions: section 20) | |
 
 The pickers' and the owners' list hooks (`usePicker`, `useAgentsPicker`, `useAllPeople`, `useAllGroups`,
 `useAllInviteLinks`, `useInviteLinks`, `useInviteLink`, `usePersonRoles`, `usePrivatePreview`) are `/v1/web/kit`'s: Share and This Pi, the things plugin's, draw them. The
@@ -5846,7 +5846,8 @@ const marks = useHeld(MyMarks, {}, []); // ready: marks.held.plain.set({ workspa
 ```
 
 - **`touchedAt` and `attention` are generic:** every thing and workspace row has them. `touchedAt` is when it was last
-  active (milliseconds; a session's last turn), `attention` what it asks of its viewers: `"none"`, `"working"`,
+  active, as its kind's plugin says (milliseconds; a session's last turn), and its making until it says so: of the
+  built-in kinds only sessions do, so an edit moves no document up a list by `touchedAt`; `attention` what it asks of its viewers: `"none"`, `"working"`,
   `"needs-you"` or `"failed"`. Anyone who sees the row sees them. A workspace's own facts, with its summary, are also
   its `Workspace.activity` for a present holder (section 8), apart from its `info`.
 - **A summary is the kind's own:** a small typed value per row (a session's last answer, its title), declared with the
@@ -7834,8 +7835,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Archive is last, next to Delete…, as in every other
   harness's menu (Pine, bb, DeepSeek, T3 Code): it takes the row out of the list at once with no undo (it comes back
   only by Restore in the root's Archive), so it never sits where a slip on an everyday item lands. Each by the roles rules (the row's own Rename and Share, the
-  parent's Move, the level's Hide), read when the menu opens; the root offers only New and Settings; an inert
-  row nothing.
+  parent's Move, the level's Hide), read when the menu opens; of the base items the root offers only New and Settings; an
+  inert row has no menu item, a plugin's neither.
 
   When the main area shows a session or a thing in it, Archive or Delete… on that session first opens its parent
   place, which shows the start composer there (Mario, 2026-12-18: opening the next session loaded a session nobody

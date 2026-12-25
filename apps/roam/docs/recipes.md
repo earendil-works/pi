@@ -2232,7 +2232,9 @@ See: target [§8 "Archived workspaces"](target-api.md#archived-workspaces).
 
 `useThings(workspace, { kind?, from? })` lists the things living in a workspace or coming down to it that the reader is
 let in on, whole and live, nearest last; the page sorts them by name to show them (`compareNames`). Every screen
-asking the same list shares one.
+asking the same list shares one. It lists that one workspace: for what is in the
+sessions and projects below it too, see "I want every document in a project, with those of its sessions and the
+projects below it".
 
 ```tsx
 // rc-team/team-board.tsx
@@ -2323,6 +2325,178 @@ const DocumentLink = memo(function DocumentLink({ row, href }: { readonly row: T
   the view outright and leave the app. The gear is a move (`useLinks().open(target, { kind: "settings" })`).
 
 See: target [§14](target-api.md#14-lists-finding-things).
+
+### I want every document in a project, with those of its sessions and the projects below it
+
+`useThings` lists one workspace. A Selection lists rows across everything below one, live and a page at a time: a
+plugin says in its contract which kinds, how deep, which of them and in what order, registers it on the server
+(`serveSelections`) and shows it with `useSelection`. The server gives each reader the rows they may open and no other,
+and keeps them so: a role given or taken, a move, an archive changes the list by itself. Here it is a view of teams; for
+coding projects (a project may hold projects, there is no folder kind), name `Project` (`/v1/coding`) in the view's
+`kinds`, or leave `kinds` out for every workspace.
+
+```ts
+// rc-team/contract.ts
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { teamPlugin } from "./plugin.ts";
+
+/** Every document of a team (`acme.team.documents`), a view of teams. */
+export const DocumentsView = teamPlugin.view("documents");
+
+/** Every document of a workspace and of everything below it, sessions too, the newest first. */
+export const TeamDocuments = teamPlugin.selection("documents", {
+  kinds: [DocumentKind],
+  depth: "everything",
+  sort: [{ by: "madeAt", dir: "desc" }],
+});
+```
+```ts
+// rc-team/server.ts (shortened)
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { serveSelections } from "@earendil-works/pi-roam/v1/server";
+import { TeamDocuments, TeamSessions } from "./contract.ts";
+
+export default defineFacet((host) => {
+  serveSelections(host, [TeamSessions, TeamDocuments]);
+});
+```
+```tsx
+// rc-team/documents.tsx
+import { Button, ButtonLink, Stack, Text } from "@earendil-works/elanor-react";
+import type { SelectionRow, ThingId } from "@earendil-works/pi-roam/v1";
+import {
+  ErrorLine,
+  useAction,
+  useLinks,
+  useMessages,
+  useSelection,
+  useTargetNames,
+  type WorkspaceViewProps,
+} from "@earendil-works/pi-roam/v1/web";
+import { memo } from "react";
+import { TeamDocuments } from "./contract.ts";
+import { messages } from "./messages.ts";
+import { Unavailable } from "./unavailable.tsx";
+
+/** Every document in `workspace` and below it. */
+export function Documents({ workspace }: WorkspaceViewProps) {
+  const documents = useSelection(TeamDocuments, { workspace });
+  // The places' names, asked once for all the rows shown.
+  const names = useTargetNames({
+    workspaces: documents.kind === "ready" ? documents.rows.map(({ parent }) => parent) : [],
+  });
+  const links = useLinks();
+  const action = useAction();
+  const { t } = useMessages(messages);
+  if (documents.kind === "loading") return <Text>{t("loading")}</Text>;
+  if (documents.kind === "unavailable") return <Unavailable why={documents.why} />;
+  if (documents.kind === "failed") return <ErrorLine text={documents.error} />;
+  return (
+    <Stack gap="xSmall" data-team-documents="">
+      {documents.rows.length === 0 && <Text>{t("noDocuments")}</Text>}
+      {documents.rows.map((row) => (
+        <DocumentRow
+          key={row.row}
+          row={row}
+          place={names.workspaces.get(row.parent)?.name}
+          href={links.href({ kind: "thing", workspace: row.parent, thing: row.row })}
+        />
+      ))}
+      {documents.moreAfter && (
+        <Button
+          hierarchy="tertiary"
+          pending={action.pending}
+          onClick={() => action.run((ctx) => documents.more(ctx))}
+        >
+          {t("more")}
+        </Button>
+      )}
+      <ErrorLine text={action.error} />
+    </Stack>
+  );
+}
+
+/** One document: a link to it, its place's name beside it once known. */
+const DocumentRow = memo(function DocumentRow(props: {
+  readonly row: SelectionRow<ThingId>;
+  readonly place: string | undefined;
+  readonly href: string;
+}) {
+  return (
+    <Stack direction="row" gap="small">
+      <ButtonLink hierarchy="tertiary" data-team-document={props.row.row} href={props.href}>
+        {props.row.name}
+      </ButtonLink>
+      {props.place !== undefined && <Text>{props.place}</Text>}
+    </Stack>
+  );
+});
+```
+```tsx
+// rc-team/web.tsx (shortened)
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { workspaceView } from "@earendil-works/pi-roam/v1/web";
+import { DocumentsView, Team } from "./contract.ts";
+import { Documents } from "./documents.tsx";
+import { messages } from "./messages.ts";
+
+export default defineFacet((_host, self) => {
+  workspaceView(self, {
+    id: DocumentsView,
+    title: messages.message("documents"),
+    component: Documents,
+    kinds: [Team],
+  });
+});
+```
+
+- **`kinds`** takes kinds' tokens, of things and of workspaces (`SessionWorkspace`), `{ implementing: Interface }`, or
+  `"all"`. **`depth`:** `"here"` is right in the workspace, `"below"` also in the workspaces below it but not inside
+  sessions, `"everything"` inside sessions too.
+- **`sort`** takes `madeAt`, `touchedAt`, a mark or a summary's field, then at most one of `name`, `kind` and `where` (by
+  place). **`touchedAt` is not "last changed":** it is when the kind's own plugin last said a row was active
+  (`setRowFacts`), and its making until then. Sessions say so; documents don't, so nothing sorts them by their last edit. A
+  kind of your own does with one `setRowFacts(things, Kind, { row, touchedAt }, ctx)` after each change.
+- **`where`** narrows it (`touchedWithin(ms)`, `marked(Mark, value)`, `unread(Mark, field)`, `attention(...)`, `anyOf`,
+  `allOf`, from `/v1`). All of it is fixed in the contract: a page names a Selection and never sends one, so another
+  filter is another Selection.
+- **Who sees what is not yours to check.** Whoever is present in the workspace holds the list. It has the things their
+  role gives them at least one tick of (`atLeast` in the kind's contract): a kind only Editors read is in no Viewer's list.
+  A thing shared with them alone is in it, also from a place they aren't present in.
+- **A row** has `row` (the thing's id), `name`, `kind`, `parent` (the workspace it is in), `touchedAt` (when a document
+  was made, as above; there is no `madeAt` on it), `summary` and `marks`; it holds nothing of the thing's own data. Link
+  it by its ids; never hold a thing per row.
+- **Where each one is:** `useTargetNames`, asked once for all the rows, names the workspace a row is in and no path to it (a
+  document's page has the path in its crumbs). It has a name for every row, also for a place the reader can't open:
+  what they may open leads there. One is missing only while it loads.
+- **How people get to it.** Registering a view offers it on the workspace; it opens where nothing else is asked for
+  only if it comes first ("I want a view for a workspace"). Link it (`useLinks().href({ kind: "workspace", workspace },
+  { kind: "view", view: DocumentsView })`); in the coding app, which draws a project itself, add a menu item to its rail:
+  "I want a menu item on the coding rail's rows". A view asked for by its address has no app around it.
+- The page asks for more with `documents.more(ctx)` while `documents.moreAfter`; there is no count of all of them.
+- A session's agents hold no Selection. Server code does, and sees every row: `ctx.get(SelectionList, { screen,
+  selection: TeamDocuments.name, workspace })`.
+
+Tested as a reader holds it, on a real server and with `/v1/testing` alone, so in a plugin of any repository
+(`rc-team/test/documents.test.ts`):
+
+```ts
+// rc-team/test/documents.test.ts (shortened)
+const ann = await person(t, { name: "Ann", in: [acme], role: "viewer" }, context);
+await t.host.root(
+  async (ctx) => {
+    const params = { screen: "test", selection: TeamDocuments.name, workspace: acme };
+    const { list } = await ctx.get(SelectionList, params);
+    (await list.watch(ctx)).start(async () => {});
+    await until(list, ({ rows }) => rows.length === 2, within("the two she may open", ctx));
+  },
+  context,
+  { principal: ann },
+);
+```
+
+See: target [§14](target-api.md#14-lists-finding-things) ("Selections"); a list of sessions with their unread marks: "I want a
+list that shows a mark it doesn't filter by".
 
 ### I want the workspaces below, or the reader's topmost ones
 
@@ -3406,6 +3580,9 @@ import { Sessions } from "./sessions.tsx";
 
 - Which view opens when no app draws: the address's `?view=`, Opens with, the workspace kind's own views, the views
   offered on its kind (`kinds`), those on every kind, Settings.
+- So a view beside a kind's own is one people get to by a link (`useLinks().href({ kind: "workspace", workspace }, { kind:
+  "view", view })`), as the workspace's Opens with (its Settings), or, where the coding app draws the workspace, by a menu
+  item ("I want a menu item on the coding rail's rows").
 - `nests: false` keeps a view out of hosts; `area: "page"` takes the whole page.
 - View ids: `<plugin>Plugin.view(name)` made once in `contract.ts`, `<plugin>.<name>` (`VIEW_ID_PATTERN`: a plugin
   name's characters).
