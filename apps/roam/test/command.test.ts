@@ -1509,6 +1509,31 @@ export default defineFacet((host) => {
 		assert.match((await roam("status")).out, /^not running$/m, "a stop stays a stop");
 	});
 
+	// Astra, code review: a helper replaced the server started after the one --replacing named, and took a server that had
+	// not answered for a new one.
+	it("hands its helper what it may replace: all that runs the Pi, a server only its supervisor names too, or --replacing alone", async (t) => {
+		const { roam, dataDir } = await homeOf(t, "release");
+		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+		const targets: unknown[] = [];
+		// Its pids are no live process's: nothing here signals them.
+		const supervisor = await takeSocket(supervisorSocket(dataDir), context, async (request) => {
+			const asked = request as { kind: string; helper?: { env: { PI_ROAM_HAND_OVER: string } } };
+			if (asked.kind === "status")
+				return { kind: "supervising", pid: 999_998, server: 999_999, command: ["server"] };
+			targets.push(JSON.parse(asked.helper!.env.PI_ROAM_HAND_OVER).target);
+			return { kind: "handed-over", pid: 999_997 };
+		});
+		assert.ok(supervisor.kind === "taken");
+		try {
+			await roam("restart");
+			await roam("restart", "--replacing", "999999");
+		} finally {
+			// Before the case's teardown, whose stop would ask it.
+			await supervisor.socket.release();
+		}
+		assert.deepEqual(targets, [[999_998, 999_999], [999_999]]);
+	});
+
 	// Astra, code review: such a restart went on and replaced whoever answered later, or started a stopped Pi.
 	it("refuses a restart while what runs the Pi does not say who it is (slow)", async (t) => {
 		const { roam, dataDir, log } = await homeOf(t, "release");

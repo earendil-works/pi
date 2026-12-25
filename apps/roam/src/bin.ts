@@ -783,15 +783,16 @@ async function restart(
 ): Promise<void> {
 	await startable(resolved);
 	const dataDir = await existingDataDir(resolved.data);
-	const target = dataDir === undefined ? [] : await holdersOf(dataDir);
-	if (target === null) throw new Error(`pi-roam: not restarted: what runs the Pi on ${dataDir} does not answer`);
-	if (replacing !== undefined && !target.includes(replacing))
+	const holders = dataDir === undefined ? [] : await holdersOf(dataDir);
+	if (holders === null) throw new Error(`pi-roam: not restarted: what runs the Pi on ${dataDir} does not answer`);
+	if (replacing !== undefined && !holders.includes(replacing))
 		throw new Error(`pi-roam: not restarted: process ${replacing} does not run the Pi any more`);
-	if (dataDir === undefined || target.length === 0) {
+	if (dataDir === undefined || holders.length === 0) {
 		console.log("not running");
 		return start(resolved, listen, flags);
 	}
 	const asked = Object.keys(listen).length > 0 ? listen : listenBefore(await supervisorOn(dataDir));
+	const target = replacing === undefined ? holders : [replacing];
 	const helper = await handOver(dataDir, { dirs: resolved, listen: asked, waitMs, target });
 	// The helper's stop, the wait for its kill, and the time its own process takes to start.
 	const deadline = Date.now() + waitMs + STOP_MS + START_MS;
@@ -814,14 +815,15 @@ async function restart(
 }
 
 /**
- * The processes that run the Pi on `dataDir`: its supervisor and its server, either alone when the other is gone or
- * hung; none, or `null` when what holds its sockets does not say who it is.
+ * The processes that run the Pi on `dataDir`: its supervisor and its server (a hung one as its supervisor names it),
+ * either alone when the other is gone; none, or `null` when what holds its sockets does not say who it is.
  */
 async function holdersOf(dataDir: string): Promise<readonly number[] | null> {
 	const supervisor = await supervisorOn(dataDir);
 	const server = await serverOn(dataDir);
 	const pids = [
 		...(supervisor.kind === "supervising" ? [supervisor.pid] : []),
+		...(supervisor.kind === "supervising" && supervisor.server !== null ? [supervisor.server] : []),
 		...(server.kind === "running" || server.kind === "starting" ? [server.pid] : []),
 	];
 	return pids.length === 0 && (supervisor.kind !== "none" || server.kind !== "none") ? null : pids;
