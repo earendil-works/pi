@@ -111,6 +111,11 @@ export const SignIns = signInPlugin.local("sign-ins", {
 		 */
 		revokeOf: method(obj({ persons: arr(SignedInPerson) })),
 		/**
+		 * The names of the persons `persons` now: each of their sign-ins authenticates under it from then on, and their
+		 * open links go on under it (none closes).
+		 */
+		named: method(obj({ persons: arr(obj({ person: SignedInPerson, name: str() })) })),
+		/**
 		 * A URL for `path` that authenticates as sign-in `signIn` (the person calling, passed by the object that asks),
 		 * lasting as `lasts` says (`once` when left out); it ends with its sign-in.
 		 */

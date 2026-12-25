@@ -8,6 +8,10 @@
 // exists; a revoke deletes the row, then closes the sign-in's links. Tokens are random, kept only as SHA-256 hashes,
 // compared in constant time.
 //
+// A sign-in's principal has its person's name: a rename (`names.ts`) writes it to each of theirs, so the next request
+// has it, then has the base give it to their open links. A link that opened with the old name meanwhile gets it from its
+// sign-in's row at its open.
+//
 // The owner's sign-ins are carried over a restore to its owner (`RestoreCarryOvers`); `carried-wait.ts` waits for them.
 //
 // On a request a relay with identities verified (`RelayedIdentities`, Rule 2), a token is honoured only when its
@@ -57,6 +61,7 @@ import { carryOverPending, RestoreCarryOvers, restoreCarryOver } from "@earendil
 import { carriedWait } from "./carried-wait.ts";
 import { RelayedIdentities, SignIns, type UrlTokenLasts } from "./contract.server.ts";
 import { signInOf } from "./contract.ts";
+import { nameIssued } from "./names.ts";
 import { OWNER } from "./owner.ts";
 import { peopleRows } from "./people-rows.ts";
 import { signInPlugin } from "./plugin.ts";
@@ -132,6 +137,15 @@ function ofPerson(person: PersonId) {
 		.orderBy((r) => r.signIn, "desc");
 }
 
+/** The sign-ins of the persons `persons` (index `by_person_last_used`, walked backwards). */
+function ofPersons(persons: readonly PersonId[]) {
+	return query(SignInsTable)
+		.where((r) => inArray(r.person, persons))
+		.orderBy((r) => r.person, "desc")
+		.orderBy((r) => r.lastUsedAt, "desc")
+		.orderBy((r) => r.signIn, "desc");
+}
+
 /** One carried sign-in: its row less the person it signs in and its principal, which the restored Pi's owner makes. */
 const CarriedSignIn = obj({
 	signIn: SignInId,
@@ -177,10 +191,11 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 		const table = self.table(SignInsTable);
 		const imports = self.table(CarriedImportsTable);
 		const runtime = self.registry(ServerRuntime);
-		// Every sign-in's person and last use in memory (a Pi's sign-ins are its people's devices: tens to hundreds), so
-		// the count by person recounts only the persons a commit touched (index `by_person_last_used` mirrors `of`).
+		// Every sign-in's person, last use and principal in memory (a Pi's sign-ins are its people's devices: tens to
+		// hundreds), so the count by person recounts only the persons a commit touched (index `by_person_last_used` mirrors
+		// `of`), and an opened link reads its sign-in's name in the turn it opened.
 		const counted = self.cache(table, {
-			columns: ["signIn", "person", "lastUsedAt"],
+			columns: ["signIn", "person", "lastUsedAt", "principal"],
 			indexes: { of: byEq("person") },
 		});
 		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the
@@ -270,16 +285,30 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 		const revokeOf = async (persons: readonly PersonId[], ctx: Context): Promise<null> => {
 			const signIns = await self.tx(async (tx) => {
 				const gone: SignInId[] = [];
-				const theirs = query(SignInsTable)
-					.where((r) => inArray(r.person, persons))
-					.orderBy((r) => r.person, "desc")
-					.orderBy((r) => r.lastUsedAt, "desc")
-					.orderBy((r) => r.signIn, "desc");
-				for await (const { signIn } of tx.rows(table, theirs)) gone.push(signIn);
+				for await (const { signIn } of tx.rows(table, ofPersons(persons))) gone.push(signIn);
 				tx.deleteWhere(table, (r) => inArray(r.person, persons));
 				return gone;
 			}, ctx);
 			return closeLinks(signIns);
+		};
+		/** `SignIns.named`. */
+		const named = async (
+			{ persons }: { readonly persons: readonly { readonly person: PersonId; readonly name: string }[] },
+			ctx: Context,
+		): Promise<null> => {
+			const names = new Map(persons.map(({ person, name }) => [person, name]));
+			await self.tx(async (tx) => {
+				for await (const { signIn, person, principal } of tx.rows(table, ofPersons([...names.keys()]))) {
+					const name = names.get(person)!;
+					if (principal.kind !== "person" || principal.name === name) continue;
+					// The name alone: who the sign-in is stays the row's.
+					tx.update(table, { signIn }, { principal: { ...principal, name } });
+				}
+				return null;
+			}, ctx);
+			// Also where every row had it: a reload may have cut an earlier call off between its commit and this.
+			runtime.value.nameLinks(names);
+			return null;
 		};
 		// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
 		// request): a single-use URL token is used up at its authentication, so the link check can't read its sign-in off
@@ -311,6 +340,10 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				if (request.query.has(URL_TOKEN_PARAM)) close();
 				return undefined;
 			}
+			// Authenticated under the name its row had then: a rename since may have named the open links before this one was
+			// one. Read and given in one turn, so never older than what a later rename gives.
+			const principal = counted.get({ signIn })?.principal;
+			if (principal?.kind === "person") runtime.value.nameLinks(new Map([[principal.person, principal.name]]));
 			void rowOf(signIn, live!).then(
 				(row) => {
 					if (row === undefined) close();
@@ -336,7 +369,8 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 					return rows.length === 0 ? null : { id: uuidv7(), signIns: rows };
 				},
 				apply: async (record, ctx) => {
-					const owner = await (await ctx.get(People, {})).owner({}, ctx);
+					const people = await ctx.get(People, {});
+					const owner = await people.owner({}, ctx);
 					// This import's mark: the record's id. Written with its rows, in their transaction: a pass run again
 					// (the file's checkpoint failed after the commit) finds it and writes nothing, so a carried sign-in
 					// revoked on the restored Pi in between stays revoked.
@@ -350,6 +384,9 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 							if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
 						}
 					}, ctx);
+					// The owner may have been renamed since that read, told before these sign-ins existed; a pass run again
+					// doesn't know the name an earlier one wrote.
+					await nameIssued(undefined, () => people.owner({}, ctx), { named }, ctx);
 					carried.done();
 				},
 			}),
@@ -416,6 +453,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				return ended;
 			},
 			revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
+			named,
 			urlToken: async ({ signIn, path, lasts = "once" }) => {
 				const now = epochNow();
 				const tokens = urlTokens[lasts];

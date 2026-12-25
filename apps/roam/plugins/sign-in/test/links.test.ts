@@ -1,9 +1,9 @@
 // A sign-in's links on Pi Roam's real server: a page links with its token as the second subprotocol and the server
 // answers the first (`pi-roam`, the page's), never echoing the token, and whichever name a page offers there; a link
-// without a token is refused; a revoke closes the links of that
-// sign-in and no other's, also of another device of the same person, and also after the sign-in plugin reloaded since
-// the link opened (the base keeps the link table); the page and its scripts load signed out, and a request carrying
-// only a cookie is anonymous (no sign-in rides in a cookie).
+// without a token is refused; a revoke closes the links of that sign-in and no other's, also of another device of the
+// same person, and also after the sign-in plugin reloaded since the link opened (the base keeps the link table); the
+// page and its scripts load signed out, and a request carrying only a cookie is anonymous (no sign-in rides in a
+// cookie). What a rename does to them: `renamed.test.ts`.
 // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

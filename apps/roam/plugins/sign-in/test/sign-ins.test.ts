@@ -1,11 +1,13 @@
 // The sign-ins (`sign-ins.ts`): a token authenticates as a bearer token or as a link's second subprotocol, never by a
 // cookie (none is set); a person's sign-ins list in one order, by their last use, the latest first, then by id (also
 // two used in one millisecond); a use writes its last use at most once a minute (one write for concurrent uses); a
-// revoke ends the token and has the base close the sign-in's links, and refuses another person's sign-in; a cleanup's
-// sign-outs end every sign-in of its persons; a sign-in unused for 400 days ends (at its next use, at a restart, or
-// while the server runs, its links closed); a URL token works once, only for its path, and not after 60 s; one asked
-// to last an hour or a day works for every request for its path within it, then not, and ends with its sign-in; the link
-// check closes a link it signed in whose sign-in ended, and leaves other authenticators' links alone.
+// rename of its person (also one while the plugin didn't run) has it sign in under the new name, and the base give it
+// to their open links, a link opened meanwhile too, closing none; a revoke ends the token and has the base close the
+// sign-in's links, and refuses another person's sign-in; a cleanup's sign-outs end every sign-in of its persons; a
+// sign-in unused for 400 days ends (at its next use, at a restart, or while the server runs, its links closed); a URL
+// token works once, only for its path, and not after 60 s; one asked to last an hour or a day works for every request
+// for its path within it, then not, and ends with its sign-in; the link check closes a link it signed in whose sign-in
+// ended, and leaves other authenticators' links alone.
 //
 // Their part of a restore's carry-over, on Pi Roam's real servers: a new Pi (its owner signed in by the owner link and
 // through Radius, another person signed in too) and a restored Pi, whose owner is another person:
@@ -40,6 +42,7 @@ import { after, afterEach, before, beforeEach, describe, it, type TestContext } 
 import {
 	checkValue,
 	BACKGROUND_CONTEXT as context,
+	defineFacet,
 	type PersonId,
 	type Reference,
 	type SignInId,
@@ -49,13 +52,13 @@ import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { Authenticators, LinkOpened, OneThing, People, PersonsRemoved } from "@earendil-works/pi-roam/v1/server";
 import { CARRY_OVER_FILE, RestoreCarryOvers } from "@earendil-works/pi-roam/v1/server/backup";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { ids, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { ids, person, type TestServer, testServer, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { SignIns } from "../contract.server.ts";
 import { OWNER } from "../owner.ts";
 import { signInPlugin } from "../plugin.ts";
 import { URL_TOKEN_MS, URL_TOKEN_PARAM } from "../sign-ins.ts";
-import { request, type SignInWorld, signInWorld } from "./support.ts";
+import { request, SIGN_IN, type SignInWorld, signInWorld } from "./support.ts";
 
 /** The file's world, shared by the cases on sign-ins. */
 let shared: SignInWorld | undefined;
@@ -92,6 +95,12 @@ async function signedIn(name = "Ada") {
 	return { person: signedInPerson, ...issued };
 }
 
+/** The name `token` signs in under. */
+const nameOf = async (token: string) => {
+	const principal = await signIns.verify(token, context);
+	return principal?.kind === "person" ? principal.name : undefined;
+};
+
 /** The status `/_pi-roam/signed-in` (a route that needs a principal) answers `request`. */
 const status = async (sent: Request) => (await w.fetch(sent)).status;
 
@@ -123,6 +132,37 @@ describe("a sign-in's token", () => {
 		assert.equal(await status(request("/_pi-roam/signed-in", { token: ada.token })), 401);
 		assert.equal(await status(request("/_pi-roam/signed-in", { token: kim.token })), 200);
 		assert.deepEqual(closedNow(), [ada.signIn]);
+	});
+
+	it("signs in under its person's name now after a rename, and has the base give it to their open links", async () => {
+		const ada = await signedIn("Ada");
+		const kim = await signedIn("Kim");
+		const store = await thingsStore(w.host, context);
+		await store.renamePerson({ person: ada.person, name: "Ada L." }, context);
+		await eventually(async () => assert.equal(await nameOf(ada.token), "Ada L.", "the sign-in's new name"));
+		await eventually(() => assert.deepEqual(w.named.at(-1), [ada.person, "Ada L."], "their links' new name"));
+		assert.deepEqual(closedNow(), []);
+		assert.equal(await nameOf(kim.token), "Kim");
+	});
+
+	it("signs in under its person's name now after a rename the plugin missed", async () => {
+		const own = await signInWorld(context);
+		try {
+			w = own;
+			signIns = await own.host.get(SignIns, {}, context);
+			const ada = await signedIn("Ada");
+			await own.reload(
+				"pi.sign-in",
+				context,
+				defineFacet(() => {}),
+			);
+			await (await thingsStore(own.host, context)).renamePerson({ person: ada.person, name: "Ada L." }, context);
+			await own.reload("pi.sign-in", context, SIGN_IN.facet);
+			signIns = await own.host.get(SignIns, {}, context);
+			await eventually(async () => assert.equal(await nameOf(ada.token), "Ada L."));
+		} finally {
+			await own.close(context);
+		}
 	});
 
 	it("ends with its step for removed persons: every sign-in of its persons", async () => {
@@ -163,6 +203,22 @@ describe("a sign-in's token", () => {
 			() => closed,
 			(count) => count === 1,
 		);
+	});
+
+	it("has the base name a person's links at each open: one authenticated before a rename and opened after it too", async () => {
+		const ada = await signedIn("Ada");
+		const hook = (await w.host.registry(LinkOpened, context)).value;
+		const sent = request("/chord", { token: ada.token, carried: "subprotocol" });
+		const asHttp = {
+			headers: sent.headers,
+			query: new URLSearchParams(),
+			provenance: { kind: "local" },
+		} as Parameters<typeof hook>[0];
+		await signIns.named({ persons: [{ person: ada.person, name: "Ada L." }] }, context);
+		const before = w.named.length;
+		hook(asHttp, () => {});
+		// In the turn it opened: no later rename comes between the read and this.
+		assert.deepEqual(w.named.slice(before), [[ada.person, "Ada L."]], "the opened link's name now");
 	});
 
 	it("leaves a link another authenticator signed in to that authenticator (a test server's own sign-ins)", async () => {
@@ -713,6 +769,54 @@ describe("the owner's sign-ins carried over a restore", () => {
 				assert.equal(entry.stage, "browser", "the owner's browser signed in again first");
 				assert.notEqual(checkValue(entry.schema, { signIn: "x" }), undefined);
 				assert.notEqual(checkValue(entry.schema, []), undefined, "a list without the record's id");
+			});
+		});
+
+		it("sign in under the owner's name now: renamed between the import's read and its write, or after a pass cut off", async () => {
+			await onPis(async (fresh, restored) => {
+				const owner = await ownerOf(fresh);
+				const browser = await issueOn(fresh, owner.person, owner.name, OWNER, owner.person);
+				const record = await exported(fresh);
+				const { person: who, name } = await ownerOf(restored);
+				// Signed in there already: the rename is told of them before the import, and not again after it.
+				const present = await issueOn(restored, who, name, OWNER, who);
+				const signIns = await restored.host.get(SignIns, {}, context);
+				const store = await thingsStore(restored.host, context);
+				const nameNow = async (token = browser.token) => {
+					const verified = await signIns.verify(token, context);
+					return verified?.kind === "person" ? verified.name : undefined;
+				};
+				const entry = (await restored.host.registry(RestoreCarryOvers, context)).value.get(NAME)!.value;
+				let reads = 0;
+				await restored.host.root(async (ctx) => {
+					const people = await ctx.get(People, {});
+					// The first read answers, then the owner is renamed and their sign-in there is told, before the import.
+					const owner = async () => {
+						const read = await people.owner({}, ctx);
+						if (reads++ === 0) {
+							await store.renamePerson({ person: who, name: "Renamed" }, context);
+							await eventually(
+								() => nameNow(present.token),
+								(now) => now === "Renamed",
+							);
+						}
+						return read;
+					};
+					const racing = {
+						get abortSignal() {
+							return ctx.abortSignal;
+						},
+						telemetry: ctx.telemetry,
+						value: (key: Parameters<typeof ctx.value>[0]) => ctx.value(key),
+						get: async () => ({ owner }),
+					} as unknown as typeof ctx;
+					await entry.apply(record, racing);
+				}, context);
+				assert.equal(await nameNow(), "Renamed", "the imported sign-in's name after the race");
+				// As a pass leaves it that was cut off between its import and the naming.
+				await signIns.named({ persons: [{ person: who, name: "Old" }] }, context);
+				await apply(restored, record);
+				assert.equal(await nameNow(), "Renamed", "the imported sign-in's name after the pass ran again");
 			});
 		});
 

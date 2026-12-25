@@ -4912,7 +4912,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   then a timer until its end). The person principal carries its sign-in (`signIn`), so the base records each link under
   it before any hook sees it, and a revoke (`revoke`, `revokeOf`, a removed person's step through `PersonsRemoved`)
   closes exactly that sign-in's links; the plugin's link check judges a link by the token it carries, so a reload of the
-  plugin between a link's authentication and its open changes nothing. Every host keys principals by `callerKey`, so one
+  plugin between a link's authentication and its open changes nothing. The principal's name is the person's now: the
+  plugin follows the names of the people signed in (`names.ts`) and writes a rename, however it was made and also one
+  while it didn't run, to each of their sign-ins (`named`), then gives it to their open links
+  (`ServerRuntime.nameLinks`): none closes, their next call has it, in a session's worker too, and a call under way keeps
+  the old one. Every host keys principals by `callerKey`, so one
   person is one caller on every device. `SignInFlow` is what a provider calls once someone proved who they are:
   `complete({ provider, subject, name, makes, groups?, label, kind })` maps the identity to its person (making one for a
   new subject when `makes` is `"person"`, made by the provider's source `{ kind: "plugin", plugin: "pi.sign-in", name:

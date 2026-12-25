@@ -30,6 +30,7 @@ import {
 } from "./contract.server.ts";
 import { PAGE_STYLESHEETS } from "./link-page.ts";
 import { messages } from "./messages.ts";
+import { nameIssued } from "./names.ts";
 
 /**
  * What stands behind a request as the relays say: no relay with identities verified it (`unrelayed`), or one did
@@ -120,12 +121,12 @@ async function signIn(source: RelayedIdentitySource, request: HttpRequest, ctx: 
  * identity needs no person of its own.
  */
 async function ownerSignIn(identity: RelayedIdentity, label: string, ctx: Ctx): Promise<string> {
-	const owner = await (await ctx.get(People, {})).owner({}, ctx);
+	const people = await ctx.get(People, {});
+	const signIns = await ctx.get(SignIns, {});
+	const owner = await people.owner({}, ctx);
 	const { provider, subject } = identity;
-	const { token } = await (await ctx.get(SignIns, {})).issue(
-		{ ...owner, provider, subject, label, kind: "browser" },
-		ctx,
-	);
+	const { token } = await signIns.issue({ ...owner, provider, subject, label, kind: "browser" }, ctx);
+	await nameIssued(owner.name, () => people.owner({}, ctx), signIns, ctx);
 	return token;
 }
 

@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { People } from "@earendil-works/pi-roam/v1/server";
 import { SignInFlow, SignIns } from "./contract.server.ts";
+import { nameIssued } from "./names.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**
@@ -116,7 +117,8 @@ export function serveFlow(host: FacetHost<PiRoamPrincipal>): void {
 					const issued = await signIns.issue({ ...person, provider, subject, label, kind }, ctx);
 					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may
 					// have run before this sign-in existed, so it is ended here.
-					if ((await people.named({ person: person.person }, ctx)) === null) {
+					const now = () => people.named({ person: person.person }, ctx);
+					if ((await nameIssued(person.name, now, signIns, ctx)) === null) {
 						await signIns.revoke({ person: person.person, signIn: issued.signIn }, ctx);
 						return { kind: "refused" as const, reason: "removed" as const };
 					}

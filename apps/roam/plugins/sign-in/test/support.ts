@@ -1,11 +1,11 @@
 // The sign-in plugin's tests' host: the things plugin's world with Chord's HTTP component (`fetch`), the base's server
-// facets (its core and the signed-in route) over a runtime that records `closeLinks` and says where it listens, and the
-// sign-in plugin. `request` builds a Web request with a sign-in token carried as a bearer token, as a link's
+// facets (its core and the signed-in route) over a runtime that records `closeLinks` and `nameLinks` and says where it
+// listens, and the sign-in plugin. `request` builds a Web request with a sign-in token carried as a bearer token, as a link's
 // subprotocol, or none.
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Context, PiRoamPrincipal, PluginFacet, SignInId } from "@earendil-works/pi-roam/v1";
+import type { Context, PersonId, PiRoamPrincipal, PluginFacet, SignInId } from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { standInConfig } from "@earendil-works/pi-roam/v1/testing";
 import { SIGNED_IN, serverCoreFacet } from "../../../test/base.ts";
@@ -15,8 +15,14 @@ import signInServer from "../server.ts";
 /** The sign-in plugin as a host loads it. */
 export const SIGN_IN: PluginFacet<PiRoamPrincipal> = { name: "pi.sign-in", facet: signInServer };
 
-/** A world with the sign-in plugin: the sign-ins whose links the base was asked to close, in order. */
-export type SignInWorld = World & { readonly closed: SignInId[] };
+/**
+ * A world with the sign-in plugin: the sign-ins whose links the base was asked to close, and the names it was asked to
+ * give the open links of a person, each in order.
+ */
+export type SignInWorld = World & { readonly closed: SignInId[]; readonly named: LinksNamed[] };
+
+/** A name the base was asked to give the open links of `person`. */
+type LinksNamed = readonly [person: PersonId, name: string];
 
 /**
  * A host with the things plugin, Chord's HTTP component, the base's server facet and the sign-in plugin, on its own
@@ -28,20 +34,22 @@ export async function signInWorld(
 	{ listening = true, at }: { readonly listening?: boolean; readonly at?: string } = {},
 ): Promise<SignInWorld> {
 	const closed: SignInId[] = [];
-	const base = serverCoreFacet(runtime(closed, listening));
+	const named: LinksNamed[] = [];
+	const base = serverCoreFacet(runtime(closed, listening, named));
 	const w = await world(
 		context,
 		[{ name: "pi.server", facet: base }, { name: "pi.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
 		at === undefined ? {} : { at },
 	);
-	return Object.assign(w, { closed });
+	return Object.assign(w, { closed, named });
 }
 
 /**
  * The base's runtime as far as the things and sign-in plugins read it: listening on 4242 (or not yet), a data directory
- * with no carry-over file, no config files, the sign-ins whose links it was asked to close pushed to `closed`.
+ * with no carry-over file, no config files, the sign-ins whose links it was asked to close pushed to `closed`, the
+ * names it was asked to give links to `named`.
  */
-export function runtime(closed: SignInId[], listening = true): ServerRuntime {
+export function runtime(closed: SignInId[], listening = true, named: LinksNamed[] = []): ServerRuntime {
 	return {
 		machine: { user: "ann", hostname: "test" },
 		config: standInConfig(),
@@ -49,6 +57,7 @@ export function runtime(closed: SignInId[], listening = true): ServerRuntime {
 		dataDir: join(tmpdir(), `pi-roam-sign-in-test-${randomUUID()}`),
 		listening: () => (listening ? { host: "127.0.0.1", port: 4242 } : undefined),
 		closeLinks: (signIn: SignInId) => void closed.push(signIn),
+		nameLinks: (names: ReadonlyMap<PersonId, string>) => void named.push(...names),
 	} as unknown as ServerRuntime;
 }
 

@@ -3,9 +3,9 @@
 // person the provider knows; `groups` replace the provider's group set of the person, and only the flow writes them;
 // `revokeIdentity` ends every sign-in of that identity and none of the person's others; a person removed while the
 // sign-in is issued gets it revoked, also when the removal's sign-outs ran before the sign-in existed (a journal facet
-// stands in for `SignIns` and holds the issue while the removal finishes); an identity whose person a removal took is
-// unknown again. A verified roster does not reuse a historical mapping to the machine's owner, but still honors
-// other previously linked people.
+// stands in for `SignIns` and holds the issue while the removal finishes); one renamed meanwhile is signed in under the
+// new name; an identity whose person a removal took is unknown again. A verified roster does not reuse a historical
+// mapping to the machine's owner, but still honors other previously linked people.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -23,6 +23,7 @@ import { world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
 import { SignInFlow, SignIns } from "../contract.server.ts";
 import { serveFlow } from "../flow.ts";
+import { nameIssued } from "../names.ts";
 import { SignInsTable } from "../sign-ins.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
 
@@ -218,6 +219,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 					revoke: async ({ person, signIn }) => recorded.get(signIn) === person && recorded.delete(signIn),
 					verify: async () => null,
 					revokeOf: async () => null,
+					named: async () => null,
 					urlToken: async () => {
 						throw new Error("unused");
 					},
@@ -245,6 +247,38 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 		} finally {
 			allowIssue.resolve();
 			await journaled.close(context);
+		}
+	});
+});
+
+describe("a completion racing a rename", () => {
+	it("names a sign-in until its person's name stays: a rename told between the read and the write is not undone", async () => {
+		const ada = signedIn(await complete("s1", { name: "Old" }));
+		const names = ["First", "Second", "Second"];
+		const written: string[] = [];
+		const named = async ({ persons }: { persons: { name: string }[] }) => {
+			written.push(...persons.map(({ name }) => name));
+			return null;
+		};
+		const now = async () => ({ person: ada.person, name: names.shift()! });
+		const last = await nameIssued("Old", now, { named }, context);
+		assert.deepEqual([written, last.name], [["First", "Second"], "Second"]);
+	});
+
+	it("signs in under the person's name now, whatever the order", async () => {
+		for (let turns = 0; turns < 12; turns++) {
+			const subject = `r${turns}`;
+			const { person } = signedIn(await complete(subject, { name: "Old" }));
+			const renaming = (async () => {
+				for (let i = 0; i < turns; i++) await new Promise((done) => setImmediate(done));
+				await store.renamePerson({ person, name: "New" }, context);
+			})();
+			const { token } = signedIn(await complete(subject, { groups: ["Staff"] })).issued;
+			await renaming;
+			await eventually(
+				async () => (await signIns.verify(token, context)) as { readonly name?: string } | null,
+				(principal) => principal?.name === "New",
+			);
 		}
 	});
 });
