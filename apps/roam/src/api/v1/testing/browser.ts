@@ -459,21 +459,33 @@ export class Browser {
 	}
 
 	/**
-	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible and on top
-	 * (scrolled into view first, as a person would scroll to it).
+	 * Clicks the first element `selector` matches at its centre, as a mouse would, once it is visible, on top (scrolled
+	 * into view first, as a person would scroll to it) and still: at one place twice in a row, as what is drawn above it
+	 * a moment later moves it out from under the press.
 	 */
 	async click(selector: string): Promise<void> {
 		const at = JSON.stringify(selector);
-		await this.wait(
-			`(() => { const e = document.querySelector(${at}); if (e === null || e.disabled) return false;` +
-				' e.scrollIntoView({ block: "nearest", inline: "nearest" });' +
-				" const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return false;" +
-				" const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);" +
-				" return hit !== null && (e === hit || e.contains(hit)); })()",
+		const place =
+			`(() => { const e = document.querySelector(${at}); if (e === null || e.disabled) return null;` +
+			' e.scrollIntoView({ block: "nearest", inline: "nearest" });' +
+			" const r = e.getBoundingClientRect(); if (r.width === 0 || r.height === 0) return null;" +
+			" const x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);" +
+			" return hit !== null && (e === hit || e.contains(hit)) ? { x, y } : null; })()";
+		checkWorker(this, place);
+		let last: Place | null = null;
+		const still = await this.#waiting(`${selector} to stand still, on top, for a click`, (signal) =>
+			poll(
+				async () => {
+					const before = last;
+					last = await this.evaluate<Place | null>(place);
+					return last !== null && last.x === before?.x && last.y === before.y ? last : undefined;
+				},
+				(found) => found !== undefined,
+				signal,
+			),
 		);
-		const { x, y } = await this.evaluate<{ x: number; y: number }>(
-			`(() => { const r = document.querySelector(${at}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`,
-		);
+		// The poll ends with a place only.
+		const { x, y } = still!;
 		for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
 			await this.call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1 });
 		}
@@ -996,6 +1008,9 @@ type Target = {
 
 /** How many moves a drag or a swipe makes on its way. */
 const STEPS = 10;
+
+/** A point of the page. */
+type Place = { readonly x: number; readonly y: number };
 
 /** What DevTools sends (a trust boundary of the test's own: only the fields read here). */
 type Message = {

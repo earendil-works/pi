@@ -20,7 +20,7 @@ export type User = {
 	 * (`[Period]`), as user-event writes them. One held (`{Shift>}`) stays down over the acts after it, a click with Shift,
 	 * until it is let go (`{/Shift}`); a case that ends with one held fails. */
 	keyboard(keys: string): Promise<void>;
-	/** Empties a field. */
+	/** Empties a field, once a click would reach it. */
 	clear(element: Element): Promise<void>;
 	tab(): Promise<void>;
 	/** The mouse by hand, for a drag: a press held over moves. A case that ends with it held fails. */
@@ -50,6 +50,8 @@ export const user: User = {
 	},
 	keyboard: (keys) => callNode("keys", keys),
 	clear: async (element) => {
+		// A dialog whose focused control went away takes the focus again a frame later: before that, the key is lost.
+		await aimed(element);
 		(element as HTMLInputElement).focus();
 		(element as HTMLInputElement).select?.();
 		await callNode("keys", "{Backspace}");
