@@ -15,6 +15,7 @@ import {
 	agentKind,
 	agentTool,
 	arr,
+	BACKGROUND_CONTEXT,
 	bool,
 	type Context,
 	type Ctx,
@@ -29,6 +30,7 @@ import {
 	oneOf,
 	opt,
 	type PiRoamPrincipal,
+	reportError,
 	type Static,
 	str,
 	type ThingId,
@@ -53,6 +55,7 @@ import { managedPart, managedTools } from "./managed-tools.ts";
 import { ROLE_FIX } from "./role-fix.ts";
 import { thingHarness } from "./thing-harness.ts";
 import { thingTools } from "./thing-tools.ts";
+import { takenSwitch } from "./tool-names.ts";
 import { MANAGE, switchOf } from "./tool-switches.ts";
 
 /** The namespace switched tools named otherwise than under their switches' kind are in: its line and instructions. */
@@ -91,13 +94,22 @@ export function switchedTools(
 	// again, and a tool built from the one before refuses its call from then on.
 	let nearestNow: ThingId | undefined;
 	const inEffect = (thing: ThingId) => thing === nearestNow;
+	/** The tools left out for their switch's name, each told once. */
+	const told = new Set<string>();
 	thingHarness(self, Kind, (things, objects) => {
 		const nearest = things.at(-1);
 		nearestNow = nearest?.thing;
 		const use = nearest === undefined ? undefined : withTick(nearest.ref, "use");
 		if (nearest === undefined || use === undefined) return managedPart(undefined);
 		const off = use.disabled.value;
-		const all = typeof tools === "function" ? tools(objects) : tools;
+		const all = (typeof tools === "function" ? tools(objects) : tools).filter(({ name }) => {
+			if (switchOf(name) !== MANAGE) return true;
+			// A plugin in JavaScript, or one built before the types refused it.
+			if (!told.has(name))
+				reportError(`pi-roam harness: ${Kind.name}`, new Error(takenSwitch(name)), BACKGROUND_CONTEXT);
+			told.add(name);
+			return false;
+		});
 		const on = all.filter((tool) => !off.includes(switchOf(tool.name)));
 		return {
 			tools: on.map((tool) => guarded(tool, namespace, nearest, inEffect)),

@@ -27,9 +27,14 @@ export const MANAGE = "manage";
  * The declaration of a tool switches kind over `tools` (the switches, in the order Settings shows them) and `manage`,
  * seeded in Pi as `seed` with every switch on: state `disabled` (the switches off), `switchTool` (one switch, in its
  * value's transaction), Read (Viewer), Use (the agents', Viewer: Read and the tools) and Edit (people at Editor, agents
- * at Admin: it changes what agents may do); made the same way (Override here).
+ * at Admin: it changes what agents may do); made the same way (Override here). None of `tools` is `manage`: that is the
+ * set's own.
  */
-export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]], seed: string) {
+export function toolSwitches<const N extends string>(
+	tools: readonly [N, ...N[]] &
+		(typeof MANAGE extends N ? { readonly manage: "is the set's own switch: name yours otherwise" } : unknown),
+	seed: string,
+) {
 	const { Tool, Disabled } = switchSchemas(tools);
 	return {
 		implements: AgentTools,

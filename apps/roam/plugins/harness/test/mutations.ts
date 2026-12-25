@@ -60,6 +60,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "Settings only.",
 	},
 	{
+		rule: "a part's tool named as one of its kind's own is left out alone, the others stay",
+		file: `${H}/agent-parts.ts`,
+		find: "return taken.length === 0 ? partTools : partTools.filter(({ name }) => !names.has(name));",
+		replace: "return partTools;",
+		tests: PARTS,
+		fails: "test__board__roll",
+	},
+	{
 		rule: "limit picker: a custom limit stays in order with the presets",
 		file: `${H}/limit-row.tsx`,
 		find: "[...presets, value].sort((a, b) => a - b)",
@@ -1291,8 +1299,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a tool name a script can't call as it is (not a fixed point of code mode's identifier) is left out",
 		file: `${H}/tool-names.ts`,
-		find: "if (toCodemodeIdentifier(name) !== name) return",
-		replace: "if (false) return",
+		find: "if (callable !== name)",
+		replace: "if (callable === undefined)",
 		tests: PARTS,
 		fails: "p-x",
 	},

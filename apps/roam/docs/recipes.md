@@ -3057,9 +3057,10 @@ The agents' tools come from a **set**: a thing with a switch per tool. Your plug
 `toolSwitches`, and one is seeded at Global with every tool on. A person finds it under Settings → Things → Agent tools, switches
 single tools off, sets it differently for a project (Override here) or takes it out there (Disable here); in a closed
 place there is none until someone puts one in. So a place has only the tools that should be active there, and none of
-that is yours to write: one call per facet. The names `make`, `config`, `switch` and `manage` belong to the set: with a
-tool of yours called `make`, `config` or `switch` the agents get none of the set's tools (only the log says so), and a
-switch called `manage` takes the set's own tools with it. The whole plugin (`rc-dice`), beside its `plugin.ts`:
+that is yours to write: one call per facet. The names `make`, `config`, `switch` and `manage` belong to the set: a tool of
+yours named so is left out, as one named by its verb alone is (`roll`). The Plugins page doesn't tell you; the server's log
+does, and so does the output of the plugin's own test, which calls each tool by its whole name and fails without it. The
+whole plugin (`rc-dice`), beside its `plugin.ts`:
 
 ```ts
 // rc-dice/contract.ts

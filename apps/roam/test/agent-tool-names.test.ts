@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, mock } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -284,12 +284,17 @@ const NOUN_VERB = /^[a-z][a-z0-9]*(_[a-z0-9]+)*__[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
 let t: TestServer;
 let h: TestHarness;
 
+/** What was reported while the tools were installed. */
+const said: string[] = [];
+
 before(async () => {
+	mock.method(console, "error", (...args: unknown[]) => void said.push(args.map(String).join(" ")));
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER, ...ADDED] }, context);
 	h = await testHarness(t, { plugins: [...BUILT_IN, ...ADDED] }, context);
 });
 
 after(async () => {
+	mock.restoreAll();
 	try {
 		await h?.close(context);
 	} finally {
@@ -345,5 +350,10 @@ describe("the agent's tool names", () => {
 			[],
 		);
 		assert.deepEqual([h.errors, t.errors], [[], []]);
+		assert.deepEqual(
+			said.filter((line) => line.includes("the tool")),
+			[],
+			"no tool left out for its name",
+		);
 	});
 });

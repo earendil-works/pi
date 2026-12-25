@@ -536,9 +536,11 @@ A tool added later is a switch more, and the switches are in the kind's schemas 
 `migrate` (an older value is a list of switches the new version knows, kept as it is; [data.md](data.md)).
 
 **The names `make`, `config`, `switch` and `manage` belong to the set.** Name none of your own tools under the set's
-kind `make`, `config` or `switch` (nor `configure`, or what you give in `own`): two tools of one name are refused, and
-the agent then gets none of the set's tools; only the log says so. Call no switch `manage`: with it off, the set's own
-tools go too. A tool under another kind's name is free to be called so (`pi__markdown_documents__document__make` beside
+kind `make`, `config` or `switch` (nor `configure`, or what you give in `own`), and no switch `manage`: the types refuse
+that one. A tool named so, or by its verb alone (`roll` for `acme__dice__tools__roll`), is left out; the set's other tools
+stay. **The Plugins page doesn't tell you:** the message, with the name to write instead, is in the server's log
+(`logs/server.log` in its state directory) and in the output of your plugin's own test (`node --test`), which fails once it calls the tool by its whole name from a script, as
+`rc-dice`'s does ([recipes.md](recipes.md) "I want to give agents tools"). A tool under another kind's name is free to be called so (`pi__markdown_documents__document__make` beside
 `pi__markdown_documents__tools__make`). Where your tools make something an agent may ask for, give `makes` ("a port
 forward"): the set's own `make` then says "Makes a set of Port forward tools for a place, not a port forward".
 

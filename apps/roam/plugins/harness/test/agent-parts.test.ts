@@ -1511,6 +1511,30 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		assert.equal(registry.snapshot().extension("test.board")?.namespace?.description, "Settings only.");
 	});
 
+	it("leaves out a part's tool named as one of its kind's own, reported once, and keeps the others of both", () => {
+		const parts = agentParts();
+		const named = (name: string) => ({ ...tool("x"), name: `test__board__${name}` });
+		const [taken, other] = [named("read"), named("roll")];
+		const entry: KindToolsEntry = {
+			kind: ids.kind("test.board"),
+			description: "Boards.",
+			tools: () => [tool("read"), tool("switch")],
+		};
+		let withheld = false;
+		const part = () => ({ tools: [taken, other], ...(withheld ? { kindTools: "withheld" as const } : {}) });
+		const tables = tablesWith({ parts: partsOf({ "test.board": part }), tools: kindToolsOf(entry) });
+		parts.apply(holdingOf({ "test.board": [held("b1")] }), tables);
+		assert.deepEqual(toolsOf("test.board"), ["test__board__roll", "test__board__read", "test__board__switch"]);
+		const told = errors.map(String).filter((line) => line.includes("is taken by"));
+		assert.equal(told.length, 1);
+		assert.match(told[0]!, /the tool name test__board__read is taken by the set's own read tool/);
+		// With the kind's own withheld the name stays theirs: no tool changes its meaning with a switch.
+		withheld = true;
+		parts.apply(holdingOf({ "test.board": [held("b2")] }), tables);
+		assert.deepEqual(toolsOf("test.board"), ["test__board__roll"]);
+		assert.equal(errors.map(String).filter((line) => line.includes("is taken by")).length, 1, "told once");
+	});
+
 	it("builds a kind's tools once per declaration and objects: an unchanged apply installs nothing", () => {
 		const parts = agentParts();
 		let built = 0;

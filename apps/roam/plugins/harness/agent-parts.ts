@@ -36,7 +36,7 @@ import { pairState } from "./pair.ts";
 import { NO_REFUSALS, Reports } from "./reports.ts";
 import { type InterfaceHarness, interfaceSlot, type KindPart, type ThingHarness } from "./thing-harness.ts";
 import type { KindToolsEntry } from "./thing-tools.ts";
-import { type ToolNaming, toolNameRefusal, verbRefusal } from "./tool-names.ts";
+import { type ToolNaming, takenName, toolNameRefusal, verbRefusal } from "./tool-names.ts";
 import { Completion } from "./waits.ts";
 
 /** The kinds' parts by kind name (the composed `ThingHarnessParts`). */
@@ -624,11 +624,15 @@ export class AgentParts {
 	 */
 	#built(kind: string, given: Given, entry: KindToolsEntry | undefined, namespace: Extension["namespace"]): Built {
 		const { result, things, partTools } = given;
-		const kindTools =
-			entry === undefined || result.kindTools === "withheld"
+		// Built also while withheld where the part gives tools: a name of theirs stays theirs, so no tool changes its
+		// meaning with their switch.
+		const own =
+			entry === undefined || (result.kindTools === "withheld" && partTools.length === 0)
 				? NO_TOOLS
 				: this.#kindToolsOf(kind, entry, given.objects);
-		const tools = kindTools.length === 0 ? partTools : [...partTools, ...kindTools];
+		const kindTools = result.kindTools === "withheld" ? NO_TOOLS : own;
+		const others = this.#untaken(kind, partTools, own);
+		const tools = kindTools.length === 0 ? others : [...others, ...kindTools];
 		const partHooks = things.length > 0 ? result.hooks : undefined;
 		const hooks = entry?.hooks === undefined ? partHooks : [...(partHooks ?? []), ...entry.hooks];
 		// A tool in a namespace of its own (an MCP server's) needs none of its slot's.
@@ -644,6 +648,17 @@ export class AgentParts {
 			prompt: result.prompt,
 			codeMode,
 		};
+	}
+
+	/**
+	 * `partTools` less those named as one of their kind's `own`, each reported with what to write instead: two tools of
+	 * one name in an extension are refused with all the others (Durable's rule).
+	 */
+	#untaken(kind: string, partTools: readonly HarnessTool[], own: readonly HarnessTool[]): readonly HarnessTool[] {
+		const names = new Set(own.map(({ name }) => name));
+		const taken = partTools.filter(({ name }) => names.has(name));
+		this.#reports.refused(kind, "taken tools", new Map(taken.map(({ name }) => [name, new Error(takenName(name))])));
+		return taken.length === 0 ? partTools : partTools.filter(({ name }) => !names.has(name));
 	}
 
 	/**

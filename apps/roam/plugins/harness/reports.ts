@@ -14,9 +14,9 @@ export type Why = "part" | "kind tools" | "effect" | "ready" | "env" | "namespac
 
 /**
  * A list a slot gives whose entries are checked one by one, by name: its own tools (a part's, an always-installed
- * extension's), its kind's tools, its providers.
+ * extension's), those of them whose name one of its kind's tools has, its kind's tools, its providers.
  */
-export type Listed = "tools" | "kind tools" | "providers";
+export type Listed = "tools" | "taken tools" | "kind tools" | "providers";
 
 /** What one slot reported and has not worked since. */
 type Held = { readonly failed: Set<Why>; readonly refused: Map<Listed, ReadonlySet<string>> };
