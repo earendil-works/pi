@@ -3,13 +3,13 @@
 // pays nothing for it. A step's object stays the same until something of that step changes.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
-import type { AssistantMessage } from "@earendil-works/pi-roam/v1/web";
+import type { AssistantMessage, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { callStatus, toolCallOf } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
 import type { CallStatus, Run, RunSource, RunStep } from "./contract.web.ts";
 import type { LiveNestedSlot, LiveSlices, LiveSlot, LiveStore } from "./live-store.ts";
 import { type CallRef, type RunState, type Step, stepId } from "./rows.ts";
-import { endOf, startOf } from "./run-times.ts";
+import { endOf, entryOf, startOf } from "./run-times.ts";
 import { type StreamingStep, streamingCallPart, streamingId, streamingStepsOf } from "./streaming-steps.ts";
 
 /** A call's step as last made, with what it was made of. */
@@ -23,7 +23,8 @@ type KeptCall = {
 /** A run's steps as last made, for the life of its line: by call, by thought or note, and the streaming ones by id. */
 export class RunStepCache {
 	readonly calls = new WeakMap<CallRef, KeptCall>();
-	readonly texts = new WeakMap<Step, RunStep>();
+	/** By entry, not by step: a commit builds a run's thoughts and notes anew over the same entries. */
+	readonly texts = { thought: new WeakMap<EntryRecord, RunStep>(), note: new WeakMap<EntryRecord, RunStep>() };
 	streaming: ReadonlyMap<string, { readonly of: unknown; readonly step: RunStep }> = new Map();
 }
 
@@ -38,11 +39,13 @@ export type RunPlace = {
 /** The run at `place`, read from `live` when asked; `kept` holds its steps while its line shows. */
 export function runSource(live: LiveStore, place: RunPlace, kept: RunStepCache): RunSource {
 	const { steps, state, after } = place;
-	const open = steps.flatMap((step) => (step.kind === "call" && step.call.result === undefined ? [step.call] : []));
-	const committedAt = new Set(steps.map((step) => entryTime(step.kind === "call" ? step.call.entry : step.entry)));
+	let committedAt: ReadonlySet<number> | undefined;
 	let last: Run | undefined;
 	return {
 		subscribe(listener) {
+			const open = steps.flatMap((step) =>
+				step.kind === "call" && step.call.result === undefined ? [step.call] : [],
+			);
 			const stops = state === "settled" ? [] : [live.subscribe("answer", listener)];
 			if (open.length > 0) stops.push(live.subscribe("busy", listener));
 			for (const { toolCall } of open)
@@ -53,6 +56,7 @@ export function runSource(live: LiveStore, place: RunPlace, kept: RunStepCache):
 		},
 		get() {
 			const answer = state === "settled" ? undefined : live.get("answer");
+			committedAt ??= new Set(steps.map((step) => entryTime(entryOf(step))));
 			const streaming = streamingStepsOf(answer, after, committedAt);
 			const next = [
 				...steps.map((step) => committedStep(live, step, place.session, kept)),
@@ -78,7 +82,8 @@ export function runSource(live: LiveStore, place: RunPlace, kept: RunStepCache):
 /** Committed step `step`: a call from its result or its live slots, a thought's or a note's words. */
 function committedStep(live: LiveStore, step: Step, session: SessionId, kept: RunStepCache): RunStep {
 	if (step.kind !== "call") {
-		let made = kept.texts.get(step);
+		const texts = kept.texts[step.kind];
+		let made = texts.get(step.entry);
 		if (made === undefined) {
 			const { thinking, text } = answerOf(step.entry.model![0] as AssistantMessage);
 			made = {
@@ -87,7 +92,7 @@ function committedStep(live: LiveStore, step: Step, session: SessionId, kept: Ru
 				text: step.kind === "thought" ? thinking : text,
 				streaming: false,
 			};
-			kept.texts.set(step, made);
+			texts.set(step.entry, made);
 		}
 		return made;
 	}

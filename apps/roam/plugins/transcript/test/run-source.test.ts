@@ -73,6 +73,50 @@ describe("a run as `RunLine` gets it", () => {
 		stop();
 	});
 
+	it("keeps a thought's and a note's step as a commit builds the run's steps anew", () => {
+		const live = new LiveStore(() => () => {});
+		const kept = new RunStepCache();
+		const answer = entry(1, "pi.assistant", {
+			role: "assistant",
+			timestamp: 1,
+			content: [
+				{ type: "thinking", thinking: "Hm" },
+				{ type: "text", text: "Looking." },
+			],
+		});
+		const stepsNow = () => {
+			const steps: Step[] = [
+				{ kind: "thought", entry: answer },
+				{ kind: "note", entry: answer },
+			];
+			return runSource(live, { session, steps, state: "settled", after: false }, kept).get().steps;
+		};
+		const before = stepsNow();
+		const after = stepsNow();
+		assert.deepEqual(
+			before.map((step) => step.kind !== "call" && step.text),
+			["Hm", "Looking."],
+		);
+		assert.ok(
+			before.every((step, at) => step === after[at]),
+			"the same objects",
+		);
+	});
+
+	it("reads nothing of the run until it is asked, so the built-in line pays nothing for it", () => {
+		let reads = 0;
+		const steps = new Proxy([callStep(0, true)], {
+			get: (target, key, receiver) => {
+				reads++;
+				return Reflect.get(target, key, receiver);
+			},
+		});
+		const live = new LiveStore(() => () => {});
+		const source = runSource(live, { session, steps, state: "settled", after: false }, new RunStepCache());
+		assert.equal(reads, 0);
+		assert.equal(source.get().steps.length, 1);
+	});
+
 	it("a settled run follows nothing and ends with its last result", () => {
 		const live = new LiveStore(() => () => {});
 		const steps = [callStep(0, true), callStep(1, true)];
