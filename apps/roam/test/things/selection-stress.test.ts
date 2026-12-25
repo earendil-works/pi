@@ -208,6 +208,9 @@ it(
 					`${slowest.toFixed(0)} ms; heap ${before.toFixed(1)} MiB before the lists opened, ${after.toFixed(1)} after`,
 			);
 			assert.equal(roles, 0, "no role kept for a viewer gone");
+			// What is left is compiled code and the store's jobs still running, a few MiB; the lists held 25 and more of the
+			// large tree.
+			assert.ok(after - before < 16, `${(after - before).toFixed(1)} MiB kept once the lists were let go`);
 			assert.deepEqual(server.errors, []);
 			assert.deepEqual(reported, []);
 		} finally {

@@ -494,7 +494,7 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 				now: () =>
 					view.rows
 						.map((ref) => view.project(ref))
-						.map(({ row, parent, g }) => ({ row, parent, where: g }))
+						.map(({ row, name, parent, g }) => ({ row, name, parent, where: g }))
 						.sort((a, b) => (a.row < b.row ? -1 : 1)),
 				fresh: (all) => selectionFrom(all, KINDS, selected, caller as RefCaller),
 				detach: () => engine.views.close(view),

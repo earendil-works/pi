@@ -809,8 +809,13 @@ export type Selected = {
 	readonly leaves: readonly string[];
 };
 
-/** A Selection's row as compared: its id, the workspace it is in, and that workspace's place key for the viewer. */
-export type SelectedRow = { readonly row: string; readonly parent: string; readonly where: string };
+/** A Selection's row as compared: its id and name, the workspace it is in, and that one's place key for the viewer. */
+export type SelectedRow = {
+	readonly row: string;
+	readonly name: string;
+	readonly parent: string;
+	readonly where: string;
+};
 
 /**
  * A Selection's rows for `viewer` (target §14, "Selections"), by id: each live workspace in its scope they have a role
@@ -831,15 +836,17 @@ export function selectionFrom(
 		return way.some((w) => w.id === under);
 	};
 	const rows: SelectedRow[] = [];
-	const put = (row: string, parent: string) => rows.push({ row, parent, where: placeKeyFrom(all, viewer, parent) });
-	for (const { id, kind, parent } of all.workspaces) {
+	const put = (row: string, name: string, parent: string) =>
+		rows.push({ row, name, parent, where: placeKeyFrom(all, viewer, parent) });
+	for (const { id, kind, name, parent } of all.workspaces) {
 		if (!selected.includes(kind) || !holds(parent)) continue;
-		if (viewer === "server" || roleAtFrom(all, viewer, id) !== "none") put(id, parent);
+		if (viewer === "server" || roleAtFrom(all, viewer, id) !== "none") put(id, name, parent);
 	}
 	for (const { thing, kind, workspace } of all.places) {
 		if (!selected.includes(kind) || !holds(workspace)) continue;
 		if (depth === "below" && leaves.includes(all.workspaces.find((w) => w.id === workspace)!.kind)) continue;
-		if (viewer === "server" || answerFrom(all, kinds, workspace, thing, viewer) !== undefined) put(thing, workspace);
+		if (viewer !== "server" && answerFrom(all, kinds, workspace, thing, viewer) === undefined) continue;
+		put(thing, all.things.find((t) => t.thing === thing)!.name, workspace);
 	}
 	return rows.sort((a, b) => (a.row < b.row ? -1 : 1));
 }

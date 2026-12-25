@@ -141,9 +141,12 @@ type Mismatch = { readonly what: string; readonly list: unknown; readonly oracle
 const differ = (what: string, list: unknown, oracle: unknown): Mismatch | undefined =>
 	isDeepStrictEqual(list, oracle) ? undefined : { what, list, oracle };
 
-/** What a view shows against the reference: its rows by id, each with its place, and that named where it groups by it. */
+/**
+ * What a view shows against the reference: its rows by id, each with its name and place, and the place key that names the
+ * place to its viewer, in the group or the text a view ordering by places carries.
+ */
 function againstReference({ id, view, rows }: Held, engine: Engine, all: Everything, policy: PolicyNow) {
-	const { rows: selected, viewer, where, under, depth, group } = view.spec;
+	const { rows: selected, viewer, where, under, depth, group, sort } = view.spec;
 	if (where !== undefined) return undefined;
 	const { ticks, free } = kindsNow(engine, THING_KINDS, policy);
 	const kinds = [...free, TestArea.name, TestSession.name].filter(
@@ -155,13 +158,25 @@ function againstReference({ id, view, rows }: Held, engine: Engine, all: Everyth
 		{ kinds, under, depth, leaves: LEAVES },
 		viewer.kind === "server" ? "server" : viewer.kind === "group" ? ALONE : viewer,
 	);
-	const named = group === "where";
+	const byPlace = sort[0]?.by === "where";
 	return differ(
 		`${id}: the reference's rows`,
 		rows
-			.map(({ row, parent, g }) => ({ row: String(row), parent: String(parent), where: named ? g : "" }))
+			.map(({ row, name, parent, g, t }) => ({
+				row: String(row),
+				name,
+				parent: String(parent),
+				g,
+				at: byPlace ? t : "",
+			}))
 			.sort((a, b) => (a.row < b.row ? -1 : 1)),
-		expected.map((row) => (named ? row : { ...row, where: "" })),
+		expected.map(({ row, name, parent, where: at }) => ({
+			row,
+			name,
+			parent,
+			g: group === "where" ? at : "",
+			at: byPlace ? [at, name].filter((part) => part !== "").join("\u0001") : "",
+		})),
 	);
 }
 
@@ -288,8 +303,8 @@ const words = ({ step, when, mismatch: { what, list, oracle } }: Outcome) =>
 
 const SEEDS = process.env.PI_ROAM_WORLD_SEED
 	? [Number(process.env.PI_ROAM_WORLD_SEED)]
-	: Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 4) }, (_, i) => i + 1);
-const STEPS = Number(process.env.PI_ROAM_WORLD_STEPS ?? 150);
+	: Array.from({ length: Number(process.env.PI_ROAM_WORLD_SEEDS ?? 6) }, (_, i) => i + 1);
+const STEPS = Number(process.env.PI_ROAM_WORLD_STEPS ?? 200);
 
 describe("people's Selections of things after every commit of random writes", () => {
 	for (const seed of SEEDS) {

@@ -225,7 +225,8 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 
 The layer's own test hosts (under `apps/roam/test/things/`): `world.ts` (the layer's core facet on a SQLite file with
 counted work, `reload`, `rows`), `world-probe.ts` (the World alone), `reference.ts` (the dumb model the differential
-test compares with);
+test and the Selections' oracle compare with), `random-writes.ts` and `selection-writes.ts` (the writes they make at
+random);
 the rest are [testing.md](testing.md)'s.
 
 ## What the layer guarantees
