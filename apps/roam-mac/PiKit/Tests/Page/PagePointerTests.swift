@@ -42,6 +42,19 @@ import Testing
 		#expect(!pointer.isFree(at: CGPoint(x: 300, y: 10.25)), "another point, even a fraction away")
 	}
 
+	@Test func aStaleFreeAnswerCountsAsNoAnswerUntilThePageAnswersAgain() {
+		// A control may have come to the point since the answer: a press there must not be lost to a drag
+		// until the page answers this pointer again.
+		let (pointer, _) = pointer()
+		pointer.give(point)
+		pointer.take(PointerAnswer(ask: 1, control: nil))
+		#expect(pointer.isFree(at: point), "fresh")
+		pointer.answeredAt = Date(timeIntervalSinceNow: -1)
+		#expect(!pointer.isFree(at: point), "stale")
+		pointer.take(PointerAnswer(ask: 1, control: nil))
+		#expect(pointer.isFree(at: point), "answered again")
+	}
+
 	@Test func aPointTheyComeBackToIsThePagesUntilItAnswersThisVisit() {
 		// A button may have come there meanwhile; the first visit's answer may come late.
 		let (pointer, sent) = pointer()

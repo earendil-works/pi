@@ -51,6 +51,7 @@ enum WebViewDrags {
 
 	/// The replaced methods, once.
 	private static let installed: Void = {
+		replaceAcceptsFirstMouse()
 		replaceDragImage()
 		replaceDestination()
 		replaceSessionEnd()
@@ -69,6 +70,19 @@ enum WebViewDrags {
 		let replacement = imp_implementationWithBlock(block(original))
 		if !class_addMethod(WKWebView.self, selector, replacement, method_getTypeEncoding(method)) {
 			method_setImplementation(method, replacement)
+		}
+	}
+
+	private typealias AcceptsFirstMouse = @convention(c) (WKWebView, Selector, NSEvent) -> ObjCBool
+
+	/// The page's web view accepts the first mouse: without it a press on an inactive window only activates
+	/// the window and never reaches the page (measured on macOS 27: the default is false), so the first
+	/// click on anything in the page would do nothing but focus the window.
+	private static func replaceAcceptsFirstMouse() {
+		let name = "acceptsFirstMouse:"
+		replace(name) { _ in
+			let block: AcceptsFirstMouse = { _, _, _ in true }
+			return block
 		}
 	}
 

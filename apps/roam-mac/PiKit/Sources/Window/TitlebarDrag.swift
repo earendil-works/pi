@@ -136,6 +136,20 @@ final class TitlebarDrag {
 	func take(_ answer: PointerAnswer) {
 		pointer.take(answer)
 		followPointer()
+		scheduleRefreshIfFree()
+	}
+
+	/// Asks the page again while its last answer left the given point free, well inside that answer's
+	/// freshness (PagePointer): a resting pointer's answer would otherwise go stale, and a press on a
+	/// control painted since would be lost to a drag. The number taken when scheduled guards it: any
+	/// point given since (a move, an exit) took a newer number and leaves this one's wake.
+	private func scheduleRefreshIfFree() {
+		guard let point = pointer.given, pointer.isFree(at: point), let ask = pointer.lastAsk else { return }
+		Task { @MainActor [weak self] in
+			try? await Task.sleep(for: .milliseconds(300))
+			guard let self, pointer.lastAsk == ask, pointer.isFree(at: point) else { return }
+			pointer.giveAgain(point)
+		}
 	}
 
 	/// Gives the page the pointer again, where it is now: after a `hello` the page answers anew (ERNDL-1474, §6).

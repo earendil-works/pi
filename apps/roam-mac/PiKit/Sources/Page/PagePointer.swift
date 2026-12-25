@@ -12,6 +12,7 @@
 // document, which would answer a number still current.
 
 import CoreGraphics
+import Foundation
 
 /// The page's answer about the pointer: at the point of the pointer numbered `ask`, the control whose box is `control`,
 /// or none.
@@ -25,11 +26,16 @@ final class PagePointer {
 	/// Gives the page a point (`nil`: the pointer left the area) with its number.
 	private let send: (_ at: CGPoint?, _ ask: Int) -> Void
 	/// The point given last; `nil` while the pointer is not in the area.
-	private var given: CGPoint?
+	private(set) var given: CGPoint?
 	/// The number the point given last went out with: it grows with each, never starting again; none before the first.
 	private(set) var lastAsk: Int?
 	/// The page's answer to the pointer given last, once it came.
 	private var answer: PointerAnswer?
+	/// When that answer was taken; an answer older than `freshFor` counts as none (see the head). Internal
+	/// so tests can backdate it.
+	var answeredAt: Date?
+	/// How long an answer counts: a resting pointer is asked again well inside it (TitlebarDrag).
+	static let freshFor: TimeInterval = 0.6
 
 	/// The page's view of the pointer, given to it through `send` with the number of each point.
 	init(send: @escaping (_ at: CGPoint?, _ ask: Int) -> Void) {
@@ -48,6 +54,7 @@ final class PagePointer {
 	func giveAgain(_ point: CGPoint?) {
 		given = point
 		answer = nil
+		answeredAt = nil
 		let ask = (lastAsk ?? 0) + 1
 		lastAsk = ask
 		send(point, ask)
@@ -57,12 +64,15 @@ final class PagePointer {
 	func take(_ answer: PointerAnswer) {
 		guard answer.ask == lastAsk else { return }
 		self.answer = answer
+		answeredAt = Date()
 	}
 
 	/// Whether `point` is free to drag the window from: the point given last, whose pointer the page answered with no
-	/// control there.
+	/// control there, freshly: an answer older than `freshFor` is no answer (a control may have come there since).
 	func isFree(at point: CGPoint) -> Bool {
-		guard point == given, let answer else { return false }
+		guard point == given, let answer, let answeredAt,
+			Date().timeIntervalSince(answeredAt) < Self.freshFor
+		else { return false }
 		return answer.control == nil
 	}
 }
