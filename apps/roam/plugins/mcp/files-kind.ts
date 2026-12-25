@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { MANAGED, ManageOff } from "@earendil-works/pi-roam/v1/harness";
 import { McpAlias, McpServerKey, McpUrl } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -52,7 +53,7 @@ export const FIRST_SWITCHES: McpFilesSwitches = { machineFile: true, projectFile
  * their page follows, for the server named `alias` at `url` as reached from `machine`, which the caller must be allowed
  * to use there; `signIn` keeps their finished one) and drops one (`signOut`). Only people sign in.
  */
-export const McpFilesKind = mcpPlugin.thing("files", {
+const McpFilesKindV1 = mcpPlugin.thing("files", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },
@@ -85,6 +86,16 @@ export const McpFilesKind = mcpPlugin.thing("files", {
 	input: SomeFilesSwitches,
 	seed: { name: "mcp.json", input: {} },
 });
+
+/** MCP files (`McpFilesKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const McpFilesKind = McpFilesKindV1.evolve(
+	(e) =>
+		e
+			.addMembers(MANAGED)
+			.changeTick("read", { gives: ["machineFile", "projectFile", "signIns", "disabled"] })
+			.changeTick("edit", { gives: ["read", "set", "startSignIn", "signIn", "signOut", "switchTool"] }),
+	{ input: obj({ machineFile: opt(bool()), projectFile: opt(bool()), disabled: opt(ManageOff) }) },
+);
 
 /** An MCP files thing's id. */
 export type McpFilesId = IdOf<typeof McpFilesKind>;

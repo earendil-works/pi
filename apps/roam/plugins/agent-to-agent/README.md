@@ -34,7 +34,7 @@ the other sessions' agents' messages queued there.
 
 ## What people see
 
-- **The thing's Settings**: one row per tool, then Agents pick their own tools. On a session's Settings the Agent to
+- **The thing's Settings**: one row per tool, then Agents in here can change this. On a session's Settings the Agent to
   agent thing in effect there ends with the session's inbox, "Messages from other sessions": from any session of its
   agent network, or only replies to its own messages, its default named (only replies while Private); people at Editor
   of the session set it.

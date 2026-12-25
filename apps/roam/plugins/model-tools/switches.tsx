@@ -1,5 +1,5 @@
 // The model tools' switches (target §3, §18, §20 "Override here"): the kind's Settings part and its make form, a switch
-// per tool, then Agents pick their own tools (`manage`). A flip switches only its switch (`switchTool`), so another
+// per tool, then Agents in here can change this (`manage`). A flip switches only its switch (`switchTool`), so another
 // person's flip meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";

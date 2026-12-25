@@ -1,7 +1,7 @@
 // Tool switches on the server (`toolSwitches`, target §4): a tool switches kind's things' switches, a value per thing
 // of the kind's own plugin (`switchesValue`): written by the kind's `making` from its input, flipped one switch at a
 // time in the value's transaction (two flips at once both hold), and retired with its thing by the base.
-// `serveToolSwitches` registers a plugin's kind over it.
+// `serveToolSwitches` registers a plugin's kind over it; `serveManage` gives a kind of its own `MANAGED`'s members.
 
 import type {
 	Contract,
@@ -11,9 +11,10 @@ import type {
 	ThingId,
 	ThingKind,
 	ThingValue,
+	ThingValueAt,
 } from "@earendil-works/pi-roam/v1";
 import { type ThingImplementArgs, type ThingImplementation, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { MANAGE } from "./tool-switches.ts";
+import { MANAGE, type ManageOff } from "./tool-switches.ts";
 
 /**
  * Registers tool switches kind `Kind` (declared by `toolSwitches` over `tools`) on the server, its switches value
@@ -53,4 +54,20 @@ export function serveToolSwitches<C extends Contract, I extends { readonly disab
 	// checked by the kind's schema), which TypeScript can't follow through a contract generic over its switches; its
 	// things' ids are `Switches`' (the value is the kind's own).
 	thingServer(host, Kind, implementation as unknown as ThingImplementation<C, I, F>);
+}
+
+/** `MANAGED`'s members over one thing's `manageValue` (`Value.at(self, thing)`, in the kind's factory). */
+export function serveManage(value: ThingValueAt<ManageOff>): {
+	disabled(): ThingValueAt<ManageOff>["value"];
+	switchTool(args: { readonly on: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<ManageOff>;
+} {
+	return {
+		disabled: () => value.value,
+		switchTool: async ({ on }, ctx) => {
+			// `manage` is the only switch: a flip decides the switches off whole.
+			const off: ManageOff = on ? [] : [MANAGE];
+			await value.update(() => [...off], ctx);
+			return off;
+		},
+	};
 }

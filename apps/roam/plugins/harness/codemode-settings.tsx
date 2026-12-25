@@ -1,4 +1,4 @@
-// Code mode's Settings part and make form (target §18, §20 "Override here"): its switch, Agents pick their own tools
+// Code mode's Settings part and make form (target §18, §20 "Override here"): its switch, Agents in here can change this
 // (`manage`) and a script's default output budget. A flip or a pick changes only its own field in its value's
 // transaction, so another person's change meanwhile stays. One column, desktop and phone alike.
 

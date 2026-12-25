@@ -123,7 +123,7 @@ changes only what it names, applied on the row as stored, so calls of one script
 `config({ thing })`, `switch({ thing, tool?, on })` and `configure({ thing, maxOutputTokens? })` (make answers
 `{ thing, applies }`), as the coding tools' (Edit: Admin for agents). Switched off, code mode leaves every conversation
 there and below, these tools with it: only a person switches it on again, in Settings. `switch` with `tool: "manage"`
-flips Agents pick their own tools instead: off, the agents there lack these four tools.
+flips Agents in here can change this instead: off, the agents there lack these four tools.
 
 ```ts
 const places = await tools.pi__things__workspace__workspaces({ kind: "pi__coding__project" });

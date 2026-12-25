@@ -1,6 +1,6 @@
 // The docs tools' page (the harness's `switchesPage`) in a page, over docs tools in Team, Anna an Editor there: the
 // Settings part words them as the coding tools' are (the kind's note, one row per tool in a person's words, then Agents
-// pick their own tools with its line), each on unless switched off; a flip switches its switch alone, `manage`'s too.
+// in here can change this with its line), each on unless switched off; a flip switches its switch alone, `manage`'s too.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -46,7 +46,7 @@ describe("the docs tools' page", () => {
 			["read", "Read docs and sections", false],
 			[
 				"manage",
-				"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.",
+				"Agents in here can change thisGives agents in here the tools for it. They still need Admin here.",
 				true,
 			],
 		]);

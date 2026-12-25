@@ -1,6 +1,6 @@
 // The agents' port forward tools' switches (`tool-switches.tsx`) in a page, over port forwards in Team, Anna an Editor
 // there: the Settings part words them as every agent tools kind's are (the note, one row per tool in a person's words, then
-// Agents pick their own tools), each on unless switched off, and a flip switches its switch alone, `manage`'s too; a reader
+// Agents in here can change this), each on unless switched off, and a flip switches its switch alone, `manage`'s too; a reader
 // without Edit sees them with nothing to flip. The make form starts all on and hands over the switches as flipped.
 
 import assert from "node:assert/strict";
@@ -35,8 +35,7 @@ const rows = () =>
 	]);
 
 /** What the Manage row says: the harness's words. */
-const MANAGE_WORDS =
-	"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.";
+const MANAGE_WORDS = "Agents in here can change thisGives agents in here the tools for it. They still need Admin here.";
 
 describe("the port forward tools' switches in Settings", () => {
 	it("word each tool as a person would, Manage last, and flip one switch at a time", async () => {

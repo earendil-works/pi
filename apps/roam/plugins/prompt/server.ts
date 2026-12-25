@@ -2,9 +2,9 @@
 // The things layer admits every caller. The plugin's one AGENTS.md files thing in Pi is fixed; nearer ones can go.
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+import { manageValue, switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { serveManage, serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { serveAgentsFilesList } from "./agents-files-object.ts";
 import { AgentsFilesStore, ALL_ON, serveAgentsFilesStore } from "./agents-files-store.ts";
 import {
@@ -27,6 +27,9 @@ const InstructionsToolSwitches = promptPlugin.thingValue(
 	"instructions-tools-switches",
 	switchesValue(INSTRUCTIONS_SWITCHES),
 );
+
+/** Whether agents in an AGENTS.md files thing's place can change it, a value per thing. */
+const AgentsFilesManage = promptPlugin.thingValue(AgentsFilesKind, "agents-files-manage", manageValue);
 
 export default defineFacet((host) => {
 	serveToolSwitches(host, InstructionsToolsKind, INSTRUCTIONS_SWITCHES, InstructionsToolSwitches);
@@ -51,6 +54,7 @@ export default defineFacet((host) => {
 	});
 	serveAgentsFilesStore(host);
 	thingServer(host, AgentsFilesKind, {
+		values: [AgentsFilesManage],
 		implement: ({ thing, self }) => {
 			const store = self.get(AgentsFilesStore, {});
 			// Pinned for this object: loaded before it goes live, kept while it lives.
@@ -60,11 +64,14 @@ export default defineFacet((host) => {
 				machineGlobal: () => self.derive([value], ([switches]) => switches.machineGlobal),
 				workingFolder: () => self.derive([value], ([switches]) => switches.workingFolder),
 				set: (switches, ctx) => store.set({ thing, switches }, ctx),
+				...serveManage(AgentsFilesManage.at(self, thing)),
 			};
 		},
 		making: async ({ thing, input }, ctx) => {
-			if (Object.values(input).every((on) => on === undefined)) return;
-			await (await ctx.get(AgentsFilesStore, {})).set({ thing, switches: input }, ctx);
+			const { disabled, ...switches } = input;
+			if (disabled !== undefined) await AgentsFilesManage.start(thing, disabled, ctx);
+			if (Object.values(switches).every((on) => on === undefined)) return;
+			await (await ctx.get(AgentsFilesStore, {})).set({ thing, switches }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(AgentsFilesStore, {})).clear({ thing }, ctx);

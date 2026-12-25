@@ -117,7 +117,10 @@ describe("the AGENTS.md files a place's Settings list, at each place", () => {
 		assert.equal(await line("failed"), "The AGENTS.md files couldn't be read.");
 		assert.equal(page.screen.queryAllByRole("heading").length, 0);
 		assert.ok(!document.querySelector("[data-agents-files-files]"));
-		const rows = page.screen.getAllByRole("switch");
+		const all = page.screen.getAllByRole("switch");
+		assert.equal(all.at(-1)?.dataset.switch, "manage", "whether agents in here can change it, last");
+		assert.ok(all.at(-1)?.hasAttribute("data-disabled"));
+		const rows = all.slice(0, -1);
 		assert.deepEqual(
 			rows.map((row) => row.closest("label")?.textContent),
 			["Home folder on this Pi's machine", "Home folder on the session's machine", "Working folder and parents"],

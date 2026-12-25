@@ -3,6 +3,7 @@
 // phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
+import type { InputOf } from "@earendil-works/pi-roam/v1";
 import {
 	type MakeProps,
 	RowHeading,
@@ -13,6 +14,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { ManageSetting } from "@earendil-works/pi-roam/v1/web/harness";
 import { memo } from "react";
 import { TemplatesKind, type TemplatesSwitches } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -30,7 +32,7 @@ const LOOK: SwitchesLook = {
 };
 
 /** The make form (`SwitchesMake`). */
-export function TemplatesMake(props: MakeProps<TemplatesSwitches>) {
+export function TemplatesMake(props: MakeProps<InputOf<typeof TemplatesKind>>) {
 	return <SwitchesMake {...props} kind={TemplatesKind} look={LOOK} />;
 }
 
@@ -51,6 +53,7 @@ export function TemplatesSettings({
 		<Stack gap="xxSmall">
 			<RowNote data={{ "data-templates-note": "" }}>{t("templatesNote")}</RowNote>
 			<SwitchRows held={held} look={LOOK} set={set} values={switches} />
+			<ManageSetting held={held} readOnly={readOnly} />
 			<PlaceList
 				kind={TemplatesKind}
 				Line={Line}

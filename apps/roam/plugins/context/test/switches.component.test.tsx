@@ -1,5 +1,5 @@
 // The context tools' page (`switches.tsx`) in a page, over context tools in Team, Anna an Editor there: the Settings part
-// shows one switch per tool, "Agents pick their own tools" (`manage`) and the search limit. Each switch is on unless
+// shows one switch per tool, "Agents in here can change this" (`manage`) and the search limit. Each switch is on unless
 // switched off; a flip of `manage` switches it alone.
 
 import assert from "node:assert/strict";
@@ -56,7 +56,7 @@ const calls = (p: ComponentPage, method: string) =>
 	p.calls.log.filter((call) => call.method === method).map(({ args }) => args[0]);
 
 describe("the context tools' page", () => {
-	it("shows Agents pick their own tools after the tool switches, and flips it alone", async () => {
+	it("shows Agents in here can change this after the tool switches, and flips it alone", async () => {
 		const { page: p, tools } = await open(["read"]);
 		settings(p, tools);
 		await waitFor(() => assert.equal(rows().length, 4, "the rows drawn"));
@@ -67,7 +67,7 @@ describe("the context tools' page", () => {
 			["manage", true],
 		]);
 		const manage = document.querySelector<HTMLElement>('[data-switch="manage"]')!;
-		assert.match(manage.closest("label")?.textContent ?? "", /^Agents pick their own tools/);
+		assert.match(manage.closest("label")?.textContent ?? "", /^Agents in here can change this/);
 		await p.user.click(manage);
 		await waitFor(() => assert.deepEqual(rows().at(-1), ["manage", false], "Manage switched off"));
 		assert.deepEqual(calls(p, "switchTool"), [{ tool: "manage", on: false }]);

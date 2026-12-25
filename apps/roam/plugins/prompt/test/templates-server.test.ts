@@ -33,7 +33,7 @@ const PROMPT = ids.plugin("pi.prompt");
 const AGENT: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 
 /** What Read grants: the tick and the switches it gives. */
-const READ = ["project", "read", "user"];
+const READ = ["disabled", "project", "read", "user"];
 
 let n: KindServer<typeof TemplatesKind>;
 
@@ -141,7 +141,7 @@ describe("who gets what in prompt templates", () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const ann = await n.person("Ann", s1);
 		const templates = await n.thingIn(s1);
-		assert.deepEqual(await n.granted(ann, s1, templates), [...READ, "edit", "set"].sort());
+		assert.deepEqual(await n.granted(ann, s1, templates), [...READ, "edit", "set", "switchTool"].sort());
 	});
 });
 

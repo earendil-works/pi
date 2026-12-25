@@ -8,7 +8,7 @@ the subagent tools, and people the subagents' bar, list and tabs to watch and wr
 
 - **Subagents** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
   Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the subagent tools while the
-  switch is on; and Agents pick their own tools (`manage`, kept in `disabled`, the switches off besides `enabled`):
+  switch is on; and Agents in here can change this (`manage`, kept in `disabled`, the switches off besides `enabled`):
   off, the agents don't get the kind's own tools below. Pi has one, seeded at Global, so every session has the tools
   unless it is switched off, a place disables it, or a place overrides it with its own (Override here, switched its
   own way).
@@ -84,7 +84,7 @@ effect, the agents don't get these three tools, and a call of one is refused.
   says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,
   and the command menu's Open subagent…. The card's Open icon names the transcript it opens. Until the conversation
   is known the card shows the name without an Open icon.
-- A place's Settings has the Subagents thing: its switch and Agents pick their own tools (Edit: people at Editor),
+- A place's Settings has the Subagents thing: its switch and Agents in here can change this (Edit: people at Editor),
   Override here to switch them another way below, or Disable here, and agents there and below start no subagents.
 
 ## Configuration

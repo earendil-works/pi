@@ -1,5 +1,5 @@
 // The model tools' page side (`switches.tsx`) in a page, over model tools in Team, Anna an Editor there: the Settings part
-// shows one row per tool, then Agents pick their own tools (`manage`) with its line, each on unless switched off; a flip
+// shows one row per tool, then Agents in here can change this (`manage`) with its line, each on unless switched off; a flip
 // switches its switch alone, `manage`'s too. The make form hands a flip of `manage` on.
 
 import assert from "node:assert/strict";
@@ -37,15 +37,14 @@ const rows = () =>
 	]);
 
 /** The `manage` row's words (the harness's). */
-const MANAGE_WORDS =
-	"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.";
+const MANAGE_WORDS = "Agents in here can change thisGives agents in here the tools for it. They still need Admin here.";
 
 /** The calls of `method` made, each its arguments. */
 const calls = (p: ComponentPage, method: string) =>
 	p.calls.log.filter((call) => call.method === method).map(({ args }) => args[0]);
 
 describe("the model tools' page side", () => {
-	it("shows Agents pick their own tools last, and an Editor switches manage off by it alone", async () => {
+	it("shows Agents in here can change this last, and an Editor switches manage off by it alone", async () => {
 		const { page: p, tools } = await open(["images"]);
 		p.render(<ThingPart part="Settings" readOnly={false} thing={tools} workspace={p.team} />);
 		await waitFor(() => assert.equal(rows().length, 3, "the rows drawn"));
@@ -87,7 +86,7 @@ describe("the model tools' page side", () => {
 		const { page: p, tools } = await open([]);
 		const first = p.calls.hold(ModelToolsKind, "switchTool");
 		p.render(<ThingPart part="Settings" readOnly={false} thing={tools} workspace={p.team} />);
-		const manage = await p.screen.findByRole("switch", { name: /Agents pick/ });
+		const manage = await p.screen.findByRole("switch", { name: /Agents in here/ });
 		await p.user.click(manage);
 		try {
 			await waitFor(() => assert.ok(manage.matches(":disabled, [aria-disabled=true]")));

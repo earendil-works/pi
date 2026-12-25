@@ -6,7 +6,8 @@ loopback name nor a name a plugin allows (a guard against DNS rebinding), so a P
 
 The plugin seeds one **Public address** at Pi. Its Settings list the host names: everyone at Viewer reads them, an
 Admin of Pi adds, changes and removes them (a person in Settings, an agent with `pi__public_address__address__configure`;
-a session's own agents only read them, `__config`). A change applies from the next request on. Changing or removing
+a session's own agents only read them, `__config`). **Agents in here can change this** (`manage`, on unless set) off, or
+where the address doesn't come down (a closed place), agents have neither tool. A change applies from the next request on. Changing or removing
 the name the page is open on asks first: the page stops working. It says nothing about TLS, DNS or the forwarding:
 those are the proxy's. A proxy on another machine or outside a container needs the Pi listening beyond loopback
 (`pi-roam --host 0.0.0.0`); before any host name is listed, `pi-roam --public-host <name>` admits one for that server,

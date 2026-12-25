@@ -13,9 +13,8 @@ export const catalog = {
 		tickSwitchesUse: "켜진 도구 사용",
 		tickSwitchesEdit: "도구 켜고 끄기",
 		switchesSelection: "도구 선택",
-		switchesManage: "에이전트가 직접 도구 선택",
-		switchesManageLine:
-			"사용자가 에이전트를 관리자로 지정한 곳에서는 에이전트가 여기서 꺼진 도구를 포함해 이 도구를 켜거나 끌 수 있습니다.",
+		switchesManage: "여기 있는 에이전트가 변경 가능",
+		switchesManageLine: "여기의 에이전트에게 변경용 도구를 제공합니다. 그래도 여기의 관리자여야 합니다.",
 		placesTitle: "위치 및 항목",
 		placesNote:
 			"에이전트는 위치와 항목을 찾고, 이름을 바꾸고, 이동하고, 보관하거나 삭제할 수 있습니다. 세션의 사용자에게 항목을 보여 주고, 질문하거나 역할을 요청할 수 있습니다. 관리자인 곳에서는 상속된 항목을 비활성화하고, 역할을 부여하고, 초대 링크와 그룹을 만들 수 있습니다.",

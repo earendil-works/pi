@@ -1,6 +1,6 @@
 // The subagent tools' page side (`switch.tsx`) in Chromium, Pi's subagent tools (off where a case says) and Team
 // below it. The Settings part: an Editor of Pi switches subagents off, the switch then showing what the thing
-// answers, and Agents pick their own tools (`manage`) off and on, each flip its switch alone; shown read-only (from
+// answers, and Agents in here can change this (`manage`) off and on, each flip its switch alone; shown read-only (from
 // above) or without Edit (a lock from the files withholds it) nobody can switch them. The make form in the add sheet
 // at Team: Override here starts from the thing it overrides, and Make hands over what the switches show; all on when
 // the thing it overrides can't be read from the start.
@@ -102,7 +102,7 @@ describe("the subagent tools' page side", () => {
 			await switchShows(false, true);
 		});
 
-		it(`an Editor of Pi switches Agents pick their own tools off and on, the subagent switch left alone (${look})`, async () => {
+		it(`an Editor of Pi switches Agents in here can change this off and on, the subagent switch left alone (${look})`, async () => {
 			const { p, tools } = await open(viewport, "editor");
 			p.render(<ThingPart part="Settings" thing={tools} workspace={p.pi} readOnly={false} />);
 			await manageShows(true, true);
@@ -132,7 +132,7 @@ describe("the subagent tools' page side", () => {
 			assert.deepEqual(manageShown(), [true, false]);
 			assert.ok(start.matches(":disabled, [aria-disabled=true]"));
 			assert.equal(start.getAttribute("aria-checked"), "true");
-			await p.user.click(p.screen.getByRole("switch", { name: /Agents pick/ }));
+			await p.user.click(p.screen.getByRole("switch", { name: /Agents in here/ }));
 			await manageFlip.made;
 		} finally {
 			startFlip.release();
@@ -162,7 +162,7 @@ describe("the subagent tools' page side", () => {
 		const { p, tools } = await open(DESKTOP, "editor");
 		const first = p.calls.hold(SubagentToolsKind, "switchTool");
 		p.render(<ThingPart part="Settings" thing={tools} workspace={p.pi} readOnly={false} />);
-		const manage = await p.screen.findByRole("switch", { name: /Agents pick/ });
+		const manage = await p.screen.findByRole("switch", { name: /Agents in here/ });
 		await p.user.click(manage);
 		try {
 			await first.made;

@@ -28,7 +28,7 @@ import { subagentsPlugin } from "./plugin.ts";
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
-/** The subagent tools' switches off besides `enabled`: `manage` while the agents may not pick their own tools. */
+/** The subagent tools' switches off besides `enabled`: `manage` while agents in here can't change it. */
 export const SubagentToolsDisabled = arr(oneOf(MANAGE));
 
 /**

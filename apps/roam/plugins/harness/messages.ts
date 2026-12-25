@@ -15,9 +15,8 @@ export const messages = harnessPlugin.messages({
 		tickSwitchesUse: "Use the tools that are on",
 		tickSwitchesEdit: "Switch tools on and off",
 		switchesSelection: "Tool selection",
-		switchesManage: "Agents pick their own tools",
-		switchesManageLine:
-			"Where a person made them Admin, agents can switch these tools on or off, including ones turned off here.",
+		switchesManage: "Agents in here can change this",
+		switchesManageLine: "Gives agents in here the tools for it. They still need Admin here.",
 		placesTitle: "Places and things",
 		// The places and things tools' Settings (`switchesPage`): the note, what hiding it means, a row per switch.
 		placesNote:

@@ -44,7 +44,7 @@ const PROMPT = ids.plugin("pi.prompt");
 const AGENT: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 
 /** What Read grants: the tick and the switches it gives. */
-const READ = ["machineGlobal", "read", "serverGlobal", "workingFolder"];
+const READ = ["disabled", "machineGlobal", "read", "serverGlobal", "workingFolder"];
 
 /** Every switch on. */
 const ALL_ON = { serverGlobal: true, machineGlobal: true, workingFolder: true };
@@ -210,7 +210,7 @@ describe("who gets what in AGENTS.md files", () => {
 		const pat = await n.person("Pat", s1);
 		await n.role(s1, s1, { kind: "person", person: pat.person }, "participant");
 		const files = await n.thingIn(s1);
-		assert.deepEqual(await n.granted(ann, s1, files), [...READ, "edit", "set"].sort());
+		assert.deepEqual(await n.granted(ann, s1, files), [...READ, "edit", "set", "switchTool"].sort());
 		assert.deepEqual(await n.granted(pat, s1, files), READ, "a Participant reads the switches only");
 	});
 
@@ -219,7 +219,7 @@ describe("who gets what in AGENTS.md files", () => {
 		await n.role(n.pi, n.pi, { kind: "agent", session: ids.session("s2") }, "admin");
 		assert.deepEqual(
 			await n.granted({ kind: "worker", session: ids.session("s2") }, n.pi, pi.thing),
-			[...READ, "edit", "set"].sort(),
+			[...READ, "edit", "set", "switchTool"].sort(),
 			"a setup agent edits AGENTS.md files",
 		);
 	});

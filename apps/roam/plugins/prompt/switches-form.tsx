@@ -1,6 +1,7 @@
 // Source rows for AGENTS.md files, skills and prompt templates, and the two project/user kinds' shared make form.
 
 import type { Context, ThingId } from "@earendil-works/pi-roam/v1";
+import type { ManageOff } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
 	ErrorLine,
@@ -14,6 +15,7 @@ import {
 	useMessages,
 	useOverriddenStart,
 } from "@earendil-works/pi-roam/v1/web";
+import { ManageDraft } from "@earendil-works/pi-roam/v1/web/harness";
 import { useState } from "react";
 import type { SkillsKind, TemplatesKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -37,11 +39,17 @@ export type SwitchesLook = {
 /** The two switches: what a hold of either kind reads to show them (its `held.data`, one object per answer). */
 export const SWITCHES = ["user", "project"] as const;
 
+/** What the make form reads of the thing it overrides. */
+const MAKE_READ = [...SWITCHES, "disabled"] as const;
+
 /** What a new thing starts with when it overrides none: both switches on. */
-const ALL_ON: Switches = { user: true, project: true };
+const ALL_ON = { user: true, project: true, disabled: [] as ManageOff };
+
+/** What the make form hands over: the switches, and whether agents in the place can change them (`MANAGED`). */
+type MakeInput = Switches & { readonly disabled?: ManageOff | undefined };
 
 /** What the make form takes: the sheet's props, the kind and its look. */
-type MakeFormProps = MakeProps<Switches> & {
+type MakeFormProps = MakeProps<MakeInput> & {
 	readonly kind: SwitchesKind;
 	readonly look: SwitchesLook;
 };
@@ -58,15 +66,15 @@ function FromThing({ thing, ...props }: MakeFormProps & { readonly thing: ThingI
 		props.kind as typeof SkillsKind,
 		props.workspace,
 		thing,
-		SWITCHES,
-		({ user, project }): Switches => ({ user, project }),
+		MAKE_READ,
+		({ user, project, disabled }) => ({ user, project, disabled }),
 		ALL_ON,
 	);
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ blocked, onState, start, look, prefill }: MakeFormProps & { readonly start: Switches }) {
+function MakeForm({ blocked, onState, start, look, prefill }: MakeFormProps & { readonly start: typeof ALL_ON }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState(() => ({ ...start, ...prefill }));
 	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
@@ -81,6 +89,11 @@ function MakeForm({ blocked, onState, start, look, prefill }: MakeFormProps & { 
 				kind="draft"
 				blocked={blocked}
 				onTurn={(name, on) => setShown({ ...shown, [name]: on })}
+			/>
+			<ManageDraft
+				blocked={blocked}
+				off={shown.disabled ?? []}
+				onChange={(disabled) => setShown({ ...shown, disabled })}
 			/>
 		</div>
 	);

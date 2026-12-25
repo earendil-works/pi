@@ -1,5 +1,5 @@
 // Tool switches (target §18, §20 "Override here"). Settings and Make share the note and groups of rows,
-// with Agents pick their own tools (`manage`) last. Each Settings switch saves independently. Make
+// with Agents in here can change this (`manage`) last. Each Settings switch saves independently. Make
 // collects all choices in a draft and submits them together.
 
 import { Stack } from "@earendil-works/elanor-react";

@@ -10,13 +10,17 @@
 // the next request without the part being called again. A thing that goes away keeps its last text here until the
 // harness gives the part again without it (a reference keeps its last state, plugins.md §7).
 //
-// Prompt templates: an empty part, so that the agents hold its things (no section: only a person uses a template).
+// Prompt templates: a part with no section (only a person uses a template), so that the agents hold its things. The
+// three switch kinds' own tools are the agents' while the nearest held lets them change it (`managedHeld`).
 
 import { compareNames, contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/pi-roam/v1";
 import { NodeExecutionEnv, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
+	againAll,
+	type HarnessPart,
 	type HeldThing,
 	HeldThings,
+	managedHeld,
 	type OpenHarness,
 	SessionHarness,
 	thingHarness,
@@ -42,8 +46,8 @@ export default defineFacet((host, self) => {
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't; none held, no
 		// section renders.
 		prompt: projectContextSections(things.at(-1), loads, loads.keys),
-		// A section more or less once the files the loads know change.
-		again: (refresh) => loads.onKeys(refresh),
+		// Whether its own tools are the agents' (`manage`), and a section more or less once the files the loads know change.
+		...withManage(things, (refresh) => loads.onKeys(refresh)),
 		// Ready once the places' files are read: the first request has a section for each of its files.
 		ready: (context) => loads.ready(context),
 	}));
@@ -51,11 +55,12 @@ export default defineFacet((host, self) => {
 	thingHarness(self, SkillsKind, (things, objects) => ({
 		// An `override` kind: the nearest held applies; none held, no section renders.
 		prompt: [skillsSection(things.at(-1), skills)],
+		...managedHeld(things),
 		effect: async (_h, context) => skills.hold(objects, context),
 		// Ready once the places' lists had their first look: the first request lists its skills.
 		ready: (context) => skills.ready(context),
 	}));
-	thingHarness(self, TemplatesKind, () => ({}));
+	thingHarness(self, TemplatesKind, (things) => managedHeld(things));
 	// The kinds' own tools: make, read and change them (`agent-tools.ts`).
 	agentTools(self);
 	// The skill mention's expansion and the template rewrite read the switches from the holding: a registry is read
@@ -105,6 +110,15 @@ export default defineFacet((host, self) => {
 		});
 	});
 });
+
+/** `managedHeld` of the things held, the part also given again when `again` asks. */
+function withManage(
+	things: readonly { readonly ref: object }[],
+	again: NonNullable<HarnessPart["again"]>,
+): Pick<HarnessPart, "kindTools" | "again"> {
+	const managed = managedHeld(things);
+	return { ...managed, again: managed.again === undefined ? again : againAll(managed.again, again) };
+}
 
 /** What the agent reads before the texts. */
 const PREFACE = "Project specific instructions:";

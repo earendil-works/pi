@@ -1,5 +1,5 @@
 // The subagent tools' switches (target §3, §18, §20 "Override here"): the kind's Settings part and its make form, each
-// the kind's note over the `subagent` tool's row and Agents pick their own tools (`manage`, the harness's row). A flip
+// the kind's note over the `subagent` tool's row and Agents in here can change this (`manage`, the harness's row). A flip
 // switches its switch alone. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";

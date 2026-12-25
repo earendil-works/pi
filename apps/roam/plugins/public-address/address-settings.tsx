@@ -26,6 +26,7 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { ManageSetting } from "@earendil-works/pi-roam/v1/web/harness";
 import { SignInAnotherDevice } from "@earendil-works/pi-roam/v1/web/sign-in";
 import { SettingsDetailSheet } from "@earendil-works/pi-roam/v1/web/things";
 import { useEffect, useState } from "react";
@@ -140,6 +141,7 @@ export function AddressSettings({
 			</RowList>
 			<ErrorLine text={problem ?? action.error} />
 			<RowNote>{others.length === 0 ? t("onlyLocal") : t("others", others.join(", "))}</RowNote>
+			<ManageSetting held={held} readOnly={readOnly} />
 			<RowHeading>{t("signInElsewhere")}</RowHeading>
 			{/* Its offer of a host name would lead here: these Settings leave it out. */}
 			<InAddressSettings.Provider value={true}>

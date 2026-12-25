@@ -42,6 +42,8 @@ import {
 	InputAuthor,
 	Location,
 	LocationInput,
+	MANAGED,
+	ManageOff,
 	ModelChoice,
 	SentMention,
 	ToolsAllowlist,
@@ -465,7 +467,7 @@ export const DefaultsFields = {
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
  * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
  */
-export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
+const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },
@@ -491,6 +493,16 @@ export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	input: obj({ defaults: SessionDefaults }),
 	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
 });
+
+/** Session defaults (`SessionDefaultsKindV1`), version 2: with the switch whether agents in its place can change it (`MANAGED`). */
+export const SessionDefaultsKind = SessionDefaultsKindV1.evolve(
+	(e) =>
+		e
+			.addMembers(MANAGED)
+			.changeTick("read", { gives: ["defaults", "disabled"] })
+			.changeTick("edit", { gives: ["read", "setFields", "switchTool"] }),
+	{ input: obj({ defaults: SessionDefaults, disabled: opt(ManageOff) }) },
+);
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */
 export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;

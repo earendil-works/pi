@@ -14,8 +14,8 @@ export const catalog = {
 		tickSwitchesUse: "使用已開啟的工具",
 		tickSwitchesEdit: "開啟或關閉工具",
 		switchesSelection: "工具選擇",
-		switchesManage: "Agent 自行選擇工具",
-		switchesManageLine: "在使用者將 Agent 設為管理員的位置，Agent 可以開啟或關閉這些工具，包括在這裡關閉的工具。",
+		switchesManage: "此處的 Agent 可以變更",
+		switchesManageLine: "為此處的 Agent 提供變更所需的工具。它們仍需是此處的管理員。",
 		placesTitle: "位置與項目",
 		placesNote:
 			"Agent 可以尋找、重新命名、移動、封存或刪除位置與項目，也可以向工作階段中的使用者顯示項目、提出問題或請求角色。在 Agent 身為管理員的位置，Agent 還可以停用繼承的項目、授予角色，以及建立邀請連結和群組。",

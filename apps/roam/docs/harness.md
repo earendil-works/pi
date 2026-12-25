@@ -489,7 +489,7 @@ switchesTools(self, DocumentToolsKind, {
 });
 
 // web.tsx: its Settings part and make form, worded as the coding tools' are: the kind's note, one row per switch in a
-// person's words (a line under it where there is something to know), then "Agents pick their own tools" (`manage`)
+// person's words (a line under it where there is something to know), then "Agents in here can change this" (`manage`)
 // CheckRow comes from /v1/web. It collects the make form's choices for submit. Settings applies switches on change.
 switchesPage(self, DocsToolsKind, {
 	title: messages.message("kindTitle"),
@@ -503,7 +503,7 @@ switchesPage(self, DocsToolsKind, {
 ```
 
 For a long list, give the first switch in each group a `heading` message alongside its `label`. Both forms use
-the same groups, with “Agents pick their own tools” in a separate group at the end. Settings shows the saved
+the same groups, with “Agents in here can change this” in a separate group at the end. Settings shows the saved
 value and disables only the switch being saved. A refusal appears directly below that row until retry.
 Make stages all choices together and keeps its checkboxes fixed while the form submits.
 
@@ -522,13 +522,28 @@ own tools are always `make`, `config` (read its switches and values), `switch` (
 values, `configure` (the values given), and any more a `switchesTools` call gives in `own` (the agent to agent kind's
 `inbox`); its `scope: "main"` keeps them all to the main conversation; made and
 switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them; nor do they
-delete, move or disable a set (`placeAtLeast`, which `toolSwitches` gives every set, yours too). One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
+delete, move or disable a set (`placeAtLeast`, which `toolSwitches` gives every set, yours too). One more switch, `manage` ("Agents in here can change this"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again). With nothing held (a closed place, or the kind
 disabled there) they are gone with its other tools: agents in a place never make its first one; a person does, or an
 agent sitting elsewhere that is Admin there. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
 what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no
 text depends on which tools are on. Off, a tool is gone with no trace for the agents but the kind's own tools. A switch
 applies from the next request: a script already running keeps its tools until it ends.
+
+**A settings kind that is no set** (session defaults, AGENTS.md files, skills, prompt templates, mcp.json, the public
+address) has the `manage` switch too: whether agents sitting in its place get its own tools. It spreads `MANAGED` into
+its members (`disabled` with Read, `switchTool` with Edit), keeps it beside its own values as a value per thing, and
+wraps its tools:
+
+```ts
+// contract.ts: `state: { …, ...MANAGED.state }`, `methods: { …, ...MANAGED.methods }`; to a kind that shipped, its next
+// version: `KindV1.evolve((e) => e.addMembers(MANAGED).changeTick("read", …).changeTick("edit", …))`
+const Manage = acmePlugin.thingValue(Kind, "manage", manageValue); // server.ts, in thingServer's `values`
+...serveManage(Manage.at(self, thing)) // in `implement`
+thingTools(self, Kind, { description, tools: ({ here }) => managedTools(here, Kind, [config(), configure()]) }); // worker.ts
+thingHarness(self, Kind, (things) => managedHeld(things)); // spread it in the part of a kind that has one
+<ManageSetting held={held} readOnly={readOnly} /> // web.tsx, in its Settings part; `ManageDraft` in its make form
+```
 
 A kind with values of its own (coding tools' output limits, code mode's budget, context tools' search hits), or whose
 things do more than switch (port forwards: people see and manage the forwards there), declares its kind and serves its

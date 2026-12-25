@@ -1,5 +1,5 @@
 // Code mode's page (`codemode-settings.tsx`) in a page of its own on the real server, a place's code mode and an
-// Editor of it: the Settings part shows its switch, then Agents pick their own tools, on unless `manage` is switched off; a
+// Editor of it: the Settings part shows its switch, then Agents in here can change this, on unless `manage` is switched off; a
 // flip of it switches `manage` alone (`switchTool`). A budget pick changes only the budget.
 
 import assert from "node:assert/strict";
@@ -34,11 +34,11 @@ const rows = () =>
 	].map((each) => each.dataset.switch ?? (each.hasAttribute("data-codemode-switch") ? "codemode" : "budget"));
 
 describe("code mode's page", () => {
-	it("shows Agents pick their own tools last among switches, on unless `manage` is off, and flips `manage` alone", async () => {
+	it("shows Agents in here can change this last among switches, on unless `manage` is off, and flips `manage` alone", async () => {
 		const { p, at } = await open();
 		p.render(<ThingPart part="Settings" readOnly={false} {...at} />);
 		const manage = await present('[data-switch="manage"]');
-		assert.equal(manage.closest("label")?.textContent?.startsWith("Agents pick their own tools"), true);
+		assert.equal(manage.closest("label")?.textContent?.startsWith("Agents in here can change this"), true);
 		assert.equal(manage.hasAttribute("data-checked"), true);
 		assert.deepEqual(rows(), ["codemode", "manage", "budget"], "both switches before the budget");
 		await p.user.click(manage);
@@ -70,7 +70,7 @@ describe("code mode's page", () => {
 		await waitFor(() => assert.ok(scripts.hasAttribute("data-disabled")));
 		assert.ok(scripts.hasAttribute("data-checked"));
 		assert.notEqual(p.screen.getByRole("combobox").getAttribute("aria-readonly"), "true");
-		const manage = p.screen.getByRole("switch", { name: /Agents pick/ });
+		const manage = p.screen.getByRole("switch", { name: /Agents in here/ });
 		assert.equal(manage.hasAttribute("data-disabled"), false);
 		await p.user.click(manage);
 		await waitFor(() => assert.ok(manage.hasAttribute("data-unchecked")));
@@ -95,7 +95,9 @@ describe("code mode's page", () => {
 		);
 		const scripts = await p.screen.findByRole("checkbox", { name: "Use tools in scripts" });
 		assert.ok(scripts.hasAttribute("data-checked"));
-		assert.ok(p.screen.getByRole("checkbox", { name: "Agents pick their own tools" }).hasAttribute("data-unchecked"));
+		assert.ok(
+			p.screen.getByRole("checkbox", { name: "Agents in here can change this" }).hasAttribute("data-unchecked"),
+		);
 		await p.user.click(scripts);
 		const budget = p.screen.getByRole("combobox");
 		assert.equal(budget.textContent, "12,500 tokens");
@@ -131,7 +133,9 @@ describe("code mode's page", () => {
 		assert.ok(
 			(await p.screen.findByRole("checkbox", { name: "Use tools in scripts" })).hasAttribute("data-unchecked"),
 		);
-		assert.ok(p.screen.getByRole("checkbox", { name: "Agents pick their own tools" }).hasAttribute("data-checked"));
+		assert.ok(
+			p.screen.getByRole("checkbox", { name: "Agents in here can change this" }).hasAttribute("data-checked"),
+		);
 		assert.equal(p.screen.getByRole("combobox").textContent, "12,500 tokens");
 	});
 

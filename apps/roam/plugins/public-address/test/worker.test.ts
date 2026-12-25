@@ -82,7 +82,7 @@ describe("the public address's tools", () => {
 	it("config reads the host names; a session's own agents may not configure them", async () => {
 		assert.deepEqual(
 			await script(`return await tools.pi__public_address__address__config({ address: "${address}" });`),
-			{ hosts: [], others: [] },
+			{ hosts: [], others: [], manage: true },
 		);
 		assert.deepEqual(
 			await script(

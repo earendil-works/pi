@@ -65,8 +65,8 @@ A context tools thing's id comes from `pi__things__workspace__things` (`thing`) 
 ## For people
 
 Context tools show in a place's Settings under "Agent tools": a short note, one switch per tool ("Search earlier
-messages", "Read earlier messages", "Hand off to a fresh context"), "Search hits" and last "Agents pick their own
-tools". Each change saves at once and
+messages", "Read earlier messages", "Hand off to a fresh context"), "Search hits" and last "Agents in here can
+change this". Each change saves at once and
 changes only its own field. Override here makes a place's own, starting from the one in effect; Disable here on the
 one from above leaves the agents there and below with no context tools.
 

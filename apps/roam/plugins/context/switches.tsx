@@ -1,5 +1,5 @@
 // The context tools' Settings part and make form (target §18, §20 "Override here"): one switch per tool, the harness's
-// "Agents pick their own tools" (`manage`), then a search's default hit count. A flip or a pick changes only its
+// "Agents in here can change this" (`manage`), then a search's default hit count. A flip or a pick changes only its
 // own field in its value's transaction, so another person's change meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";

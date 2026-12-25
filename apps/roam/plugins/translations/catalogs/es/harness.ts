@@ -13,9 +13,9 @@ export const catalog = {
 		tickSwitchesUse: "Usar las herramientas activadas",
 		tickSwitchesEdit: "Activar y desactivar herramientas",
 		switchesSelection: "Selección de herramientas",
-		switchesManage: "Los agentes eligen sus propias herramientas",
+		switchesManage: "Los agentes de aquí pueden cambiar esto",
 		switchesManageLine:
-			"Donde una persona les dio permisos de administrador, los agentes pueden activar o desactivar estas herramientas, incluidas las desactivadas aquí.",
+			"Da a los agentes de aquí las herramientas para hacerlo. Aun así, deben ser administradores aquí.",
 		placesTitle: "Lugares y elementos",
 		placesNote:
 			"Los agentes pueden buscar, renombrar, mover, archivar o eliminar lugares y elementos. Pueden mostrar elementos a las personas de la sesión, hacer preguntas o solicitar un rol. Donde son administradores, pueden desactivar elementos heredados, dar roles y crear enlaces de invitación y grupos.",

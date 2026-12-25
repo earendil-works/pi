@@ -15,8 +15,11 @@ import {
 	type Static,
 	type StringSchema,
 	type ThingKind,
+	type ThingValue,
 } from "@earendil-works/pi-roam/v1";
+import { type ManageOff, manageValue } from "@earendil-works/pi-roam/v1/harness";
 import { checkLocks, policySnapshot, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
 import {
 	SKILLS_SWITCHES,
 	SkillsId,
@@ -70,6 +73,12 @@ function switchesStore<Id extends string>(
 	return { documents, Store };
 }
 
+/** Whether agents in a skills thing's place can change it, a value per thing. */
+const SkillsManage = promptPlugin.thingValue(SkillsKind, "skills-manage", manageValue);
+
+/** Whether agents in a prompt templates thing's place can change it, a value per thing. */
+const TemplatesManage = promptPlugin.thingValue(TemplatesKind, "templates-manage", manageValue);
+
 /** The switches of a thing never written: all on. */
 const ALL_ON = { user: true, project: true };
 
@@ -87,9 +96,12 @@ export const TemplatesStore = templates.Store;
 
 /** Serves the skills kind and the prompt templates kind, each over its store, and the stores. */
 export function serveSwitchesKinds(host: FacetHost<PiRoamPrincipal>): void {
-	serveSwitchesKind(host, SkillsKind, skills, SKILLS_SWITCHES);
-	serveSwitchesKind(host, TemplatesKind, templates, TEMPLATES_SWITCHES);
+	serveSwitchesKind(host, SkillsKind, skills, SkillsManage, SKILLS_SWITCHES);
+	serveSwitchesKind(host, TemplatesKind, templates, TemplatesManage, TEMPLATES_SWITCHES);
 }
+
+/** What a make of either kind hands over: some of its switches, and `disabled` (`MANAGED`). */
+type SwitchesInput = Static<typeof SomeSkillsSwitches> & { readonly disabled?: ManageOff | undefined };
 
 /**
  * Serves `store` and `Kind`, whose state is the two switches, over it: a caller's object pins its thing's switches and
@@ -97,8 +109,9 @@ export function serveSwitchesKinds(host: FacetHost<PiRoamPrincipal>): void {
  */
 function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)["contract"]>(
 	host: FacetHost<PiRoamPrincipal>,
-	Kind: ThingKind<C, Static<typeof SomeSkillsSwitches>, undefined>,
+	Kind: ThingKind<C, SwitchesInput, undefined>,
 	{ documents, Store }: SwitchesStore<IdOf<typeof Kind>>,
+	Manage: ThingValue<ThingKind<C, SwitchesInput, undefined>, ManageOff>,
 	fields: typeof SKILLS_SWITCHES | typeof TEMPLATES_SWITCHES,
 ): void {
 	host.serve(Store, (_params, self) => {
@@ -119,6 +132,7 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 		};
 	});
 	thingServer(host, Kind, {
+		values: [Manage],
 		implement: ({ thing, self }) => {
 			const store = self.get(Store, {});
 			// Pinned for this object: loaded before it goes live, kept while it lives.
@@ -130,11 +144,14 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 				project: () => self.derive([value], ([switches]) => switches.project),
 				set: (switches: Static<typeof SomeSkillsSwitches>, ctx: Ctx<PiRoamPrincipal>) =>
 					store.set({ thing, switches }, ctx),
+				...serveManage(Manage.at(self, thing)),
 			} as Omit<Implementation<C, Ctx<PiRoamPrincipal>>, "name">;
 		},
 		making: async ({ thing, input }, ctx) => {
-			if (input.user === undefined && input.project === undefined) return;
-			await (await ctx.get(Store, {})).set({ thing, switches: input }, ctx);
+			const { disabled, ...switches } = input;
+			if (disabled !== undefined) await Manage.start(thing, disabled, ctx);
+			if (switches.user === undefined && switches.project === undefined) return;
+			await (await ctx.get(Store, {})).set({ thing, switches }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(Store, {})).clear({ thing }, ctx);

@@ -69,6 +69,24 @@ export function switchesValue(tools: readonly [string, ...string[]]): ThingValue
 	return { version: 1, schema: switchSchemas(tools).Disabled, empty: [] };
 }
 
+/** The switches off of a settings kind that switches no tools: only `manage`, which its own tools for the agents go by. */
+export const ManageOff = arr(oneOf(MANAGE));
+
+/** The switches off of such a kind (see `ManageOff`). */
+export type ManageOff = (typeof MANAGE)[];
+
+/**
+ * What such a kind (session defaults, skills, ...) adds to its members: `disabled` (its Read's) and `switchTool` (its
+ * Edit's). Kept beside its own values, a value per thing (`manageValue`, served by `serveManage`): on until switched.
+ */
+export const MANAGED = {
+	state: { disabled: ManageOff },
+	methods: { switchTool: method(obj({ tool: oneOf(MANAGE), on: bool() }), ManageOff) },
+} as const;
+
+/** The options of such a kind's value per thing (`<plugin>Plugin.thingValue(Kind, "<short>", manageValue)`). */
+export const manageValue: ThingValueOptions<ManageOff> = { version: 1, schema: ManageOff, empty: [] };
+
 /** A tool's switch: the last part of its name (`pi__docs__tools__list`'s is `list`). */
 export function switchOf(tool: string): string {
 	return tool.slice(tool.lastIndexOf("__") + 2);

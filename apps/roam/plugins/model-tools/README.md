@@ -66,7 +66,7 @@ return made.images; // [{ path, mimeType }]
 
 Model tools show in a place's Settings: a note and two switches, "Classify" (answers questions about text and images
 with a classifier model) and "Generate images" (writes the images an image model makes to the session's machine), then
-"Agents pick their own tools" (`manage`: off, the agents there don't get make, config and switch). Each flip saves at once. Override here makes a place's own; Disable here on the one from above leaves the agents there and
+"Agents in here can change this" (`manage`: off, the agents there don't get make, config and switch). Each flip saves at once. Override here makes a place's own; Disable here on the one from above leaves the agents there and
 below with no model tools.
 
 ## Rules

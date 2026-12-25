@@ -5,7 +5,7 @@
 // form in the add sheet at Team (the kind named in `ThingKindsView`): from the sheet's list it starts from Pi's
 // switches (the one in effect above), and Override here starts from the thing it overrides; write switched off too,
 // Make makes the kind with both off, also once the thing it overrides can't be read any more (the form keeps what it
-// read); all on when it can't be read from the start. Agents pick their own tools (`manage`) is the switches' last
+// read); all on when it can't be read from the start. Agents in here can change this (`manage`) is the switches' last
 // row, flipped as a tool's switch in Settings and in the make form. At Team, Pi's coding tools' Settings face is read
 // only for the owner, an editor and a guest alike: a thing from above. The browser keeps one run each of the stored switch,
 // the concurrent flip, the makes and the face at Team, in the whole page.
@@ -118,8 +118,7 @@ const manageShown = () => {
 };
 
 /** The words of the `manage` row (the harness's). */
-const MANAGE_WORDS =
-	"Agents pick their own toolsWhere a person made them Admin, agents can switch these tools on or off, including ones turned off here.";
+const MANAGE_WORDS = "Agents in here can change thisGives agents in here the tools for it. They still need Admin here.";
 
 /** The calls of `method` made, each its arguments. */
 const calls = (p: Opened, method: string) =>
@@ -231,7 +230,7 @@ describe("the coding tools' page side", () => {
 		await switchesBecome(true, ["bash"]);
 	});
 
-	it("Agents pick their own tools is the switches' last row, and an Editor of Pi switches manage off by it alone", async () => {
+	it("Agents in here can change this is the switches' last row, and an Editor of Pi switches manage off by it alone", async () => {
 		const p = await open(DESKTOP, [], "editor");
 		p.render(<Part of={p} readOnly={false} />);
 		await switchesShown(true);

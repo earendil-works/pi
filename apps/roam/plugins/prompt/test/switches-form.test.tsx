@@ -5,12 +5,14 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { InputOf } from "@earendil-works/pi-roam/v1";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { MakeState } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { ownerCalls } from "../../../test/owner-calls.node.ts";
 import { present, worldPage } from "../../../test/world-page.tsx";
 import { AgentsFilesMake } from "../agents-files-form.tsx";
-import { type SkillsId, SkillsKind, type SkillsSwitches } from "../contract.ts";
+import { type SkillsId, SkillsKind } from "../contract.ts";
 import { SkillsMake } from "../skills-form.tsx";
 import { TemplatesMake } from "../templates-form.tsx";
 import { seeded, setsOf, turned } from "./prompt-world.tsx";
@@ -29,13 +31,18 @@ async function opened({ shut = false } = {}): Promise<{ readonly page: Component
 	return { page, skills: await seeded(page, SkillsKind) };
 }
 
+/** Whether agents can change `skills`, set as the machine's owner. */
+async function turnedManage(page: ComponentPage, skills: SkillsId, on: boolean): Promise<void> {
+	await ownerCalls(SkillsKind.name, { workspace: page.pi, thing: skills }, "switchTool", { tool: "manage", on });
+}
+
 describe("the switch kinds' make form overriding a thing", () => {
 	/** The form overriding the skills from Team; every state it told, in order. */
 	function rendered(
 		{ page, skills }: Awaited<ReturnType<typeof opened>>,
-		prefill?: Partial<SkillsSwitches>,
-	): MakeState<SkillsSwitches>[] {
-		const states: MakeState<SkillsSwitches>[] = [];
+		prefill?: InputOf<typeof SkillsKind>,
+	): MakeState<InputOf<typeof SkillsKind>>[] {
+		const states: MakeState<InputOf<typeof SkillsKind>>[] = [];
 		page.render(
 			<SkillsMake
 				blocked={false}
@@ -55,11 +62,12 @@ describe("the switch kinds' make form overriding a thing", () => {
 		const { page } = world;
 		const states = rendered(world);
 		await present("[data-skills-make]");
-		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: true } });
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: true, disabled: [] } });
 		const choices = page.screen.getAllByRole("checkbox");
-		assert.equal(choices.length, 2);
+		// The two sources, then whether agents in there can change it.
+		assert.equal(choices.length, 3);
 		await page.user.click(choices.find((choice) => choice.getAttribute("data-skills-switch") === "project")!);
-		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: false } });
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: false, disabled: [] } });
 		assert.deepEqual(setsOf(page), []);
 	});
 
@@ -72,18 +80,30 @@ describe("the switch kinds' make form overriding a thing", () => {
 				<TemplatesMake blocked workspace={page.team} prefill={{ project: false }} onState={() => {}} />
 			</>,
 		);
-		await waitFor(() => assert.equal(page.screen.getAllByRole("checkbox").length, 7));
+		await waitFor(() => assert.equal(page.screen.getAllByRole("checkbox").length, 10));
 		const choices = page.screen.getAllByRole("checkbox");
 		assert.ok(choices.every((choice) => choice.hasAttribute("data-disabled")));
 		assert.deepEqual(
 			choices.map((choice) => choice.hasAttribute("data-checked")),
-			[true, true, false, true, false, false, true],
+			[true, true, false, true, true, false, true, false, true, true],
 		);
 	});
 
 	it("uses an explicit false suggestion and inherits the other switch", async () => {
 		const states = rendered(await opened(), { project: false });
-		await waitFor(() => assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: false } }));
+		await waitFor(() =>
+			assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: false, disabled: [] } }),
+		);
+	});
+
+	it("starts from whether agents can change the thing it overrides, and hands over what is chosen", async () => {
+		const world = await opened();
+		await turnedManage(world.page, world.skills, false);
+		const states = rendered(world);
+		await present("[data-skills-make]");
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: true, disabled: ["manage"] } });
+		await world.page.user.click(await world.page.screen.findByRole("checkbox", { name: /^Agents in here/ }));
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: false, project: true, disabled: [] } });
 	});
 
 	it("starts with both on where the reader can't read the thing", async () => {
@@ -91,6 +111,6 @@ describe("the switch kinds' make form overriding a thing", () => {
 		const states = rendered(world);
 		await present("[data-skills-make]");
 		await world.page.loaded();
-		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: true, project: true } });
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { user: true, project: true, disabled: [] } });
 	});
 });

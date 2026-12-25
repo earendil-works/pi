@@ -534,7 +534,11 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 			context,
 		);
 		// P's Defaults from above: read, never edited.
-		assert.deepEqual(await grantedOn(s, agents, session, SessionDefaultsKind, above, context), ["defaults", "read"]);
+		assert.deepEqual(await grantedOn(s, agents, session, SessionDefaultsKind, above, context), [
+			"defaults",
+			"disabled",
+			"read",
+		]);
 
 		// A setup agent: Admin at P makes its own session Private, then hides and edits Defaults below P, and overrides
 		// them in Q below P; never in S, a session, where they would shape nothing.
@@ -589,7 +593,7 @@ describe("the defaults kind", () => {
 		const ticks = Object.fromEntries(
 			ticksOf(SessionDefaultsKind.contract).map(({ name, gives }) => [name, [...gives].sort()]),
 		);
-		assert.deepEqual(ticks, { read: ["defaults"], edit: ["read", "setFields"] });
+		assert.deepEqual(ticks, { read: ["defaults", "disabled"], edit: ["read", "setFields", "switchTool"] });
 		const one = await s.n.host.get(OneThing, { kind: SessionDefaultsKind.name }, context);
 		const thing = await until(one.thing, (id) => id !== "", within("Pi's defaults", context));
 		const links = s.n.world.rows("places").filter((row) => row.thing === thing);

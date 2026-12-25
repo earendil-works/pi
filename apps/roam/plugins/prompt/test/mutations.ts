@@ -210,7 +210,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an AGENTS.md files thing starts with the switches given when made",
 		file: `${P}/server.ts`,
-		find: "\t\t\tawait (await ctx.get(AgentsFilesStore, {})).set({ thing, switches: input }, ctx);\n",
+		find: "\t\t\tawait (await ctx.get(AgentsFilesStore, {})).set({ thing, switches }, ctx);\n",
 		replace: "",
 		tests: FILES_SERVER,
 		fails: "a make's input sets the switches",
@@ -357,8 +357,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the part is given again when the files the loads know change",
 		file: `${P}/worker.ts`,
-		find: "again: (refresh) => loads.onKeys(refresh),",
-		replace: "",
+		find: "...withManage(things, (refresh) => loads.onKeys(refresh)),",
+		replace: "...managedHeld(things),",
 		tests: E2E,
 		fails: "one section per file, in order",
 	},

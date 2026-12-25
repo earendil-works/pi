@@ -11,10 +11,9 @@ added in Settings, by an agent, or by an `mcp.json` file, gives its tools to the
   the tools it lists and its alias. Made by people at Editor of the place and by agents at Admin there; a program only
   by someone who may use This device (a person's Use, the agents' Work there). Agents never sign in: they ask a person
   to (`ask_sign_in`). A configuration thing: its tools reach every session where it applies.
-- **MCP server tools** (kind `pi.mcp.server-tools`) in a place's Settings under Agent tools: one switch per tool the agents get over
-  servers: set
-  up, reconnect, ask for a sign-in. Pi has one at Global with every tool on; a place overrides or disables it. A server's own tools don't go with
-  it: they come from the server.
+- **MCP server tools** (kind `pi.mcp.server-tools`) in a place's Settings under Agent tools: one switch per tool the
+  agents get over servers: set up, reconnect, ask for a sign-in. Pi has one at Global with every tool on; a place
+  overrides or disables it. A server's own tools don't go with it: they come from the server.
 - **mcp.json** (kind `pi.mcp.files`): the switches saying whether the agents' own `mcp.json` files run where they work:
   the machine's file (`~/.config/pi/mcp.json`, on unless set) and the project's (`.pi/mcp.json` in the working folder,
   off unless set: a folder's file starts programs as soon as a session works there). Pi has one at Global, "mcp.json";
@@ -71,8 +70,8 @@ tools in effect, the set's own `pi__mcp__server_tools__make`, `__config` and `__
 
 **The mcp.json switches' tools** (`pi__mcp__files`, `files-agent-tools.ts`; `make` and `configure` at Admin of the
 place, `config` with Read):
-`make({ workspace?, switches? })` (one per place: Override here, starting from the one in effect), `config({ files })`,
-`configure({ files, switches })` (only the switches given change: `machineFile`, `projectFile`; it answers `{}`). Signing in
+`make({ workspace?, switches?, manage? })` (one per place: Override here, starting from the one in effect), `config({ files })`,
+`configure({ files, switches?, manage? })` (only the switches given change: `machineFile`, `projectFile`; it answers `{}`). Signing in
 to a file's server by URL stays people's.
 
 ```ts
@@ -108,6 +107,8 @@ if (status === "signIn") await tools.pi__mcp__server__ask_sign_in({ server, why:
 - **Ticks of an MCP server:** Read (Viewer) shows its status, tools, sign-in source and alias; Use (agents, Viewer)
   calls its tools; Configure (people at Editor, agents at Admin) changes how it is reached and its alias, reconnects;
   Edit (people, Editor) gives Configure and signs in and out.
+- **mcp.json's **Agents in here can change this**** (`manage`, on unless set): off, or where none is in effect, agents sitting there
+  have none of its own tools; one elsewhere that is Admin there still changes it.
 - **Ticks of mcp.json:** Read (Viewer) shows the switches and which sign-ins are kept; Edit (people at Editor, agents at
   Admin) sets the switches; signing in is people's only.
 - **mcp.json is an override:** one per place, the nearest in effect applies; Disable here: "no mcp.json servers run here

@@ -1,5 +1,5 @@
 // The coding tools' switches and values (target §3, §18, §20 "Override here"): the kind's Settings part and its make
-// form: a switch per tool, then Agents pick their own tools (`manage`). A flip switches only its switch (`switchTool`)
+// form: a switch per tool, then Agents in here can change this (`manage`). A flip switches only its switch (`switchTool`)
 // and a pick changes only its value (`configure`), so another person's change meanwhile stays. One column, desktop and
 // phone alike.
 

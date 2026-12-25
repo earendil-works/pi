@@ -117,6 +117,9 @@ async function open(start: "alpha" | "override" | "first" = "first") {
 	return { p, thing, machine, saved, role, writes, hold, provider: provider! };
 }
 
+/** The row sharing new sessions, beside the one letting agents change the defaults. */
+const SHARED = { name: "Shared with people here" };
+
 // Astra, ERNDL-1793 round 1: the second pick was refused busy while the first one's write was out.
 it("takes a second model picked while the first one's write is out: both go, in order", async () => {
 	const { p, thing, writes, hold } = await open();
@@ -150,7 +153,7 @@ it("applies Thinking to the pending model and ignores an earlier refusal after t
 	} finally {
 		pending.refuse(new Error("Earlier model refused"));
 	}
-	await p.user.click(p.screen.getByRole("switch"));
+	await p.user.click(p.screen.getByRole("switch", SHARED));
 	await waitFor(() => assert.equal(saved.value.shared, false));
 	await p.loaded();
 	assert.ok(document.querySelector("[data-error-line]") === null, "the earlier refusal stays gone");
@@ -180,7 +183,7 @@ for (const reopen of [false, true]) {
 				);
 			}
 			await chooseFolder(p, "Scratch folder");
-			await p.user.click(p.screen.getByRole("switch"));
+			await p.user.click(p.screen.getByRole("switch", SHARED));
 			await waitFor(() => assert.equal(saved.value.shared, false));
 			assert.deepEqual(
 				writes().map((entry) => Object.keys(entry)),
@@ -220,7 +223,7 @@ it("saves sharing during a model change and keeps the model refusal through an u
 	p.render(<Part pi={p.pi} thing={thing} />);
 	await p.user.click(await p.screen.findByText("alpha"));
 	await waitFor(() => assert.equal(writes().length, 1));
-	const sharing = p.screen.getByRole("switch");
+	const sharing = p.screen.getByRole("switch", SHARED);
 	try {
 		assert.equal(sharing.hasAttribute("data-disabled"), false, "only a sharing save blocks sharing");
 		await p.user.click(sharing);
@@ -247,7 +250,7 @@ it("holds a second switch press until sharing settles, but lets model picks thro
 	const { p, thing, writes, saved, hold } = await open();
 	const pending = hold();
 	p.render(<Part pi={p.pi} thing={thing} />);
-	const sharing = await p.screen.findByRole("switch");
+	const sharing = await p.screen.findByRole("switch", SHARED);
 	await p.user.click(sharing);
 	try {
 		await waitFor(() => assert.ok(sharing.hasAttribute("data-disabled")));
@@ -271,10 +274,10 @@ it("shows the saved values without edit controls when Edit goes away", async () 
 	await waitFor(() => assert.ok(document.querySelector("[data-sessions-location]")));
 	await role(p.pi, "viewer", { thing });
 	await waitFor(() => assert.ok(p.screen.getByText("alpha").hasAttribute("disabled")));
-	assert.ok(p.screen.getByRole("switch").hasAttribute("data-disabled"));
+	assert.ok(p.screen.getByRole("switch", SHARED).hasAttribute("data-disabled"));
 	assert.ok(document.querySelector("[data-sessions-location]") === null);
 	await ownerCalls(SessionDefaultsKind.name, { workspace: p.pi, thing }, "setFields", { shared: false });
-	await waitFor(() => assert.ok(p.screen.getByRole("switch").hasAttribute("data-unchecked")));
+	await waitFor(() => assert.ok(p.screen.getByRole("switch", SHARED).hasAttribute("data-unchecked")));
 	await role(p.pi, "editor", { thing });
 	await waitFor(() => assert.ok(document.querySelector("[data-sessions-location]")));
 	assert.equal(p.screen.getByText("alpha").hasAttribute("disabled"), false);
@@ -286,7 +289,7 @@ it("shows inherited defaults without edit controls", async () => {
 	const { p, writes, thing } = await open();
 	p.render(<Part pi={p.pi} thing={thing} readOnly />);
 	assert.ok((await p.screen.findByText("alpha")).hasAttribute("disabled"));
-	assert.ok(p.screen.getByRole("switch").hasAttribute("data-disabled"));
+	assert.ok(p.screen.getByRole("switch", SHARED).hasAttribute("data-disabled"));
 	assert.ok(document.querySelector("[data-sessions-location]") === null);
 	await p.loaded();
 	assert.deepEqual(writes(), []);
@@ -306,18 +309,18 @@ it("prefills only visible fields of an override, stages changes and locks the dr
 		<DefaultsMake blocked={blocked} workspace={p.team} overrides={thing} prefill={prefill} onState={onState} />
 	);
 	p.render(make(false));
-	const sharing = await p.screen.findByRole("checkbox");
+	const sharing = await p.screen.findByRole("checkbox", SHARED);
 	assert.equal(sharing.hasAttribute("data-checked"), false, "the sharing suggestion is visible");
 	await p.user.click(sharing);
 	await p.user.click(p.screen.getByText("alpha"));
 	p.render(make(true));
 	await waitFor(() =>
-		assert.ok(p.screen.getByRole("checkbox").closest("[inert]"), "the draft is blocked while making"),
+		assert.ok(p.screen.getByRole("checkbox", SHARED).closest("[inert]"), "the draft is blocked while making"),
 	);
 	assert.ok(p.screen.getByText("beta").closest("[inert]"));
 	assert.ok(document.querySelector("[inert] [data-sessions-location]"), "the folder trigger stays in place");
 	p.render(make(false));
-	await waitFor(() => assert.ok(p.screen.getByRole("checkbox").closest("[inert]") === null));
+	await waitFor(() => assert.ok(p.screen.getByRole("checkbox", SHARED).closest("[inert]") === null));
 	const state = states.at(-1);
 	assert.ok(state?.kind === "ready");
 	assert.deepEqual(state.input.defaults, {

@@ -3,15 +3,21 @@
 // (`PublicAddresses`), where invite links and copied addresses open unless a relay's ranks first.
 
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { manageValue } from "@earendil-works/pi-roam/v1/harness";
 import { Http, PublicAddresses, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
 import { PublicAddressKind } from "./contract.ts";
 import { publicAddressPlugin } from "./plugin.ts";
 import { PublicAddressStore, serveStore } from "./store.ts";
 
+/** Whether agents in Pi can change the public address, a value per thing. */
+const AddressManage = publicAddressPlugin.thingValue(PublicAddressKind, "manage", manageValue);
+
 export default defineFacet((host) => {
 	serveStore(host);
 	thingServer(host, PublicAddressKind, {
-		implement: ({ self }) => {
+		values: [AddressManage],
+		implement: ({ thing, self }) => {
 			const store = self.get(PublicAddressStore, {});
 			return {
 				hosts: () => store.hosts,
@@ -21,6 +27,7 @@ export default defineFacet((host) => {
 						[...router.hosts].filter((host) => !own.includes(host)).sort(),
 					),
 				change: (change, ctx) => store.change(change, ctx),
+				...serveManage(AddressManage.at(self, thing)),
 			};
 		},
 	});

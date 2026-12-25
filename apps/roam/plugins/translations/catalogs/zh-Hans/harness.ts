@@ -13,8 +13,8 @@ export const catalog = {
 		tickSwitchesUse: "使用已开启的工具",
 		tickSwitchesEdit: "开启或关闭工具",
 		switchesSelection: "工具选择",
-		switchesManage: "Agent 自行选择工具",
-		switchesManageLine: "在用户授予其管理员权限的位置，Agent 可以开启或关闭这些工具，包括此处已关闭的工具。",
+		switchesManage: "此处的 Agent 可以更改",
+		switchesManageLine: "为此处的 Agent 提供更改所需的工具。它们仍需是此处的管理员。",
 		placesTitle: "位置和条目",
 		placesNote:
 			"Agent 可以查找、重命名、移动、归档或删除位置和条目。它们可以向会话中的用户展示条目、提问或申请角色。在其拥有管理员权限的位置，它们可以停用继承的条目、授予角色，以及创建邀请链接和群组。",

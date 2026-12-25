@@ -12,7 +12,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type InputOf, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -26,7 +26,7 @@ import { BY, gone, present, worldPage } from "../../../test/world-page.tsx";
 import type { McpTool } from "../contract.ts";
 import { useSessionFileServerNames } from "../contract.web.ts";
 import { type FileStatus, McpFileStatus } from "../file-status.ts";
-import { type McpFilesId, McpFilesKind, type McpFilesSwitches } from "../files-kind.ts";
+import { type McpFilesId, McpFilesKind } from "../files-kind.ts";
 import { McpFilesMake, McpFilesSettings } from "../files-settings.tsx";
 import { serverKey } from "../own.ts";
 import { mcpUrl, signedInForFile, workerReports } from "./mcp-case.node.ts";
@@ -439,7 +439,7 @@ describe("the mcp.json sources", () => {
 		});
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-mcp-files-switch][data-disabled]").length, 2));
 		// An override starts from the two saved choices, even after losing Edit at Global.
-		const states: MakeState<McpFilesSwitches>[] = [];
+		const states: MakeState<InputOf<typeof McpFilesKind>>[] = [];
 		page.render(
 			<McpFilesMake
 				blocked={false}
@@ -451,13 +451,16 @@ describe("the mcp.json sources", () => {
 			/>,
 		);
 		await waitFor(() =>
-			assert.deepEqual(states.at(-1), { kind: "ready", input: { machineFile: false, projectFile: true } }),
+			assert.deepEqual(states.at(-1), {
+				kind: "ready",
+				input: { machineFile: false, projectFile: true, disabled: [] },
+			}),
 		);
 	});
 
 	it("keeps source selections in the Make draft with the same file paths", async () => {
 		const { page } = await sources();
-		const states: MakeState<McpFilesSwitches>[] = [];
+		const states: MakeState<InputOf<typeof McpFilesKind>>[] = [];
 		page.render(
 			<McpFilesMake
 				blocked={false}
@@ -471,11 +474,17 @@ describe("the mcp.json sources", () => {
 		const local = await page.screen.findByRole("checkbox", { name: "The project's file" });
 		assert.ok(home.closest("label")?.textContent?.includes("~/.config/pi/mcp.json"));
 		assert.ok(local.closest("label")?.textContent?.includes(".pi/mcp.json"));
-		assert.deepEqual(states.at(-1), { kind: "ready", input: { machineFile: true, projectFile: false } });
+		assert.deepEqual(states.at(-1), {
+			kind: "ready",
+			input: { machineFile: true, projectFile: false, disabled: [] },
+		});
 		await page.user.click(home);
 		await page.user.click(local);
 		await waitFor(() =>
-			assert.deepEqual(states.at(-1), { kind: "ready", input: { machineFile: false, projectFile: true } }),
+			assert.deepEqual(states.at(-1), {
+				kind: "ready",
+				input: { machineFile: false, projectFile: true, disabled: [] },
+			}),
 		);
 		assert.deepEqual(sets(page), []);
 	});

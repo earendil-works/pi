@@ -1,7 +1,8 @@
 // The MCP files kind's tools for the agents (`files-agent-tools.ts`), run by a real session's agents on a faux model
 // (`testHarness`, the mcp plugin's worker facet). A session's own agents (Editor of their session) make none, refused
 // with the fix; at Admin they make one in their session from the one in effect (Pi's: the machine's file on, the
-// project's off), the switches given replacing its, and `set` changes only the switches given.
+// project's off), the switches given replacing its, and `configure` changes only the switches given; with `manage`
+// off none of these tools is theirs there.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -18,6 +19,7 @@ import {
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { eventually } from "../../../test/until.ts";
 
 /** The mcp plugin's folder: its worker facet is the session's. */
 const MCP = fileURLToPath(new URL("../", import.meta.url));
@@ -75,6 +77,7 @@ describe("the mcp.json switches", () => {
 		const files = JSON.stringify(made.files);
 		assert.deepEqual(await script(`return await tools.pi__mcp__files__config({ files: ${files} });`), {
 			switches: { machineFile: true, projectFile: true },
+			manage: true,
 		});
 		assert.deepEqual(
 			await script(
@@ -84,6 +87,17 @@ describe("the mcp.json switches", () => {
 		);
 		assert.deepEqual(await script(`return await tools.pi__mcp__files__config({ files: ${files} });`), {
 			switches: { machineFile: false, projectFile: true },
+			manage: true,
 		});
+		// `manage` off, by the agents themselves: from then on none of these tools here, also for Admins sitting here.
+		assert.deepEqual(
+			await script(`return await tools.pi__mcp__files__configure({ files: ${files}, manage: false });`),
+			{},
+		);
+		const gone = await eventually(
+			() => script(`return await tools.pi__mcp__files__config({ files: ${files} });`),
+			({ error }) => error !== undefined,
+		);
+		assert.match(String(gone.error), /pi__mcp__files/);
 	});
 });

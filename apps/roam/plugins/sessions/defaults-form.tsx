@@ -2,7 +2,8 @@
 // In Settings each row writes only its own field (`setFields`), so another editor's change to a field they left alone
 // stays, also one saved at the same moment. One column, desktop and phone alike.
 
-import type { Context, Host, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { Context, Host, InputOf, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { ManageOff } from "@earendil-works/pi-roam/v1/harness";
 import {
 	CheckRow,
 	ErrorLine,
@@ -21,6 +22,7 @@ import {
 	useOverriddenStart,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { ManageDraft, ManageSetting } from "@earendil-works/pi-roam/v1/web/harness";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { startTransition, useOptimistic, useRef, useState } from "react";
 import { FIRST_DEFAULTS, type SessionDefaults, SessionDefaultsKind } from "./contract.ts";
@@ -36,7 +38,7 @@ type Source = OverriddenStart<unknown>["source"];
  * defaults the person sees at or above `workspace`, else the first ones, so a thing made here carries every value from
  * above; the sheet's name field first, its submit hands the defaults on.
  */
-export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defaults: SessionDefaults }>) {
+export function DefaultsMake({ overrides, ...props }: MakeProps<InputOf<typeof SessionDefaultsKind>>) {
 	return overrides === undefined ? <FromNearest {...props} /> : <FromThing {...props} thing={overrides} />;
 }
 
@@ -47,13 +49,16 @@ export function DefaultsMake({ overrides, ...props }: MakeProps<{ readonly defau
  * start: their words, and Make held, until they are read (never the first ones in their place, which share what a
  * private place above keeps).
  */
-function FromNearest(props: MakeProps<{ readonly defaults: SessionDefaults }>) {
+function FromNearest(props: MakeProps<InputOf<typeof SessionDefaultsKind>>) {
 	const nearest = useNearestDefaults(props.workspace);
 	const [start, setStart] = useState<SessionDefaults>();
 	if (start === undefined && nearest.kind === "ready") setStart(nearest.defaults ?? FIRST_DEFAULTS);
-	if (start !== undefined) return <MakeForm {...props} value={start} />;
+	if (start !== undefined) return <MakeForm {...props} off={ON} value={start} />;
 	return nearest.kind === "failed" ? <NoStart error={nearest.error} onState={props.onState} /> : null;
 }
+
+/** Agents in the place can change them: what a thing made anew starts with. */
+const ON: ManageOff = [];
 
 /** Defaults that failed to read: their words, Make held saying them. */
 function NoStart({
@@ -61,7 +66,7 @@ function NoStart({
 	onState,
 }: {
 	readonly error: string;
-	readonly onState: MakeProps<{ readonly defaults: SessionDefaults }>["onState"];
+	readonly onState: MakeProps<InputOf<typeof SessionDefaultsKind>>["onState"];
 }) {
 	useMakeState(onState, () => ({ kind: "missing", line: error }), [error]);
 	return <ErrorLine text={error} />;
@@ -72,19 +77,18 @@ function NoStart({
  * `useOverriddenStart` keeps them: the first read, also once they can't be read, or the first ones where they
  * can't be read from the start.
  */
-function FromThing({
-	thing,
-	...props
-}: MakeProps<{ readonly defaults: SessionDefaults }> & { readonly thing: ThingId }) {
+function FromThing({ thing, ...props }: MakeProps<InputOf<typeof SessionDefaultsKind>> & { readonly thing: ThingId }) {
 	const { start, source } = useOverriddenStart(
 		SessionDefaultsKind,
 		props.workspace,
 		thing,
-		DEFAULTS,
-		(data) => data.defaults,
-		FIRST_DEFAULTS,
+		MAKE_READ,
+		({ defaults, disabled }) => ({ defaults, disabled }),
+		FIRST,
 	);
-	return start === undefined ? null : <MakeForm {...props} source={source} value={start} />;
+	return start === undefined ? null : (
+		<MakeForm {...props} off={start.disabled} source={source} value={start.defaults} />
+	);
 }
 
 /**
@@ -97,9 +101,12 @@ function MakeForm({
 	workspace,
 	onState,
 	value,
+	off,
 	source,
-}: MakeProps<{ readonly defaults: SessionDefaults }> & {
+}: MakeProps<InputOf<typeof SessionDefaultsKind>> & {
 	readonly value: SessionDefaults;
+	/** The switches off to start with (`MANAGED`). */
+	readonly off: ManageOff;
 	readonly source?: Source;
 }) {
 	// Suggestions initialize just the visible fields. The opening view always comes from the defaults we started from.
@@ -108,7 +115,8 @@ function MakeForm({
 		...prefill?.defaults,
 		opensWith: value.opensWith,
 	}));
-	useMakeState(onState, () => ({ kind: "ready", input: { defaults } }), [defaults]);
+	const [disabled, setDisabled] = useState<ManageOff>(prefill?.disabled ?? off);
+	useMakeState(onState, () => ({ kind: "ready", input: { defaults, disabled } }), [defaults, disabled]);
 	return (
 		<div data-sessions-defaults-source={source} inert={blocked}>
 			<DefaultsRows
@@ -119,9 +127,14 @@ function MakeForm({
 				value={defaults}
 				workspace={workspace}
 			/>
+			<ManageDraft blocked={blocked} off={disabled} onChange={setDisabled} />
 		</div>
 	);
 }
+
+/** What the make form reads of the defaults it overrides, and starts with where they can't be read. */
+const MAKE_READ = ["defaults", "disabled"] as const;
+const FIRST = { defaults: FIRST_DEFAULTS, disabled: ON };
 
 /** What the Settings part reads: the defaults (Read's, which everyone let in on them has). */
 export const DEFAULTS = ["defaults"] as const;
@@ -140,8 +153,16 @@ export function DefaultsSettings({
 }: ThingSettingsProps<typeof SessionDefaultsKind, typeof DEFAULTS>) {
 	const edit = readOnly ? undefined : held.can.edit;
 	const value = held.data.defaults;
-	if (edit === undefined) return <DefaultsRows value={value} workspace={workspace} />;
-	return <EditableDefaults edit={edit} thing={thing} value={value} workspace={workspace} />;
+	return (
+		<>
+			{edit === undefined ? (
+				<DefaultsRows value={value} workspace={workspace} />
+			) : (
+				<EditableDefaults edit={edit} thing={thing} value={value} workspace={workspace} />
+			)}
+			<ManageSetting held={held} readOnly={readOnly} />
+		</>
+	);
 }
 
 type Edit = NonNullable<ThingSettingsProps<typeof SessionDefaultsKind, typeof DEFAULTS>["held"]["can"]["edit"]>;

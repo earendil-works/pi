@@ -4,20 +4,25 @@
 // own agents read them. The switch kinds are one per place (`override`): a make there is Override here, starting from
 // the one in effect, the switches given replacing its; `configure` changes only the switches it is given, in the store's
 // commit, so a script's configures at once all hold, and answers nothing (the kinds' `set` answers no committed state, and a
-// value pieced together in the tool could show switches that never were). Instructions' `write` replaces the whole text (the kind's one method:
-// the last save wins). Nothing is held for these tools: each opens its thing for its call.
+// value pieced together in the tool could show switches that never were). The three's tools are the agents' where the
+// nearest thing held lets them change it (`managedTools`, `worker.ts`'s parts). Instructions' `write` replaces the whole text (the kind's one method:
+// the last save wins). Each tool opens its thing for its call.
 
 import {
 	agentKind,
 	agentTool,
+	bool,
+	type Ctx,
 	type FacetSelf,
 	obj,
 	opt,
+	type PiRoamPrincipal,
 	str,
 	Workspace,
 	WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import { MANAGE, type ManageOff } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -26,6 +31,7 @@ import {
 	inEffectAt,
 	MAKER_NOTE,
 	makeAsAgents,
+	managedTools,
 	type SessionObjects,
 	switchedTools,
 	switchesTools,
@@ -68,15 +74,16 @@ export function agentTools(self: FacetSelf): void {
 	});
 	thingTools(self, AgentsFilesKind, {
 		description: "AGENTS.md files: which AGENTS.md files reach the prompt of the agents at and below their place.",
-		tools: ({ here }) => [makeAgentsFiles(here), readAgentsFiles(), setAgentsFiles()],
+		tools: ({ here }) =>
+			managedTools(here, AgentsFilesKind, [makeAgentsFiles(here), readAgentsFiles(), setAgentsFiles()]),
 	});
 	thingTools(self, SkillsKind, {
 		description: "Skills: whether the user's and the project's skills reach the agents at and below their place.",
-		tools: ({ here }) => [makeSkills(here), readSkills(), setSkills()],
+		tools: ({ here }) => managedTools(here, SkillsKind, [makeSkills(here), readSkills(), setSkills()]),
 	});
 	thingTools(self, TemplatesKind, {
 		description: "Prompt templates: whether the user's and the project's prompt templates are offered at and below.",
-		tools: ({ here }) => [makeTemplates(here), readTemplates(), setTemplates()],
+		tools: ({ here }) => managedTools(here, TemplatesKind, [makeTemplates(here), readTemplates(), setTemplates()]),
 	});
 }
 
@@ -93,13 +100,44 @@ const from = (field: string) => `\`${field}\` from ${agentTool(Workspace.name, "
 const MAKE_SWITCHES = (what: string) =>
 	`Makes ${what} in your session, or in a place (${WORKSPACE_FROM}; needs Admin there: your session's own agents ` +
 	"are Editor of it, so give a `workspace` where you are Admin; one place holds one: if one lives there, configure " +
-	"its switches instead), starting from the switches in effect there; `switches` given replace those. " +
+	"its switches instead), starting from the switches in effect there; `switches` given replace those, `manage` whether agents in there can " +
+	"change it. " +
 	MAKER_NOTE;
 
 /** What a switch kind's `configure` does, as its description says it. */
 const SET_SWITCHES =
-	"Sets the switches given in `switches`, in the store's commit; the others stay as they are. Answers `{}`: `config` " +
-	"gives them all.";
+	"Sets the switches given in `switches` in one commit, then `manage` (whether agents in its place can change it) in " +
+	"another when given; the others stay as they are. Answers `{}`: `config` gives them all.";
+
+/** Whether agents in its place can change the thing `read` (Read) is of; none in effect: they can. */
+function managed(read: { readonly disabled: { readonly value: readonly string[] } } | undefined): boolean {
+	return read?.disabled.value.includes(MANAGE) !== true;
+}
+
+/** What a switch kind's Edit gives its `configure`: `S` its switches, some of them. */
+type SwitchesEdit<S> = {
+	set(switches: S, ctx: Ctx<PiRoamPrincipal>): Promise<unknown>;
+	switchTool(
+		args: { readonly tool: typeof MANAGE; readonly on: boolean },
+		ctx: Ctx<PiRoamPrincipal>,
+	): Promise<unknown>;
+};
+
+/** Writes what a `configure` was given: the switches in one commit, then `manage` in one of its own. */
+async function written<S>(
+	edit: SwitchesEdit<NoInfer<S>>,
+	switches: S | undefined,
+	manage: boolean | undefined,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	if (switches !== undefined) await edit.set(switches, ctx);
+	if (manage !== undefined) await edit.switchTool({ tool: MANAGE, on: manage }, ctx);
+}
+
+/** The switches off a make hands over for `manage`. */
+function offOf(manage: boolean): ManageOff {
+	return manage ? [] : [MANAGE];
+}
 
 /** `make`: instructions at a place, with a first text. */
 function makeInstructions(here: SessionObjects["here"]) {
@@ -166,9 +204,9 @@ function makeAgentsFiles(here: SessionObjects["here"]) {
 			`${MAKE_SWITCHES("AGENTS.md files")} Switches: \`serverGlobal\` (the global file on Pi's server's machine), ` +
 			"`machineGlobal` (the global file on the session's machine), `workingFolder` (the files from / down to the " +
 			"working folder). Answers `{ agentsFiles }`.",
-		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeSwitches) }),
+		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeSwitches), manage: opt(bool()) }),
 		structuredOutputSchema: obj({ agentsFiles: AgentsFilesId }),
-		execute: async ({ workspace, switches }, _api, context) =>
+		execute: async ({ workspace, switches, manage }, _api, context) =>
 			answered({
 				agentsFiles: await chord(async (ctx) => {
 					const read = withTicks(await inEffectAt(here, workspace, AgentsFilesKind, ctx), "read");
@@ -181,7 +219,7 @@ function makeAgentsFiles(here: SessionObjects["here"]) {
 									machineGlobal: read.machineGlobal.value,
 									workingFolder: read.workingFolder.value,
 								};
-					const input = { ...from, ...switches };
+					const input = { ...from, ...switches, disabled: offOf(manage ?? managed(read)) };
 					return makeAsAgents(here, workspace, AgentsFilesKind, { name: "AGENTS.md files", input }, ctx);
 				}, context),
 			}),
@@ -194,19 +232,20 @@ function readAgentsFiles() {
 		name: "config",
 		description: `Reads the switches of AGENTS.md files (${from("agentsFiles")}).`,
 		parameters: obj({ agentsFiles: AgentsFilesId }),
-		structuredOutputSchema: obj({ switches: AgentsFilesSwitches }),
+		structuredOutputSchema: obj({ switches: AgentsFilesSwitches, manage: bool() }),
 		replay: "safe",
 		execute: async ({ agentsFiles }, _api, context) =>
-			answered({
-				switches: await chord(async (ctx) => {
+			answered(
+				await chord(async (ctx) => {
 					const read = await getThingWith(AgentsFilesKind, agentsFiles, "read", ctx);
-					return {
+					const switches = {
 						serverGlobal: read.serverGlobal.value,
 						machineGlobal: read.machineGlobal.value,
 						workingFolder: read.workingFolder.value,
 					};
+					return { switches, manage: managed(read) };
 				}, context),
-			}),
+			),
 	});
 }
 
@@ -215,13 +254,12 @@ function setAgentsFiles() {
 	return defineTool({
 		name: "configure",
 		description: `${SET_SWITCHES} On AGENTS.md files you may edit (${from("agentsFiles")}).`,
-		parameters: obj({ agentsFiles: AgentsFilesId, switches: SomeSwitches }),
+		parameters: obj({ agentsFiles: AgentsFilesId, switches: opt(SomeSwitches), manage: opt(bool()) }),
 		structuredOutputSchema: obj({}),
-		execute: async ({ agentsFiles, switches }, _api, context) => {
-			await chord(
-				async (ctx) => (await getThingWith(AgentsFilesKind, agentsFiles, "edit", ctx)).set(switches, ctx),
-				context,
-			);
+		execute: async ({ agentsFiles, switches, manage }, _api, context) => {
+			await chord(async (ctx) => {
+				await written(await getThingWith(AgentsFilesKind, agentsFiles, "edit", ctx), switches, manage, ctx);
+			}, context);
 			return answered({});
 		},
 	});
@@ -251,14 +289,18 @@ function makeSkills(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description: `${MAKE_SWITCHES("skills")} ${SKILLS_NOTE} Answers \`{ skills }\`.`,
-		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeSkillsSwitches) }),
+		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeSkillsSwitches), manage: opt(bool()) }),
 		structuredOutputSchema: obj({ skills: SkillsId }),
-		execute: async ({ workspace, switches }, _api, context) =>
+		execute: async ({ workspace, switches, manage }, _api, context) =>
 			answered({
 				skills: await chord(async (ctx) => {
 					const read = withTicks(await inEffectAt(here, workspace, SkillsKind, ctx), "read");
 					// None in effect: the switches left out start on (the kind's input).
-					const input = { ...(read === undefined ? {} : userProject(read)), ...switches };
+					const input = {
+						...(read === undefined ? {} : userProject(read)),
+						...switches,
+						disabled: offOf(manage ?? managed(read)),
+					};
 					return makeAsAgents(here, workspace, SkillsKind, { name: "Skills", input }, ctx);
 				}, context),
 			}),
@@ -271,14 +313,15 @@ function readSkills() {
 		name: "config",
 		description: `Reads the switches of skills (${from("skills")}).`,
 		parameters: obj({ skills: SkillsId }),
-		structuredOutputSchema: obj({ switches: SkillsSwitches }),
+		structuredOutputSchema: obj({ switches: SkillsSwitches, manage: bool() }),
 		replay: "safe",
 		execute: async ({ skills }, _api, context) =>
-			answered({
-				switches: await chord(async (ctx) => {
-					return userProject(await getThingWith(SkillsKind, skills, "read", ctx));
+			answered(
+				await chord(async (ctx) => {
+					const read = await getThingWith(SkillsKind, skills, "read", ctx);
+					return { switches: userProject(read), manage: managed(read) };
 				}, context),
-			}),
+			),
 	});
 }
 
@@ -287,10 +330,12 @@ function setSkills() {
 	return defineTool({
 		name: "configure",
 		description: `${SET_SWITCHES} On skills you may edit (${from("skills")}). ${SKILLS_NOTE}`,
-		parameters: obj({ skills: SkillsId, switches: SomeSkillsSwitches }),
+		parameters: obj({ skills: SkillsId, switches: opt(SomeSkillsSwitches), manage: opt(bool()) }),
 		structuredOutputSchema: obj({}),
-		execute: async ({ skills, switches }, _api, context) => {
-			await chord(async (ctx) => (await getThingWith(SkillsKind, skills, "edit", ctx)).set(switches, ctx), context);
+		execute: async ({ skills, switches, manage }, _api, context) => {
+			await chord(async (ctx) => {
+				await written(await getThingWith(SkillsKind, skills, "edit", ctx), switches, manage, ctx);
+			}, context);
 			return answered({});
 		},
 	});
@@ -304,14 +349,18 @@ function makeTemplates(here: SessionObjects["here"]) {
 	return defineTool({
 		name: "make",
 		description: `${MAKE_SWITCHES("prompt templates")} ${TEMPLATES_NOTE} Answers \`{ templates }\`.`,
-		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeTemplatesSwitches) }),
+		parameters: obj({ workspace: opt(WorkspaceId), switches: opt(SomeTemplatesSwitches), manage: opt(bool()) }),
 		structuredOutputSchema: obj({ templates: TemplatesId }),
-		execute: async ({ workspace, switches }, _api, context) =>
+		execute: async ({ workspace, switches, manage }, _api, context) =>
 			answered({
 				templates: await chord(async (ctx) => {
 					const read = withTicks(await inEffectAt(here, workspace, TemplatesKind, ctx), "read");
 					// None in effect: the switches left out start on (the kind's input).
-					const input = { ...(read === undefined ? {} : userProject(read)), ...switches };
+					const input = {
+						...(read === undefined ? {} : userProject(read)),
+						...switches,
+						disabled: offOf(manage ?? managed(read)),
+					};
 					return makeAsAgents(here, workspace, TemplatesKind, { name: "Prompt templates", input }, ctx);
 				}, context),
 			}),
@@ -324,14 +373,15 @@ function readTemplates() {
 		name: "config",
 		description: `Reads the switches of prompt templates (${from("templates")}).`,
 		parameters: obj({ templates: TemplatesId }),
-		structuredOutputSchema: obj({ switches: TemplatesSwitches }),
+		structuredOutputSchema: obj({ switches: TemplatesSwitches, manage: bool() }),
 		replay: "safe",
 		execute: async ({ templates }, _api, context) =>
-			answered({
-				switches: await chord(async (ctx) => {
-					return userProject(await getThingWith(TemplatesKind, templates, "read", ctx));
+			answered(
+				await chord(async (ctx) => {
+					const read = await getThingWith(TemplatesKind, templates, "read", ctx);
+					return { switches: userProject(read), manage: managed(read) };
 				}, context),
-			}),
+			),
 	});
 }
 
@@ -340,13 +390,12 @@ function setTemplates() {
 	return defineTool({
 		name: "configure",
 		description: `${SET_SWITCHES} On prompt templates you may edit (${from("templates")}). ${TEMPLATES_NOTE}`,
-		parameters: obj({ templates: TemplatesId, switches: SomeTemplatesSwitches }),
+		parameters: obj({ templates: TemplatesId, switches: opt(SomeTemplatesSwitches), manage: opt(bool()) }),
 		structuredOutputSchema: obj({}),
-		execute: async ({ templates, switches }, _api, context) => {
-			await chord(
-				async (ctx) => (await getThingWith(TemplatesKind, templates, "edit", ctx)).set(switches, ctx),
-				context,
-			);
+		execute: async ({ templates, switches, manage }, _api, context) => {
+			await chord(async (ctx) => {
+				await written(await getThingWith(TemplatesKind, templates, "edit", ctx), switches, manage, ctx);
+			}, context);
 			return answered({});
 		},
 	});

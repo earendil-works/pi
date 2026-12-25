@@ -31,9 +31,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { manageValue } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { type Applied, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
+import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
@@ -124,6 +126,9 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 	},
 });
 
+/** Whether agents in a defaults thing's place can change it, a value per thing. */
+const DefaultsManage = sessionsPlugin.thingValue(SessionDefaultsKind, "defaults-manage", manageValue);
+
 /** Serves `DefaultsStore` and the defaults kind on `host`. */
 export function serveDefaults(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DefaultsStore, (_params, self) => {
@@ -190,6 +195,7 @@ export function serveDefaults(host: FacetHost<PiRoamPrincipal>): void {
 		};
 	});
 	thingServer(host, SessionDefaultsKind, {
+		values: [DefaultsManage],
 		implement: ({ thing: sessionDefaults, workspace, self }) => {
 			const store = self.get(DefaultsStore, {});
 			return {
@@ -202,9 +208,11 @@ export function serveDefaults(host: FacetHost<PiRoamPrincipal>): void {
 					const fields = await withPlacedChoice(asked, (location) => placedLocation(workspace, location, ctx));
 					return store.setFields({ sessionDefaults, fields }, ctx);
 				},
+				...serveManage(DefaultsManage.at(self, sessionDefaults)),
 			};
 		},
 		making: async ({ thing: sessionDefaults, input }, ctx) => {
+			if (input.disabled !== undefined) await DefaultsManage.start(sessionDefaults, input.disabled, ctx);
 			await (await ctx.get(DefaultsStore, {})).set({ sessionDefaults, defaults: input.defaults }, ctx);
 		},
 		deleted: async (sessionDefaults, ctx) => {

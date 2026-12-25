@@ -3,9 +3,17 @@
 // Each server owns its sheet so the sheet closes when the server stops.
 
 import { Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
-import { type Context, type SessionId, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type InputOf,
+	type SessionId,
+	sessionOf,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import type { ManageOff } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	type Access,
@@ -32,6 +40,7 @@ import {
 	useWatch,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
+import { ManageDraft, ManageSetting } from "@earendil-works/pi-roam/v1/web/harness";
 import { memo, useCallback, useMemo, useState } from "react";
 import type { McpServerKey, McpStatus } from "./contract.ts";
 import { McpFileStatus, type PlaceStatus } from "./file-status.ts";
@@ -45,16 +54,16 @@ import { SignInRow } from "./sign-in-row.tsx";
 const SWITCHES = ["machineFile", "projectFile"] as const;
 const PATHS = { machineFile: "~/.config/pi/mcp.json", projectFile: ".pi/mcp.json" };
 
+/** What a new thing starts with when it overrides none, and what the make form reads of one it overrides. */
+const FIRST = { ...FIRST_SWITCHES, disabled: [] as ManageOff };
+const MAKE_READ = [...SWITCHES, "disabled"] as const;
+
 /** What the make form hands over. */
-type Props = MakeProps<McpFilesSwitches>;
+type Props = MakeProps<InputOf<typeof McpFilesKind>>;
 
 /** The make form: the switches starting from the MCP files it overrides when given, else `FIRST_SWITCHES`. */
 export function McpFilesMake({ overrides, ...props }: Props) {
-	return overrides === undefined ? (
-		<MakeForm {...props} start={FIRST_SWITCHES} />
-	) : (
-		<FromThing {...props} thing={overrides} />
-	);
+	return overrides === undefined ? <MakeForm {...props} start={FIRST} /> : <FromThing {...props} thing={overrides} />;
 }
 
 /**
@@ -66,15 +75,15 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 		McpFilesKind,
 		props.workspace,
 		thing,
-		SWITCHES,
-		({ machineFile, projectFile }) => ({ machineFile, projectFile }),
-		FIRST_SWITCHES,
+		MAKE_READ,
+		({ machineFile, projectFile, disabled }) => ({ machineFile, projectFile, disabled }),
+		FIRST,
 	);
 	return start === undefined ? null : <MakeForm {...props} start={start} />;
 }
 
 /** The make form over the switches `start`: the note and the switches, each turn telling the frame. */
-function MakeForm({ onState, start, prefill }: Props & { readonly start: McpFilesSwitches }) {
+function MakeForm({ blocked, onState, start, prefill }: Props & { readonly start: typeof FIRST }) {
 	const { t } = useMessages(messages);
 	const [shown, setShown] = useState(() => ({ ...start, ...prefill }));
 	useMakeState(onState, () => ({ kind: "ready", input: shown }), [shown]);
@@ -93,6 +102,11 @@ function MakeForm({ onState, start, prefill }: Props & { readonly start: McpFile
 					/>
 				))}
 			</RowList>
+			<ManageDraft
+				blocked={blocked}
+				off={shown.disabled ?? []}
+				onChange={(disabled) => setShown({ ...shown, disabled })}
+			/>
 		</div>
 	);
 }
@@ -119,6 +133,7 @@ export function McpFilesSettings({ workspace, thing, held, readOnly }: ThingSett
 			<RowNote data={{ "data-mcp-files-note": "" }}>{t("filesNote")}</RowNote>
 			<SourceSwitch name="machineFile" checked={machineFile} edit={edit} />
 			<SourceSwitch name="projectFile" checked={projectFile} edit={edit} />
+			<ManageSetting held={held} readOnly={readOnly} />
 			{session === undefined ? null : (
 				<>
 					<RowHeading>{t("servers")}</RowHeading>

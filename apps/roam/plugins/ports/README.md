@@ -8,7 +8,7 @@ their tools; an owner sees, opens, makes public and closes forwards in Settings.
 - **Port forwards** (kind `pi.ports.forwards`, configuration, one of the agent tools): one seeded at Global, named
   "Port forwards", holding only the agents' tools' switches (`disabled`, a value per thing); the forwards are their
   machine's carrier's. It decides who sees the forwards of the machines at a place, who opens and closes them, and
-  which tools the agents get: one switch per tool (`list`, `open`, `close`) and `manage` (Agents pick their own tools).
+  which tools the agents get: one switch per tool (`list`, `open`, `close`) and `manage` (Agents in here can change this).
   An `override` kind: the nearest one in effect at a place applies. People at Editor make one nearer (Override here),
   agents only at Admin.
 - **Forward carriers** (server registry `pi.ports.carriers`): what forwards a machine kind's ports. The Radius plugin
@@ -52,7 +52,7 @@ can use. A closed forward shows **Closed** without links.
 - **Session settings → Port forwards** lists only the forwards that session's agents opened. On a phone, expand
   **Details** in the same drawer. An inherited setting is read-only here.
 - Under **Agent tools** in the same part: a switch per tool ("List forwards", "Open forwards", "Close forwards") and
-  "Agents pick their own tools"; a flip changes its own setting at once. Override here starts its checkboxes from the
+  "Agents in here can change this"; a flip changes its own setting at once. Override here starts its checkboxes from the
   switches of the one it overrides and submits the selection with Make.
 - Opening, making public and closing are an owner's only: the forwards go out under the owner's account. Others with
   Read see the list.

@@ -1,6 +1,6 @@
 // The agents' port forward tools' switches on the page (target §18, §20 "Override here"): the kind's make form and the
 // switches in its Settings part, worded as every agent tools kind's are: the note, one row per tool in plain words (a
-// line under it where there is something to know), then Agents pick their own tools (`manage`). A flip switches only
+// line under it where there is something to know), then Agents in here can change this (`manage`). A flip switches only
 // its tool (`switchTool`), so another person's flip meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";

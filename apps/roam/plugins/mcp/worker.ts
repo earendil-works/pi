@@ -28,11 +28,13 @@ import {
 import { createMcpToolName, type ToolNamespace, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { MachineFetches, MachineProcesses } from "@earendil-works/pi-roam/v1/worker/environments";
 import {
+	againAll,
 	againWhen,
 	type CodeModeTool,
 	type HarnessPart,
 	type HeldThing,
 	HeldThings,
+	managedHeld,
 	type OpenHarness,
 	SessionHarness,
 	switchedTools,
@@ -133,11 +135,10 @@ export default defineFacet((host, self) => {
 						signIns: read.signIns.value,
 					},
 		);
-		return read === undefined
-			? {}
-			: {
-					again: againWhen<unknown, unknown>([read.machineFile, read.projectFile, read.signIns], (value) => value),
-				};
+		const managed = managedHeld(things);
+		if (read === undefined || managed.again === undefined) return managed;
+		const changed = againWhen<unknown, unknown>([read.machineFile, read.projectFile, read.signIns], (value) => value);
+		return { ...managed, again: againAll(managed.again, changed) };
 	});
 	serveFileReport(host, files);
 	// The machine part's starter from an object of its own: a worker without the environments plugin (a test's) still

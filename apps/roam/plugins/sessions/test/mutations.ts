@@ -685,9 +685,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "DefaultsMake keeps its first start from the nearest defaults while new nearest ones come",
 		file: `${S}/defaults-form.tsx`,
-		find: "if (start !== undefined) return <MakeForm {...props} value={start} />;",
+		find: "if (start !== undefined) return <MakeForm {...props} off={ON} value={start} />;",
 		replace:
-			'if (nearest.kind === "ready") return <MakeForm {...props} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
+			'if (nearest.kind === "ready") return <MakeForm {...props} off={ON} value={nearest.defaults ?? FIRST_DEFAULTS} />;',
 		tests: ["plugins/things/test/make-sheet.test.ts"],
 	},
 	{
@@ -701,23 +701,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a Defaults make starts from those in effect there, the given fields replacing theirs",
 		file: "plugins/sessions/tools.ts",
-		find: "input: { defaults: { ...from, ...placed } }",
-		replace: "input: { defaults: from }",
+		find: "input: { defaults: { ...from, ...placed }, disabled",
+		replace: "input: { defaults: from, disabled",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: a Defaults make keeps each value inherited where it is made that is left out",
 		file: "plugins/sessions/tools.ts",
-		find: 'const from = withTicks(nearest, "read")?.defaults.value ?? FIRST_DEFAULTS;',
+		find: "const from = read?.defaults.value ?? FIRST_DEFAULTS;",
 		replace: "const from = FIRST_DEFAULTS;",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{
 		rule: "ERNDL-1547: a Defaults edit changes only the fields given, in the store's commit",
 		file: "plugins/sessions/tools.ts",
-		find: 'async (ctx) => (await getThingWith(SessionDefaultsKind, defaults, "edit", ctx)).setFields(given, ctx),',
-		replace:
-			'async (ctx) => { const edit = await getThingWith(SessionDefaultsKind, defaults, "edit", ctx); const values = { ...edit.defaults.value, ...given }; return edit.setFields(values, ctx); },',
+		find: "const written = await edit.setFields(given, ctx);",
+		replace: "const written = await edit.setFields({ ...edit.defaults.value, ...given }, ctx);",
 		tests: ["plugins/sessions/test/tools.test.ts"],
 	},
 	{

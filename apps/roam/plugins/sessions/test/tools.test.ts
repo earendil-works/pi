@@ -154,11 +154,11 @@ describe("session defaults' tools", () => {
 			return { defaults, read: await tools.pi__sessions__defaults__config({ defaults }) };
 		`)) as { defaults: string; read: object };
 		// From Pi's (the first values), `shared` given.
-		assert.deepEqual(made.read, { model: null, location: null, shared: false, opensWith: null });
+		assert.deepEqual(made.read, { model: null, location: null, shared: false, opensWith: null, manage: true });
 		const edited = await script(
 			`return await tools.pi__sessions__defaults__configure({ defaults: "${made.defaults}", shared: true });`,
 		);
-		assert.deepEqual(edited, { model: null, location: null, shared: true, opensWith: null });
+		assert.deepEqual(edited, { model: null, location: null, shared: true, opensWith: null, manage: true });
 	});
 
 	it("make one keeping each value inherited at its place that is left out, replacing those given", async () => {
@@ -170,7 +170,7 @@ describe("session defaults' tools", () => {
 			const { defaults } = await tools.pi__sessions__defaults__make({ workspace: "${q}", shared: true });
 			return await tools.pi__sessions__defaults__config({ defaults });
 		`)) as SessionDefaults;
-		assert.deepEqual(made, { model: null, location: null, shared: true, opensWith: SETTINGS });
+		assert.deepEqual(made, { model: null, location: null, shared: true, opensWith: SETTINGS, manage: true });
 	});
 
 	it("keep both of two edits of one script at once: each changes only its fields", async () => {
@@ -183,7 +183,7 @@ describe("session defaults' tools", () => {
 			]);
 			return await tools.pi__sessions__defaults__config({ defaults });
 		`);
-		assert.deepEqual(read, { model: null, location: null, shared: false, opensWith: SETTINGS });
+		assert.deepEqual(read, { model: null, location: null, shared: false, opensWith: SETTINGS, manage: true });
 	});
 
 	it("place a make's location first: one the agents can't place makes nothing, and a retry makes it", async () => {
@@ -204,6 +204,7 @@ describe("session defaults' tools", () => {
 			location: { kind: "folder", location: { machine: device, folder: real } },
 			shared: false,
 			opensWith: null,
+			manage: true,
 		});
 	});
 

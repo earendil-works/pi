@@ -2,19 +2,41 @@
 // host names and those other plugins allow; `configure` adds and removes host names in the store's commit, so a
 // script's configures at once all hold, and answers the names as committed. Changing them is the agents' only at Admin
 // of Pi (the kind's rule: a name added exposes the Pi there), so a session's own agents read them. What an agent types
-// is made a host name first (`hostNameOf`, `/v1`), as the Settings field does. Nothing is held: each tool opens the
-// thing for its call.
+// is made a host name first (`hostNameOf`, `/v1`), as the Settings field does. Each tool opens the thing for its call;
+// the thing is held only for whether agents in Pi may change it (`manage`), which decides whether they get the tools.
 
-import { agentTool, arr, defineFacet, hostNameOf, invalid, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
+import {
+	agentTool,
+	arr,
+	bool,
+	defineFacet,
+	hostNameOf,
+	invalid,
+	obj,
+	opt,
+	str,
+	Workspace,
+} from "@earendil-works/pi-roam/v1";
+import { MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	answered,
+	defineTool,
+	getThingWith,
+	managedHeld,
+	managedTools,
+	thingHarness,
+	thingTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { Hosts, PublicAddressId, PublicAddressKind } from "./contract.ts";
 
 export default defineFacet((_host, self) => {
 	thingTools(self, PublicAddressKind, {
 		description: "Public address: the host names this Pi answers on besides localhost.",
-		tools: () => [config(), configure()],
+		tools: ({ here }) => managedTools(here, PublicAddressKind, [config(), configure()]),
 	});
+	// Held for its `manage` alone: its tools are the agents' where it reaches and lets them change it.
+	thingHarness(self, PublicAddressKind, (things) => managedHeld(things));
 });
 
 /** Where the public address's id comes from, as the tools' descriptions say it. */
@@ -28,15 +50,20 @@ function config() {
 		name: "config",
 		description:
 			`Reads the public address (${ADDRESS_FROM}): \`hosts\`, the host names set there, and \`others\`, those ` +
-			"other plugins allow. Pi's HTTP server answers requests for these and localhost only.",
+			"other plugins allow. Pi's HTTP server answers requests for these and localhost only. `manage`: whether agents in " +
+			"Pi can change it.",
 		parameters: obj({ address: PublicAddressId }),
-		structuredOutputSchema: obj({ hosts: Hosts, others: arr(str()) }),
+		structuredOutputSchema: obj({ hosts: Hosts, others: arr(str()), manage: bool() }),
 		replay: "safe",
 		execute: async ({ address }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
 					const read = await getThingWith(PublicAddressKind, address, "read", ctx);
-					return { hosts: read.hosts.value, others: read.others.value };
+					return {
+						hosts: read.hosts.value,
+						others: read.others.value,
+						manage: !read.disabled.value.includes(MANAGE),
+					};
 				}, context),
 			),
 	});
@@ -50,14 +77,22 @@ function configure() {
 			`Adds the host names in \`add\` and removes those in \`remove\` on the public address (${ADDRESS_FROM}; ` +
 			"needs Admin of Pi), in one commit, the others kept. A name is a request's `Host`: `p4.example.com`, " +
 			"`pi.local:8443` (a URL is cut to its host). Applies from the next request on: removing the name a page or " +
-			"a reverse proxy uses cuts it off. Answers `{ hosts }` as committed.",
-		parameters: obj({ address: PublicAddressId, add: opt(arr(str())), remove: opt(arr(str())) }),
+			"a reverse proxy uses cuts it off. `manage`, when given: whether agents in Pi can change it. Answers `{ hosts }` " +
+			"as committed.",
+		parameters: obj({
+			address: PublicAddressId,
+			add: opt(arr(str())),
+			remove: opt(arr(str())),
+			manage: opt(bool()),
+		}),
 		structuredOutputSchema: obj({ hosts: Hosts }),
-		execute: async ({ address, add, remove }, _api, context) =>
+		execute: async ({ address, add, remove, manage }, _api, context) =>
 			answered({
 				hosts: await chord(async (ctx) => {
 					const edit = await getThingWith(PublicAddressKind, address, "edit", ctx);
-					return edit.change({ add: add?.map(placed), remove: remove?.map(placed) }, ctx);
+					const hosts = await edit.change({ add: add?.map(placed), remove: remove?.map(placed) }, ctx);
+					if (manage !== undefined) await edit.switchTool({ tool: MANAGE, on: manage }, ctx);
+					return hosts;
 				}, context),
 			}),
 	});

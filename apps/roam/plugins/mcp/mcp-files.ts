@@ -8,18 +8,25 @@
 // from the files, and a lock there withholds Edit (`policy`, target §4 "Policy").
 
 import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { manageValue } from "@earendil-works/pi-roam/v1/harness";
 import { type Applied, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
+import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
 import { type FileTarget, targetKey } from "./credential.ts";
 import { McpFileCredentials } from "./file-credentials.ts";
 import { FIRST_SWITCHES, McpFilesKind, SWITCHES } from "./files-kind.ts";
 import { McpFilesStore } from "./files-store.ts";
 import { MCP_FILES_FLOW, personOf } from "./own.ts";
+import { mcpPlugin } from "./plugin.ts";
+
+/** Whether agents in an MCP files thing's place can change it, a value per thing. */
+const FilesManage = mcpPlugin.thingValue(McpFilesKind, "files-manage", manageValue);
 
 /** Serves the MCP files kind on `host`. */
 export function serveMcpFiles(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, McpFilesKind, {
+		values: [FilesManage],
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpFilesStore, {});
 			const credentials = self.get(McpFileCredentials, {});
@@ -34,6 +41,7 @@ export function serveMcpFiles(host: FacetHost<PiRoamPrincipal>): void {
 						Object.fromEntries(Object.entries(kept.signIns).map(([key, { revision }]) => [key, revision])),
 					),
 				set: (switches, ctx) => store.set({ thing, switches }, ctx),
+				...serveManage(FilesManage.at(self, thing)),
 				startSignIn: async ({ method, alias, url, machine }, ctx) => {
 					const person = personOf(caller);
 					const answer = await machineAnswer(await ctx.get(Things, {}), workspace, machine, caller, ctx);
@@ -66,8 +74,10 @@ export function serveMcpFiles(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		making: async ({ thing, input }, ctx) => {
-			if (input.machineFile === undefined && input.projectFile === undefined) return;
-			await (await ctx.get(McpFilesStore, {})).set({ thing, switches: input }, ctx);
+			const { disabled, ...switches } = input;
+			if (disabled !== undefined) await FilesManage.start(thing, disabled, ctx);
+			if (switches.machineFile === undefined && switches.projectFile === undefined) return;
+			await (await ctx.get(McpFilesStore, {})).set({ thing, switches }, ctx);
 		},
 		deleted: async (thing, ctx) => {
 			await (await ctx.get(McpFilesStore, {})).clear({ thing }, ctx);

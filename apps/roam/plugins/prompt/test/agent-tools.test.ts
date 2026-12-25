@@ -134,6 +134,7 @@ describe("skills", () => {
 		const skills = JSON.stringify(made.skills);
 		assert.deepEqual(await script(`return await tools.pi__prompt__skills__config({ skills: ${skills} });`), {
 			switches: { user: true, project: false },
+			manage: true,
 		});
 		const again = await script(`return await tools.pi__prompt__skills__make({});`);
 		assert.match(String(again.error), /already/);
@@ -153,6 +154,7 @@ describe("skills", () => {
 		);
 		assert.deepEqual(await script(`return await tools.pi__prompt__skills__config({ skills: ${id} });`), {
 			switches: { user: false, project: false },
+			manage: true,
 		});
 	});
 });
@@ -166,12 +168,15 @@ describe("AGENTS.md files and prompt templates", () => {
 			await tools.pi__prompt__agents_files__configure({ agentsFiles, switches: { serverGlobal: false } });
 			return await tools.pi__prompt__agents_files__config({ agentsFiles });`,
 		);
-		assert.deepEqual(files, { switches: { serverGlobal: false, machineGlobal: true, workingFolder: false } });
+		assert.deepEqual(files, {
+			switches: { serverGlobal: false, machineGlobal: true, workingFolder: false },
+			manage: true,
+		});
 		const templates = await script(
 			`const { templates } = await tools.pi__prompt__templates__make({});
 			await tools.pi__prompt__templates__configure({ templates, switches: { project: false } });
 			return await tools.pi__prompt__templates__config({ templates });`,
 		);
-		assert.deepEqual(templates, { switches: { user: true, project: false } });
+		assert.deepEqual(templates, { switches: { user: true, project: false }, manage: true });
 	});
 });
