@@ -173,7 +173,10 @@ function tokensOf(chars: number): number {
 	return Math.ceil(chars / CHARS_PER_TOKEN);
 }
 
-/** A system message's text: its content's texts, then its sections, the non-empty ones a blank line apart. */
+/**
+ * A system message's text: its content's texts, then its sections, the non-empty ones a blank line apart. For one the
+ * feed didn't empty: a session's worker whose reload failed at an apply still runs the sessions plugin's older code.
+ */
 function systemText(message: Extract<Message, { role: "system" }>): string {
 	const content =
 		typeof message.content === "string" ? message.content : message.content.map((block) => block.text).join("\n");

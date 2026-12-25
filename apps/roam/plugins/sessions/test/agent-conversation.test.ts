@@ -2,7 +2,7 @@
 // caller's answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the
 // worker links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort and a
 // compaction's cancel, with Read; Configure Read; a withholding cuts a held feed live; an archived session admits
-// nobody); nobody gets the system prompt, whatever their role, in the view (its documents too) or a page, of the main
+// nobody); nobody gets the system prompt, in the view (its documents too) or a page, of the main
 // conversation or a later one, and the model's context keeps it; one Durable observation per conversation however many
 // people read it, and a reload of the harness plugin while it is followed fails nothing; conversations by key (the main
 // one, a later one, a key of none); images as references in the view and in pages, their bytes through `image`; a send
@@ -207,37 +207,35 @@ describe("the system prompt", () => {
 					}),
 				context,
 			);
+		// The mapping never sees who reads: one role stands for all.
 		const ann = await s.n.person("Ann");
-		const person = { kind: "person", person: ann.person } as const;
+		await s.n.role(session, agent, { kind: "person", person: ann.person }, "viewer");
 		for (const id of [ROOT_CONVERSATION_ID, child.id]) {
 			await say(id, "SECRET at first");
-			for (const role of ["viewer", "participant", "editor", "admin"] as const) {
-				await s.n.role(session, agent, person, role);
-				await w.host.root(
-					async (ctx) => {
-						const at = { session, conversation: conversationKey(id) };
-						const feed = withTicks(await ctx.get(AgentConversation, at, { readyTimeout: 2000 }), "read");
-						assert.ok(feed !== undefined, "granted Read");
-						const opened = (await until(
-							feed.view,
-							(view) => view !== null,
-							within("the view", ctx),
-						)) as ConversationView;
-						const count = opened.entries.length;
-						await say(id, "SECRET changed");
-						const live = await until(
-							feed.view,
-							(view) => (view as ConversationView).entries.length > count,
-							within("the change", ctx),
-						);
-						const page = await feed.entries({ limit: 100 }, ctx);
-						assert.equal(page.items.length, count + 1, "every entry is there");
-						assert.ok(!JSON.stringify([opened, live, page]).includes("SECRET"), `${role} gets no prompt`);
-					},
-					context,
-					{ principal: ann },
-				);
-			}
+			await w.host.root(
+				async (ctx) => {
+					const at = { session, conversation: conversationKey(id) };
+					const feed = withTicks(await ctx.get(AgentConversation, at, { readyTimeout: 2000 }), "read");
+					assert.ok(feed !== undefined, "granted Read");
+					const opened = (await until(
+						feed.view,
+						(view) => view !== null,
+						within("the view", ctx),
+					)) as ConversationView;
+					const count = opened.entries.length;
+					await say(id, "SECRET changed");
+					const live = await until(
+						feed.view,
+						(view) => (view as ConversationView).entries.length > count,
+						within("the change", ctx),
+					);
+					const page = await feed.entries({ limit: 100 }, ctx);
+					assert.equal(page.items.length, count + 1, "every entry is there");
+					assert.ok(!JSON.stringify([opened, live, page]).includes("SECRET"), "viewer gets no prompt");
+				},
+				context,
+				{ principal: ann },
+			);
 			const { messages } = await (await harness.durable.conversation(id, context))!.context(context);
 			assert.ok(JSON.stringify(messages).includes("SECRET changed"), "the model's context has it");
 		}

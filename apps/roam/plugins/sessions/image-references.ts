@@ -10,7 +10,7 @@
 
 import { invalid, type JsonValue, mapShared } from "@earendil-works/pi-roam/v1";
 import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
-import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/worker";
+import { type ConversationView, type EntryRecord, getSystemMessageText } from "@earendil-works/pi-roam/v1/worker";
 import type { ImageRef, ImageReference } from "./contract.ts";
 import { imageSize } from "./image-size.ts";
 
@@ -136,11 +136,8 @@ function withoutPrompts(model: EntryRecord["model"]): EntryRecord["model"] {
 	if (!model?.some((message) => message.role === "system")) return model;
 	return model.map((message) => {
 		if (message.role !== "system") return message;
-		const { content, sections, ...kept } = message;
-		const base = typeof content === "string" ? content : content.map((block) => block.text).join("\n");
-		// The text as the model reads it (pi-ai's `getSystemMessageText`), for its length.
-		const chars = [base, ...Object.values(sections ?? {})].filter(Boolean).join("\n\n").length;
-		return { ...kept, content: "", emptied: { type: "text", chars } };
+		const { content: _content, sections: _sections, ...kept } = message;
+		return { ...kept, content: "", emptied: { type: "text", chars: getSystemMessageText(message).length } };
 	});
 }
 

@@ -5,7 +5,7 @@ import { arr, method, nul, obj, Session, SessionId, str, union } from "@earendil
 import { promptProbePlugin } from "./plugin.ts";
 
 /**
- * Session `session`'s worker's probe (the server only): `changes(section)` answers what each system entry of the main
+ * Session `session`'s worker's probe (the server only): `changes(section)` answers what each system entry of the root
  * conversation that names prompt section `section` says of it, oldest first: its text, or `null` where it removes it.
  */
 export const PromptProbe = promptProbePlugin.remote("probe", {
