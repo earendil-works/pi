@@ -532,7 +532,10 @@ export type ImageReference = {
 /** A page of entries before (or between) what a view holds, newest last, and whether more lie before it. */
 export const EntriesPage = obj({ items: arr(unknown()), more: bool() });
 
-/** A page of entries (see `EntriesPage`); its items are Durable's entries with images as references. */
+/**
+ * A page of entries (see `EntriesPage`); its items are Durable's entries as the view holds them: images as references,
+ * system messages without their text.
+ */
 export type EntriesPage = Static<typeof EntriesPage>;
 
 /**
@@ -660,15 +663,14 @@ export const COMPACT_COMMAND = "compact";
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references and system messages without their text, earlier pages and an
- * image's bytes (Read), `submit` (Send:
- * every message, a turn, a steering message, a queued follow-up, a chat message to the people: `to`), `withdraw` (Send: a queued message taken back, only
- * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
- * into a draft once, on any device), `abort` (Stop), `compact` (Configure: the earlier context summarized now, the
- * summary placed at once when idle, else at the run's next step) and `cancelCompaction` (Stop: one running compaction
- * stopped by its task, `compaction-cancel.ts`). Its ticks are named like the agent thing's, so
- * `admitBySessionAccess` grants each one the caller's answer on A carries (Send, Stop and Configure include Read).
- * Images travel as references (`ImageReference`), never as bytes: a window of screenshots would weigh megabytes. The
- * transcript plugin draws it.
+ * image's bytes (Read), `submit` (Send: every message, a turn, a steering message, a queued follow-up, a chat message
+ * to the people: `to`), `withdraw` (Send: a queued message taken back, only by its sender), `returned` and `take`
+ * (Send: the caller's queued messages Stops withdrew, live, each taken back into a draft once, on any device), `abort`
+ * (Stop), `compact` (Configure: the earlier context summarized now, the summary placed at once when idle, else at the
+ * run's next step) and `cancelCompaction` (Stop: one running compaction stopped by its task, `compaction-cancel.ts`).
+ * Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the caller's answer on A
+ * carries (Send, Stop and Configure include Read). Images travel as references (`ImageReference`), never as bytes: a
+ * window of screenshots would weigh megabytes. The transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).

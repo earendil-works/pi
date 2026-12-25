@@ -3,8 +3,8 @@
 // context edits are left out; a view keeps its documents' object unless a queued input has an image; an image's bytes
 // come back from its part, and a part that is no image is refused; an input's mentions' expansions go out emptied in
 // their places (committed and queued), each saying what it held (a text's characters, an image) for the page's context
-// estimate, the said text and a user image keeping theirs; a system message goes out without its text, saying its
-// characters, its tools as they are.
+// estimate, the said text and a user image keeping theirs; a system message, in an entry of any kind, goes out without
+// its text, saying its characters, its tools as they are.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -175,6 +175,28 @@ describe("system messages", () => {
 		assert.deepEqual(shown(blocks), [
 			{ role: "system", content: "", toolsAdded, timestamp: 5, emptied: { type: "text", chars: 5 + chars } },
 		]);
+	});
+
+	it("go out so in an entry of any kind, its other messages as they are; the entry is mapped once", () => {
+		const said = { role: "user", content: "the note", timestamp: 6 };
+		const reset = {
+			id: 6,
+			conversationId: 1,
+			kind: "pi.reset",
+			model: [said, { role: "system", content: "secret", timestamp: 6 }],
+		};
+		const mapped = viewMapper();
+		const [first] = (mapped(view([reset])) as unknown as { entries: (typeof reset)[] }).entries;
+		assert.equal(first!.model[0], said);
+		assert.deepEqual(first!.model[1], {
+			role: "system",
+			content: "",
+			timestamp: 6,
+			emptied: { type: "text", chars: 6 },
+		});
+		const second = mapped(view([reset, text])) as unknown as { entries: object[] };
+		assert.equal(second.entries[0], first, "the next view keeps the mapped entry");
+		assert.equal(second.entries[1], text, "an entry without a system message is sent as it is");
 	});
 });
 

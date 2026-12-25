@@ -2870,7 +2870,8 @@ Read on the agent thing gives `AgentConversation`'s `view` (Durable's conversati
 entries, live, and the conversation's documents) and `entries({ minEntry?, maxEntry?, order?, limit })`, pages of at
 most 100 entries before what a view holds. Entries are Durable's `EntryRecord`s: `kind` (`pi.user`, `pi.assistant`, a
 plugin's own), `model` (the messages they add to the model's context) and `data`; images come as references
-(`image(ref)` gives the bytes).
+(`image(ref)` gives the bytes). A system message comes without its text (`content` empty, no `sections`),
+`emptied.chars` saying how long it was, its tools as they are: the prompt is for who has Configure, in Session Info.
 
 ```ts
 // rc-ops/test/ops.test.ts
