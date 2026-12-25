@@ -96,6 +96,8 @@ enum LocalPiFailure: Equatable {
 	case notSpawned
 	/// `pi-roam start` did not end in time.
 	case timedOut
+	/// The Pi to restart did not say who runs it: it is left as it is.
+	case notAnswering
 	/// `pi-roam start` failed: its last line on standard error, if any, and the log that line names, if any.
 	case roam(line: String?, log: URL?)
 }
@@ -108,6 +110,7 @@ extension LocalPiFailure {
 		case .node: String(localized: "Pi's Node couldn't run.", bundle: .module)
 		case .notSpawned: String(localized: "Pi's start command couldn't be run.", bundle: .module)
 		case .timedOut: String(localized: "Pi took too long to start.", bundle: .module)
+		case .notAnswering: String(localized: "Pi isn't answering.", bundle: .module)
 		case .roam(let line?, _): line
 		case .roam(nil, _): String(localized: "Pi stopped while starting, without saying why.", bundle: .module)
 		}

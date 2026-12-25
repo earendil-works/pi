@@ -21,6 +21,7 @@
 //   it ended, for the quit that waits for it.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
 
+import Darwin
 import Foundation
 import OSLog
 
@@ -188,7 +189,7 @@ final class LocalPi {
 				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
-			Task { apply(await started(copy, by: "start", environment, deadline: startDeadline)) }
+			Task { apply(await started(copy, by: "start", [], environment, deadline: startDeadline)) }
 		case .restart(let copy, let environment):
 			Task { apply(await restarted(copy, environment)) }
 		case .stop(let payload):
@@ -200,30 +201,36 @@ final class LocalPi {
 		}
 	}
 
-	/// Runs the copy's `pi-roam restart` in `environment` unless there is no older build's Pi left to replace: the person
-	/// may have answered long after the question, and `pi-roam restart` replaces a newer one and starts a stopped one too.
+	/// Runs the copy's `pi-roam restart` in `environment` unless there is no older build's Pi left to replace.
+	///
+	/// The person may have answered long after the question. The server is named to `pi-roam restart`, which replaces no
+	/// other that took its place since; one that does not answer may be anyone's and is left as it is.
 	private func restarted(_ copy: RuntimeCopy, _ environment: [String: String]) async -> LocalPiMachine.Event {
+		let pid: pid_t
 		do {
-			let pid = try await channel.serverPid()
+			pid = try await channel.serverPid()
 			guard let payload = machine.payload, await copies.runsOlder(pid, than: payload) else { return .startEnded }
 		} catch CommandChannelError.noPi {
 			return .gone
 		} catch {
-			// One that does not say who it is: `pi-roam restart` stops a hung one, as the person asked.
+			Logger.localPi.error(
+				"local Pi: not restarted, it does not say who it is: \(String(describing: error), privacy: .public)")
+			return .failed(.notAnswering)
 		}
 		// The stop's time on top of the start's.
-		return await started(copy, by: "restart", environment, deadline: Self.stopDeadline + startDeadline)
+		return await started(
+			copy, by: "restart", ["--replacing", "\(pid)"], environment, deadline: Self.stopDeadline + startDeadline)
 	}
 
-	/// Runs the copy's `pi-roam <command>` (`start` or `restart`) in `environment`, at most `deadline`: `startEnded`, or
-	/// `failed`.
+	/// Runs the copy's `pi-roam <command>` (`start` or `restart`) with `flags` in `environment`, at most `deadline`:
+	/// `startEnded`, or `failed`.
 	private func started(
-		_ copy: RuntimeCopy, by command: String, _ environment: [String: String], deadline: Duration
+		_ copy: RuntimeCopy, by command: String, _ flags: [String], _ environment: [String: String], deadline: Duration
 	) async -> LocalPiMachine.Event {
 		let outcome: ChildOutcome
 		do {
 			outcome = try await ChildProcess.run(
-				copy.node, Self.arguments(copy, name, command), environment: piRoamEnvironment(environment),
+				copy.node, Self.arguments(copy, name, command) + flags, environment: piRoamEnvironment(environment),
 				directory: .homeDirectory, deadline: deadline)
 		} catch {
 			Logger.localPi.error("local Pi: pi-roam did not start: \(String(describing: error), privacy: .public)")

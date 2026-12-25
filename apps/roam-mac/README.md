@@ -254,18 +254,18 @@ start one with `pi-roam`).
   (owner, 2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop): a window restored on a
   stopped Pi offers Start Pi. One at a time per Pi.
 - **How.** A running Pi is used as it is, also one an update of the app left on an older build, which the app then
-  offers to restart ("Updates"). Otherwise the app copies its own payload (`copyRuntime` into
-  `~/Library/Application Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
-  are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
-  and runs the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it.
-  All of a run's starts share the one copy. It runs in the login shell's environment (`LoginEnvironment.swift`: the
-  agent's tools find what the person's Terminal finds), read while the runtime is copied, with the app's home folder as
-  `HOME`, from the home folder; its output, which carries an owner link, is never read. The copy is made once per run
-  and shared with the `pi-roam` that lists this Mac's Pis (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that
-  is starting and leaves a supervisor that runs in charge. The supervisor has a session of its own, so the Pi outlives
-  the app's quit; the app stops a Pi when the person switches it off or answers Stop as the app quits (`pi-roam [--pi
-  <name>] stop`, at most 30 s; "In the background", below). Every program it runs is bounded, in a process group of its
-  own that a deadline ends whole (`ChildProcess.swift`).
+  offers to restart ("Updates"). Otherwise the app copies its own payload (`copyRuntime` into `~/Library/Application
+  Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning are the copies'
+  lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run), and runs the
+  copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it. All of a run's
+  starts share the one copy. It runs in the login shell's environment (`LoginEnvironment.swift`: the agent's tools find
+  what the person's Terminal finds), read while the runtime is copied, with the app's home folder as `HOME`, from the
+  home folder; its output, which carries an owner link, is never read. The copy is made once per run and shared with the
+  `pi-roam` that lists this Mac's Pis (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that is starting and
+  leaves a supervisor that runs in charge. The supervisor has a session of its own, so the Pi outlives the app's quit;
+  the app stops a Pi when the person switches it off or answers Stop as the app quits (`pi-roam [--pi <name>] stop`, at
+  most 30 s, after a start or restart under way ended; "In the background", below). Every program it runs is bounded, in
+  a process group of its own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
   start says why (the app's own reasons in its words, details in its log; `pi-roam`'s last line as it said it), with Try
   Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
@@ -504,10 +504,10 @@ read-only disk image, where Sparkle cannot replace the app, yet a failed check c
   earlier version is told) lies in one of the app's copies, whose `build.json` says when its commit was made. Older than
   the bundle's, the Pi is `outdated`: the app asks once per launch, for all of them, "Restart Pi to finish updating?",
   **Restart Now** or **Later** (`ServerUpdate.swift`), and both menus have **Restart Pi to Update** while one is. A
-  restart is the new copy's `pi-roam restart`, once the copy is made and its Node ran, and only if an older build still
-  runs then; one that fails and leaves the old server running leaves the Pi outdated, its reason in the app's log. Never
-  offered for a Pi Roam the app did not start (the command-line install, a checkout), nor to an older build. Waiting for
-  running commands, the backup and the rollback are ERNDL-1385's.
+  restart is the new copy's `pi-roam restart --replacing <the server's pid>`, once the copy is made and its Node ran,
+  and only if an older build still runs then; one that fails and leaves the old server running leaves the Pi outdated,
+  its reason in the app's log. Never offered for a Pi Roam the app did not start (the command-line install, a checkout),
+  nor to an older build. Waiting for running commands, the backup and the rollback are ERNDL-1385's.
 - **The reminder:** an update that has waited a week (Sparkle's impatient interval, counted from the moment it became
   ready) brings an alert, "An update is ready. Restart Pi Roam to update?", with **Restart to Update** (Return) and
   **Later** (Escape), only while Pi Roam is the active app, never over another app's windows and with no Dock bounce;
@@ -844,9 +844,9 @@ Quit Pi Roam                    ⌘Q
   menus' (`BrowserSignIn.swift`, "Sign In to Radius…" above): the default Pi's sign-in in the person's browser, no
   window of the app's. Sign Out runs `radius-logout` once confirmed (`SignOutAlert.swift`: it disconnects the Pi's
   Radius models, machines and remote access).
-- **Check for Updates…**, **Restart to Update** and **Restart Pi to Update** ("Updates"), and **Allow Pi Roam to Open at Login…** while macOS
-  waits for the person's approval of the login item (they turned it off in System Settings › Login Items, which it
-  opens).
+- **Check for Updates…**, **Restart to Update** and **Restart Pi to Update** ("Updates"), and **Allow Pi Roam to Open at
+  Login…** while macOS waits for the person's approval of the login item (they turned it off in System Settings › Login
+  Items, which it opens).
 - **Quit Pi Roam** ⌘Q, which asks as the app menu's Quit does ("In the background").
 
 Why AppKit: SwiftUI's menus cannot draw the switches. Measured on macOS 27: `MenuBarExtra` in the menu style and

@@ -11,6 +11,7 @@
 // app's own environment and returns once it ended, after which the Pi starts again when asked.
 
 import Foundation
+import Synchronization
 import Testing
 
 @testable import PiKit
@@ -61,7 +62,7 @@ import Testing
 		try await settled(pi)
 		#expect(pi.state == .started)
 		let run = try #require(fixture.runs.last)
-		#expect(run.contains("\(StandInRuntime.roam) restart|"), "\(run)")
+		#expect(run.contains("\(StandInRuntime.roam) restart --replacing 4242|"), "\(run)")
 		#expect(run.contains("|mark=login|"), "in the login environment, as a start")
 	}
 
@@ -86,7 +87,32 @@ import Testing
 		pi.restartAsked()
 		try await settled(pi)
 		#expect(pi.state == end)
-		#expect(!fixture.runs.contains { $0.contains(" restart|") }, "\(fixture.runs)")
+		#expect(!fixture.runs.contains { $0.contains(" restart ") }, "\(fixture.runs)")
+	}
+
+	@Test func aServerThatDoesNotAnswerIsNotReplaced() async throws {
+		let fixture = try StandInRuntime()
+		defer { fixture.done() }
+		// It answers the start and the comparison, then nothing: whoever holds the socket now may be anyone.
+		let answers = Mutex(2)
+		try FileManager.default.createDirectory(
+			at: fixture.root.appending(path: "older-4242"), withIntermediateDirectories: true)
+		try Data(#"{ "commit": "old", "committedAt": "2026-11-30T00:00:00Z", "node": "v26.13.1" }"#.utf8)
+			.write(to: fixture.root.appending(path: "older-4242/build.json"))
+		let held = try HeldSocket { _ in
+			answers.withLock { left in
+				left -= 1
+				return left < 0 ? nil : #"{"kind":"running","pid":4242,"port":8789,"version":"0.0.1","startedAt":1}"#
+			}
+		}
+		defer { held.close() }
+		let pi = fixture.localPi(held.directory)
+		pi.startAsked()
+		try await until("the older build found") { pi.state == .outdated }
+		pi.restartAsked()
+		try await settled(pi)
+		#expect(pi.state == .failed(.notAnswering))
+		#expect(!fixture.runs.contains { $0.contains(" restart ") }, "\(fixture.runs)")
 	}
 
 	@Test func theStopAnswerWaitsForARestartUnderWayThenStops() async throws {
@@ -99,7 +125,7 @@ import Testing
 		try await until("the older build found") { pi.state == .outdated }
 		fixture.touch(fixture.hold)
 		pi.restartAsked()
-		try await until("pi-roam restart runs") { fixture.runs.contains { $0.contains(" restart|") } }
+		try await until("pi-roam restart runs") { fixture.runs.contains { $0.contains(" restart ") } }
 		let stopping = Task { await pi.stop() }
 		try FileManager.default.removeItem(at: fixture.hold)
 		await stopping.value

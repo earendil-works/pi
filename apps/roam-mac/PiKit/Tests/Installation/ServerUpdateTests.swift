@@ -16,7 +16,7 @@ import Testing
 
 	/// The command lines of the stand-in's `pi-roam restart` runs.
 	private func restarts(_ fixture: StandInRuntime) -> Int {
-		fixture.runs.filter { $0.components(separatedBy: "|")[0].hasSuffix(" restart") }.count
+		fixture.runs.filter { $0.components(separatedBy: "|")[0].contains(" restart ") }.count
 	}
 
 	@Test func itAsksOnceAndRestartNowRestartsEveryOutdatedPi() async throws {
