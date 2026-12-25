@@ -1769,7 +1769,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return -top <= AT_END;",
 		replace: "return true;",
 		tests: ["plugins/coding/test/back-scroll.test.ts"],
-		fails: "put back by its rows",
+		fails: "the chrome restored a place, not the end",
 	},
 ];
 

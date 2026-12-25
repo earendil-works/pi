@@ -389,9 +389,17 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await rest(browser);
 				// Kept by its rows, not as at its end. Not to the pixel: the dock's row bringing its room at the list's end
 				// moves a list standing on its end by that room, and nothing puts the row back after a restore.
-				assert.deepEqual(await attributeValues(w.page, "data-restoring"), [""], "put back by its rows");
-				const settled = await browser.evaluate<TopRow>(TOP_ROW);
-				assert.equal(settled.key, left.key, "the same row at the top after Back");
+				assert.deepEqual(
+					await attributeValues(w.page, "data-restoring"),
+					[""],
+					"the chrome restored a place, not the end",
+				);
+				// How far the row's top is above the scroller's now: moved by at most the dock's room (40 px), which can bring the
+				// row before it to the top.
+				const above = await browser.evaluate<number>(
+					`(() => { const s = document.querySelector("${TRANSCRIPT}"); return Math.round(s.getBoundingClientRect().top - s.querySelector('[data-row-key=${JSON.stringify(left.key)}]').getBoundingClientRect().top); })()`,
+				);
+				assert.ok(Math.abs(above - left.offset) <= 41, `the row back at the top: ${above} for ${left.offset}`);
 				assert.equal(await browser.evaluate(TO_END_SHOWN), true, "away from the end");
 				assert.deepEqual(browser.errors, []);
 			} finally {
