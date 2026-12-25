@@ -10,7 +10,7 @@ const COUNTS = new Intl.ListFormat("en", { type: "unit" });
 /** The subagents plugin's texts, by key. */
 export const messages = subagentsPlugin.messages({
 	en: {
-		kindTitle: "Subagents",
+		kindTitle: "Subagent tools",
 		// What hiding the subagent tools from above means at a place (`thingPage`'s `hiddenLine`).
 		hiddenLine: "Disabled here: agents here and below start no subagents (messages already sent still arrive).",
 		tickRead: "See which switches are on",

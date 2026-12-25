@@ -38,8 +38,10 @@ export default defineFacet((host, self) => {
 			const read = nearest?.granted.has("use") === true ? withTicks(nearest.ref, "read") : undefined;
 			if (nearest === undefined || read === undefined) return managedPart(undefined);
 			const off: readonly string[] = read.disabled.value;
+			const tools = portTools(nearest, session).filter((tool) => !off.includes(switchOf(tool.name)));
 			return {
-				tools: portTools(nearest, session).filter((tool) => !off.includes(switchOf(tool.name))),
+				tools,
+				...(tools.length === 0 ? { description: "Port forwards: settings only." } : {}),
 				...managedPart(off),
 				// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
 				// no-serialized-compare rule (a rare flip; simple), as the harness's tool switches do.
@@ -52,5 +54,6 @@ export default defineFacet((host, self) => {
 		// `manage` too: an agent may switch the kind's own tools off, and `config` reads it.
 		names: PORTS_SWITCHES,
 		seed: "Port forwards",
+		makes: "a port forward",
 	});
 });

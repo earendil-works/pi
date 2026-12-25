@@ -12,6 +12,7 @@
 
 import {
 	type AnyKind,
+	agentKind,
 	agentTool,
 	arr,
 	bool,
@@ -97,10 +98,10 @@ export function switchedTools(
 		if (nearest === undefined || use === undefined) return managedPart(undefined);
 		const off = use.disabled.value;
 		const all = typeof tools === "function" ? tools(objects) : tools;
+		const on = all.filter((tool) => !off.includes(switchOf(tool.name)));
 		return {
-			tools: all
-				.filter((tool) => !off.includes(switchOf(tool.name)))
-				.map((tool) => guarded(tool, namespace, nearest, inEffect)),
+			tools: on.map((tool) => guarded(tool, namespace, nearest, inEffect)),
+			...(on.length === 0 ? { description: settingsOnly(Kind) } : {}),
 			...(namespace === undefined ? {} : { ownNamespace: namespace.name }),
 			...managedPart(off),
 			// The switches off as one string in the kind's order, compared with `===`: an exception to the repo's
@@ -110,6 +111,14 @@ export function switchedTools(
 			),
 		};
 	});
+}
+
+/**
+ * The namespace's line while none of set `Kind`'s tools is on: only its own are listed, so it promises nothing of the
+ * others.
+ */
+function settingsOnly(Kind: AnyKind): string {
+	return `${Kind.info.seed?.name ?? agentKind(Kind.name)}: settings only.`;
 }
 
 /**
@@ -163,15 +172,16 @@ const APPLIES: Readonly<Record<GivenAnswer, Static<typeof Applies>>> = {
 
 /**
  * Where a tool switches kind's own tools are listed: in the kind's namespace, its line and instructions given here, or
- * in `namespace`, the switched tools' (`switchedTools`' own): no line more in every request. Two tools named `make` can
- * stand there then: `makes` is what the switched one makes ("a document"), which the kind's own says it doesn't.
+ * in `namespace`, the switched tools' (`switchedTools`' own): no line more in every request. `makes` is what the
+ * switched tools make ("a document"), which the kind's own `make` says it doesn't: in one namespace two tools named
+ * `make` can stand, and a search for "make a port forward" finds the kind's own beside `open`.
  */
 type Listed =
 	| {
 			readonly description: string;
 			readonly instructions?: string;
 			readonly namespace?: undefined;
-			readonly makes?: undefined;
+			readonly makes?: string;
 	  }
 	| {
 			readonly namespace: SwitchedNamespace;
@@ -267,7 +277,7 @@ export function switchesTools(
 				defineTool({
 					name: "switch",
 					description:
-						`Switches a tool in a set of ${seed} (${from}; needs Admin): \`tool\` is its name's last part, or ` +
+						`Switches one of a set's tools (${from}; needs Admin): \`tool\` is its name's last part, or ` +
 						"`manage`: these.",
 					parameters: obj({ thing: Id, tool: str(), on: bool() }),
 					structuredOutputSchema: obj({ disabled: Off }),
@@ -283,7 +293,10 @@ export function switchesTools(
 				...(own?.(objects) ?? []),
 			]).map((tool) => ({
 				...tool,
-				...(namespace === undefined ? {} : { namespace }),
+				// Listed there after the switched tools, whose line comes first: this one is read once none of them is on.
+				...(namespace === undefined
+					? {}
+					: { namespace: { name: namespace.name, description: settingsOnly(Kind) } }),
 				...(scope === undefined ? {} : { scope }),
 			}));
 		},

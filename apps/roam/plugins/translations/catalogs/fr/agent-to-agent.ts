@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.agent-to-agent",
 	locale: "fr",
 	messages: {
-		kindTitle: "D’agent à agent",
+		kindTitle: "Outils d’agent à agent",
 		tickRead: "Voir quels outils d’agent à agent sont activés",
 		tickUse: "Écrire aux agents des autres sessions, lire leurs réponses et les arrêter",
 		tickEdit: "Activer et désactiver les outils d’agent à agent",

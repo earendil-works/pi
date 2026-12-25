@@ -69,7 +69,7 @@ function make({ here, given }: SessionObjects) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes model tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
+			`Makes a set of Model tools for a place: in your session, or in \`workspace\` (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch its tools instead), starting from those in effect there; `disabled` lists the switches off " +
 			"(`classifiers`: classify, `images`: generate_images, `manage`: make, config and switch). Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a nearer " +
 			"one applies to you), `not-yet` (they apply at a later request, or are hidden in your session) or " +

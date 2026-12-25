@@ -144,7 +144,7 @@ export async function a2aWorld(context: Context, control?: Controls): Promise<A2
 			override: async (place, disabled = []) =>
 				// Made as the kind's: its id is one of the kind's.
 				(await s.n.things.make(
-					{ kind: MessagesKind.name, workspace: place, name: "Agent to agent", input: { disabled }, by: BY },
+					{ kind: MessagesKind.name, workspace: place, name: "Agent to agent tools", input: { disabled }, by: BY },
 					context,
 				)) as MessagesId,
 			hide: async (place, thing) => {

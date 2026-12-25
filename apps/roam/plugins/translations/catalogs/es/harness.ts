@@ -16,7 +16,7 @@ export const catalog = {
 		switchesManage: "Los agentes de aquí pueden cambiar esto",
 		switchesManageLine:
 			"Da a los agentes de aquí las herramientas para hacerlo. Aun así, deben ser administradores aquí.",
-		placesTitle: "Lugares y elementos",
+		placesTitle: "Herramientas de lugares y elementos",
 		placesNote:
 			"Los agentes pueden buscar, renombrar, mover, archivar o eliminar lugares y elementos. Pueden mostrar elementos a las personas de la sesión, hacer preguntas o solicitar un rol. Donde son administradores, pueden desactivar elementos heredados, dar roles y crear enlaces de invitación y grupos.",
 		placesAccess: "Roles y privacidad",

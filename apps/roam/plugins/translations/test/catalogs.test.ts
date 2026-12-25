@@ -118,7 +118,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.deepEqual(index.locales, [...languages.map((language) => language.locale), "en"].sort());
 		const language = createLanguage("de", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(chrome.in(language)("language"), "Sprache");
-		assert.equal(docs.in(language)("kindTitle"), "Dokumentation");
+		assert.equal(docs.in(language)("kindTitle"), "Dokumentationswerkzeuge");
 		assert.equal(search.in(language)("searchMessagesFor", "Plan"), "Nachrichten nach „Plan“ durchsuchen");
 		assert.equal(thingsPage.in(language)("days", 1), "1 Tag");
 		assert.equal(thingsPage.in(language)("days", 3), "3 Tage");

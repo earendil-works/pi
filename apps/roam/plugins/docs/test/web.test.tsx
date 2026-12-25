@@ -21,7 +21,7 @@ function open(off: Switch[]) {
 			builtIns: ["things", "preferences", "transcript", "harness", "docs"],
 		},
 		async ({ team, thing, place }) => ({
-			docs: await thing(DocsToolsKind, "Docs", team, { disabled: off }),
+			docs: await thing(DocsToolsKind, "Documentation tools", team, { disabled: off }),
 			below: await place("Below"),
 		}),
 	);

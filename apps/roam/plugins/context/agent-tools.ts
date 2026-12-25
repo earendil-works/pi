@@ -76,7 +76,7 @@ function make({ here, given }: SessionObjects) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes context tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
+			`Makes a set of Context tools for a place: in your session, or in \`workspace\` (${WORKSPACE_FROM}; one place holds one: if one lives ` +
 			"there, switch or configure it instead), starting from those in effect there; `disabled` lists the switches " +
 			"off (tools, and `manage`: make, config, switch and configure), `searchLimit` the hits a search answers when it asks for no " +
 			"number. Answers `{ thing, applies }`: `in-effect` (your next request has them), `overridden` (a " +

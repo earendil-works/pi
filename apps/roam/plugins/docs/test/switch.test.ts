@@ -63,7 +63,7 @@ before(async () => {
 		const made = await makeWorkspace(
 			await ctx.get(Things, {}),
 			SessionWorkspace,
-			{ workspace: pi, name: "Docs", input: { model }, by: { kind: "person", person: owner.person } },
+			{ workspace: pi, name: "Documentation tools", input: { model }, by: { kind: "person", person: owner.person } },
 			ctx,
 		);
 		workspace = made.workspace;

@@ -8,7 +8,7 @@ export const catalog = {
 	namespace: "pi.agent-to-agent",
 	locale: "zh-Hant",
 	messages: {
-		kindTitle: "Agent 間通訊",
+		kindTitle: "Agent 間通訊工具",
 		tickRead: "查看哪些 Agent 間通訊工具已開啟",
 		tickUse: "傳送訊息給其他工作階段的 Agent、讀取其回覆並將其停止",
 		tickEdit: "開啟或關閉 Agent 間通訊工具",

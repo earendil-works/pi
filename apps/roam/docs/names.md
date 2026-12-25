@@ -50,7 +50,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | mark (a member's) | the digest of a text member's caller key on the log every reader follows (`markOf`, join rows), so the key itself never goes out with the text. Always "a member's mark": a bare mark is a person's value on rows (above) | hash, caller key, fingerprint |
 | agent | a party, not a thing: a session's main agent and subagents, living in its agent thing | bot |
 | agent thing | the thing in a session holding its agents (`AgentKind`, `pi.sessions.agent`) | |
-| agent network | the sessions an Agent to agent thing in effect covers (at or below its place, until an Override here fences a place below or a Disable here takes it out): their main agents may message each other (`pi.agent-to-agent`); always "agent network" | network, channel, group |
+| agent network | the sessions an Agent to agent tools thing in effect covers (at or below its place, until an Override here fences a place below or a Disable here takes it out): their main agents may message each other (`pi.agent-to-agent`); always "agent network" | network, channel, group |
 | inbox (a session's) | a session's agent to agent setting: who may start with it (`open`: any session of its agent network; `replies`: only those it wrote to). Always "a session's inbox": the Inbox is the requests' (target-api §13) | mailbox |
 | device policy | the admin's `pi.json` (the strongest config layer); what restricts kinds, with the organization's later | admin config |
 | restriction | a device policy's `make`, `allow` or `deny` for a kind or an interface (`policy.restrict`) | rule, ban |

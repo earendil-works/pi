@@ -52,7 +52,7 @@ export const PLACES_SWITCHES = [
 ] as const;
 
 /** The places and things tools: one switch per tool; Use gives the agents those switched on. */
-export const PlacesToolsKind = harnessPlugin.thing("places", toolSwitches(PLACES_SWITCHES, "Places and things"));
+export const PlacesToolsKind = harnessPlugin.thing("places", toolSwitches(PLACES_SWITCHES, "Places and things tools"));
 
 /** A places and things tools thing's id. */
 export type PlacesToolsId = IdOf<typeof PlacesToolsKind>;

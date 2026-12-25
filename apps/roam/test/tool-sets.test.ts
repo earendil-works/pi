@@ -16,14 +16,23 @@ import {
 	BACKGROUND_CONTEXT as context,
 	sessionOf,
 	type ThingId,
+	ThingKindsView,
 } from "@earendil-works/pi-roam/v1";
+import { A2A_SWITCHES, MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { BOARD_SWITCHES, BoardKind, BoardToolsKind } from "@earendil-works/pi-roam/v1/canvas";
 import { PROJECT_SWITCHES, Project, ProjectToolsKind } from "@earendil-works/pi-roam/v1/coding";
+import { ContextToolsKind } from "@earendil-works/pi-roam/v1/context";
+import { DOCS_SWITCHES, DocsToolsKind } from "@earendil-works/pi-roam/v1/docs";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { WIDGET_SWITCHES, WidgetKind, WidgetToolsKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DOCUMENT_SWITCHES, DocumentKind, DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MCP_SERVER_SWITCHES, McpServerKind, McpServerToolsKind } from "@earendil-works/pi-roam/v1/mcp";
+import { ModelToolsKind } from "@earendil-works/pi-roam/v1/model-tools";
+import { PORTS_SWITCHES, PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { INSTRUCTIONS_SWITCHES, InstructionsKind, InstructionsToolsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { SESSION_SWITCHES, SessionToolsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
+import { TERMINAL_SWITCHES, TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import {
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
@@ -35,6 +44,7 @@ import {
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
+import { REVIEW_SWITCHES, ReviewToolsKind } from "@earendil-works/pi-roam/v1/vcs";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { KindTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { eventually } from "./until.ts";
@@ -167,6 +177,110 @@ async function script(code: string): Promise<string> {
 	return text.slice(text.indexOf("Output:\n") + "Output:\n".length);
 }
 
+/** Makes a set of `Kind` in the session with `input`, for `fn`, then takes it away again. */
+async function withSet(Kind: AnyKind, input: object, fn: () => Promise<void>): Promise<void> {
+	const made = (await store.make(
+		{ workspace: h.workspace, kind: Kind.name, name: "Mine", input, by },
+		context,
+	)) as unknown as ThingId;
+	try {
+		await fn();
+	} finally {
+		await store.remove({ workspace: h.workspace, thing: made }, context);
+		await eventually(callable, (names) => SETS.every((set) => namesOf(set).every((name) => names.has(name))));
+	}
+}
+
+/** The sets of whose namespace nothing is left but their own tools once every tool is off: those switching all off. */
+const ALONE: readonly {
+	readonly Kind: AnyKind;
+	readonly namespace: string;
+	readonly off: object;
+	/** One of its tools, gone with the others. */
+	readonly gone: string;
+}[] = [
+	...SETS.map(({ Kind, over, switches }) => ({
+		Kind,
+		namespace: agentKind(over.name),
+		off: { disabled: [...switches] },
+		gone: agentTool(over.name, switches[0]!),
+	})),
+	...[
+		[DocsToolsKind, DOCS_SWITCHES, "list"] as const,
+		[TerminalToolsKind, TERMINAL_SWITCHES, "open"] as const,
+		[ReviewToolsKind, REVIEW_SWITCHES, "comment"] as const,
+		[PortsKind, PORTS_SWITCHES, "open"] as const,
+		[MessagesKind, A2A_SWITCHES, "send"] as const,
+		[ContextToolsKind, ["search", "read", "handoff"], "search"] as const,
+		[ModelToolsKind, ["classifiers", "images"], "models"] as const,
+	].map(([Kind, switches, tool]) => ({
+		Kind,
+		namespace: agentKind(Kind.name),
+		off: { disabled: [...switches] },
+		gone: agentTool(Kind.name, tool),
+	})),
+	{
+		Kind: SubagentToolsKind,
+		namespace: agentKind(SubagentToolsKind.name),
+		off: { enabled: false },
+		gone: agentTool(SubagentToolsKind.name, "spawn"),
+	},
+];
+
+describe("a set with every tool off", () => {
+	it("says of its namespace only that it sets the tools up, in the prompt and among a subagent's tools", async () => {
+		const line = (namespace: string) =>
+			new RegExp(`^- ${namespace}: (.*)$`, "m").exec(h.sections().get("codemode")!)?.[1];
+		for (const { Kind, namespace, off, gone } of ALONE) {
+			await script("return 1;");
+			assert.doesNotMatch(line(namespace)!, /settings only/, namespace);
+			await withSet(Kind, off, async () => {
+				await eventually(callable, (names) => !names.has(gone));
+				await script("return 1;");
+				assert.equal(line(namespace), `${Kind.info.seed!.name}: settings only.`);
+				if (Kind === SubagentToolsKind || Kind === MessagesKind) return;
+				const given = await script(
+					`return (await tools.pi__subagents__tools__list({})).tools.find(({ name }) => name === "${namespace}").about;`,
+				);
+				assert.match(given, /settings only/, namespace);
+			});
+		}
+	});
+});
+
+describe("a set's own make", () => {
+	it("says in its first words that it makes a set for a place", async () => {
+		const agent = await (await (await h.harness(context)).durable.root(context)).agent(context);
+		const { kinds } = await t.host.get(ThingKindsView, {}, context);
+		const sets = Object.values(kinds.value).filter((kind) => kind.implements === AgentTools.name);
+		const own = new Set(sets.map(({ name }) => agentTool(name, "make")));
+		const makes = agent.callable.filter(({ name }) => own.has(name));
+		assert.equal(makes.length, sets.length);
+		assert.deepEqual(
+			makes.filter(({ description }) => !/^Makes a set of .* for a place/.test(description)).map(({ name }) => name),
+			[],
+		);
+	});
+
+	it("sends whoever looks for what its tools make to the tool that does", async () => {
+		for (const [query, Kind, tool] of [
+			["make a port forward", PortsKind, "open"],
+			["make a terminal", TerminalToolsKind, "open"],
+			["make a subagent", SubagentToolsKind, "spawn"],
+			["make a review comment", ReviewToolsKind, "comment"],
+		] as const) {
+			const found = await script(`return await api({ query: ${JSON.stringify(query)} });`);
+			const [make, does] = [agentTool(Kind.name, "make"), agentTool(Kind.name, tool)];
+			// The tool itself, or what its namespace says first (a long tool ranks below its short neighbours).
+			assert.ok(found.includes(`${does}(`) || found.includes(`// ${tool} makes `), `${query}: ${found}`);
+			// Where the set's own is the first hit, its text just above says that it isn't what was asked for.
+			const at = found.indexOf(`tools.${make}(`);
+			if (at !== -1)
+				assert.match(found.slice(0, at), /Makes a set of .* for a place, not an? /, `${query}: ${found}`);
+		}
+	});
+});
+
 describe("a tool set over another kind's things", () => {
 	it("shares its tools' namespace: no line of its own in the prompt, and its rows name that one", async () => {
 		const rows = JSON.parse(
@@ -254,10 +368,7 @@ describe("a tool set over another kind's things", () => {
 						`return [thing, await tools.${make}({}).then(() => "", (error) => error.message)];`,
 				),
 			) as [ThingId, string];
-			assert.match(
-				refusal,
-				/change that one \(pi__things__workspace__things lists it, its tools' namespace in `toolsIn`\)/,
-			);
+			assert.match(refusal, /change that one: the place's things list it, its tools' namespace in `toolsIn`$/);
 			const shown = await script(
 				`const rows = await tools.pi__things__workspace__things({ kind: "${agentKind(Kind.name)}" }); ` +
 					`return await api(rows.find(({ thing }) => thing === "${first}").toolsIn);`,

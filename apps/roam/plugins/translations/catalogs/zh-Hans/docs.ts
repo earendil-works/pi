@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.docs",
 	locale: "zh-Hans",
 	messages: {
-		kindTitle: "文档",
+		kindTitle: "Pi Roam 文档工具",
 		toolsNote: "Agent 可以查阅 Pi Roam 及其插件的文档。",
 		toolsHidden: "此处已停用：此处及下级的 Agent 不会获得文档工具。",
 		toolList: "列出文档和摘要",

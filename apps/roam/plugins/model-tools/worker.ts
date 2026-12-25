@@ -59,6 +59,7 @@ export default defineFacet((host, self) => {
 			const on = (by: readonly ModelTool[]) => by.some((name) => !disabled.includes(name));
 			return {
 				tools: switched.filter(({ by }) => on(by)).map(({ tool, by }) => guarded(tool, by, nearest, inEffect)),
+				...(on(MODEL_TOOLS) ? {} : { description: "Model tools: settings only." }),
 				...managedPart(disabled),
 				// The switches off (`manage` last) as one string in the kind's order, compared with `===`: an exception to
 				// the repo's no-serialized-compare rule (a rare flip; simple), as the coding tools' part does.

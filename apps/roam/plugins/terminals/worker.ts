@@ -17,6 +17,7 @@ export default defineFacet((host, self) => {
 			"never instead of bash.",
 		names: TERMINAL_SWITCHES,
 		seed: "Terminal tools",
+		makes: "a terminal",
 	});
 	// The tools read registries (the session, the open harness): a facet's setup only contributes, so they come from a
 	// host-lifetime object of its own.

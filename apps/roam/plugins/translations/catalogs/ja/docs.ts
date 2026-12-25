@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.docs",
 	locale: "ja",
 	messages: {
-		kindTitle: "ドキュメント",
+		kindTitle: "Pi Roamドキュメントツール",
 		toolsNote: "エージェントはPi Roamとそのプラグインのドキュメントを参照できます。",
 		toolsHidden: "ここでは無効：ここと下位のエージェントにはドキュメントツールが提供されません。",
 		toolList: "ドキュメントと概要の一覧",

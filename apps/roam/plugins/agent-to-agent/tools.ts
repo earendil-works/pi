@@ -61,7 +61,7 @@ export type Held = { readonly value: Holding | undefined | null };
 function inEffect(held: Held): MessagesId {
 	const nearest = held.value?.things.get(MessagesKind.name)?.at(-1);
 	const thing = nearest === undefined ? undefined : idOf(MessagesKind, nearest);
-	if (thing === undefined) throw forbidden("agent-to-agent: no Agent to agent thing is in effect here");
+	if (thing === undefined) throw forbidden("agent-to-agent: no Agent to agent tools are in effect here");
 	return thing;
 }
 

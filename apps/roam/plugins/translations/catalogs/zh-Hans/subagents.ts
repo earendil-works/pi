@@ -8,7 +8,7 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "zh-Hans",
 	messages: {
-		kindTitle: "子 Agent",
+		kindTitle: "子 Agent 工具",
 		hiddenLine: "此处已停用：此处及下级的 Agent 不会启动子 Agent（已发送的消息仍会送达）。",
 		tickRead: "查看哪些开关已开启",
 		tickUse: "启动子 Agent 并向其发送消息",

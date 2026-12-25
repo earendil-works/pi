@@ -178,7 +178,7 @@ function edit() {
   no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents; <ROLE_FIX>)", "people only:
   ask a person", "s1 is a session, which holds no workspaces", for an `appliesOnlyBelow` kind with ": it shapes only
   workspaces made below its place" after it), and for an `override` kind (one per place) "if one lives there already,
-  change that one (pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)"; a Private workspace
+  change that one: the place's things list it, its tools' namespace in `toolsIn`"; a Private workspace
   where they aren't Admin of its parent "making it Private needs Admin there (agents; <ROLE_FIX>)". End every make
   tool's description with `MAKER_NOTE` (agents get no role of their own on what they make), and say where a `workspace`
   comes from with `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens the one in effect at a place (an
@@ -483,7 +483,7 @@ A plugin whose tools only switch on and off takes the harness's building blocks,
 ```ts
 // contract.ts: one switch per tool, each the last part of its tool's name (`pi__docs__tools__list` → `list`)
 export const DOCS_SWITCHES = ["list", "read"] as const;
-export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Docs")); // `/v1/harness`
+export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Documentation tools")); // `/v1/harness`
 
 // server.ts: the switches, a value per thing (written by `making` from the input, a flip one switch in its transaction,
 // retired with the thing by the base)
@@ -493,7 +493,7 @@ serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES, DocsSwitches); // `/v1/ser
 // worker.ts: the tools, named under the kind (`agentTool(DocsToolsKind.name, "list")`), each while its switch is on; the kind's own tools
 // beside them, in its namespace, its line and instructions what `api("pi__docs__tools")` answers
 switchedTools(self, DocsToolsKind, [listTool(), readTool()]);
-switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Docs" });
+switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Documentation tools" });
 
 // tools named otherwise (another kind's, as markdown-documents/worker.ts gives `pi__markdown_documents__document__read`
 // through its document tools; names from before a kind gave them) keep their namespace, the part's own. The kind's own
@@ -552,7 +552,9 @@ switched by people at Editor and agents at Admin, so a session's own agents use 
 delete, move or disable a set (`placeAtLeast`, which `toolSwitches` gives every set, yours too). One more switch, `manage` ("Agents in here can change this"), gives or withholds the
 kind's own tools where its thing is in effect (a call checks again). With nothing held (a closed place, or the kind
 disabled there) they are gone with its other tools: agents in a place never make its first one; a person does, or an
-agent sitting elsewhere that is Admin there. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
+agent sitting elsewhere that is Admin there. With every switch off, the namespace's line goes too; with only `manage`
+on, it reads "Documentation tools: settings only.", without instructions, so it promises none of the tools that are off
+(a part you write yourself answers that `description` then; it stands before `switchesTools`'). A kind's namespace instructions (`api()`'s) hold only
 what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no
 text depends on which tools are on. Off, a tool is gone with no trace for the agents but the kind's own tools. A switch
 applies from the next request: a script already running keeps its tools until it ends.

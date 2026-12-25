@@ -121,7 +121,7 @@ describe("the docs tools", () => {
 						DocsToolsKind,
 						{
 							workspace: h.workspace,
-							name: "Docs",
+							name: "Documentation tools",
 							input: { disabled: ["read"] },
 							by: { kind: "person", person },
 						},

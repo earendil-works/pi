@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.agent-to-agent",
 	locale: "ja",
 	messages: {
-		kindTitle: "エージェント間通信",
+		kindTitle: "エージェント間通信ツール",
 		tickRead: "どのエージェント間通信ツールがオンかを確認",
 		tickUse: "他のセッションのエージェントへのメッセージ送信、回答の読み取り、停止",
 		tickEdit: "エージェント間通信ツールのオン/オフを切り替え",

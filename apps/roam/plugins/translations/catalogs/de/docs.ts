@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.docs",
 	locale: "de",
 	messages: {
-		kindTitle: "Dokumentation",
+		kindTitle: "Dokumentationswerkzeuge",
 		toolsNote: "Agenten können die Dokumentation zu Pi Roam und seinen Plugins nachschlagen.",
 		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Dokumentationswerkzeuge.",
 		toolList: "Dokumentation und Zusammenfassungen auflisten",

@@ -26,6 +26,6 @@ export default defineFacet((host, self) => {
 		description: DOCS_DESCRIPTION,
 		instructions: DOCS_INSTRUCTIONS,
 		names: DOCS_SWITCHES,
-		seed: "Docs",
+		seed: "Documentation tools",
 	});
 });

@@ -1,12 +1,12 @@
 # Agent to agent
 
 A session's main agent messages, asks and stops other sessions' agents, and replies to those that wrote to it. Who may
-reach whom is set by places: each Agent to agent thing in effect makes an agent network of the sessions below it, a
+reach whom is set by places: each Agent to agent tools thing in effect makes an agent network of the sessions below it, a
 session's inbox says whether others may start with it, and agents that are Admin at a session pass both.
 
 ## What it adds
 
-- **The kind `pi.agent-to-agent.messages`** ("Agent to agent"): one of the agent tools, one per place, the nearest
+- **The kind `pi.agent-to-agent.messages`** ("Agent to agent tools"): one of the agent tools, one per place, the nearest
   applies; seeded in Pi, so every session is in Pi's agent network until a place overrides it (Override here: an agent
   network of its own, fenced both ways) or hides it (Disable here, or a closed place, Inherit things off: no agent
   network there until somebody shows one there, which needs Admin). One switch per tool
@@ -20,7 +20,7 @@ session's inbox says whether others may start with it, and agents that are Admin
 ## The rules
 
 A session's main agent (S) may start with another live session (T), by `send`, `answer` or `stop`, when both have an
-Agent to agent thing in effect and either
+Agent to agent tools thing in effect and either
 
 1. it is the same thing (one agent network) and T's inbox is `open`, or
 2. S's agents are Admin at T now (a role row; an elevation too once
@@ -38,7 +38,7 @@ the other sessions' agents' messages queued there.
   agent thing in effect there ends with the session's inbox, "Messages from other sessions": from any session of its
   agent network, or only replies to its own messages, its default named (only replies while Private); people at Editor
   of the session set it.
-- **Share**: on a session's or a place's Share, and in an invite link's sheet, where an Agent to agent thing is in
+- **Share**: on a session's or a place's Share, and in an invite link's sheet, where an Agent to agent tools thing is in
   effect with messaging, reading answers or stopping on: "People here can message, read the answers of and stop the
   other sessions in the agent network of <place> through its agent" (a place's: "through the agents of the sessions
   here"), the place its thing lives at. Giving someone access to a session gives them its agent's power.

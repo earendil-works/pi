@@ -98,7 +98,7 @@ function refused(why: Refusal): Decision {
 export function refusalText(why: Refusal, session: SessionId): string {
 	switch (why) {
 		case "not-in-effect":
-			return "agent-to-agent: the Agent to agent thing these tools came from is no longer in effect for your session";
+			return "agent-to-agent: the Agent to agent tools thing these tools came from is no longer in effect for your session";
 		case "switched-off":
 			return "agent-to-agent: this tool is switched off here";
 		case "self":
@@ -106,7 +106,7 @@ export function refusalText(why: Refusal, session: SessionId): string {
 		case "gone":
 			return `agent-to-agent: no live session ${session} (archived, removed or never made)`;
 		case "no-thing":
-			return `agent-to-agent: session ${session} has no Agent to agent in effect, so it takes no messages`;
+			return `agent-to-agent: session ${session} has no Agent to agent tools in effect, so it takes no messages`;
 		case "other-network":
 			return `agent-to-agent: session ${session} is in another Agent to agent network than yours`;
 		case "replies-only":

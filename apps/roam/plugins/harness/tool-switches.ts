@@ -1,6 +1,6 @@
 // Tool switches (target §6, §18): the declaration of an agent tools kind that only switches tools on and off, one switch
 // per tool and one more, `manage`, for the kind's own tools (make, config, switch). The plugin declares its kind with
-// it (`docsPlugin.thing("tools", toolSwitches(["list", "read"], "Docs"))`) and its switches as a value per thing
+// it (`docsPlugin.thing("tools", toolSwitches(["list", "read"], "Documentation tools"))`) and its switches as a value per thing
 // (`docsPlugin.thingValue(DocsToolsKind, "switches", switchesValue(DOCS_SWITCHES))`), seeds one in Pi, and serves,
 // gives and draws it with the harness's helpers (`serveToolSwitches`, `switchedTools`, `switchesPage`): a place
 // overrides Pi's, a switch flips one tool in the value's transaction, and the nearest held with Use decides what the

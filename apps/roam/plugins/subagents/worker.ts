@@ -65,7 +65,7 @@ export default defineFacet((host, self) => {
 				againWhen([use.enabled], (on) => on),
 				againWhen([use.disabled], (off) => off.includes(MANAGE)),
 			);
-			if (!use.enabled.value) return { effect, ...managed, again };
+			if (!use.enabled.value) return { description: "Subagent tools: settings only.", effect, ...managed, again };
 			return {
 				tools: subagentTools(objects, sources, Carrier).map((tool) => gatedTool(tool, nearest, inEffect)),
 				effect,

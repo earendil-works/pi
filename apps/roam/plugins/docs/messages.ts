@@ -5,7 +5,7 @@ import { docsPlugin } from "./plugin.ts";
 /** The docs plugin's texts, by key. */
 export const messages = docsPlugin.messages({
 	en: {
-		kindTitle: "Docs",
+		kindTitle: "Documentation tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.
 		toolsNote: "Agents can look up documentation for Pi Roam and its plugins.",
 		toolsHidden: "Disabled here: agents here and below get no docs tools.",

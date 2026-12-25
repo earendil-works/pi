@@ -910,8 +910,9 @@ function wantedOf({ holding, tables }: Inputs): Map<string, Wanted> {
 
 /**
  * A slot's namespace, named after its kind's (or interface's) agent form: its description and instructions from its
- * kind's tools' declaration, else its own part's answer (a kind's slot), or its interface's owner plugin's part's (an
- * interface slot; none while the owner is unknown or gives none). No description, no namespace.
+ * own part's answer, else its kind's tools' declaration (a kind's slot: a part may say what is left of them), or its
+ * interface's owner plugin's part's (an interface slot; none while the owner is unknown or gives none). No description,
+ * no namespace.
  */
 function namespaceOf(
 	{ slot, entry, name }: Wanted,
@@ -919,8 +920,13 @@ function namespaceOf(
 	next: ReadonlyMap<string, Given>,
 ): Extension["namespace"] {
 	const source: Pick<HarnessPart, "description" | "instructions"> | undefined =
-		entry ??
-		(slot.kind === "kind" ? given.result : slot.owner === undefined ? undefined : next.get(slot.owner)?.result);
+		slot.kind === "kind"
+			? given.result.description === undefined
+				? entry
+				: given.result
+			: slot.owner === undefined
+				? undefined
+				: next.get(slot.owner)?.result;
 	const description = source?.description;
 	if (description === undefined) return undefined;
 	const instructions = source?.instructions;

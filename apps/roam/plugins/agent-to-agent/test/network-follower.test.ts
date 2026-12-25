@@ -139,7 +139,7 @@ const row = (thing: MessagesId, from: WorkspaceId | null): ThingListRow => ({
 	thing,
 	kind: MessagesKind.name,
 	implements: "" as ThingListRow["implements"],
-	name: "Agent to agent",
+	name: "Agent to agent tools",
 	view: null,
 	from,
 	level: from === null ? 2 : 1,

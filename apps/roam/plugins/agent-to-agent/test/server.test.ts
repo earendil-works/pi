@@ -155,14 +155,14 @@ describe("the brief's tree", () => {
 			await refusedWith(ref.send!(sending(tree.s4), ctx), "in another Agent to agent network");
 			await refusedWith(ref.answer!({ session: tree.journal }, ctx), "takes only replies");
 			await refusedWith(ref.stop!({ session: tree.setup }, ctx), "takes only replies");
-			await refusedWith(ref.send!(sending(tree.s7), ctx), "has no Agent to agent in effect");
+			await refusedWith(ref.send!(sending(tree.s7), ctx), "has no Agent to agent tools in effect");
 			await refusedWith(ref.send!(sending(tree.s1), ctx), "your own session");
 		});
 		await w.asAgents(tree.s4, tree.shop, async (ref, ctx) => {
 			await refusedWith(ref.send!(sending(tree.s1), ctx), "in another Agent to agent network");
 		});
 		await w.asAgents(tree.setup, tree.network, async (ref, ctx) => {
-			await refusedWith(ref.stop!({ session: tree.s7 }, ctx), "has no Agent to agent in effect");
+			await refusedWith(ref.stop!({ session: tree.s7 }, ctx), "has no Agent to agent tools in effect");
 		});
 	});
 

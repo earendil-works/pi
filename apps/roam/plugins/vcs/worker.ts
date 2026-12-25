@@ -16,6 +16,7 @@ export default defineFacet((host, self) => {
 			"Review comments on the diff in the Changes pane: read people's, leave yours on lines of files, reply and resolve.",
 		names: REVIEW_SWITCHES,
 		seed: "Review tools",
+		makes: "a review comment",
 	});
 	// The tools read registries (the session, the open harness): a facet's setup only contributes, so they come from a
 	// host-lifetime object of its own.

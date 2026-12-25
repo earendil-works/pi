@@ -67,10 +67,10 @@ const AGENT_TOOLS: KindToolsDeclaration = {
 	description:
 		"Subagents: other agents of this session you spawn, message and wait on; for work that clearly splits, or when asked.",
 	instructions:
-		"Without wait, a call answers at once and the subagent's answer reaches you later as a message: finish the " +
-		"script and end your turn; never poll with answer or list. wait: true (spawn, send) or once: true (spawn, then " +
-		"archived) makes the call resolve with the answer ({ text }, { result } with a schema, { error }) for a script " +
-		"that needs it, as in a Promise.all fan-out.",
+		"spawn makes a subagent. Without wait, a call answers at once and the answer reaches you later as a message: " +
+		"finish the script and end your turn; never poll with answer or list. wait: true (spawn, send) or once: true " +
+		"(spawn, then archived) makes the call resolve with the answer ({ text }, { result } with a schema, { error }) " +
+		"for a script that needs it, as in a Promise.all fan-out.",
 	tools: (objects) => managedTools(objects.here, SubagentToolsKind, [make(objects), config(), switchOne()]),
 };
 
@@ -87,8 +87,8 @@ function make({ here, given }: SessionObjects) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes subagent tools in your session, or in a place (${WORKSPACE_FROM}; one place holds one: if one lives ` +
-			"there, switch it instead), switched as those in effect there unless `enabled` (the subagent tools) and " +
+			`Makes a set of Subagent tools for a place, not a subagent: in your session, or in \`workspace\` (${WORKSPACE_FROM}; ` +
+			"one place holds one: if one lives there, switch it instead), switched as those in effect there unless `enabled` (the subagent tools) and " +
 			`\`disabled\` say (${DISABLED_IS}). Answers ` +
 			"`{ thing, applies }`: `in-effect` (your next request follows its switch), `overridden` (a nearer one " +
 			"applies to you), `not-yet` (it applies at a later request, or is hidden in your session) or `elsewhere` (not " +
@@ -109,7 +109,7 @@ function make({ here, given }: SessionObjects) {
 					disabled: disabled ?? [...(from?.disabled.value ?? [])],
 				};
 				return {
-					thing: await makeAsAgents(here, workspace, SubagentToolsKind, { name: "Subagents", input }, ctx),
+					thing: await makeAsAgents(here, workspace, SubagentToolsKind, { name: "Subagent tools", input }, ctx),
 					onPath,
 				};
 			}, context);

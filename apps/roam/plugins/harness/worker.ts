@@ -34,6 +34,6 @@ export default defineFacet((host, self) => {
 	switchesTools(self, PlacesToolsKind, {
 		description: `Places and things tools: which tools of \`${WORKSPACE_TOOLS}\` the agents at and below their place get.`,
 		names: PLACES_SWITCHES,
-		seed: "Places and things",
+		seed: "Places and things tools",
 	});
 });

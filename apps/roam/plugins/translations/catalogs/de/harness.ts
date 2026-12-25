@@ -15,7 +15,7 @@ export const catalog = {
 		switchesSelection: "Werkzeugauswahl",
 		switchesManage: "Agenten hier können das ändern",
 		switchesManageLine: "Gibt Agenten hier die Werkzeuge dafür. Sie müssen hier trotzdem Admin sein.",
-		placesTitle: "Orte und Dinge",
+		placesTitle: "Werkzeuge für Orte und Dinge",
 		placesNote:
 			"Agenten können Orte und Dinge finden, umbenennen, verschieben, archivieren oder löschen. Außerdem können sie Personen in der Sitzung Dinge zeigen, Fragen stellen oder eine Rolle anfragen. Wo sie Admin sind, können sie geerbte Dinge deaktivieren, Rollen vergeben und Einladungslinks und Gruppen erstellen.",
 		placesAccess: "Rollen und Privatsphäre",

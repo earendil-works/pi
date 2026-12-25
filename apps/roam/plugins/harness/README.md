@@ -54,6 +54,10 @@ no longer have its make, config and switch either. Until now they could make the
 **Agents need Admin to delete, move or disable** a tool set, a setting, instructions, an MCP server, a machine or a login.
 Before, Editor was enough, and a session's own agents are Editor of it. People delete and move them as before.
 
+A Pi that exists keeps the names its things have: its tool sets still read "Docs", "Subagents", "Agent to agent" and
+"Places and things". Rename them where you want the new ones ("Documentation tools", "Subagent tools",
+"Agent to agent tools", "Places and things tools").
+
 ## For agents
 
 `pi__things__workspace`: what you can reach. Ids come from `things`, `workspaces` or a make's answer; your role where

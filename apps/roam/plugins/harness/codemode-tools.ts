@@ -79,7 +79,7 @@ function make({ here, given }: SessionObjects) {
 	return defineTool({
 		name: "make",
 		description:
-			`Makes code mode in your session, or in a place (${WORKSPACE_FROM}; needs Admin there: your session's own ` +
+			`Makes a set of Code mode for a place: in your session, or in \`workspace\` (${WORKSPACE_FROM}; needs Admin there: your session's own ` +
 			"agents are Editor of it, so give a `workspace` where you are Admin; one place holds one: if one lives there, " +
 			"switch or configure it instead), starting from the one in effect there; `enabled`, `maxOutputTokens` " +
 			'(a script\'s output budget when it sets none) and `disabled` (`["manage"]`: the agents there lose these ' +

@@ -1492,7 +1492,8 @@ function add() {
   per kind. Arguments arrive as parsed JSON: one left out is absent, never `undefined`, so a make passes its input on
   by rest-spread (`({ workspace, name, ...input })`).
 - **The namespace** of a kind's extension is the harness's: `{ name: agentKind(kind), description, instructions? }`
-  from the declaration, else from its part (`HarnessPart.description`, `instructions`). The `codemode` section lists
+  from its part (`HarnessPart.description`, `instructions`: a tool set whose tools are all off says "settings only"),
+  else from the declaration. The `codemode` section lists
   each namespace on one line; a script looks its tools up with `api(kind)`.
 - **`getThing(Kind, thing, ctx)`** (`/v1/worker/harness`): a thing for this call scope, as the session's agents. Opened
   through the session (where it lives in it or comes down to it; rule (c), section 11), else at its place (`ThingPlace`,
@@ -1511,8 +1512,8 @@ function add() {
   (pi__things__workspace__workspaces lists them; <ROLE_FIX>)"); a kind its `makes` lacks is refused from the kind's own
   `make` ("making it needs Admin there (agents; <ROLE_FIX>)", "people only: ask a person", "s1 is a session, which holds
   no workspaces", for an `appliesOnlyBelow` kind (section 3) with ": it shapes only workspaces made below its place"
-  after it), and for an `override` kind (one per place) "if one lives there already, change that one
-  (pi__things__workspace__things lists it, its tools' namespace in `toolsIn`)"; a Private workspace without Admin at its parent
+  after it), and for an `override` kind (one per place) "if one lives there already, change that one: the
+  place's things list it, its tools' namespace in `toolsIn`"; a Private workspace without Admin at its parent
   "making it Private needs Admin there (agents; <ROLE_FIX>)"; the agents get no role of their own on what they make
   (`MAKER_NOTE` ends every make tool's description; `WORKSPACE_FROM` says where a `workspace` comes from).
   `inEffectAt(here, workspace, Kind, ctx)` opens the thing in effect at a place (an Override here's prefill: the values
@@ -4524,7 +4525,7 @@ const others = presence.kind === "ready" ? presence.held.data.count - 1 : 0;
 
 A session's main agent messages, asks and stops other sessions' agents through the agent to agent plugin
 (`pi.agent-to-agent`, [ERNDL-726 Agent-to-agent](https://linear.app/earendil/issue/ERNDL-726); its README has the
-whole of it). Its kind `pi.agent-to-agent.messages` ("Agent to agent") is one of the agent tools (`AgentTools`,
+whole of it). Its kind `pi.agent-to-agent.messages` ("Agent to agent tools") is one of the agent tools (`AgentTools`,
 `override: true`, seeded in Pi); its things make the agent networks, and are made, edited, hidden, shown, moved or
 removed only at Admin (`make`, Edit and `placeAtLeast: admin`: whoever may share a place sets its agent network).
 
@@ -5128,7 +5129,7 @@ A setup agent asks for what it needs: `pi__things__workspace__ask_elevation({ wo
 Admin there for a while (an elevation, below), which ends by its time or a Take back and gives the agents nothing once
 it has (they made no maker rows). A role row does the same for good: `(P, agent:Setup, Admin)` lets Setup's agents see
 the sessions in P, make sessions there and manage roles, and message, read and stop those sessions through the agent to
-agent plugin whatever agent network or inbox they have, where an Agent to agent thing is in effect at both sessions
+agent plugin whatever agent network or inbox they have, where an Agent to agent tools thing is in effect at both sessions
 (section 9). Whoever may send to Setup could act through that role, so a row giving `agent:S` a role outside S (at
 another place, or on a thing living elsewhere) makes S Private in the same commit, as do moving a thing `agent:S` has a
 row on out of S and a restore bringing such a row back. S stays Private while such a row stands: `setPrivate({ private:

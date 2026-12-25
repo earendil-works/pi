@@ -38,10 +38,26 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "tool switches: a set over another kind's tools lists its own tools with them, adding no line to a request",
 		file: `${H}/tool-switches-worker.ts`,
-		find: "...(namespace === undefined ? {} : { namespace }),\n\t\t\t\t...(scope",
-		replace: "...(scope",
+		find: ": { namespace: { name: namespace.name, description: settingsOnly(Kind) } }),",
+		replace: ": {}),",
 		tests: ["plugins/markdown-documents/test/document-tools.test.ts"],
 		fails: "the set's row names the documents' namespace",
+	},
+	{
+		rule: "tool switches: a set with every tool off promises none of them in its namespace's line",
+		file: `${H}/tool-switches-worker.ts`,
+		find: "...(on.length === 0 ? { description: settingsOnly(Kind) } : {}),",
+		replace: "",
+		tests: ["test/tool-sets.test.ts"],
+		fails: "settings only.",
+	},
+	{
+		rule: "a part's description of its namespace is heard before its kind's tools' declaration",
+		file: `${H}/agent-parts.ts`,
+		find: "? given.result.description === undefined",
+		replace: "? entry !== undefined",
+		tests: PARTS,
+		fails: "Settings only.",
 	},
 	{
 		rule: "limit picker: a custom limit stays in order with the presets",
@@ -1320,8 +1336,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: an interface's slots take their owner plugin's part's description",
 		file: `${H}/agent-parts.ts`,
-		find: '(slot.kind === "kind" ? given.result : slot.owner === undefined ? undefined : next.get(slot.owner)?.result);',
-		replace: "given.result;",
+		find: ": next.get(slot.owner)?.result;",
+		replace: ": given.result;",
 		tests: PARTS,
 	},
 	{

@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.docs",
 	locale: "es",
 	messages: {
-		kindTitle: "Documentación",
+		kindTitle: "Herramientas de documentación",
 		toolsNote: "Los agentes pueden consultar la documentación de Pi Roam y de sus complementos.",
 		toolsHidden:
 			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de documentación.",

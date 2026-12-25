@@ -6,7 +6,7 @@ import { agentToAgentPlugin } from "./plugin.ts";
 /** The agent to agent plugin's texts, by key. */
 export const messages = agentToAgentPlugin.messages({
 	en: {
-		kindTitle: "Agent to agent",
+		kindTitle: "Agent to agent tools",
 		tickRead: "See which agent to agent tools are on",
 		tickUse: "Message, read the answers of and stop other sessions' agents",
 		tickEdit: "Switch agent to agent tools on and off",

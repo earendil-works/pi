@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.agent-to-agent",
 	locale: "ko",
 	messages: {
-		kindTitle: "에이전트 간 통신",
+		kindTitle: "에이전트 간 통신 도구",
 		tickRead: "켜진 에이전트 간 통신 도구 보기",
 		tickUse: "다른 세션의 에이전트에게 메시지 보내기, 답변 읽기, 중지",
 		tickEdit: "에이전트 간 통신 도구 켜고 끄기",

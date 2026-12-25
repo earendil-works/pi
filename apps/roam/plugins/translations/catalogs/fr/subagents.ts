@@ -9,7 +9,7 @@ export const catalog = {
 	namespace: "pi.subagents",
 	locale: "fr",
 	messages: {
-		kindTitle: "Sous-agents",
+		kindTitle: "Outils de sous-agents",
 		hiddenLine:
 			"Désactivé ici : les agents d’ici et en dessous ne démarrent aucun sous-agent (les messages déjà envoyés arrivent quand même).",
 		tickRead: "Voir quelles options sont activées",

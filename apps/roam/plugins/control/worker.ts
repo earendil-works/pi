@@ -113,6 +113,7 @@ export default defineFacet((host, self) => {
 		description: `Plugin tools: which of the plugin tools (\`${CONTROL_TOOLS}\`) the agents at and below their place get.`,
 		names: PLUGIN_SWITCHES,
 		seed: "Plugin tools",
+		makes: "a plugin",
 	});
 	contribute(host, controlPlugin.id("agent"), (self) => {
 		const session = self.registry(WorkerRuntime).value.session;

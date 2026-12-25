@@ -7,6 +7,7 @@
 // tool with no kind (`walk__wait`), `<noun>__<verb>`: two identifier parts, which read back to no declared kind.
 
 import assert from "node:assert/strict";
+import { existsSync, readdirSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -34,30 +35,13 @@ import { CounterKind } from "./plugins/harness-probe/contract.ts";
 const folder = (path: string) => fileURLToPath(new URL(`../${path}/`, import.meta.url));
 
 /**
- * The built-in plugins whose worker facets give the agent tools, besides the base's (things, harness, sessions), and
- * the mentions plugin, whose registry the documents' and the tallies' mentions join.
+ * Every built-in plugin with a worker facet, read from the folder, so a new one is in the inventory without being named
+ * here; the base brings its own two (the harness, the sessions plugin).
  */
-const BUILT_IN = [
-	"plugins/mentions",
-	"plugins/agent-to-agent",
-	"plugins/markdown-documents",
-	"plugins/canvas",
-	"plugins/html-widgets",
-	"plugins/tools",
-	"plugins/model-tools",
-	"plugins/mcp",
-	"plugins/coding",
-	"plugins/providers",
-	"plugins/environments",
-	"plugins/docs",
-	"plugins/prompt",
-	"plugins/terminals",
-	"plugins/ports",
-	"plugins/public-address",
-	"plugins/search",
-	"plugins/context",
-	"plugins/subagents",
-].map(folder);
+const BUILT_IN = readdirSync(folder("plugins"), { withFileTypes: true })
+	.filter((entry) => entry.isDirectory() && entry.name !== "harness" && entry.name !== "sessions")
+	.map(({ name }) => folder(`plugins/${name}`))
+	.filter((path) => existsSync(`${path}worker.ts`));
 
 /**
  * The recipes' and the test plugins' that give the agent tools or hooks: the test server loads them besides the
@@ -118,6 +102,22 @@ const INVENTORY = [
 	"pi__context__tools__read",
 	"pi__context__tools__search",
 	"pi__context__tools__switch",
+	"pi__control__plugins__apply",
+	"pi__control__plugins__check_updates",
+	"pi__control__plugins__config",
+	"pi__control__plugins__errors",
+	"pi__control__plugins__install",
+	"pi__control__plugins__list",
+	"pi__control__plugins__new",
+	"pi__control__plugins__remove",
+	"pi__control__plugins__restart",
+	"pi__control__plugins__retry",
+	"pi__control__plugins__sources",
+	"pi__control__plugins__switch",
+	"pi__control__plugins__update",
+	"pi__control__tools__config",
+	"pi__control__tools__make",
+	"pi__control__tools__switch",
 	"pi__docs__tools__config",
 	"pi__docs__tools__list",
 	"pi__docs__tools__make",
@@ -263,10 +263,20 @@ const INVENTORY = [
 	"pi__tools__coding__configure",
 	"pi__tools__coding__make",
 	"pi__tools__coding__switch",
+	"pi__vcs__tools__comment",
+	"pi__vcs__tools__comments",
+	"pi__vcs__tools__config",
+	"pi__vcs__tools__make",
+	"pi__vcs__tools__reply",
+	"pi__vcs__tools__resolve",
+	"pi__vcs__tools__switch",
 	"roam_test_harness_probe__counter__add",
 	"roam_test_harness_probe__counter__list",
 	"walk__wait",
 ];
+
+/** The namespace of the plugin tools, no kind's: they kept it when the plugin tools kind (`pi.control.tools`) came to give them. */
+const PLUGIN_TOOLS = "pi.control.plugins";
 
 /** A free tool name: `<noun>__<verb>`, each an identifier part of lower-case letters, digits and `_` inside. */
 const NOUN_VERB = /^[a-z][a-z0-9]*(_[a-z0-9]+)*__[a-z][a-z0-9]*(_[a-z0-9]+)*$/;
@@ -318,6 +328,7 @@ describe("the agent's tool names", () => {
 				...Object.keys(view.workspaceKinds.value),
 				...Object.keys(view.interfaces.value),
 				Workspace.name,
+				PLUGIN_TOOLS,
 			]);
 		}, context);
 		const behind = agent.callable

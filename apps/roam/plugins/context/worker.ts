@@ -60,6 +60,10 @@ export default defineFacet((_host, self) => {
 		return {
 			tools: tools.map((tool) => guarded(tool, nearest, inEffect)),
 			prompt: [section],
+			// Without search and read (handoff is no script's) only the kind's own tools are left in its namespace.
+			...(disabled.includes("search") && disabled.includes("read")
+				? { description: "Context tools: settings only." }
+				: {}),
 			...managedPart(disabled),
 			again: againAll(
 				// The switches off (`manage` too) as one string in the kind's order, compared with `===`: an exception to the

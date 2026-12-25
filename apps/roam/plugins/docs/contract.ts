@@ -13,7 +13,7 @@ export { messages } from "./messages.ts";
 export const DOCS_SWITCHES = ["list", "read"] as const;
 
 /** The docs tools: one switch per tool; Use gives the agents those switched on. */
-export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Docs"));
+export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHES, "Documentation tools"));
 
 /** A docs tools thing's id. */
 export type DocsToolsId = IdOf<typeof DocsToolsKind>;

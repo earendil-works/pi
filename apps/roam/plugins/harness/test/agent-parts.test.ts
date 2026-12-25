@@ -1488,7 +1488,9 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		const parts = agentParts();
 		const partHook = hook(ToolTask, { beforeTool: () => undefined });
 		const peek = directTool("peek");
-		const table = partsOf({ "test.board": () => ({ tools: [peek], hooks: [partHook], description: "Ignored." }) });
+		let only: string | undefined;
+		const part = () => ({ tools: [peek], hooks: [partHook], description: only });
+		const table = partsOf({ "test.board": part });
 		const entry: KindToolsEntry = {
 			kind: ids.kind("test.board"),
 			description: "Boards.",
@@ -1503,6 +1505,10 @@ describe("the kinds' tools (thingTools, workspaceTools)", () => {
 		parts.apply(holdingOf({ "test.board": [held("b1")] }), tables);
 		assert.deepEqual(registry.snapshot().extension("test.board")?.hooks, [partHook, guard]);
 		assert.deepEqual(names(), ["test.board"]);
+		// A part that says what its namespace holds now (a set with every tool off) is heard before the declaration.
+		only = "Settings only.";
+		parts.apply(holdingOf({ "test.board": [held("b2")] }), tables);
+		assert.equal(registry.snapshot().extension("test.board")?.namespace?.description, "Settings only.");
 	});
 
 	it("builds a kind's tools once per declaration and objects: an unchanged apply installs nothing", () => {

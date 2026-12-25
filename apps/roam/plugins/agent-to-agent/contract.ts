@@ -1,4 +1,4 @@
-// The agent to agent kind (`pi.agent-to-agent.messages`, "Agent to agent"): one of the agent tools, one per place (the
+// The agent to agent kind (`pi.agent-to-agent.messages`, "Agent to agent tools"): one of the agent tools, one per place (the
 // nearest applies), seeded in Pi. Its thing in effect makes a network: a session's main agent may start with (send to,
 // read the answers of, stop) another session whose thing in effect is the same thing and whose inbox is open, or any
 // session with a thing in effect where its agents are Admin; each message it sent gives the receiver one send back.
@@ -145,7 +145,7 @@ export const MessagesKind = agentToAgentPlugin.thing("messages", {
 		edit: { label: messages.message("tickEdit"), gives: ["read", "switchTool"], atLeast: admin },
 	},
 	input: obj({ disabled: Disabled }),
-	seed: { name: "Agent to agent", input: { disabled: [] } },
+	seed: { name: "Agent to agent tools", input: { disabled: [] } },
 });
 
 /** An agent to agent thing's id. */

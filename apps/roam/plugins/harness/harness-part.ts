@@ -217,6 +217,8 @@ export type HarnessPart = {
 	 * The one line of the kind's (or interface's) code-mode namespace, a sentence that stands alone; the harness names
 	 * the namespace after the kind's agent form. No description, no namespace (a part giving only direct tools, prompt
 	 * or `env`). An interface's namespace takes its owner plugin's part's: another plugin's part over it gives none.
+	 * Beside a kind's own tools (`thingTools`) it stands before their description: a tool set with every tool off says
+	 * that only its settings are left.
 	 */
 	readonly description?: string;
 	/** What `describeNamespace` answers beside the namespace's tools (rules a script must know); none: nothing. */

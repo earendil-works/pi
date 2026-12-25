@@ -6,7 +6,7 @@ the subagent tools, and people the subagents' bar, list and tabs to watch and wr
 
 ## What it adds
 
-- **Subagents** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
+- **Subagent tools** (thing kind `pi.subagents.tools`, a configuration): a switch (`enabled`, on until switched) and its
   Use tick ("Start and message subagents", agents only, Viewer), which gives the agents the subagent tools while the
   switch is on; and Agents in here can change this (`manage`, kept in `disabled`, the switches off besides `enabled`):
   off, the agents don't get the kind's own tools below. Pi has one, seeded at Global, so every session has the tools
@@ -23,7 +23,7 @@ the subagent tools, and people the subagents' bar, list and tabs to watch and wr
 
 The subagent tools are behind code mode, in the kind's namespace `pi__subagents__tools` (its one line in every
 request; `api("pi__subagents__tools")` gives the tools and the instructions, kept under code mode's 400 characters so
-they show inline), in every conversation of the session while the agents have Use on the Subagents thing in effect
+they show inline), in every conversation of the session while the agents have Use on the Subagent tools thing in effect
 and it is switched on. Every request carries only the namespace's line: the tools cost nothing until a script looks
 them up. Subagents need code mode: where it is switched off, there are none. One tool per action; spawn, update and stop
 are the main agent's (`scope: "main"`: a subagent never gets them, and a call made anyway is refused), a subagent may
@@ -63,12 +63,12 @@ const all = await Promise.all(["src", "test"].map((dir) => tools.pi__subagents__
 return all.map((a) => a.result?.items ?? a.error);
 ```
 
-The Subagents things themselves: `pi__subagents__tools__config({ thing })` answers `{ enabled, disabled }`;
+The Subagent tools things themselves: `pi__subagents__tools__config({ thing })` answers `{ enabled, disabled }`;
 `__switch({ thing, tool?, on })` (`tool`: `subagent`, left out, the subagent tools, or `manage`) and
 `__make({ workspace?, enabled?, disabled? })` (answers `{ thing, applies }`; a make takes the switches in effect
 there for those it leaves out) need Admin for agents, so a session's own agents can't switch their subagents back on. They can still delete an override
 living in their own session (they are its Editors): to keep a session's subagents off, switch off or disable the
-Subagents thing at a place above it, or lock Pi's in `pi.json`. While `manage` is off where the Subagents thing is in
+Subagent tools thing at a place above it, or lock Pi's in `pi.json`. While `manage` is off where the Subagent tools thing is in
 effect, the agents don't get these three tools, and a call of one is refused.
 
 ## For people
@@ -84,12 +84,12 @@ effect, the agents don't get these three tools, and a call of one is refused.
   says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,
   and the command menu's Open subagent…. The card's Open icon names the transcript it opens. Until the conversation
   is known the card shows the name without an Open icon.
-- A place's Settings has the Subagents thing: its switch and Agents in here can change this (Edit: people at Editor),
+- A place's Settings has the Subagent tools thing: its switch and Agents in here can change this (Edit: people at Editor),
   Override here to switch them another way below, or Disable here, and agents there and below start no subagents.
 
 ## Configuration
 
-Pi's Subagents thing takes its switch (`enabled`) from `pi.json`; with `"lock": true` it is fixed everywhere (nobody
+Pi's Subagent tools thing takes its switch (`enabled`) from `pi.json`; with `"lock": true` it is fixed everywhere (nobody
 switches it, nor `manage`, which keeps the value it had; no place hides or overrides it):
 
 ```jsonc

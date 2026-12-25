@@ -60,7 +60,7 @@ export const SubagentToolsKind = subagentsPlugin.thing("tools", {
 	},
 	// The switch, left out on; the switches off besides it, left out none.
 	input: obj({ enabled: opt(bool()), disabled: opt(SubagentToolsDisabled) }),
-	seed: { name: "Subagents", input: {} },
+	seed: { name: "Subagent tools", input: {} },
 });
 
 /** A subagent tools thing's id. */

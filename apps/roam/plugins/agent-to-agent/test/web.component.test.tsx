@@ -1,5 +1,5 @@
 // The agent to agent page (`web.tsx`, `inbox-setting.tsx`, `network-note.tsx`) in a page of its own on the real server,
-// Pi's Agent to agent thing and a session below it: the Settings part words its tools as a person would (the note, one
+// Pi's Agent to agent tools and a session below it: the Settings part words its tools as a person would (the note, one
 // row per tool, then Agents in here can change this), and at a session ends with its inbox (its default named, Private's
 // too) that a holder of Edit sets with a pick and anyone else reads, Not available where it is refused; none at a place.
 // The note on Share draws the agent network in effect as the server's `NetworkInEffect` shows it (the rules that decide

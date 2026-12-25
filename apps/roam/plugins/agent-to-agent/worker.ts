@@ -34,7 +34,8 @@ export default defineFacet((host) => {
 			description: A2A_DESCRIPTION,
 			instructions: A2A_INSTRUCTIONS,
 			names: A2A_SWITCHES,
-			seed: "Agent to agent",
+			seed: "Agent to agent tools",
+			makes: "a message",
 			own: () => [inboxTool()],
 			scope: "main",
 		});

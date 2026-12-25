@@ -44,7 +44,7 @@ describe("the subagent tools kind", () => {
 		const { info } = SubagentToolsKind;
 		assert.deepEqual(
 			[info.make, info.override, info.seed],
-			[{ atLeast: { people: "editor", agents: "admin" }, for: "all" }, true, { name: "Subagents", input: {} }],
+			[{ atLeast: { people: "editor", agents: "admin" }, for: "all" }, true, { name: "Subagent tools", input: {} }],
 		);
 	});
 });
