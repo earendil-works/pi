@@ -18,12 +18,29 @@ profile or the counts that show it ([process.md](process.md), "Who decides").
 
 The benches on main, each with a header saying what it measures and how: `skeleton` (launch, worker start, apply,
 idle memory), `runner` (20 workers, rollouts), `apply`, `harness` (the worker's memory test), `codemode`, `things`
-(the access index, heap per held thing), `lists`, `archive`, `move`, `sessions`, `session-lists`, `environments`,
+(the access index, heap per held thing), `lists`, `selections` (what 50 people's Selections of sessions and of things
+cost the World), `archive`, `move`, `sessions`, `session-lists`, `environments`,
 `providers`, `route`, `backup`, `deletion` (what counting the calls running on a thing costs per awaited call, in
 time and heap, against the call unwrapped: about 95 ns, within its 150 ns budget, and about 360 bytes, the reaction
 ending the count and the id's map entry, repeating one thing or going round many; deletes beside calls; with `things`'
 heap per held thing, about 380 bytes per held object for the method wrappers of a 6-method kind), `terminals` (what
 the page reads out of libghostty-vt per frame before it draws a terminal) and `transcript` (in a browser).
+
+**People's Selections** (`bench/selections.ts`, from source, 24-core Linux server, pinned to four cores, 2026-12-25; 50
+people of one group, each holding a Selection of everything below one place; 200 places, 5,000 sessions, 5,000 things;
+medians of 20, two runs). Before is the code that gave things to owners alone:
+
+| | Sessions, before | Sessions | Things |
+| --- | --- | --- | --- |
+| one person's opened | 3.6 ms | 3.3 ms | 4.0 to 4.6 ms (an owner's 3.7 to 4.0 before, 3.3 to 3.8 now) |
+| the group's role changed high in the tree: all 50 built again in the commit | 151 ms | 139 to 146 ms | 173 to 191 ms |
+| one person's role changed there: theirs alone | 2.9 ms | 2.7 to 2.8 ms | 3.4 to 4.6 ms |
+| a role on one of them: its row in one list | 0.08 ms | 0.08 ms | 0.02 to 0.03 ms |
+| one's activity: its row in all 50 | 0.21 ms | 0.20 to 0.21 ms | 0.27 ms |
+| by place, one person's role at a folder: one pass | | | 3.8 to 4.4 ms |
+
+The one that grows is a group's role high in the tree: people times rows below it, in one commit, for sessions as for
+things.
 
 On a running Pi the server's and the workers' hosts are made with no telemetry adapter (`startServer` in
 `src/server.ts`, `open` in `src/worker.ts`), so Chord's NOOP adapter records nothing there. Counters are read only where

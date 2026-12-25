@@ -1,9 +1,15 @@
 // The things plugin's tests' host: `thingsHost` (`/v1/testing`'s kind server's, `src/api/v1/testing/things-host.ts`)
 // with the test kinds (`kinds.ts`) loaded beside the things plugin. `personsRemovedStub` stands in for the sign-in
-// plugin's step for removed persons; `worldWithEngine` catches the store's live World.
+// plugin's step for removed persons; `worldWithEngine` and `engineOf` catch the store's live World.
 
 import { mock } from "node:test";
-import { type Context, defineFacet, type PiRoamPrincipal, type PluginFacet } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	defineFacet,
+	type Host,
+	type PiRoamPrincipal,
+	type PluginFacet,
+} from "@earendil-works/pi-roam/v1";
 import { PersonsRemoved } from "@earendil-works/pi-roam/v1/server";
 import { type ThingsHost, type ThingsHostOptions, thingsHost } from "../../src/api/v1/testing/things-host.ts";
 import { AccessHandles } from "../../src/things/contract.server.ts";
@@ -44,8 +50,8 @@ export function personsRemovedStub(): { readonly plugin: PluginFacet<PiRoamPrinc
 }
 
 /**
- * A test host (`world`) and its things store's World, caught through its live access handle. The store holds the
- * World; no API hands it out. Checking whether it is open adds no admission or list work to counted tests.
+ * A test host (`world`) and its things store's World (`engineOf`). Checking whether it is open adds no admission or list
+ * work to counted tests.
  */
 export async function worldWithEngine(
 	context: Context,
@@ -53,14 +59,24 @@ export async function worldWithEngine(
 	options: ThingsHostOptions = {},
 ): Promise<{ readonly w: ThingsHost; readonly engine: TheWorld }> {
 	const w = await world(context, more, options);
-	const open = mock.getter(TheWorld.prototype, "open");
 	try {
-		const handles = await w.host.registry(AccessHandles, context);
-		if (handles.value?.open !== true) throw new Error("things test: the World did not open");
-		return { w, engine: open.mock.calls[0]!.this as TheWorld };
+		return { w, engine: await engineOf(w.host, context) };
 	} catch (error) {
 		await w.close(context);
 		throw error;
+	}
+}
+
+/**
+ * The World of the things store on `host`, a host of this process, caught through its live access handle: the store holds
+ * it, and no API hands it out.
+ */
+export async function engineOf(host: Host<PiRoamPrincipal>, context: Context): Promise<TheWorld> {
+	const open = mock.getter(TheWorld.prototype, "open");
+	try {
+		const handles = await host.registry(AccessHandles, context);
+		if (handles.value?.open !== true) throw new Error("things test: the World did not open");
+		return open.mock.calls[0]!.this as TheWorld;
 	} finally {
 		open.mock.restore();
 	}
