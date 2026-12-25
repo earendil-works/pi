@@ -3,8 +3,8 @@
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
 // `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node
 // piece (esbuild) and pi-env (the daemons); the launcher starts Pi Roam on the build's Node, which applies (esbuild
-// builds the page), forks a session's worker (the test probe), says its build and restarts; none of Pi Roam's processes has
-// `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and
+// builds the page), forks a session's worker (the test probe), says its build and restarts; none of Pi Roam's processes
+// has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and
 // Pi Roam's release test passes on its Node. Run from the repository root, which must be built (the release test needs
 // it, as `release:roam:local` does):
 //   npm run pieces:roam:trial -- --pieces /tmp/pi-roam-pieces --out /tmp/pi-roam-trial

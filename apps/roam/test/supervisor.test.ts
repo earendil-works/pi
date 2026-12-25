@@ -1,8 +1,9 @@
 // The supervisor (`src/supervisor.ts`) through `test/quick-supervisor.ts` (its waits 5 ms): only a listening message
 // with its port marks a start served, so a start that says `listening` without one and exits is a failed first start;
 // a `start.json` it can't write or remove is said in its log and supervision goes on (the crashed server started
-// again), never an unhandled rejection that ends it; it starts a restart's helper with the environment and folder asked,
-// and answers `invalid`, running on, when it can't; two stops are one, so the server's close is never cut off. The other supervision cases are in `command.test.ts`.
+// again), never an unhandled rejection that ends it; it starts a restart's helper with the environment and folder
+// asked, and answers `invalid`, running on, when it can't; two stops are one, so the server's close is never cut off.
+// The other supervision cases are in `command.test.ts`.
 
 import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
@@ -98,27 +99,34 @@ describe("the supervisor", () => {
 	});
 
 	// Astra, code review: a second stop's `SIGTERM` ended a server that was closing.
-	it("sends its server one SIGTERM however often it is asked to stop", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "pi-roam-supervisor-"));
-		t.after(() => rm(root, { recursive: true, force: true }));
-		const [data, closed] = [join(root, "data"), join(root, "closed")];
-		await mkdir(data, { mode: 0o700 });
-		// Its handler runs once, as Pi Roam's server's; its close goes on until the test lets it end.
-		const server = `const fs = require("node:fs"); process.once("SIGTERM", () => { console.log("closing");
+	it(
+		"sends its server one SIGTERM however often it is asked to stop",
+		{
+			// Every signal ends a process at once there: no handler runs.
+			skip: process.platform === "win32",
+		},
+		async (t) => {
+			const root = await mkdtemp(join(tmpdir(), "pi-roam-supervisor-"));
+			t.after(() => rm(root, { recursive: true, force: true }));
+			const [data, closed] = [join(root, "data"), join(root, "closed")];
+			await mkdir(data, { mode: 0o700 });
+			// Its handler runs once, as Pi Roam's server's; its close goes on until the test lets it end.
+			const server = `const fs = require("node:fs"); process.once("SIGTERM", () => { console.log("closing");
 			setInterval(() => fs.existsSync(${JSON.stringify(closed)}) && (console.log("closed"), process.exit(0)), 5); });
 			setInterval(() => {}, 1000); process.send({ kind: "listening", port: 1 }); console.log("ready");`;
-		const child = spawn(process.execPath, ["--conditions=source", SUPERVISOR, data, "-e", server], {
-			stdio: "ignore",
-			timeout: RUN_MS,
-		});
-		const ended = new Promise<number | null>((resolve) => child.once("exit", resolve));
-		const log = () => readFile(join(data, "logs", "server.log"), "utf8").catch(() => "");
-		await eventually(log, (text) => text.includes("ready"));
-		await askSupervisor(data, { kind: "stop" }, ASK_MS);
-		await eventually(log, (text) => text.includes("closing"));
-		await askSupervisor(data, { kind: "stop" }, ASK_MS);
-		await writeFile(closed, "");
-		assert.equal(await ended, 0);
-		assert.match(await log(), /^closed$/m, "its close ended by itself");
-	});
+			const child = spawn(process.execPath, ["--conditions=source", SUPERVISOR, data, "-e", server], {
+				stdio: "ignore",
+				timeout: RUN_MS,
+			});
+			const ended = new Promise<number | null>((resolve) => child.once("exit", resolve));
+			const log = () => readFile(join(data, "logs", "server.log"), "utf8").catch(() => "");
+			await eventually(log, (text) => text.includes("ready"));
+			await askSupervisor(data, { kind: "stop" }, ASK_MS);
+			await eventually(log, (text) => text.includes("closing"));
+			await askSupervisor(data, { kind: "stop" }, ASK_MS);
+			await writeFile(closed, "");
+			assert.equal(await ended, 0);
+			assert.match(await log(), /^closed$/m, "its close ended by itself");
+		},
+	);
 });

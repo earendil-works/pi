@@ -10762,18 +10762,19 @@ checked):
   with the reason; a `radius` pin is refused as "not supported yet"; `port`, `host` and the Pi's own plugins keys
   (`on`, `off`, `updateChecks`) are refused there with a hint. The other files' device policy never stops a start: a
   bad one is held and reported.
-- **The port**, the first that applies: `--port` (this start and its restarts), `pi.json`'s `port`, the port the Pi picked at an
-  earlier start (`<data>/port.json`), else 8799 for the default Pi and a free one for others, then kept there.
-- **The listen address**, `--host` (this start and its restarts), else `pi.json`'s `host`, else `127.0.0.1`: `127.0.0.1` or
-  `0.0.0.0` (every IPv4 interface, loopback included, so the owner link and the relays' loopback requests still reach
-  it), nothing between. Chord's admission is the same on either: a connection on another address is admitted only for
-  an allowed host name (`Http`'s `hosts`: Public address's, a start's `--public-host`), its origin https (whether TLS
-  was used is the proxy's), never as local. `--public-host <name>` admits one host name for the server's life, made
-  as a browser sends it in `Host` by the public address's rule (`hostNameOf`, `/v1`: `Pi.Example.com:08443` is
+- **The port**, the first that applies: `--port` (this start and its restarts), `pi.json`'s `port`, the port the Pi
+  picked at an earlier start (`<data>/port.json`), else 8799 for the default Pi and a free one for others, then kept
+  there.
+- **The listen address**, `--host` (this start and its restarts), else `pi.json`'s `host`, else `127.0.0.1`: `127.0.0.1`
+  or `0.0.0.0` (every IPv4 interface, loopback included, so the owner link and the relays' loopback requests still reach
+  it), nothing between. Chord's admission is the same on either: a connection on another address is admitted only for an
+  allowed host name (`Http`'s `hosts`: Public address's, a start's `--public-host`), its origin https (whether TLS was
+  used is the proxy's), never as local. `--public-host <name>` admits one host name for the server's life, made as a
+  browser sends it in `Host` by the public address's rule (`hostNameOf`, `/v1`: `Pi.Example.com:08443` is
   `pi.example.com:8443`, `münchen.example` its punycode; loopback in any spelling and `0.0.0.0` refused on that form),
   its supervisor's restarts included (the base's `pi.start-hosts` facet), no public address: the start prints the owner
-  link at `https://<name>` too (one token, either origin). The running server's status says both (`host`,
-  `publicHosts`; `pi-roam status`), and a start asking a running server for others is refused with how to restart.
+  link at `https://<name>` too (one token, either origin). The running server's status says both (`host`, `publicHosts`;
+  `pi-roam status`), and a start asking a running server for others is refused with how to restart.
 - **The start result:** a refused start says why: `pi-roam start` and `pi-roam server` print each problem's file, place
   and reason (`StartFailure`, `base.md` "The start result"), also after the supervisor gave up (`start.json` in the
   state folder, which the Mac app reads), and `pi-roam status` repeats it; a long start prints its steps.

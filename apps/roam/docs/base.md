@@ -143,21 +143,22 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   workers still running. It asks the supervisor, which ends its server by `SIGTERM`; on Windows, where every signal ends
   a process at once, it asks a running server itself, whose clean exit ends the supervisor too.
 - **`pi-roam restart`** puts this command's build in place of whatever build runs: the one way a Pi moves to a new
-  version, for the installers, the Mac app and a person alike. It checks first ("Apply and restart"), then hands the stop
-  and the start to a **helper**, a detached process of this build (`src/hand-over.ts`), waits for it and prints what a
-  start prints. Why a helper: an agent told to update Pi runs `pi-roam restart` in its own shell, the stop ends that
-  session's worker, and with it everything it started, the restart too: the Pi stopped and stayed down. The supervisor
-  starts the helper (`{ kind: "hand-over", helper }`: its command, the caller's environment and folder), so nothing the
-  caller runs in ends it. A supervisor of an earlier build answers `invalid`: the command starts the helper itself. That
-  is enough on macOS and Linux; on Windows such a helper stays in the job object of an agent's command and ends with it,
-  so the first restart onto a build with the hand-over has to come from the person's own terminal. The helper prints to
-  the server's log.
-  A restart replaces one server, the one that ran as it was asked: helpers of one Pi take turns (a process lock), and one
-  whose target is gone does nothing. So of two restarts at once the second's command takes the first's server, or fails
-  if that is another build's or listens otherwise than it asked, and a Pi stopped meanwhile stays stopped.
-  With no listen flag the new server listens as the old one was told to (`--port`, `--host`, `--public-host`, from the
-  supervisor's `command`; an earlier build's doesn't say); with one given, only as the flags say. The page's Restart and
-  the agents' tool run the same build again: they load what changed in a checkout, never another install's build.
+  version, for the installers, the Mac app and a person alike. It checks first ("Apply and restart"), then hands the
+  stop and the start to a **helper**, a detached process of this build (`src/hand-over.ts`), waits for it and prints
+  what a start prints. Why a helper: an agent told to update Pi runs `pi-roam restart` in its own shell, the stop ends
+  that session's worker, and with it everything it started, the restart too: the Pi stopped and stayed down. The
+  supervisor starts the helper (`{ kind: "hand-over", helper }`: its command, the caller's environment and folder), so
+  nothing the caller runs in ends it. A supervisor of an earlier build answers `invalid`: the command starts the helper
+  itself. That is enough on macOS and Linux; on Windows such a helper stays in the job object of an agent's command and
+  ends with it, so the first restart onto a build with the hand-over has to come from the person's own terminal. The
+  helper prints to the server's log. A restart replaces one server, the one that ran as it was asked (`holdersOf`: its
+  supervisor's and its own pid; nobody who says who runs the Pi, no restart): helpers of one Pi take turns (a process
+  lock), and one whose target is gone does nothing. So of two restarts at once the second's command takes the first's
+  server, or fails if that is another build's or listens elsewhere than it asked, and a Pi stopped meanwhile stays
+  stopped. `--replacing <pid>` names the server, for a caller that looked at it first (the Mac app). With no listen flag
+  the new server listens as the old one was told to (`--port`, `--host`, `--public-host`, from the supervisor's
+  `command`; an earlier build's doesn't say); with one given, only as the flags say. The page's Restart and the agents'
+  tool run the same build again: they load what changed in a checkout, never another install's build.
 - **`pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--release <release>]`** makes a plugin
   repository (`src/plugin-kit/`): the folder as typed checked, the target checked against every Pi's plugin roots, then,
   by the server's status, the running Pi's control plugin asked (`plugin-new`: `ServerRuntime.newPlugin`, then the
@@ -763,11 +764,11 @@ Under `apps/roam/`:
 - Windows, in progress: every command says so first (`WINDOWS_IN_PROGRESS` in `src/bin.ts`), and each refusal of what
   Windows does not have yet carries the same words, "Pi Roam on Windows is in progress (ERNDL-1059)", so a search finds
   them all: the ssh plugin's SSH hosts (`runtime.ts`: a Unix socket broker, master connections). The secrets plugin's
-  built-in key vault works there, its key unencrypted and protected only by the profile's access list
-  (`file-vault.ts`, `WINDOWS_KEY_FILES`), which the same first words say; a key wrapped by the system (DPAPI) or an
-  access list Pi Roam sets and checks is later work. The processes remain: a stop that has to kill
-  ends each process at once (any signal is `TerminateProcess`; a negative pid ends its leader alone), so does a stop of
-  a server that only starts (its supervisor's; a running one closes itself), and detached workers outlive a crashed server until their link drops:
+  built-in key vault works there, its key unencrypted and protected only by the profile's access list (`file-vault.ts`,
+  `WINDOWS_KEY_FILES`), which the same first words say; a key wrapped by the system (DPAPI) or an access list Pi Roam
+  sets and checks is later work. The processes remain: a stop that has to kill ends each process at once (any signal is
+  `TerminateProcess`; a negative pid ends its leader alone), so does a stop of a server that only starts (its
+  supervisor's; a running one closes itself), and detached workers outlive a crashed server until their link drops:
   [ERNDL-1059 Platform hardening of the command channel: Windows named pipes, the takeover
   guard](https://linear.app/earendil/issue/ERNDL-1059).
 

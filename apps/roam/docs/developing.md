@@ -68,7 +68,8 @@ You work on Pi Roam in its checkout ~/pi; the Pi you run in is served from it (-
 After editing plugin files, apply them from a script: await tools.pi__control__plugins__apply({})
   (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/roam/src/bin.ts apply --pi dev).
 If the apply says "restart needed", check (cd apps/roam && npm run check), then restart from a script:
-  await tools.pi__control__plugins__restart({}); your run goes on after it. Not pi-roam restart from your shell: it is cut off.
+  await tools.pi__control__plugins__restart({}); your run goes on after it.
+  Not pi-roam restart from your shell: it is cut off.
   A restart is refused while the checkout isn't installed or built (after a pull or checkout): run what it says
   (npm ci --ignore-scripts, npm run build at the repository's root), then restart again.
 Commit small, by explicit paths (docs/process.md).

@@ -1484,13 +1484,41 @@ export default defineFacet((host) => {
 		);
 		const now = await pids();
 		assert.notEqual(now.pid, old.pid);
-		const late = { dirs: piDirsIn(home), listen: {}, waitMs: 5000, target: old.supervisor };
+		const late = { dirs: piDirsIn(home), listen: {}, waitMs: 5000, target: [old.pid, old.supervisor] };
 		await run(process.execPath, [...COMMAND, "restart"], {
 			env: { ...env, PI_ROAM_HAND_OVER: JSON.stringify(late) },
 			timeout: 60_000,
 		});
 		assert.equal((await pids()).pid, now.pid, "the late helper's target was gone: nothing done");
 		assert.equal((await readFile(log, "utf8")).match(/restart: the old server: stopped/g)?.length, 1, "one stop");
+	});
+
+	it("restarts with --replacing only the server it names: not another, not a stopped Pi", async (t) => {
+		const { roam, pids } = await homeOf(t);
+		assert.equal((await roam("--port", "0")).code, 0);
+		const { pid } = await pids();
+		const other = await roam("restart", "--replacing", String(process.pid));
+		assert.equal(other.code, 1, other.out);
+		assert.match(other.out, /not restarted: process \d+ does not run the Pi any more/);
+		assert.equal((await pids()).pid, pid, "the server runs on");
+		assert.equal((await roam("restart", "--replacing", String(pid))).code, 0);
+		assert.notEqual((await pids()).pid, pid);
+		await roam("stop");
+		const stopped = await roam("restart", "--replacing", String(pid));
+		assert.equal(stopped.code, 1, stopped.out);
+		assert.match((await roam("status")).out, /^not running$/m, "a stop stays a stop");
+	});
+
+	// Astra, code review: such a restart went on and replaced whoever answered later, or started a stopped Pi.
+	it("refuses a restart while what runs the Pi does not say who it is (slow)", async (t) => {
+		const { roam, dataDir, log } = await homeOf(t, "release");
+		await mkdir(dataDir, { recursive: true, mode: 0o700 });
+		const silent = await takeSocket(supervisorSocket(dataDir), context);
+		assert.ok(silent.kind === "taken");
+		const refused = await roam("restart").finally(() => silent.socket.release());
+		assert.equal(refused.code, 1, refused.out);
+		assert.match(refused.out, /not restarted: what runs the Pi on .* does not answer/);
+		assert.ok(!existsSync(log), "no helper ran");
 	});
 
 	it("restarts a server no supervisor runs, starting the helper itself, and leaves it supervised", async (t) => {
