@@ -16,8 +16,8 @@ export type GitOutput = {
 	readonly cut: boolean;
 };
 
-/** How long a review's git command may run. */
-const GIT_TIMEOUT_MS = 15_000;
+/** How long a review's git command may run, in seconds (the unit of `exec`'s `timeout`). */
+const GIT_TIMEOUT_SECONDS = 15;
 
 /** The stderr a failure's words keep. */
 const STDERR_MAX = 4 * 1024;
@@ -94,7 +94,7 @@ export class Git {
 			argv,
 			{
 				cwd: this.#cwd,
-				timeout: GIT_TIMEOUT_MS,
+				timeout: GIT_TIMEOUT_SECONDS,
 				env: GIT_ENV,
 				onOutput: (text, _context, info) => {
 					if (info.stream === "stderr") {
