@@ -159,6 +159,14 @@ function written(open: ComponentPage): readonly unknown[] {
 		.map((call) => (call.args[0] as { readonly value: unknown }).value);
 }
 
+/**
+ * The editor says `summary` of the person's changes (`null`: none): the last write is saved. A case that ends while one
+ * is still out cancels it, which the server reports.
+ */
+function summed(summary: string | null): Promise<void> {
+	return waitFor(() => assert.equal(document.querySelector("[data-keys-summary]")?.textContent ?? null, summary));
+}
+
 describe("the keys editor", () => {
 	onPlatform("Win32");
 
@@ -316,6 +324,7 @@ describe("the keys editor", () => {
 		await waitFor(() =>
 			assert.deepEqual(written(open), [{ [Slot.id]: { add: [{ key: "mod+2", args: 5 }], remove: ["mod+2"] } }]),
 		);
+		await summed("1 command changed by you");
 	});
 
 	it("cancels on Escape, and adds Escape itself typed by name", async () => {
@@ -329,6 +338,7 @@ describe("the keys editor", () => {
 		await open.user.type(found("[data-key-input]"), "escape");
 		await open.user.click(found("[data-key-save]"));
 		await waitFor(() => assert.deepEqual(written(open), [{ [Save.id]: { add: ["escape"] } }]));
+		await summed("1 command changed by you");
 	});
 
 	it("takes out the person's own key, removes a default and one from this Pi, restores and resets", async () => {
@@ -355,6 +365,7 @@ describe("the keys editor", () => {
 		await open.loaded();
 		await open.user.click(await open.screen.findByRole("button", { name: "Reset shortcuts for Find" }));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
+		await summed(null);
 	});
 
 	it("keeps both of two quick changes: the second waits for the first and builds on it", async () => {
@@ -376,6 +387,7 @@ describe("the keys editor", () => {
 			}),
 		);
 		assert.equal(written(open).length, 2, "two writes, in order");
+		await summed("2 commands changed by you");
 	});
 
 	it("says a file that can't be read, and shows only the latest file picked", async () => {
@@ -445,6 +457,7 @@ describe("the keys editor", () => {
 		assert.equal(written(open).length, 1, "nothing replaced before Replace");
 		await open.user.click(found("[data-keys-import-replace]"));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [Find.id]: { remove: ["mod+f"] } }));
+		await waitFor(() => assert.ok(document.querySelector("[data-keys-import-sheet]") === null, "closed once saved"));
 	});
 
 	it("shows one command alone, Show all asking for every one", async () => {
@@ -464,5 +477,6 @@ describe("the keys editor", () => {
 		assert.ok(sheet.querySelector('[data-key="mod+shift+t"]') !== null, "its keys in the sheet");
 		await open.user.click(found("[data-key-remove]", sheet));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [NewTerminal.id]: { remove: ["mod+shift+t"] } }));
+		await summed("1 command changed by you");
 	});
 });
