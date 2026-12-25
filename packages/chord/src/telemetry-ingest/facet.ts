@@ -45,12 +45,14 @@ export function telemetryIngestFacet<P extends Principal>(options: TelemetryInge
 			PageTelemetry,
 			(_params, principal) => {
 				if (!options.admit(principal)) throw forbidden("chord.telemetry.page: not admitted");
-				// Per span, as for every span Chord records with a principal: caching is the hook's own.
-				const who = () => options.principalAttributes(principal);
 				const budgets = new PageBudgets();
 				return {
 					ingest: async (batch, ctx) => {
 						const budget = budgets.of(ctx.incarnation, Date.now());
+						// The call's principal, not the object's, which an update of the page's link leaves as it was (design §4);
+						// a call over a link has one. Per span, as for every span Chord records with a principal: caching is the
+						// hook's own.
+						const who = () => options.principalAttributes(ctx.principal!);
 						const accepted = pageSpans(batch, `browser:${ctx.incarnation}:`, who, budget);
 						const written = options.target.ingest({ spans: accepted, metrics: [] });
 						return { written, dropped: batch.spans.length - written };

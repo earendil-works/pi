@@ -15,7 +15,6 @@ import { asChordError, stackless } from "../data/internal.ts";
 import {
 	asRemoteOldWork,
 	CALL_CHAIN,
-	type Caller,
 	type CallNode,
 	type EventEntry,
 	type EventFlush,
@@ -41,7 +40,7 @@ import {
 } from "../link/internal.ts";
 import { appended, NO_ITEMS } from "../lists.ts";
 import { parentOf } from "../telemetry.ts";
-import { Hold } from "./hold.ts";
+import { Hold, type HoldCaller } from "./hold.ts";
 import type { HostLink } from "./host-link.ts";
 import { endAll, RelayedCall, type RelayedHold } from "./relay.ts";
 
@@ -200,7 +199,7 @@ export class ProviderSide implements EventSender {
 	 * Whom the holds of a link other than the parent act for: the link's principal, the peer's incarnation and the web
 	 * origin the link was admitted from.
 	 */
-	#linkCaller: Caller | undefined;
+	#linkCaller: HoldCaller | undefined;
 
 	constructor(link: HostLink, origin: number, limit: number | undefined) {
 		this.link = link;
@@ -234,6 +233,9 @@ export class ProviderSide implements EventSender {
 				if (message.events === undefined) this.#ack();
 				else this.#eventAck(message.events);
 				this.#settle();
+				break;
+			case "principal":
+				this.#holdsActAs(message.holds, message.principal as Principal);
 				break;
 		}
 	}
@@ -285,9 +287,48 @@ export class ProviderSide implements EventSender {
 	revokeUnbound(revoked: (principal: Principal) => boolean, error: ChordError): void {
 		for (const hold of [...this.#entries.values()]) {
 			// A hold arriving on a link acts for a principal: the link's, or one its parent named.
-			if (!revoked(hold.caller.principal!)) continue;
+			if (!revoked(hold.caller.principal)) continue;
 			if (hold.kind === "served" && hold.unbound) hold.end(error);
 			else if (hold.kind === "relayed" && hold.waiting) hold.revoked(error);
+		}
+	}
+
+	/** The link's peer is `principal` from now on: every hold on it acts for it, relayed ones at their hosts too. */
+	actAs(principal: Principal): void {
+		if (this.#linkCaller === undefined) return;
+		this.#linkCaller.principal = principal;
+		this.#tellRoutes(this.#entries.values(), principal);
+	}
+
+	/** A `principal` message of the parent: the holds `ids` name act for `principal` from now on (unknown ids: Q1). */
+	#holdsActAs(ids: readonly number[], principal: Principal): void {
+		const holds: (Hold | RelayedHold)[] = [];
+		for (const id of ids) {
+			const hold = this.#entries.get(id);
+			if (hold === undefined) continue;
+			hold.caller.principal = principal;
+			holds.push(hold);
+		}
+		this.#tellRoutes(holds, principal);
+	}
+
+	/**
+	 * Tells the hosts behind this one's routes that those of `holds` relayed to them act for `principal`, one message per
+	 * link, which follows each `hold` it names. One on no link now names its principal when it is held again; a parent
+	 * reads none.
+	 */
+	#tellRoutes(holds: Iterable<Hold | RelayedHold>, principal: Principal): void {
+		const told = new Map<HostLink, number[]>();
+		for (const hold of holds) {
+			const upstream = hold.kind === "relayed" ? hold.upstream : undefined;
+			if (upstream?.role !== "route") continue;
+			const ids = told.get(upstream);
+			if (ids === undefined) told.set(upstream, [hold.id]);
+			else ids.push(hold.id);
+		}
+		// A relayed hold implies the relay's number.
+		for (const [link, ids] of told) {
+			link.send({ kind: "principal", origin: this.#relay!.origin, holds: ids, principal });
 		}
 	}
 
@@ -684,9 +725,9 @@ export class ProviderSide implements EventSender {
 	 * else the link's principal, the peer's incarnation and its admitted origin (a child cannot claim to be someone else).
 	 * The admitted origin is never sent: a hold relayed here from another host has none.
 	 */
-	#caller(message: Extract<Message, { readonly kind: "hold" }>): Caller {
+	#caller(message: Extract<Message, { readonly kind: "hold" }>): HoldCaller {
 		const { link } = this;
-		// One for every hold of the side (the peer's `hello` came before any hold): callers are read, never compared.
+		// One for every hold of the side (the peer's `hello` came before any hold): the link's principal is theirs.
 		if (link.role !== "parent") {
 			const { principal, admittedOrigin } = link;
 			this.#linkCaller ??= {
@@ -697,7 +738,7 @@ export class ProviderSide implements EventSender {
 			return this.#linkCaller;
 		}
 		// The message schema checked a principal's shape on an untrusted link; a trusted parent is believed.
-		const principal = (message.principal as Caller["principal"]) ?? link.principal;
+		const principal = (message.principal as Principal | undefined) ?? link.principal;
 		return { principal, incarnation: message.incarnation ?? link.peer };
 	}
 

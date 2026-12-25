@@ -44,6 +44,7 @@ const KINDS = [
 	"revoke",
 	"event",
 	"follow",
+	"principal",
 ] as const;
 
 const KIND_BYTES = new Map<string, number>(KINDS.map((kind, byte) => [kind, byte]));
@@ -238,6 +239,10 @@ function encodeFields(message: Message, writer: Writer): void {
 		case "revoke":
 			writer.json(message.revocation);
 			return;
+		case "principal":
+			writer.indexes(message.holds);
+			writer.json(message.principal);
+			return;
 		case "event":
 			writer.varint(message.events.length);
 			for (const { hold, member, at, value } of message.events) {
@@ -346,6 +351,8 @@ function decodeFields(kind: (typeof KINDS)[number], reader: Reader): Message {
 			return { kind, hold: reader.varint(), error: reader.json() as Extract<Message, { kind: "error" }>["error"] };
 		case "revoke":
 			return { kind, revocation: reader.json() };
+		case "principal":
+			return { kind, holds: reader.list(readVarint), principal: reader.json() as { kind: string } };
 		case "event": {
 			const events = reader.list((reader) => ({
 				hold: reader.varint(),

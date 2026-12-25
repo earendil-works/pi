@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `host.updatePrincipal(update, ctx)`: what the principals of open links are now, for what the principal key leaves out (a renamed person's name). No link closes; calls that start after it see the new principal, here and at the hosts behind this one's routes (the new `principal` message). `PROTOCOL_VERSION` is 6: hosts of another version refuse each other at the handshake.
+
 ## [1.12.0] - 2026-12-25
 
 ### Breaking Changes

@@ -78,6 +78,12 @@ type HoldMessage = Extract<Message, { readonly kind: "hold" }>;
 export type HoldRequest = Omit<HoldMessage, "kind" | "origin" | "hold" | "principal" | "incarnation">;
 
 /**
+ * Whom a hold acts for: its calls read the principal here as they start, so an update sets it here only
+ * (`ProviderSide`, design §4 "Principal updates").
+ */
+export type HoldCaller = Caller & { principal: Principal };
+
+/**
  * Where a hold stands: `unplaced` in the unbound index until the host's publication places it; `pending` until its
  * object is live (the activation, parking and retries; `told`: the failure its consumer was told, so the next attempt
  * is announced with `loading`); `binding` while its object is live and its `bound` waits (a first one for the end of
@@ -169,7 +175,7 @@ const NOTHING_FOLLOWED: HoldFollows = { set: NO_FOLLOW_SET, ...NO_NAMES, fresh: 
 export class Hold implements Holder, UnboundRequest {
 	readonly id: number;
 	/** Whom the hold acts for: its calls run as it, with its origin's incarnation. */
-	readonly caller: Caller;
+	readonly caller: HoldCaller;
 	/** The limits per part of its params and its calls' arguments: its link's, the decoded one smaller when stamped (Q2). */
 	readonly limits: Limits;
 	readonly #provider: ProviderSide;
@@ -215,7 +221,7 @@ export class Hold implements Holder, UnboundRequest {
 	/** What its consumer follows (ERNDL-1242, `HoldFollows`): the shared `NOTHING_FOLLOWED` for most holds. */
 	#follows: HoldFollows;
 
-	constructor(id: number, provider: ProviderSide, caller: Caller, limits: Limits, follows: FollowSet) {
+	constructor(id: number, provider: ProviderSide, caller: HoldCaller, limits: Limits, follows: FollowSet) {
 		this.id = id;
 		this.#provider = provider;
 		this.caller = caller;
@@ -296,7 +302,7 @@ export class Hold implements Holder, UnboundRequest {
 	}
 
 	/** Whom it acts for (the unbound index's revocation). */
-	get principal(): Principal | undefined {
+	get principal(): Principal {
 		return this.caller.principal;
 	}
 
@@ -352,7 +358,7 @@ export class Hold implements Holder, UnboundRequest {
 				link.close();
 				return;
 			}
-			served = link.host.serving(request, params, this.caller.principal!, link.context);
+			served = link.host.serving(request, params, this.caller.principal, link.context);
 		} catch (error) {
 			this.#refuse(request, { kind: "broken", error: asChordError(error, request.type) });
 			return;

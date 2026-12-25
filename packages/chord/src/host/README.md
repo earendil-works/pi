@@ -158,12 +158,21 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `revoke` arriving on any link but the parent is ignored; nothing is replayed to links made later. Revocation is an
   end, not a blocklist: a later hold for the principal (a new authentication) binds a new object. Local objects have
   no principal and are never revoked.
+- `host.updatePrincipal(update, ctx)` (design §4, "Principal updates"): what the principals of open links are now, for
+  what the principal key leaves out (a person's name). `update(principal)` is asked for the principal of every open child
+  and route link (never the parent link, never the host's own), which it only reads: its answer replaces it there,
+  `undefined` leaves it; an answer of another kind or key throws `invalid/args` before any link is updated. No link
+  closes, nothing binds again and no factory or admission runs again: a call that starts after it on those links' holds
+  sees the new principal, and so do the references it takes, here and at the hosts behind this one's routes, told by a
+  `principal` message; a call under way keeps the one it started with. An object keeps the principal it was made with for
+  its own work (`self.get`, routines), as its factory's: a handler reads what the key leaves out from `ctx.principal`.
 - `host.references(Type)` (also on a facet's `host`): a JSON watchable `{ params, principal?, incarnation }[]`, one entry per
   reference to an object of `Type` here: a binding of this host (`host.get`, `self.get`, `ctx.get`) or a hold over a
   link served here. `principal` is the reference's (absent for a local type); `incarnation` its caller's (a
   tab's own through a relay, this host's for its own references; a `ctx.get` reference the call's). Entries are
   added when a reference binds and removed when it ends, in the batch where that happens (a link drop is a departure
-  derives see at once); lingering objects have none. The list is made for the first `references(Type)` (with the
+  derives see at once), and replaced where they are when their hold's principal is updated (`updatePrincipal`); lingering
+  objects have none. The list is made for the first `references(Type)` (with the
   references existing then) and kept; while watched, a batch's changes are folded into the published list once (one
   splice op per removal, one for the additions: a revoke of many holds is one list and one frame), otherwise it is
   built on its next read. A departure discovered while a commit's links send (a transport failing on send) lands in
@@ -733,7 +742,8 @@ the worker ended), `16-presence-and-activity.ts` (a viewer count from `host.refe
 supervisor watches), `17-limits-and-compression.ts` (a 500 KB snapshot compressed or not, a part past a limit, a
 compression bomb), `18-routines.ts` (a reconciling `on` with a retry, a periodic `onLive` with `sleep`) and
 `19-jobs.ts` (a shell job with a throttled state document, per-principal views of `running`, an abort and a chained
-job), and (slice 6a) `20-tables.ts` (tables, writes, pages, counts), `21-persisted-documents.ts` (documents across two
+job), `104-principal-update.ts` (a person renamed on their open links: the next call carries the new name, one under way
+keeps the old one), and (slice 6a) `20-tables.ts` (tables, writes, pages, counts), `21-persisted-documents.ts` (documents across two
 hosts on one store file), `22-migrations.ts` (`evolveTable` and an eager migration at activation),
 `23-keyed-watches.ts` (`watch(key)`, `at(key)`, the `retired` flag), `24-keyed-members.ts` (a keyed member pinned per
 key by its consumers) and `25-export-import.ts` (an archive in JSONL and an import), and (slice 7a)
@@ -752,7 +762,8 @@ the object's `state` changed, which a new holder also reads itself; `end(error)`
 `CheckedParams`, `Caller` (principal and incarnation of a reference's maker or a hold's origin), `RefState` with `LOADING`, `LIVE`,
 `RetryWalk` and `retryWalk` (one retry's walk on this host, with its hop budget), `Serving` (what a hold placed here
 binds to, or why it waits) and
-`UnboundRequest` (what the unbound index holds). Also on `ChordHost` for `remote/`: `revoke` (a parent's `revoke` message), `compression`, `count(kind,
+`UnboundRequest` (what the unbound index holds). Also on `ChordHost` for `remote/`: `revoke` (a parent's `revoke` message), `callersReplaced` (holds' principals
+were replaced: the presence lists show them), `compression`, `count(kind,
 delta)` (the keep-alive counts), `cycle(chain, id, closing)` (the `invalid/cycle` error naming a chain by labels),
 `unplaced` (the path of remote references failed for a part past the limits) and `placementOf(Type, params,
 principal)` (placing one anew on `retry`: its path and hold address from one placement).

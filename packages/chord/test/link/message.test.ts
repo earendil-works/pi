@@ -22,6 +22,11 @@ function partText(part: Part): Part {
 	return part instanceof Uint8Array ? new TextDecoder().decode(part) : part;
 }
 
+/** Principals as an app makes them: a `kind` and whatever else it keeps. */
+const ann = { kind: "person", name: "Ann" };
+
+const zoe = { kind: "person", name: "Zoë" };
+
 const incarnation = "0190f5a2-7c3e-7d4a-9b1c-2d3e4f5a6b7c";
 
 /** The address a hold names: `Server()` on the wire. */
@@ -265,6 +270,8 @@ const EVERY_KIND: Message[] = [
 		limit: 0,
 	},
 	{ kind: "revoke", revocation: { grant: "g1" } },
+	{ kind: "principal", holds: [3], principal: ann },
+	{ kind: "principal", origin: 2, holds: [3, 300], principal: zoe },
 	{ kind: "ping" },
 	{ kind: "pong" },
 	// Trace carriers (R5, slice 9) on a hold and a call, with and without an origin, arguments and other fields.
@@ -944,6 +951,9 @@ describe("the text codec", () => {
 		expect(text(shaped)).toBe('["r",1,[0,{"$deflated":"AQID"}]]');
 		expect(textCodec.decode(textCodec.encode(shaped))).toEqual(shaped);
 		expect(text({ kind: "revoke", revocation: { grant: "g" } })).toBe('["V",{"grant":"g"}]');
+		expect(text({ kind: "principal", origin: 2, holds: [3, 4], principal: { kind: "owner" } })).toBe(
+			'["@",2,["A",[3,4],{"kind":"owner"}]]',
+		);
 	});
 
 	it("refuses a part that is no [codec, payload] pair, or of an unknown codec", () => {

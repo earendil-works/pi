@@ -32,10 +32,12 @@ async function ingesting(
 		"user.name": "Ada",
 	}),
 	admit: (who: Principal) => boolean = () => true,
+	principalKey?: (who: Principal) => string,
 ) {
 	const batches: TelemetryBatch[] = [];
 	const telemetry = new InMemoryTelemetryContext();
-	const server = createHost({ address: Server(), principal: { kind: "server" }, telemetry, onError: () => {} });
+	const own = { address: Server(), principal: { kind: "server" }, principalKey };
+	const server = createHost<Principal>({ ...own, telemetry, onError: () => {} });
 	const facet = telemetryIngestFacet({
 		target: {
 			ingest: (batch) => {
@@ -106,6 +108,17 @@ describe("a page's batches", () => {
 			{ "chord.host": "browser", "chord.principal": '{"kind":"owner"}', "user.name": "Ada" },
 		]);
 		expect(batches[0]!.metrics).toEqual([]);
+	});
+
+	it("stamps the link's principal as it is now, after an update too", async () => {
+		const name = (who: Principal) => ({ "user.name": String(who.name) });
+		const ann = { kind: "owner", name: "Ann" };
+		const { server, client, batches } = await ingesting(ann, {}, name, undefined, ({ kind }) => kind);
+		const page = await client.get(PageTelemetry, {}, context);
+		await page.ingest({ spans: [span(client, 1)] }, context);
+		server.updatePrincipal((who) => ({ ...who, name: "Lee" }), context);
+		await page.ingest({ spans: [span(client, 2)] }, context);
+		expect(batches.map(({ spans }) => spans[0]!.attributes["user.name"])).toEqual(["Ann", "Lee"]);
 	});
 
 	it("calls the hook once per span it stamps, caching nothing itself", async () => {

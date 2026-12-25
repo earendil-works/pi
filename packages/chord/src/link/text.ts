@@ -135,6 +135,8 @@ function ownTuple(message: Message): string {
 			return json(["g", message.hold, message.error]);
 		case "revoke":
 			return json(["V", message.revocation]);
+		case "principal":
+			return json(["A", message.holds, message.principal]);
 		case "retry":
 			return json(["T", message.hold, message.hops]);
 		case "loading":
@@ -346,6 +348,10 @@ function fromFields(fields: unknown[], rest: Uint8Array): Message {
 		case "V":
 			arity(1);
 			return { kind: "revoke", revocation: f[0] };
+		case "A":
+			arity(2);
+			// The message schema checks each id and the principal.
+			return { kind: "principal", holds: list(f[0]) as number[], principal: field(1) };
 		case "T":
 			arity(2);
 			return { kind: "retry", hold: field(0), hops: field(1) };

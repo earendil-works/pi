@@ -16,7 +16,8 @@ within each link's limits, compression at the origin, activation chains and revo
   `call`, `abort`, `retry` and `ack` to the provider side of their `origin` (0 when absent; a `hold` makes it, other
   messages for an origin without one are ignored), `closed { origin }` ends that provider side; `bound`, `state`,
   `failed`, `loading`, `result`, `error`, `gone` and `event` to the consumer side; `revoke` to the host, from a parent link only
-  (`host.revoke` with this host's own `revokedBy`; anywhere else it is ignored). `origin` is honoured only on parent and route links, where a relay's messages arrive; on a child link a message
+  (`host.revoke` with this host's own `revokedBy`; anywhere else it is ignored), and so is `principal`, which goes to the
+  provider side of its origin. `origin` is honoured only on parent and route links, where a relay's messages arrive; on a child link a message
   carrying one is a protocol error (decision "Origins only from relays"). It announces the host's `callWindow` in its
   `hello` unless it was given as trusted, then none (decision "Call windows only for untrusted links"). A provider side
   (one per origin) goes once it has no holds, no calls, no `bound`/`state` messages and no event tickets in flight; its origin's next hold makes a new one (origins are never reused).
@@ -47,6 +48,12 @@ within each link's limits, compression at the origin, activation chains and revo
   | `self.get` in a local object or a facet | the host's own | this host's |
   | a relayed hold | the arriving hold's principal | the arriving hold's incarnation |
 
+- **Principal updates** (`host.updatePrincipal`, design §4). A hold's `HoldCaller` is read as each of its calls starts, so
+  an update sets the principal there alone: in the one caller a child or route link's holds share per provider side
+  (`HostLink.actAs`), or in each named hold's own on a parent link (the `principal` message). The provider side then tells
+  the route links it relayed those holds to, one `principal` message per link with the holds' ids; one on no link now (its
+  route resolving, behind a denial's fence, its link down) is told by its next `hold`. The host's presence lists follow
+  (`callersReplaced`). This host's own references (`RemoteObject`) keep their maker's principal.
 - **Origins.** An origin is whose work a message is: 0 for the sender's own, or a relay's number for one of its
   downstream origins (a downstream link, and the origin its messages carry), one counter per host (`host.relays`),
   never reused. Messages carry it as `origin` (absent for 0) and answers carry it back.

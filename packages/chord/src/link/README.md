@@ -71,7 +71,7 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
     debugging codec); a payload marked as carrying bytes ends with its segments' lengths, the segments following the
     tuple after a newline (JSON text has no raw one). Every part is tagged with its codec, so no JSON value is
     reserved: `[0, json]`, or `[1, base64]` for a part its origin deflated (the text codec itself never compresses);
-    `["V", revocation]` is `revoke`.
+    `["V", revocation]` is `revoke`, `["A", [hold…], principal]` is `principal`.
   - `describeMessage(message)`: the text tuple form of any message, for logs and tests.
 - `accept`, `connect` and a route's `resolve` take `trusted` (default `false`): a trusted link skips the `MESSAGE`
   schema check (framing, the codec's decode and the owners' checks still run) and announces no call window (decision
@@ -96,7 +96,8 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   since the last such ack, never both), `event { events: [{ hold, member, at, value }] }` (decision "Events:
   fire-and-forget members": `member` an index into the binding's event members, `at` the emitting host's
   `Date.now()`, `value` a part; possibly without entries, a relay's filtered one), `closed { origin }` (a relay's downstream origin ended: its holds and calls go), `ping {}`, `pong {}`,
-  `revoke { revocation }` (from the parent, applied with the child's own `revokedBy`; no origin), `failed { hold, cause,
+  `revoke { revocation }` (from the parent, applied with the child's own `revokedBy`; no origin),
+  `principal { holds, principal }` (from the parent: those holds act for `principal` from now on), `failed { hold, cause,
   retryIn? }` (`retryIn`: the milliseconds left of the provider's backoff window, absent for a broken failure),
   `loading { hold }` (the hold's object, or a relay's upstream, starts over), `retry { hold, hops }` (the consumer
   asks for an attempt now; `hops`, 1 to 16, is its budget: the first host sends 16, the host there passes it on to its
@@ -108,7 +109,7 @@ tab.connect(webSocketLink(new WebSocket(url)), { principal: { kind: "server" } }
   binding's members of each kind sorted (`memberOrder` in contracts), the version's grants sorted. Every kind but `hello`, `revoke`, `ping` and `pong` may carry
   `origin` (an integer from 1; absent: the sender's own work): a relay's number for one of its downstream origins,
   keying holds, calls, windows and acks with the ids (`OriginMessage`; decision "Relay flow control per origin").
-  `PROTOCOL_VERSION` is 5 (since ERNDL-1477: `hold.rebind`, a relay's re-hold of a hold whose first `bound` it
+  `PROTOCOL_VERSION` is 6 (since `principal`; 5 since ERNDL-1477: `hold.rebind`, a relay's re-hold of a hold whose first `bound` it
   forwarded, bound as a push; 4 since `bound`'s `granted` indexed a version's ticks and given members; 3 since
   ERNDL-1242's follow sets; 2 since slice 15, when it replaced a variant; a peer of another protocol is refused at its
   `hello`).

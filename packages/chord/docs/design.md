@@ -273,6 +273,7 @@ host). An app's worker runner does this.
 | `hold(Type, params, context, { readyTimeout? })` | a reference at once that follows its object until released (section 7); before `load` it throws `not_ready` |
 | `close(context)` | closes the links (children, routes, then the parent), then ends every object at once and tears them down, the last to go live first (reason `close`); rejects with an `AggregateError` of the native closes that threw |
 | `revoke(r, context)` | revocation (section 4; slice 4b) |
+| `updatePrincipal(update, context)` | what the principals of open links are now, their key unchanged (section 4) |
 | `root(fn, context, { principal? })` | a call scope for code outside objects (a Durable hook, a CLI, an HTTP request): `fn` gets a handler's `ctx`, sealed when `fn` settles, `context` aborts or the host closes (slice 8 D3, section 8); an omitted `principal` acts as the host, an explicit `undefined` runs anonymous (slice 10) |
 | `registry(R, context, { readyTimeout? })` | registry `R`'s composed value for code outside objects once it is usable; while it has none it waits up to its `readyTimeout`, then rejects with the last error (slice 8, 7a, section 17); before `load` it rejects `not_ready` at once |
 | `usableRegistry(R)` | the same value synchronously, when it is usable now (what `registry` would resolve with at this moment: one predicate, a composition or a failure with a last good one), else `undefined`: before the publication (also before `load`), without a provider, before a first good `compose`, a version not served here, from `close` on. It waits for nothing, so a component's first render or a terminal's first draw has the value (`useRegistry`, `TuiScope.registry`, §23; ERNDL-1744) |
@@ -760,6 +761,44 @@ drops, folds or resets.
   it ("upward is a boundary", above). None for any other call: this host's own, a local object's handler (it acts as
   the host), over a parent or route link, a root, a routine, a job. A context value on the link's context was rejected:
   an object a hold activates keeps that context, so its own work would see its first holder's origin.
+- **Principal updates** (decision "A principal can be updated while its links are open"). A principal may carry data its
+  key leaves out (a person's name). When that data changes, the app that stamped the links says what each principal is
+  now:
+
+  ```ts
+  server.updatePrincipal((p) => (p.kind === "person" && p.person === person ? { ...p, name } : undefined), ctx);
+  ```
+
+  Problem without it: a person's name is copied when their link opens; renamed, their calls run under the old name on
+  the server and on every worker until each device reconnects. Trace with it: the tab's link is `{ ann, "Mario" }`, its
+  chat hold relayed to worker S1; the update gives the link `{ ann, "Leo" }` and sends S1 `principal { origin, holds,
+  principal }`; the tab's next `send`, on the same hold, runs in S1 with `ctx.principal.name === "Leo"`. Nothing closes,
+  rebinds or restarts.
+  - **What it is asked for:** the principal of every open child and route link, once per link, which it only reads;
+    `undefined` leaves it. So each device keeps what is its own (its `signIn`). Never the parent link (the parent says
+    whom its holds act for) nor the host's own principal. With no link of that principal it changes nothing: the app
+    stamps the next link itself.
+  - **The kind and the principal key stay.** An answer that would change either throws `invalid/args` before any link is
+    updated: nobody becomes someone else on an open link. So with the default key, the whole principal, nothing can be
+    updated; another party, or less access, is a revocation (below).
+  - **What follows it:** the links' holds, served here or relayed. A call that starts on one after the update has the new
+    `ctx.principal`, and so do the references it takes; the entries of `host.references` for those holds change with it.
+    A call under way keeps the principal it started with, for its references too.
+  - **What an object does for itself keeps the principal it was made with, as its factory's:** its `self.get` references,
+    here or at another host, its routines and job runs, its admission and a route's `admit`. None runs again for an
+    update. One object serves every holder with the same key and may outlive the update, so only what the key says is safe
+    to take from a factory's principal: a name is read from `ctx.principal`.
+  - **At the hosts behind its routes:** one `principal` message per route link and origin, naming the relayed holds that
+    act for the updated principal there. A link is ordered, so it follows each `hold` it names; one made or made again
+    later (a worker starting, a new link after a drop or a restart, a denial's fence) carries the link's principal of that
+    moment, and two updates arrive in their order. So a relayed hold is never older at a child than at its parent. The
+    child passes it on for the holds it relays itself. This host's own holds there (`ctx.get`'s, an object's) are not
+    updated: they keep their maker's, above.
+  - **The sharing key** of this host's own wire holds (§7) has the principal's JSON: a call started after the update makes
+    a hold of its own beside one of a call under way, which ends with that call.
+  - **Cost:** a pass over the open links and the holds of those updated, one message per route link and origin among them,
+    and a pass over the presence lists someone asked for; at a child, per message, the holds named and its presence
+    lists. Nothing is kept for an update and no call looks anything up.
 - **Revocation** (slice 4b) is a typed app function, not field matching:
 
   ```ts
@@ -782,8 +821,9 @@ drops, folds or resets.
   Order: the `revoke` message goes out on the route links before the revoked child links close, so a worker's objects
   end `forbidden/revoked`, not `released` by the tab's `closed`. Revocation ends a principal's objects at
   once, whatever references or jobs remain (R11); their jobs get the abort signal and the normal `closeTimeout`.
-  There is no re-stamping: a changed grant (mode `write` → `read`) is a revocation of the old one; the client
-  reconnects and authenticates anew, and its references re-hold. Reconnecting never restores revoked authority. Work
+  Access is never re-stamped: a changed grant (mode `write` → `read`) is a revocation of the old one; the client
+  reconnects and authenticates anew, and its references re-hold (a principal update changes only what the key leaves
+  out). Reconnecting never restores revoked authority. Work
   started on behalf of a revoked principal in a shared store stops when its reconciling routine runs (R10's window,
   accepted; section 25); there is no revocation hook.
 - `local` objects have no principal in their identity; their handlers and references act as the host (section 5).
@@ -3687,7 +3727,8 @@ per person or origin are derived by the app from the principals and origins. The
 (a closed tab closes its link); provider-side `linger` keeps a just-closed object warm and keeps the worker alive
 (section 3). Replaces the presence, viewer and login-abandon leases. "Leaving" is never derived from an unmount
 (section 21). A holder of an admitted object (slice 14) is listed from its first allow until a denial or its
-end. Event subscriptions add no presence entries, counts or principals (nor to `host.activity`, nor
+end. A hold whose principal was updated (section 4) has its
+entry replaced where it is. Event subscriptions add no presence entries, counts or principals (nor to `host.activity`, nor
 revocation): a reference is listed once, subscribed or not.
 
 ---
@@ -4449,7 +4490,8 @@ touches several holds), so remote consumers never see a torn commit. Consumers a
 validation, no clone of snapshots or ops.
 
 - **The protocol version** travels in `hello`; hosts of different versions refuse each other (a web page reloads for
-  a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 5 since ERNDL-1477
+  a newer server). Error reasons and message kinds are part of it. `PROTOCOL_VERSION` is 6 since the
+  `principal` message (section 4, "Principal updates"), 5 since ERNDL-1477
   (`hold.rebind`: a relay's re-hold, bound as a push), 4 since a `bound`'s `granted` indexed a version's ticks and
   given members, 3 since ERNDL-1242 (the `follow` message, `hold.follows`, a `state` entry's `fresh`), 2 since slice
   15 (owner, 2026-11-26: a deployed variant-era host must be refused at its `hello`, not fail at its first
@@ -4464,6 +4506,7 @@ validation, no clone of snapshots or ops.
   | `hold` | to provider | `origin?`, `hold`, `type`, `version`, `fingerprint`, `params` (part), `address`, `principal?`, `incarnation?`, `chain?` (activation chain, Q5), `limit?` (decoded size limit, 4b), `follows?` (`{ members, n }`: the followed members its consumer follows, indexes into the version's sorted state members, and the set's number; ERNDL-1242), `rebind?` (`true`: a relay's re-hold of a hold whose first `bound` it forwarded downstream, even empty, which the provider binds as a push under the window, section 3; ERNDL-1477; taken from any link: from a child it only makes that hold's own binding a push) |
   | `follow` | to provider | `origin?`, `hold`, `members`: the whole set `follows` names, now, and `n`, its number (ERNDL-1242); control, outside the window; relays forward it and keep it for a re-hold |
   | `revoke` | parent to child (route link) | the revocation value (4b) |
+  | `principal` | parent to child (route link) | `origin?`, `holds`, `principal`: those holds act for `principal` from now on (section 4, "Principal updates"); ids it does not know are ignored (Q1); from anyone but the parent it is ignored, as a hold's `principal` field and `revoke` are |
   | `release` | to provider | `origin?`, `hold` |
   | `retry` | to provider | `origin?`, `hold`, `hops` (the retry's hop budget, 1-16: 16 from the first host, one less for each host it passes on from, none sent at 0; audit A5); relays forward it unchanged |
   | `call` | to provider | `origin?`, `call`, `hold`, `method` (index), `args?` (part; absent: no arguments), `segments?`, `old?` (`true`: old work of a reload, §21) |

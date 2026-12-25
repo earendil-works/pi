@@ -6,11 +6,11 @@
 
 import type { TelemetryCarrier, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { ChordError, type FailureCause } from "../data/index.ts";
-import { type Caller, revoked } from "../host/internal.ts";
+import { revoked } from "../host/internal.ts";
 import { errorFromWire, type FollowSet, type Message, type OriginMessage, wireError } from "../link/internal.ts";
 import { capped, carrierOf, ended, OpenSpan, parentOf, spanFailed, untraced } from "../telemetry.ts";
 import type { CallWindow } from "./calls.ts";
-import { actingFor, type HoldRequest } from "./hold.ts";
+import { actingFor, type HoldCaller, type HoldRequest } from "./hold.ts";
 import type { HostLink } from "./host-link.ts";
 import type { Path } from "./path.ts";
 import type { ProviderSide } from "./provider.ts";
@@ -119,7 +119,7 @@ export class RelayedHold {
 	 */
 	readonly #request: HoldRequest;
 	/** Whom the hold acts for, sent on route links. */
-	readonly caller: Caller;
+	readonly caller: HoldCaller;
 	readonly #path: Path;
 	/** The upstream link while the path has one, and the downstream origin's number on it. */
 	#upstream: { readonly link: HostLink; readonly origin: number } | undefined;
@@ -148,7 +148,7 @@ export class RelayedHold {
 	 */
 	#follows: FollowSet | undefined;
 
-	constructor(id: number, downstream: ProviderSide, request: HoldRequest, caller: Caller, path: Path) {
+	constructor(id: number, downstream: ProviderSide, request: HoldRequest, caller: HoldCaller, path: Path) {
 		this.id = id;
 		this.#downstream = downstream;
 		const { params, trace, rebind, ...fields } = request;
@@ -177,6 +177,11 @@ export class RelayedHold {
 	start(): void {
 		this.#downstream.relayed(this);
 		this.#path.attach(this);
+	}
+
+	/** The upstream link it is held on now; none while it waits for one. */
+	get upstream(): HostLink | undefined {
+		return this.#upstream?.link;
 	}
 
 	/** Whether it is held on `link` now: only that link answers for it. */

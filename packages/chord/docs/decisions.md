@@ -6239,3 +6239,28 @@ and "A watch waits through a first failure" (natives).
   behind what an app's runner has to get right; the exit order is in design §23 as the runner's duty.
 - (Tests: the web, terminal, React and reload suites run on `test/node/test-app.ts`, Chord's components wired by hand, its
   workers in-process hosts over memory links.)
+
+## A principal can be updated while its links are open (2026-12-25; the owner: closing a renamed person's links is "brutal")
+
+- **Problem:** a principal is copied from the app's data when a link opens and stays for the link's life. Pi Roam's
+  carries the person's name; its key is the person's id alone. After Mario renamed himself to Leo, his messages still
+  reached agents as "Mario" on every device, on the server and on every worker, until each device's link closed. A
+  worker learns a caller only from the `hold` message, so nothing the app does on the server reaches a hold it relayed.
+- **Rule:** `host.updatePrincipal((principal) => next | undefined, ctx)` on the host that stamped the links. The kind and
+  the principal key must stay (`invalid/args`, nothing changed). It replaces whom the links' holds act for; the hosts
+  behind the routes get one `principal { origin, holds, principal }` message per link and origin. Calls that start
+  afterwards see the new principal; a call under way keeps its own. Design §4 "Principal updates", §22.
+- **Objects keep the principal they were made with** (the owner: the smaller change). What an object does for itself (its
+  references, its routines) stays as its factory saw it, so a name is read from `ctx.principal`. Built first and taken
+  out again: an object acting for its first holder as that is now, its references following. It wasn't needed for calls
+  on the links' holds, and finding whom an object acts for through its holders ran in circles where an object holds
+  itself or two hold each other.
+- **Rejected:** closing the links (every page reconnects for a name; calls under way are lost); a `principal` on each
+  `call` (bytes on every call for a rare event, and it changes what a call means); broadcasting old and new principal
+  to every child, as `revoke` does (a child would have to compare principals by value, over all its holds); changing the
+  principal object in place (it is the app's, caches are keyed by it, and calls under way would change their author);
+  running the factories again (a rename would restart objects).
+- **`PROTOCOL_VERSION` 6** (the owner: "we need to keep this clean"): every message kind bumps it. An additive message
+  without a bump was considered (a newer worker under a server not restarted yet would have gone on working) and
+  rejected: hosts of different versions refuse each other, with no exception to know about.
+- (Tests: `host-principal-update.test.ts`, `message.test.ts`, `telemetry-ingest/facet.test.ts`; example `104-principal-update.ts`.)

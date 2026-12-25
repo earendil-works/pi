@@ -433,6 +433,17 @@ export interface Host<P extends Principal = Principal, R extends JsonValue = Jso
 	 */
 	revoke(revocation: R, context: Context): void;
 	/**
+	 * What the principals of open links are now, for what the principal key leaves out (design §4, "Principal updates": a
+	 * renamed person's name). `update` is asked for the principal of every open child and route link (never the parent
+	 * link's, never this host's own), which it only reads: what it answers replaces it there, `undefined` leaves it. No
+	 * link closes and nothing binds again: calls on the links' holds that start after it, here and at the hosts behind
+	 * this one's routes, see the new principal; one under way keeps its own, for its references too. Throws
+	 * `invalid/args`, with nothing updated, for an answer of another kind or principal key: nobody becomes someone else on
+	 * an open link. An object keeps the principal it was made with, as its factory got it, for its own work: what the key
+	 * leaves out is read from `ctx.principal`.
+	 */
+	updatePrincipal(update: (principal: P) => P | undefined, context: Context): void;
+	/**
 	 * The references to objects of `Type` on this host (§19), one entry per reference: the object's params, the
 	 * principal it acts as (remote types) and its origin, the incarnation of the host it was made for (two tabs are two
 	 * origins). Changes in the batch where a reference binds or ends; a link drop is a departure.
@@ -1371,6 +1382,40 @@ export class ChordHost<P extends Principal = Principal, R extends JsonValue = Js
 			count++;
 		}
 		return count;
+	}
+
+	updatePrincipal(update: (principal: P) => P | undefined, context: Context): void {
+		// Every answer first: one that is refused leaves every link as it is.
+		const updated: { readonly link: HostLink; readonly principal: P }[] = [];
+		for (const link of this.#links) {
+			if (link.role === "parent") continue;
+			// Child and route links are stamped with `P`s. Who it is is read before the app's function runs.
+			const before = link.principal as P;
+			const { kind } = before;
+			const key = this.#keyNow(before, context);
+			const principal = update(before);
+			if (principal === undefined) continue;
+			if (principal.kind !== kind || this.#keyNow(principal, context) !== key) {
+				throw invalid("args", `updatePrincipal: ${key} would become another party`);
+			}
+			updated.push({ link, principal });
+		}
+		if (updated.length === 0) return;
+		for (const { link, principal } of updated) link.actAs(principal);
+		this.callersReplaced(context);
+	}
+
+	/**
+	 * The principal key of `principal` as it is now, not the one kept for its object: an app's function that changed the
+	 * principal it was given and answers that very object is refused by it.
+	 */
+	#keyNow(principal: P, context: Context): string {
+		return this.#principalKey?.(principal) ?? canonicalJson(principal, context);
+	}
+
+	/** Holds here act for other principals than before (`updatePrincipal`, a parent's `principal`): presence shows them. */
+	callersReplaced(context: Context): void {
+		for (const references of this.#references.values()) references.callersReplaced(context);
 	}
 
 	get activity(): Watchable<ActivityCounts> {

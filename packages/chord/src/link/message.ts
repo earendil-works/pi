@@ -60,7 +60,7 @@ const name = str({ max: NAME_LENGTH });
 /** An address as a hold names it: its host kind and params, checked against the kind where it is routed. */
 const address = obj({ kind: name, params: unknown() });
 
-/** A principal on a hold: JSON with a `kind`, honoured only on a parent link. */
+/** Whom a hold acts for, on the `hold` and in a later `principal`: JSON with a `kind`, honoured only on a parent link. */
 const principal = openObj({ kind: str() }, { open: true });
 
 /** A uuidv7 as text. */
@@ -184,6 +184,9 @@ const MESSAGE = union([
 	obj({ kind: lit("closed"), origin }),
 	// A revocation from the parent, applied with this host's own `revokedBy` (no origin).
 	obj({ kind: lit("revoke"), revocation: unknown() }),
+	// From the parent: those holds of the origin act for `principal` from now on (design §4, "Principal updates"); from
+	// anyone else it is ignored.
+	obj({ kind: lit("principal"), origin: opt(origin), holds: arr(id), principal }),
 	obj({ kind: lit("ping") }),
 	obj({ kind: lit("pong") }),
 	obj({
@@ -232,7 +235,7 @@ export type OriginMessage = Exclude<Message, { readonly kind: "hello" | "revoke"
 /** A message for a provider side: the direction from the consumer (`closed` is the link's). */
 export type ProviderMessage = Extract<
 	Message,
-	{ readonly kind: "hold" | "follow" | "release" | "call" | "abort" | "retry" | "ack" }
+	{ readonly kind: "hold" | "follow" | "release" | "call" | "abort" | "retry" | "ack" | "principal" }
 >;
 
 /** A message for a consumer side: the direction from the provider. */

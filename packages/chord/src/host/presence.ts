@@ -69,6 +69,41 @@ export class References extends Source {
 		}, context);
 	}
 
+	/**
+	 * Holds act for other principals than before (design §4, "Principal updates"): the entry of each is replaced where it
+	 * is, in the batch running now or the next one.
+	 */
+	callersReplaced(context: Context): void {
+		let changed: Map<Presence, Presence> | undefined;
+		for (const [holder, entry] of this.#entries) {
+			const { principal } = holder.caller;
+			// A local object's entries name no principal.
+			if (entry.principal === undefined || principal === undefined || entry.principal === principal) continue;
+			const next = { ...entry, principal };
+			this.#entries.set(holder, next);
+			changed ??= new Map();
+			changed.set(entry, next);
+		}
+		if (changed === undefined) return;
+		const replaced = changed;
+		this.batch.within(() => {
+			if (this.#follows()) this.#replace(replaced);
+			this.changed();
+		}, context);
+	}
+
+	/** Puts `replaced`'s entries in place of those they replace in the followed list, one splice op each. */
+	#replace(replaced: ReadonlyMap<Presence, Presence>): void {
+		// The additions and removals before it first: the ops are in the list's order of changes.
+		this.#fold();
+		this.#list = this.#list!.map((entry, index) => {
+			const next = replaced.get(entry);
+			if (next === undefined) return entry;
+			this.#ops.push(["p", [], index, 1, [next as unknown as JsonValue]]);
+			return next;
+		});
+	}
+
 	/** Records `holder` without a batch (the list being made) and returns its entry. */
 	record(object: ChordObject, holder: Holder): Presence {
 		const { principal, incarnation } = holder.caller;

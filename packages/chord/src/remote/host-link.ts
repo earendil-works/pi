@@ -1,8 +1,9 @@
 // One link of a host (§3, §22): its channel, its role, the peer's principal (and the web origin an entry point admitted
 // it from), its limits per part, and both sides: a provider side per relay origin (holds and calls the peer sent, its
 // own or a relay's for one of its downstream links) and the consumer side (holds and calls this host sent). Message
-// kinds are directional, so each goes to its side; a revocation is honoured from the parent only. Parts are made and
-// opened here, with the host's compressor, or inflated asynchronously for their owner when the host has none.
+// kinds are directional, so each goes to its side; a revocation and an update of a hold's principal are honoured from
+// the parent only. Parts are made and opened here, with the host's compressor, or inflated asynchronously for their
+// owner when the host has none.
 
 import type { Context } from "../context/index.ts";
 import type { ChordError, Principal } from "../data/index.ts";
@@ -54,7 +55,8 @@ type HostLinkOptions = {
 export class HostLink implements ChannelHandler {
 	readonly host: AnyHost;
 	readonly role: LinkRole;
-	readonly principal: Principal;
+	/** The peer, as this host stamps it now (`actAs`). */
+	#principal: Principal;
 	/** The web origin an entry point admitted it from; its calls read it as `ctx.admittedOrigin`. */
 	readonly admittedOrigin: string | undefined;
 	/** Whether the link is trusted: activation chains on holds arriving on it are honoured (Q5). */
@@ -83,7 +85,7 @@ export class HostLink implements ChannelHandler {
 	constructor(host: AnyHost, link: Link, options: HostLinkOptions, context: Context) {
 		this.host = host;
 		this.role = options.role;
-		this.principal = options.principal;
+		this.#principal = options.principal;
 		this.admittedOrigin = options.admittedOrigin;
 		this.trusted = options.trusted;
 		this.limits = options.limits;
@@ -99,6 +101,17 @@ export class HostLink implements ChannelHandler {
 		host.metrics.upDownCounter("chord.links.open").add(1);
 		// Last: a link closed already calls `closed` at once.
 		this.#channel.start();
+	}
+
+	/** The peer, as this host stamps it. */
+	get principal(): Principal {
+		return this.#principal;
+	}
+
+	/** The peer of this child or route link is `principal` from now on (`Host.updatePrincipal`): its holds act for it. */
+	actAs(principal: Principal): void {
+		this.#principal = principal;
+		for (const provider of this.#providers.values()) provider.actAs(principal);
 	}
 
 	/** The peer's incarnation, from its `hello`. */
@@ -217,6 +230,15 @@ export class HostLink implements ChannelHandler {
 				// JSON from the parent, the app's revocation type there as here (the same app code).
 				if (this.role === "parent") this.host.revoke(message.revocation as JsonValue, this.context);
 				break;
+			case "principal": {
+				// Only the parent says whom its holds act for; from a child or a route it is ignored, as the fields of a
+				// `hold` are.
+				const provider = this.#providers.get(message.origin ?? 0);
+				if (this.role !== "parent" || provider === undefined) return;
+				provider.message(message);
+				this.host.callersReplaced(this.context);
+				break;
+			}
 			default:
 				// `hello`, `ping` and `pong` are the channel's.
 				break;
