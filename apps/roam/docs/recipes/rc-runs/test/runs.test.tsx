@@ -1,6 +1,7 @@
 // The runs plugin's parts in a real transcript of a session, whose conversation a test plugin's worker writes as the
 // agent would (the page loads this plugin's own `web.tsx` by itself): who speaks above the run, the run's steps under
-// its line, which stay hidden once hidden, a link under the message.
+// its line, which stay hidden once hidden, a link under a
+// person's message.
 
 // roam-test: plugins test/plugins/transcript-probe
 
@@ -39,9 +40,11 @@ async function chat() {
 	return { page, write, show };
 }
 
-it("draws who speaks above a run, its steps as they run, and a link under a message", async () => {
+it("draws who speaks above a run, its steps as they run, and a link under a person's message alone", async () => {
 	const { page, write, show } = await chat();
 	show();
+	const ci = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" } as const;
+	await write.say({ from: ci, text: "The build failed." }, context);
 	await write.say({ from: { kind: "person", person: page.person, name: page.name }, text: "look" }, context);
 	const call = await write.slot(
 		{ tool: "lookup", what: "ls", status: "running", output: "", thinking: "Let me look." },
@@ -55,7 +58,13 @@ it("draws who speaks above a run, its steps as they run, and a link under a mess
 	assert.deepEqual(texts("[data-runs-speaker]"), ["Pi"], "one head for the run");
 	assert.deepEqual(texts("[data-runs-step]"), ["Let me look.", "lookup"], "the steps stay");
 	assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 1, "the built-in line above them");
-	const link = document.querySelector<HTMLAnchorElement>("[data-transcript-user] [data-runs-link]");
+	const links = [...document.querySelectorAll<HTMLAnchorElement>("[data-runs-link]")];
+	assert.deepEqual(
+		links.map((each) => each.closest("[data-transcript-user]")?.getAttribute("data-transcript-user")),
+		["own"],
+		"none under the plugin's message",
+	);
+	const [link] = links;
 	assert.equal(link?.getAttribute("href"), `/?entry=${link?.dataset.runsLink}`);
 });
 

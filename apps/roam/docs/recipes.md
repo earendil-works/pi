@@ -4094,9 +4094,13 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type MessageFootProps, TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { messages } from "./messages.ts";
 
-/** The link to message `entry`, by the app that draws sessions; nothing where no app gives links to messages. */
-export function MessageLink({ session, conversation, entry }: MessageFootProps) {
+/**
+ * The link to message `entry` where a person wrote it, by the app that draws sessions; nothing under an agent's or a
+ * plugin's message, or where no app gives links to messages.
+ */
+export function MessageLink({ session, conversation, entry, author }: MessageFootProps) {
   const { t } = useMessages(messages);
+  if (author?.kind !== "person") return null;
   return (
     <TranscriptEntryLink session={session} conversation={conversation} entry={entry}>
       {(href) => (
@@ -4109,10 +4113,14 @@ export function MessageLink({ session, conversation, entry }: MessageFootProps) 
 }
 ```
 
-- You get ids, not the message: `session`, `conversation` and `entry`, its committed entry. What your plugin keeps about
-  messages it keeps in one object per conversation and looks up by `entry`. Every foot calls the same `useHeld`, and the
-  page holds one reference for all of them, because the params are the same; an `entry` among them would make an object on
-  the server for every message drawn:
+- `author` is who sent the message (`InputAuthor`, `/v1/harness`), by its `kind`: a `person` (`person`, their id, and
+  `name`, their name then), another session's `agent`, a `subagent`'s report, an agent of this session (`conversation`) or a
+  `plugin`'s code. A chat mode message's is the person who wrote it. It is `undefined` for Durable's own message (a hook
+  that has the agent go on) and for a message of another plugin's entry kind, which the chat shows as "Someone"'s. The
+  reader's own is a `person` whose id is `useMe()`'s. It is the same object at every render: a `memo` may take it.
+- You don't get the message's words. What your plugin keeps about messages (what one cost) it keeps in one object per
+  conversation and looks up by `entry`. Every foot calls the same `useHeld`, and the page holds one reference for all of
+  them, because the params are the same; an `entry` among them would make an object on the server for every message drawn:
 
   ```tsx
   // MessageCosts: an object of your plugin's own, its state `costs`, a list of { entry, dollars }
@@ -4121,12 +4129,6 @@ export function MessageLink({ session, conversation, entry }: MessageFootProps) 
   const cost = hold.kind === "ready" ? hold.held.data.costs.find((each) => each.entry === entry) : undefined;
   return cost === undefined ? null : <small>{formatNumber(cost.dollars)}</small>; // also while it loads, or refused
   ```
-- **It doesn't tell who sent the message**, and it stands under everyone's: draw what is right under each of them. The
-  only way to the sender is to read the entry from the session's worker, a call for every message drawn, so don't build a
-  foot that depends on it. What your plugin keeps can hold the sender itself: whoever writes it on the worker has the entry,
-  and `inputAuthor(entry)` (`/v1/harness`) answers its `InputAuthor` (`kind`: `person`, another session's `agent`,
-  `subagent`, `conversation` for an agent of this session, `plugin`), or `undefined` for an entry that is no input. A chat
-  mode message is an entry of its own: `ChatEntry.is(entry)` (`/v1/sessions`), its person `entry.data.author`.
 - It stands on the bubble's side (the reader's own at the end), as wide as it is; `align-self: stretch` gives it the
   row's whole width. The space above it is yours to set. Answer `null` for a message you have nothing to say about.
 - A message queued or on its way has none: it has no entry yet.

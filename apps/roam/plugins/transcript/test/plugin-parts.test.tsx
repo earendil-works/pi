@@ -133,6 +133,38 @@ describe("a plugin's parts of the transcript", () => {
 		assert.deepEqual(feet(), ["below end", "below end", "below start", "below start", "none"], "on a phone");
 	});
 
+	it("MessageFoot: is told who sent the message, one object for each, none where the entry names nobody", async () => {
+		const given = new Map<number, Set<MessageFootProps["author"]>>();
+		const { write, reader, show, page } = await world([
+			componentOf(MessageFoot, ({ entry, author }) => {
+				given.set(entry, (given.get(entry) ?? new Set()).add(author));
+				return <small data-test-foot="">{author?.name ?? "nobody"}</small>;
+			}),
+		]);
+		const mara = { kind: "person", person: ids.person("gone"), name: "Mara" } as const;
+		const reviewer = {
+			kind: "subagent",
+			conversation: ids.conversation("3"),
+			name: "reviewer",
+			outcome: "answered",
+		} as const;
+		const ci = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" } as const;
+		await write.say({ from: reader, text: "look" }, context);
+		await write.say({ from: mara, text: "look here" }, context);
+		await write.chat({ from: mara, text: "at noon" }, context);
+		await write.say({ from: reviewer, text: "looks fine" }, context);
+		await write.drawn({ from: ci, note: "page", text: "build failed", queued: false }, context);
+		await write.say({ text: "continue" }, context); // Durable's own
+		await write.foreign({ text: "lunch?", queued: false }, context); // another plugin's kind
+		show();
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-test-foot]").length, 7));
+		await page.loaded();
+		assert.deepEqual(
+			[...given].sort(([one], [other]) => one - other).map(([, authors]) => [...authors]),
+			[[reader], [mara], [mara], [reviewer], [ci], [undefined], [undefined]],
+		);
+	});
+
 	it("MessageFoot: a long word under the reader's own message stays on a phone's screen", async () => {
 		const { write, reader, show, page } = await world([
 			componentOf(MessageFoot, () => <small data-test-foot="">{"x".repeat(300)}</small>),

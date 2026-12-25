@@ -505,9 +505,10 @@ left to keep them by.
   live, a step's object the same while nothing of it changes); nothing of the run is read until it asks, so the built-in
   line pays nothing. Its `root` does for the plugin's element what the built-in line does for its own: an answer of only
   thinking reported shown, the waiting line an answer takes the place of.
-- `MessageFoot { session, conversation, entry }` (`rows/user-row.tsx`, `Foot`): below the bubble of every stored message,
-  a drawn input's and a chat message's too, never a queued or handed one's. Nothing is built in, and without a plugin's
-  no element is there.
+- `MessageFoot { session, conversation, entry, author }` (`rows/user-row.tsx`, `Foot`): below the bubble of every stored
+  message, a drawn input's and a chat message's too, never a queued or handed one's. `author` is the entry's own
+  (`inputAuthor`, a chat message's person), none for a `pi.user` or another plugin's kind. Nothing is built in, and
+  without a plugin's no element is there.
 - `RunHead { session, conversation, after }` (`rows/run-head-row.tsx`): a row above each run, from the agent's first row
   after a message to it (also one it takes while it works), a reset or handoff, or a final answer (`withRunHeads` in
   `rows.ts`, over the committed rows and the live tail alike); a chat message begins none, and what goes on after a

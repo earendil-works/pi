@@ -20,7 +20,7 @@ import type {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { collect } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, InputAuthor, Location } from "@earendil-works/pi-roam/v1/harness";
 import type {
 	MentionAvailability,
 	MentionScope,
@@ -514,12 +514,15 @@ export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line"
 
 /**
  * What `MessageFoot` is placed with: a stored message by its entry, whoever sent it: to the agent (a person's, another
- * agent's, a plugin's), or said to the people here (chat mode).
+ * agent's, a plugin's), or said to the people here (chat mode). `author`: who sent it, a chat message's its person; the
+ * stored value, one object for the entry's life. `undefined` for a message Pi Roam wrote no author of: Durable's own (a
+ * hook that has the agent go on) and one of another plugin's entry kind, whose data only that plugin reads.
  */
 export type MessageFootProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
 	readonly entry: EntryId;
+	readonly author: InputAuthor | undefined;
 };
 
 /**
