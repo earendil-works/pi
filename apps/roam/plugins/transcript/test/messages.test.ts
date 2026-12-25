@@ -46,7 +46,7 @@ describe("the figures' messages", () => {
 		assert.equal(en("money", 12.4), "$12.40");
 		assert.equal(en("money", 0.031), "$0.031");
 		assert.equal(en("money", 0), "$0.00");
-		assert.equal(en("costFigureName", 0.00041), "Cost of this conversation: $0.00041");
+		assert.equal(en("costFigureName", 0.00041), "Cost of this session: $0.00041");
 	});
 
 	it("show the figures' numbers in the reader's locale", () => {
