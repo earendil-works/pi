@@ -389,6 +389,11 @@ function field(): HTMLElement {
 	return document.querySelector<HTMLElement>("[data-command-menu] input")!;
 }
 
+/** The field has the focus: a menu just opened on a page draws its rows a frame before it takes it. */
+function fieldFocused(): Promise<void> {
+	return waitFor(() => assert.ok(document.activeElement === field(), "the menu's field has the focus"));
+}
+
 /** The field's chips, each its kind and label. */
 function chips(): readonly string[] {
 	return Array.from(
@@ -597,10 +602,11 @@ describe("the command menu", () => {
 		await row("Deepest");
 		assert.deepEqual(chips(), ["page:Ask", "page:Deeper"]);
 		assert.equal(navigation.currentEntry!.index, before + 1, "one entry, whatever its pages");
+		await fieldFocused();
 		await at.user.keyboard("{Backspace}");
 		await row("Deeper");
 		assert.deepEqual(chips(), ["page:Ask"]);
-		await at.user.click(field());
+		await fieldFocused();
 		await at.user.keyboard("{Backspace}");
 		await row("Ask");
 		assert.deepEqual(chips(), [], "the root page has no chip");
