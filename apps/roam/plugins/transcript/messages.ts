@@ -371,9 +371,18 @@ export const messages = transcriptPlugin.messages({
 		costCents: (amount: number) => formatNumber(amount, CENTS),
 		costDollars: (amount: number) => formatNumber(amount, DOLLARS),
 		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
-		costFigureName: (amount: number) => `Cost of this conversation: ${exactDollars(amount)}`,
+		/** The session's cost: the main conversation's, every subagent's and their tools'. */
+		costFigureName: (amount: number) => `Cost of this session: ${exactDollars(amount)}`,
 		costName: "Cost",
-		costTitle: "Cost, this conversation",
+		costTitle: "Cost, this session",
+		/** The cost popover filtered to one agent (`costAgents`' rows): its name. */
+		costAgentTitle: (name: string) => `Cost, ${name}`,
+		costAgents: "By agent",
+		/** The first of `costAgents`' rows: the whole session again. */
+		costSession: "Session",
+		costMain: "Main",
+		/** The agent the view shows, among `costAgents`. */
+		costHere: "this one",
 		costInput: "Input",
 		costOutput: "Output",
 		costCacheRead: "Cache reads",

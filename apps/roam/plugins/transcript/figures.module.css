@@ -3,7 +3,8 @@
  * button reads in the information colour): a figure is a plain button with the look of the footer's ghost picker
  * triggers beside it (Elanor's ghost `Dropdown`: the ghost neutral fills, the focus ring and halo), until Elanor has
  * one. Nor has it a bar of several parts: the popover's bar (its parts side by side in the data-viz colours, the room
- * left as the track) waits for an Elanor component too. Elanor's tokens only.
+ * left as the track) waits for an Elanor component too. The cost's agents are plain buttons in that look too, pressed
+ * while shown: Elanor's `SegmentedControl` lays its options out in a row only. Elanor's tokens only.
  */
 
 /*
@@ -273,4 +274,108 @@
 /* The window's size after the room left: "of 128K". */
 .of {
 	color: var(--semantic-color-text-secondary);
+}
+
+/*
+ * The agents below the cost's detail: "Session", then one row each; a press shows its cost alone (pressed while
+ * shown). At most eight and a half rows tall; more scroll inside the popover.
+ */
+.agents {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	margin-block-start: var(--semantic-dimension-space-gap-large);
+	font: var(--semantic-typography-ui-secondary);
+	letter-spacing: var(--semantic-typography-ui-secondary-letter-spacing);
+	font-variant-numeric: tabular-nums;
+}
+
+.agents ul {
+	display: flex;
+	flex-direction: column;
+	/* Eight and a half rows: a list that scrolls shows a row cut at its end. */
+	max-block-size: calc(8.5 * var(--semantic-dimension-size-small));
+	/* The rows' fill reaches past the names, which stand on the parts' rows' keyline. */
+	margin-block: 0;
+	margin-inline: calc(
+		-1 *
+		(var(--semantic-dimension-space-gap-x-small) + var(--semantic-dimension-border-width-default))
+	);
+	padding: 0;
+	overflow-y: auto;
+	list-style: none;
+}
+
+.agents button {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	inline-size: 100%;
+	min-block-size: var(--semantic-dimension-size-small);
+	padding-block: 0;
+	padding-inline: var(--semantic-dimension-space-gap-x-small);
+	border: var(--semantic-dimension-border-width-default) solid transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-ghost-neutral);
+	color: var(--semantic-color-text-secondary);
+	font: inherit;
+	letter-spacing: inherit;
+	font-variant-numeric: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.agents button:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.agents button:active,
+.agents button[aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-ghost-neutral-active);
+	color: var(--semantic-color-text-primary);
+}
+
+.agents button:focus-visible {
+	border-color: var(--semantic-color-focus-ring);
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+@media (forced-colors: active) {
+	.agents button[aria-pressed="true"] {
+		outline: var(--semantic-dimension-border-width-focus-halo) solid Highlight;
+		/* Inside its row: the list clips what reaches past it. */
+		outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+	}
+}
+
+.agentName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.here {
+	flex: none;
+	font: var(--semantic-typography-ui-tertiary);
+	letter-spacing: var(--semantic-typography-ui-tertiary-letter-spacing);
+}
+
+.agentCost {
+	flex: none;
+	color: var(--semantic-color-text-primary);
+}
+
+/* The cost's title on one line: a long agent name is cut, never widening the popover (it takes no width of its own). */
+.oneLine {
+	flex: 1;
+	inline-size: 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }

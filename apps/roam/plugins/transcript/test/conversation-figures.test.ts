@@ -3,18 +3,24 @@
 // token), an answer Durable leaves out of the context measures nothing, a head marker (a compaction) ends the walk with
 // its own messages and the entries it keeps estimated, an earlier page or a gap before a measure leaves it unknown, a mention's
 // expansion the feed emptied counts as what it held; the newest request is found across a compaction and its usage
-// gives the cache hit rate; the ledger's buckets sum to what the conversation spent. The page's copies of
+// gives the cache hit rate; the ledger's buckets sum to the conversation's prompts; the session's conversations sum to
+// what it spent, its newest answer the newest of theirs, and the agents list main first, then the costliest. The page's copies of
 // Durable's and pi-ai's measures give the originals' numbers for the same transcripts (Durable's `estimateContext`, which
 // Durable does not export, read once for each and pinned here).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { Spend } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
 import {
+	byCost,
+	type ConversationSpend,
 	cacheHitRate,
 	promptOf,
-	spentOf,
+	promptsOf,
+	sessionCostsOf,
 	transcriptFigures,
 	type Usage,
 	type UsageLedger,
@@ -180,11 +186,9 @@ describe("what the conversation spent", () => {
 			models: { "faux/a": usage(100, 10, 1, 5, 0.5), "faux/b": usage(50, 0, 2, 1, 0.25) },
 			tools: { generate: usage(0, 0, 3, 0, 1) },
 		};
-		const spent = spentOf(ledger);
-		assert.equal(spent?.cacheRead, 150);
-		assert.equal(spent?.input, 6);
-		assert.equal(spent?.cost.total, 1.75);
-		assert.equal(cacheHitRate(spent!), 150 / 166);
+		const prompts = promptsOf(ledger);
+		assert.deepEqual(prompts, { input: 6, cacheRead: 150, cacheWrite: 10 });
+		assert.equal(cacheHitRate(prompts), 150 / 166);
 	});
 });
 
@@ -270,4 +274,55 @@ describe("the copies of Durable's and pi-ai's measures", () => {
 			assert.equal(transcriptFigures(transcript()).context, estimated);
 		});
 	}
+});
+
+/** Conversation `key`'s spend: `total` dollars, half input and half output, its newest answer `last`. */
+const spending = (key: string, total: number, last: ConversationSpend["last"] = null): ConversationSpend => ({
+	conversation: key as ConversationKey,
+	name: `agent-${key}`,
+	costs: { input: total / 2, output: total / 2, cacheRead: 0, cacheWrite: 0, total },
+	last,
+});
+
+/** Newest answer at entry `entry`, costing `cost`. */
+const answered = (entry: number, cost: number): ConversationSpend["last"] => ({ entry: ids.entry(entry), cost });
+
+describe("the session's spend", () => {
+	const spend: Spend = {
+		main: "1" as ConversationKey,
+		conversations: [
+			spending("2", 3, answered(20, 0.5)),
+			spending("1", 1, answered(10, 0.25)),
+			spending("3", 0),
+			spending("4", 5, answered(15, 1)),
+		],
+	};
+
+	it("sums every conversation by kind; its last answer is the newest (highest entry) of theirs", () => {
+		assert.deepEqual(sessionCostsOf(spend), {
+			costs: { input: 4.5, output: 4.5, cacheRead: 0, cacheWrite: 0, total: 9 },
+			last: 0.5,
+		});
+		assert.equal(sessionCostsOf({ main: spend.main, conversations: [spending("1", 0)] }).last, undefined);
+		assert.equal(
+			sessionCostsOf({
+				main: spend.main,
+				conversations: [spending("1", 1, answered(10, 0.25)), spending("2", 2, "unknown")],
+			}).last,
+			undefined,
+			"unknown while one's is unknown: it may be newer",
+		);
+	});
+
+	it("lists the main conversation first, then the costliest first, leaving out those that spent nothing", () => {
+		assert.deepEqual(
+			byCost(spend).map(({ conversation }) => conversation),
+			["1", "4", "2"],
+		);
+		assert.deepEqual(
+			byCost({ main: spend.main, conversations: [spending("1", 0)] }).map(({ conversation }) => conversation),
+			["1"],
+			"the main conversation, also before it spent anything",
+		);
+	});
 });

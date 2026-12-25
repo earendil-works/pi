@@ -1,8 +1,8 @@
 // The probe's writes (`TranscriptProbe`'s methods but `letAnswer`, which answers the probe's model), over any Durable
 // harness: the main conversation written as Durable would (a fixture of entries, a streaming answer and a run in
 // `pi.live`, messages by their senders, a follow-up queued through Durable while a run goes on, a compaction, a stop, a
-// failure, the probe's own entry kind, a chat message, tool calls with their results or live slots, a script's calls). The probe's
-// worker facet writes through the session's open harness; a server test's
+// failure, the probe's own entry kind, a chat message, tool calls with their results or live slots, a script's calls, an
+// answer's spend in any conversation). The probe's worker facet writes through the session's open harness; a server test's
 // conversations (`test/memory-conversations.ts`) through a Durable harness in memory. Test code: no plugin's files.
 
 import type { Harness } from "@earendil-works/pi-durable";
@@ -18,9 +18,9 @@ import {
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-roam/v1";
-import { conversationKey, type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, conversationKey, type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
-import { LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/pi-roam/v1/worker";
+import { LiveDoc, ROOT_CONVERSATION_ID, recordUsage, type Tx } from "@earendil-works/pi-roam/v1/worker";
 import { ProbeNote, type TranscriptProbe } from "./contract.ts";
 
 /** The main conversation. */
@@ -91,6 +91,30 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 				}
 				return ids;
 			}, ctx),
+		spend: async ({ conversation, cost }, ctx) => {
+			const id = conversation === undefined ? MAIN : conversationId(conversation);
+			const usage = {
+				input: 1000,
+				output: 500,
+				cacheRead: 4000,
+				cacheWrite: 100,
+				totalTokens: 5600,
+				cost: {
+					input: cost / 10,
+					output: cost / 2,
+					cacheRead: (cost * 3) / 10,
+					cacheWrite: cost / 10,
+					total: cost,
+				},
+			};
+			return (await durable(ctx)).commit(async (tx) => {
+				const entry = await tx.appendEntry(AssistantEntry, id, {
+					model: [{ ...answer(`It cost ${cost}.`, now()), usage }],
+				});
+				await recordUsage(tx, id, "models", "faux/m1", usage);
+				return entry.id;
+			}, ctx);
+		},
 		fork: async ({ at }, ctx) => {
 			const root = await (await durable(ctx)).root(ctx);
 			return conversationKey((await root.fork(at, { ownership: { kind: "ownerless" } }, ctx)).id);

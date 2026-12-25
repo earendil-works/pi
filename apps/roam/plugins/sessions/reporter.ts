@@ -15,8 +15,11 @@
 // worker counts from 1, is answered `behind` with the row's `seq`, and goes on after it with a whole report.
 //
 // The next wake and `active` (see `OpenHarness.active`) are reported for the server's start pass: a worker stays up
-// while either holds. `stale` can't come from
-// the worker the base records and is reported; `gone` (the agent thing went) ends it.
+// while either holds. `stale` can't come from the worker the base records and is reported; `gone` (the agent thing
+// went) ends it.
+//
+// What each conversation spent is read off the same views (`ConversationSpending`) and published for `SessionSpend`
+// (`spend.ts`), never to the server, once every conversation the settings name is followed and its spend known.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -33,6 +36,7 @@ import {
 	type RegistryValue,
 	reportError,
 	untilAborted,
+	type Writable,
 } from "@earendil-works/pi-roam/v1";
 import {
 	type ConversationKey,
@@ -55,9 +59,10 @@ import {
 	SessionSettings,
 	type SessionSettings as Settings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import type { ConversationInfo, LocationOrNull, ModelChoiceOrNull, RunState } from "./contract.ts";
+import type { ConversationInfo, LocationOrNull, ModelChoiceOrNull, RunState, Spend } from "./contract.ts";
 import { MAIN_NAME, OwnAgent, type Report } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
+import { ConversationSpending, NO_OPS, SpendPublisher, Spent, type ViewOps } from "./spend.ts";
 
 /** Serves the reporter on `host`. */
 export function serveReporter(host: FacetHost<PiRoamPrincipal>): void {
@@ -68,8 +73,10 @@ export function serveReporter(host: FacetHost<PiRoamPrincipal>): void {
 		// following it): all in the settings.
 		const settings = self.registry(SessionSettings);
 		const own = self.get(OwnAgent, { session: runtime.value.session });
+		const spent = self.writable<Spend | null>(null);
+		self.contribute(Spent, spent);
 		self.onLive(async (ctx) => {
-			const reporter = new Reporter(own, settings, ctx);
+			const reporter = new Reporter(own, settings, spent, ctx);
 			const opened = await harnesses.watch(ctx);
 			const admitted = await own.state.watch(ctx);
 			const followed = await settings.watch(ctx);
@@ -112,6 +119,8 @@ type Seen = {
 	lastMessageAt: EpochMs;
 	/** Its newest final answer's time (`finalAnswer`). */
 	answeredAt: EpochMs;
+	/** What it spent. */
+	readonly spending: ConversationSpending;
 	/** Where it works, as last resolved, with the reporter's `moves` then (resolved again once they moved on). */
 	location: { readonly moves: number; readonly value: LocationOrNull } | undefined;
 	/** Its row as the next report carries it (`undefined`: changed since, built again at the next report). */
@@ -141,6 +150,7 @@ type Applied = {
 export class Reporter {
 	readonly #own: Reference<typeof OwnAgent>;
 	readonly #settings: RegistryValue<Settings | undefined | null>;
+	readonly #spend: SpendPublisher;
 	readonly #context: Context;
 	#harness: OpenHarness | undefined;
 	/** Stops the watches of the open harness's deadline and `active`. */
@@ -161,10 +171,12 @@ export class Reporter {
 	constructor(
 		own: Reference<typeof OwnAgent>,
 		settings: RegistryValue<Settings | undefined | null>,
+		spent: Writable<Spend | null>,
 		context: Context,
 	) {
 		this.#own = own;
 		this.#settings = settings;
+		this.#spend = new SpendPublisher(spent, context);
 		this.#context = context;
 	}
 
@@ -209,6 +221,7 @@ export class Reporter {
 		}
 		this.#moves++;
 		this.changed();
+		this.#spendChanged();
 	}
 
 	/**
@@ -226,6 +239,7 @@ export class Reporter {
 	close(): void {
 		this.#detachAll();
 		this.#gone = true;
+		this.#spend.close();
 	}
 
 	/** Watches `value` of `harness` (named `what`) while it is the one followed: each change is a report's. */
@@ -254,6 +268,7 @@ export class Reporter {
 			lastActivityAt: NO_TIME,
 			lastMessageAt: NO_TIME,
 			answeredAt: NO_TIME,
+			spending: new ConversationSpending(key, conversationId(key)),
 			location: undefined,
 			info: undefined,
 		};
@@ -271,7 +286,7 @@ export class Reporter {
 		const advance = (call: WatchCall<ConversationView>) => {
 			if (call.kind !== "value" || detached) return;
 			advanced = true;
-			this.#record(seen, call.value);
+			this.#record(seen, call.value, call.ops);
 		};
 		harness.durable
 			.observeConversation(
@@ -286,7 +301,18 @@ export class Reporter {
 					// Detached while attaching: let go of what the attachment gave.
 					if (detached) return watched.detach();
 					detachView = watched.detach;
-					if (!advanced) this.#record(seen, watched.value);
+					if (!advanced) this.#record(seen, watched.value, NO_OPS);
+					// Its first view held no answer and doesn't start the transcript: its newest is read back once, outside the
+					// observer.
+					if (!seen.spending.known) {
+						void seen.spending.recover(harness, this.#context).then(
+							() => this.#spendChanged(),
+							(error: unknown) => {
+								if (!harness.closing) this.#failed(`conversation ${key}'s newest answer`, error);
+								this.#spendChanged();
+							},
+						);
+					}
 				},
 				(error: unknown) => {
 					// Followed no more: the next settings change follows it again (no retry loop on a lasting failure).
@@ -298,11 +324,11 @@ export class Reporter {
 	}
 
 	/**
-	 * Records conversation `seen`'s view `value`: its run (`pi.live`), model (`pi.agent`) and times (its newest entry,
-	 * input or final answer); a report is due only when one of them changed (a streamed partial or tool output changes
-	 * none).
+	 * Records conversation `seen`'s view `value` (`ops` its changes): its run (`pi.live`), model (`pi.agent`) and times
+	 * (its newest entry, input or final answer), and its spend; a report is due only when one of them changed (a streamed
+	 * partial or tool output changes none).
 	 */
-	#record(seen: Seen, value: ConversationView): void {
+	#record(seen: Seen, value: ConversationView, ops: ViewOps): void {
 		// The view's documents are JSON by kind; `pi.live`'s shape is Durable's `LiveState` (absent: no run yet).
 		const live = value.docs[LiveDoc.definition.kind] as Readonly<LiveState> | undefined;
 		const run = runOf(live ?? NO_LIVE, seen);
@@ -319,6 +345,7 @@ export class Reporter {
 				lastMessageAt = latest(lastMessageAt, at);
 			}
 		}
+		if (seen.spending.record(value, ops) || !seen.observed) this.#spendChanged();
 		const sameRunNow = sameRun(seen.run, run);
 		if (
 			seen.observed &&
@@ -334,6 +361,34 @@ export class Reporter {
 		if (!sameModel(seen.model, model)) seen.model = model;
 		Object.assign(seen, { observed: true, topLevel, lastActivityAt, lastMessageAt, answeredAt, info: undefined });
 		this.changed();
+	}
+
+	/** What a conversation spent, or which conversations there are, may have changed: the session's spend is due. */
+	#spendChanged(): void {
+		this.#spend.queue(() => this.#spendNow());
+	}
+
+	/**
+	 * The session's spend now: every conversation the settings name (the main one and each subagent), once each is
+	 * followed in an open harness, observed and its newest answer known; `undefined` before (a partial sum never shows).
+	 */
+	#spendNow(): Spend | undefined {
+		const harness = this.#harness;
+		const settings = this.#settings.value;
+		if (harness === undefined || harness.closing) return undefined;
+		if (settings === undefined || settings === null || !settings.known) return undefined;
+		const rows: Spend["conversations"][number][] = [];
+		const add = (key: ConversationKey): boolean => {
+			const seen = this.#followed.get(key)?.seen;
+			if (seen === undefined || !seen.observed || !seen.spending.known) return false;
+			rows.push(seen.spending.row(seen.name));
+			return true;
+		};
+		if (!add(settings.main)) return undefined;
+		for (const [key, { name }] of settings.conversations) {
+			if (name !== undefined && key !== settings.main && !add(key)) return undefined;
+		}
+		return { main: settings.main, conversations: rows };
 	}
 
 	/** Detaches every conversation's observers and the harness's watches. */

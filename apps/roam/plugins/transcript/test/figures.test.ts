@@ -3,18 +3,22 @@
 // "$0.00"; a phone's composer shows the context's meter without its figure and hides the cache hit rate, the context's
 // popover showing the cache's detail then); each opens its popover with the figure in detail (a title, a headline
 // figure, a row per part) and Escape closes it; an answer from the test model provider fills them from the
-// conversation's committed state; a streamed answer renders them once, at its commit, never per token.
+// conversation's committed state; the cost is the session's, a subagent's spend in it, its popover listing the agents
+// and a press on one showing its own; a streamed answer renders them once, at its commit, never per token.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	type PiRoamPrincipal,
+	type Reference,
 	type SessionId,
 	type Source,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
@@ -28,6 +32,7 @@ import {
 	testModelProvider,
 	type Viewport,
 } from "@earendil-works/pi-roam/v1/testing";
+import type { EntryId } from "@earendil-works/pi-roam/v1/worker";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { beforeLoad, frames } from "../../../test/transcript-page.ts";
@@ -165,12 +170,12 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(names, [
 					"Context: 0 of 128,000 tokens used",
 					"Cache hit rate: no request yet",
-					"Cost of this conversation: $0.00",
+					"Cost of this session: $0.00",
 				]);
 				for (const [kind, title] of [
 					["context", "Context"],
 					["cache", "Cache hit rate, last request"],
-					["cost", "Cost, this conversation"],
+					["cost", "Cost, this session"],
 				] as const) {
 					if (kind === "cache" && look.viewport.phone) continue;
 					await b.click(`[data-figure="${kind}"]`);
@@ -204,6 +209,57 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 				await b.click('[data-figure="context"]');
 				await b.wait(`document.querySelector('[data-figure-detail="context"] [data-figure-headline]') !== null`);
 				assert.match(await b.text('[data-figure-detail="context"] [data-figure-headline]'), /^\d+% used$/);
+			});
+
+			it("the cost is the session's, a subagent's spend in it; its popover lists the agents, a press shows one's own", async () => {
+				const { world } = w!;
+				const b = world.page.browser;
+				await world.page.open(`/probe?session=${session}`);
+				await b.wait(`document.querySelector('[data-figure="cost"] [data-figure-value]')?.innerText === "$0.00"`);
+				const probe = (call: (writer: Reference<typeof TranscriptProbe>, ctx: Context) => Promise<unknown>) =>
+					world.page.server.host.root(
+						async (ctx) => call(await ctx.get(TranscriptProbe, { session }), ctx),
+						context,
+					);
+				const at = (await probe((writer, ctx) => writer.spend({ cost: 1.25 }, ctx))) as EntryId;
+				const reviewer = (await probe((writer, ctx) => writer.fork({ at }, ctx))) as ConversationKey;
+				await asAgents(
+					world.page.server.host,
+					session,
+					(thing, ctx) => thing.addAgent!({ conversation: reviewer, name: "reviewer" }, ctx),
+					context,
+				);
+				await probe((writer, ctx) => writer.spend({ conversation: reviewer, cost: 2.5 }, ctx));
+				await b.wait(`document.querySelector('[data-figure="cost"] [data-figure-value]')?.innerText === "$3.75"`);
+				assert.equal(
+					await b.evaluate(`document.querySelector('[data-figure="cost"]').getAttribute("aria-label")`),
+					"Cost of this session: $3.75",
+				);
+				await b.click('[data-figure="cost"]');
+				const detail = '[data-figure-detail="cost"]';
+				await b.wait(`document.querySelectorAll('${detail} [data-cost-agent]').length === 3`);
+				const shown = () =>
+					b.evaluate<string[]>(
+						`[...document.querySelectorAll('${detail} h2, ${detail} [data-figure-headline], ${detail} dl > div:last-child dd')].map((e) => e.textContent)`,
+					);
+				assert.deepEqual(
+					await shown(),
+					["Cost, this session", "$3.75", "$2.50"],
+					"the newest answer is the reviewer's",
+				);
+				const rows = () =>
+					b.evaluate<string[]>(
+						`[...document.querySelectorAll('${detail} [data-cost-agent]')].map((e) => e.innerText.replace(/\\s+/g, " ") + (e.getAttribute("aria-pressed") === "true" ? " (pressed)" : ""))`,
+					);
+				assert.deepEqual(await rows(), ["Session $3.75 (pressed)", "Main this one $1.25", "reviewer $2.50"]);
+				await b.click(`${detail} [data-cost-agent="${reviewer}"]`);
+				await b.wait(`document.querySelector('${detail} h2')?.textContent === "Cost, reviewer"`);
+				assert.deepEqual(await shown(), ["Cost, reviewer", "$2.50", "$2.50"]);
+				assert.deepEqual(await rows(), ["Session $3.75", "Main this one $1.25", "reviewer $2.50 (pressed)"]);
+				await b.click(`${detail} [data-cost-agent="${ROOT_CONVERSATION}"]`);
+				assert.deepEqual(await shown(), ["Cost, Main", "$1.25", "$1.25"]);
+				await b.click(`${detail} [data-cost-agent=""]`);
+				assert.deepEqual(await shown(), ["Cost, this session", "$3.75", "$2.50"], "Session: the session again");
 			});
 
 			it("a streamed answer renders them once, at its commit, not per token", async () => {

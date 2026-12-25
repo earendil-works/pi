@@ -12,6 +12,7 @@ import {
 	int,
 	lit,
 	method,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -203,6 +204,12 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		script: method(
 			obj({ code: str(), calls: arr(obj({ name: str(), args: str(), status: oneOf("ok", "error", "cancelled") })) }),
 		),
+		/**
+		 * Appends an answer to `conversation` (the main one when left out) that cost `cost` dollars, a tenth of it input,
+		 * half output, the rest cache reads and writes, recorded in its `pi.usage` in the same commit as Durable does.
+		 * Returns the answer's entry id.
+		 */
+		spend: method(obj({ conversation: opt(ConversationKey), cost: num({ min: 0 }) }), EntryNumber),
 		/** Lets the probe's model answer its oldest waiting request ("released"), or the next one when none waits. */
 		letAnswer: method(),
 		/**

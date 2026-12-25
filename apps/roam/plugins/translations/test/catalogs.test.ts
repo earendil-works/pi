@@ -129,7 +129,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.equal(t("costCents", 12.4), "12,40\u00a0$");
 		assert.equal(t("costDollars", 100.4), "100\u00a0$");
 		assert.equal(t("costCompact", 1_234), "1,2\u00a0Tsd.\u00a0$");
-		assert.equal(t("costFigureName", 0.031), "Kosten dieser Unterhaltung: 0,031\u00a0$");
+		assert.equal(t("costFigureName", 0.031), "Kosten dieser Sitzung: 0,031\u00a0$");
 		const ja = createLanguage("ja", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(texts.get("ja")?.get("pi.markdown-documents")?.title, "Markdownドキュメント");
 		assert.equal(chrome.in(ja)("language"), "言語");
@@ -137,7 +137,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.equal(thingsPage.in(ja)("days", 3), "3日");
 		assert.equal(backup.in(ja)("since", at), "2026/11/03 14:05から");
 		assert.equal(transcript.in(ja)("costCents", 12.4), "$12.40");
-		assert.equal(transcript.in(ja)("costFigureName", 0.031), "この会話のコスト：$0.031");
+		assert.equal(transcript.in(ja)("costFigureName", 0.031), "このセッションのコスト：$0.031");
 		const hans = createLanguage("zh-Hans", index, (report) => assert.fail(JSON.stringify(report)));
 		const hant = createLanguage("zh-Hant", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(texts.get("zh-Hans")?.get("pi.markdown-documents")?.title, "Markdown 文档");

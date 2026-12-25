@@ -19,6 +19,7 @@ import {
 	method,
 	NO_TIME,
 	nul,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -692,6 +693,53 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		stop: { gives: ["abort", "cancelCompaction"] },
 		configure: { gives: ["compact"] },
 	},
+});
+
+/** Dollars spent, by kind: the five amounts of pi-ai's `Usage["cost"]`, summed. */
+const Costs = obj({
+	input: num({ min: 0 }),
+	output: num({ min: 0 }),
+	cacheRead: num({ min: 0 }),
+	cacheWrite: num({ min: 0 }),
+	total: num({ min: 0 }),
+});
+
+/**
+ * What the session spent (see `SessionSpend`): its main conversation, and every conversation the worker follows (the
+ * main one and each subagent, archived ones too) with its name, its `costs` (its `pi.usage`, the models' and tools'
+ * buckets summed) and its newest answer that sent a prompt (`last`: `null` none, `"unknown"` none found where its worker
+ * read back) by its entry (Durable's entry ids rise across the session, so the newest of several conversations' is the
+ * highest) with what it cost.
+ */
+const SpendSchema = obj({
+	main: ConversationKey,
+	conversations: arr(
+		obj({
+			conversation: ConversationKey,
+			name: str({ max: 200 }),
+			costs: Costs,
+			last: union([obj({ entry: int<EntryId>({ min: 1 }), cost: num({ min: 0 }) }), nul(), lit("unknown")]),
+		}),
+	),
+});
+
+/** What the session spent: `SessionSpend.spend`'s value once known (see `SpendSchema`). */
+export type Spend = Static<typeof SpendSchema>;
+
+/**
+ * What session `session` spent, served on its worker from what it already follows of each conversation (the
+ * reporter's one observer per conversation), so a page shows the session's total without holding every subagent's
+ * transcript: `spend` (`Spend`), `null` until every conversation the session names was observed once (a worker just
+ * started), then live: a new response or tool spend, a subagent added or renamed changes it. Its tick is named like the
+ * agent thing's Read (`admitBySessionAccess`), which every holder has.
+ */
+export const SessionSpend = sessionsPlugin.remote("session-spend", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: { spend: union([SpendSchema, nul()]) },
+	ticks: { read: { gives: ["spend"] } },
 });
 
 /**

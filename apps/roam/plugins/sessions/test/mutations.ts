@@ -128,8 +128,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a change before the reporter's attachment answered wins over the attachment's older view",
 		file: `${S}/reporter.ts`,
-		find: "if (!advanced) this.#record(seen, watched.value);",
-		replace: "this.#record(seen, watched.value);",
+		find: "if (!advanced) this.#record(seen, watched.value, NO_OPS);",
+		replace: "this.#record(seen, watched.value, NO_OPS);",
 		tests: [`${S}/test/reporter.test.ts`],
 	},
 	{

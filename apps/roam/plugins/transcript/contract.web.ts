@@ -132,7 +132,7 @@ export const SessionComposer = transcriptWeb.component<SessionComposerProps>("se
  * What the session composer's footer row shows, each part its own element: `pickers` (the model and thinking pickers,
  * or the choice as text for a reader who may not change it), `location` (where the conversation works: the sessions
  * plugin's `SessionLocation` as a computer icon, a press moving it for a holder of Configure), `figures` (the context's
- * use and the conversation's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
+ * use and the session's cost), and `BuiltIn`, the built-in row, for a replacement to fall back on.
  */
 export type ComposerFooterViewProps = {
 	readonly pickers: ReactNode;

@@ -1,7 +1,8 @@
 // The parts that hold a conversation's feed (`conversation-hold.ts`): a hold that failed says why, never
 // "You can't read this conversation." nor "Press a run…". A hold denied by the server's route says the runner's
 // own words. The session's composer: over a feed it may send to, the session's agent thing refused or failed says
-// so where the composer goes (no composer drawn without a word); a reader without Send gets nothing there.
+// so where the composer goes (no composer drawn without a word); a reader without Send gets nothing there. The
+// session's cost: its hold failed, the figure says "–" and its popover why, never a skeleton for good.
 
 // roam-test: plugins test/plugins/transcript-probe
 
@@ -9,10 +10,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, AgentKind, SessionSpend, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { useHeld, type ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { RefusedWorker } from "../../../test/plugins/transcript-probe/contract.ts";
 import { worldPage } from "../../../test/world-page.tsx";
 import type { StepsSpot } from "../contract.web.ts";
@@ -171,5 +172,27 @@ describe("the session's composer: Send on the feed, the agent thing held", () =>
 				"You can't send to this conversation here.",
 			),
 		);
+	});
+});
+
+// Review: a refused or failed hold of the session's spend left the figure loading for good, its popover empty.
+describe("the session's cost, its hold failed", () => {
+	it('shows "–", and its popover says why under its title', async () => {
+		const { page, session } = await sessionPage();
+		page.calls.refuseHolds(SessionSpend, "The costs are down.");
+		page.render(
+			<SessionComposerView session={session} conversation={conversation} models={new ConversationModels(FRAMES)} />,
+		);
+		await waitFor(() =>
+			assert.equal(document.querySelector('[data-figure="cost"] [data-figure-value]')?.textContent, "–"),
+		);
+		fireEvent.click(document.querySelector('[data-figure="cost"]')!);
+		await waitFor(() =>
+			assert.equal(
+				document.querySelector('[data-figure-detail="cost"] [data-error-line]')?.textContent,
+				"The costs are down.",
+			),
+		);
+		assert.equal(document.querySelector('[data-figure-detail="cost"] h2')?.textContent, "Cost, this session");
 	});
 });

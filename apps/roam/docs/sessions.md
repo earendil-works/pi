@@ -8,13 +8,13 @@ server and worker side.
 | Host | Sessions plugin (`plugins/sessions/`) | Transcript plugin (`plugins/transcript/`) |
 | --- | --- | --- |
 | server | `session.ts` the workspace kind; `agent-thing.ts` the agent thing over `store.ts`/`tables.ts`; `session-access.ts` (`SessionAccess`); `own-agent.ts` (the worker's object), `first-message-name.ts` (its naming); `facts.ts` (row facts); `start-pass.ts`, `sweep.ts`; `defaults.ts`; `presence.ts` (`SessionPresence`, `SessionHere`: who is here) | – |
-| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation; `session-control.ts`: `SessionControl` (server code's send, a conversation's newest answers, a Stop) | – |
+| worker | `holding.ts` (what the agent holds, and the session's objects: its `Workspace` and agent thing, held as its worker; a list published only while both are live), `tools.ts` (the agents' tools on session defaults: make, config and configure), `session-tools.ts` (on the session: make, config, configure, archive, its `location` moving the agents from their next run, its `session` reading and editing another session), `settings.ts` (what it follows), `reporter.ts` (what it reports), `spend.ts` (`SessionSpend`: what the session spent, from the reporter's views), `naming.ts` (the session's name from its first input), `start.ts`, `stop.ts` (a Stop counted, then aborted); `agent-conversation.ts`: `AgentConversation`, one follow per conversation; `session-control.ts`: `SessionControl` (server code's send, a conversation's newest answers, a Stop) | – |
 | page | `web.tsx`, `session-mark.tsx`, `status.ts` (`markOf`); the folder picker `location-picker.tsx` (`LocationPicker`, the start screen's pill its `look="phrase"`), its page in the command menu `location-page.tsx` (its query read by `location-query.ts`), its words `location-words.tsx`; `session-location.tsx` (`SessionLocation`); `defaults-form.tsx` (the session defaults' rows) | `Transcript`, `SessionComposer`, `Composer`, `SenderLine`, `WorkingMark`, `AttachDrop`, `toolCard`, `entryRenderer`, `composerPart` (`ComposerParts`); the view `pi.transcript.session` |
 
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
-`AgentConversation` and `SessionControl` come through `/v1/sessions`, `useMainConversation` and `useSessionAgent`
-through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`, `stopConversation` and
-`emptyQueue` through `/v1/worker/sessions`;
+`AgentConversation`, `SessionControl` and `SessionSpend` come through `/v1/sessions`, `useMainConversation` and
+`useSessionAgent` through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`,
+`stopConversation` and `emptyQueue` through `/v1/worker/sessions`;
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
@@ -523,21 +523,33 @@ left to keep them by.
   reader with Archive (whose send calls `archiveAgent` first; without Archive, no composer there), and the models' hold
   refused or failed, its words. At the footer's end the machine icon, when shown, sits immediately before the
   conversation's figures (`ConversationFigures`, `figures.tsx`). The figures are always there, in tertiary text with
-  tabular figures, 16px apart (8px in a narrow composer): how full the context is
-  (Elanor's `Meter`, 48px, 32px narrow, grey until it warns, and "9.3K/128K" against the chosen model's `contextWindow`;
-  a narrow composer leaves "/128K" out), the newest request's cache hit rate ("CH 99%") and what the conversation cost:
-  cents through $99.99 ("<$0.01", "$12.40"), whole dollars once the cents round to $100, compact from $1,000 ("$1.2K"
-  in English). Empty before the first answer ("0/128K", "CH –", "$0.00"), a skeleton while one loads (and while the
-  view isn't current: a failed one, which the transcript says). Each opens an Elanor `Popover` with
-  the figure in detail (a bar of its parts, a row per part). They are derived on the page from committed state only
-  (`conversation-figures.ts`), so they render once per commit, never per token: the context's size as Durable's
-  `estimateContext` measures it (the newest answer's `usage` after the newest compaction, plus pi-ai's estimate of what
-  came after it, counted on the page, a mention's emptied expansion as the size it held; "–" while that answer is
-  further back than the loaded entries: the size waits for the reader's earlier pages, never counts the loaded part as
-  all of it), the cache split and the last answer's cost from the newest answer's `usage` (also across a compaction),
-  the conversation's spend from its ledger `docs["pi.usage"]` (Durable's `UsageState`; this conversation's own, not its
-  subagents'), summed once per ledger. The context's split into system prompt and tools needs estimates only the worker
-  can make (the prompt sections and tool definitions a request sends): not shown.
+  tabular figures, 16px apart (8px in a narrow composer): how full the context is (Elanor's `Meter`, 48px, 32px narrow,
+  grey until it warns, and "9.3K/128K" against the chosen model's `contextWindow`; a narrow composer leaves "/128K"
+  out), the newest request's cache hit rate ("CH 99%") and what the session cost (its main conversation's and every
+  subagent's, archived ones too): cents through $99.99 ("<$0.01", "$12.40"), whole dollars once the cents round to
+  $100, compact from $1,000 ("$1.2K" in English). Empty before the first answer ("0/128K", "CH –", "$0.00"), a
+  skeleton while one loads (and while the view isn't current: a failed one, which the transcript says; the cost's
+  until the worker counted every conversation, "–" where its hold was refused or failed, the popover saying why). Each opens an
+  Elanor `Popover` with the figure in detail (a bar of its parts, a row per part). The context's and the cache's are
+  derived on the page from committed state only (`conversation-figures.ts`), so they render once per commit, never per
+  token: the context's size as Durable's `estimateContext` measures it (the newest answer's `usage` after the newest
+  compaction, plus pi-ai's estimate of what came after it, counted on the page, a mention's emptied expansion as the
+  size it held; "–" while that answer is further back than the loaded entries: the size waits for the reader's earlier
+  pages, never counts the loaded part as all of it), the cache split from the newest answer's `usage` (also across a
+  compaction), the conversation's rate from its ledger `docs["pi.usage"]` (Durable's `UsageState`), summed once per
+  ledger. The cost is the session's, from its worker: `SessionSpend` (the sessions plugin's, `sessions/spend.ts`)
+  serves each conversation the settings name with its spend by kind and its newest answer that sent a prompt (by entry
+  id: Durable's ids rise across the session), read off the views the reporter already observes (one observer per
+  conversation; the ledger summed only when Durable gives a new one; the entries a commit appended counted too, also
+  those it spliced out of the window), read back to the newest answer where a new worker's first view held none and
+  didn't start the transcript (at most ten pages of 50: none found there, or the read failing, is `"unknown"`, and the
+  session's newest answer shows "–" until that conversation answers again), and `null` until every one is known, so a page never holds a subagent's transcript
+  for it and never shows a partial sum. The cost figure alone holds it (`CostFigure`), so a subagent's response renders
+  none of the other figures. Its popover shows the session by kind with the newest answer's cost, then "By agent":
+  "Session" (pressed while the session shows), then main, then the costliest, those that spent nothing left out,
+  scrolling past eight and a half rows; a press on an agent shows only its cost and its newest answer's, "Session" the
+  session's again. The context's split into system prompt and tools needs estimates only the worker can make (the
+  prompt sections and tool definitions a request sends): not shown.
 - `Composer`: the field alone, its parts from `ComposerParts` (buttons beside Send and below, chips in a centred row
   under its frame, `below`, completions at their triggers; target §18). `send(parts, whenBusy, ctx, files?)` says how the message reaches an agent that works: Send and
   Enter steer (taken at its next step), Alt+Enter queues it until the run ended (`followUp`); in a session
@@ -837,7 +849,7 @@ Paths under `apps/roam/plugins/`.
   (`RowCache`); a run's line, `transcript/rows/activity-row.tsx`; a step's words, `transcript/call-words.tsx`; the
   steps view, `transcript/steps-view.tsx` (`StepsPane` in `contract.web.ts`); a personal preference declared and
   edited by its plugin, `transcript/detail.ts`, `transcript/server.ts`, `transcript/detail-picker.tsx`.
-- Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `spentOf`), drawn by
+- Figures from committed state: `transcript/conversation-figures.ts` (`transcriptFigures`, `promptsOf`), drawn by
   `transcript/figures.tsx` (`ConversationFigures`).
 - Extension points: `transcript/contract.web.ts` (`entryRenderer`, `toolCard`, `SessionParts`, `composerPart`); the
   smallest card: `transcript/codemode-card.ts`.

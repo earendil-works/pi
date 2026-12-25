@@ -1,5 +1,6 @@
-// The figures below the composer, from a conversation's committed state as the page holds it (items, spend ledger).
-// Committed state only: a streamed token changes neither, so the figures change once per commit, never per token.
+// The figures below the composer, from a conversation's committed state as the page holds it (items, spend ledger),
+// and the session's cost from what its worker serves (`SessionSpend`). Committed state only: a streamed token changes
+// none of it, so the figures change once per commit, never per token.
 //
 // The context's size is Durable's measure. A mention's expansion, which the feed empties, counts as the size it says
 // it held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no size (it waits until
@@ -14,10 +15,20 @@
 // `test/conversation-figures.test.ts` pins them to the originals. The clean fix is Durable publishing its measure in
 // the conversation's view, which needs Mario's yes (a Durable change).
 
+import type { Spend } from "@earendil-works/pi-roam/v1/sessions";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
+
+/** One conversation's row of the session's spend. */
+export type ConversationSpend = Spend["conversations"][number];
+
+/** Dollars spent, by kind (pi-ai's `Usage["cost"]`). */
+type Costs = ConversationSpend["costs"];
 
 /** pi-ai's `Usage`: tokens by kind and their cost in dollars. */
 export type Usage = AssistantMessage["usage"];
+
+/** A prompt's tokens by where they came from: read from the cache, written to it, not cached. */
+export type Prompt = Pick<Usage, "input" | "cacheRead" | "cacheWrite">;
 
 /** A conversation's spend ledger (Durable's `UsageState`): models' responses and tools' results, summed per key. */
 export type UsageLedger = {
@@ -42,13 +53,13 @@ export function transcriptFigures(items: readonly TranscriptItem[]): TranscriptF
 }
 
 /** Of a usage's prompt, the share read from the cache (0 to 1); `undefined` for a prompt of no tokens. */
-export function cacheHitRate(usage: Usage): number | undefined {
+export function cacheHitRate(usage: Prompt): number | undefined {
 	const prompt = promptOf(usage);
 	return prompt === 0 ? undefined : usage.cacheRead / prompt;
 }
 
 /** A usage's prompt: its tokens read from the cache, written to it and not cached. */
-export function promptOf(usage: Usage): number {
+export function promptOf(usage: Prompt): number {
 	return usage.input + usage.cacheRead + usage.cacheWrite;
 }
 
@@ -206,23 +217,56 @@ function heldChars(block: object): number | undefined {
 	return "chars" in held && typeof held.chars === "number" ? held.chars : undefined;
 }
 
-/** What a conversation spent: every bucket of its ledger summed, tokens and cost by kind. */
-export function spentOf(ledger: UsageLedger): Usage {
-	const sum = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 };
-	const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 };
+/** What a conversation's prompts held over its life: its ledger's buckets summed, by where the tokens came from. */
+export function promptsOf(ledger: UsageLedger): Prompt {
+	let input = 0;
+	let cacheRead = 0;
+	let cacheWrite = 0;
 	for (const bucket of [ledger.models, ledger.tools]) {
 		for (const usage of Object.values(bucket)) {
-			sum.input += usage.input;
-			sum.output += usage.output;
-			sum.cacheRead += usage.cacheRead;
-			sum.cacheWrite += usage.cacheWrite;
-			sum.totalTokens += usage.totalTokens;
-			cost.input += usage.cost.input;
-			cost.output += usage.cost.output;
-			cost.cacheRead += usage.cost.cacheRead;
-			cost.cacheWrite += usage.cost.cacheWrite;
-			cost.total += usage.cost.total;
+			input += usage.input;
+			cacheRead += usage.cacheRead;
+			cacheWrite += usage.cacheWrite;
 		}
 	}
-	return { ...sum, cost };
+	return { input, cacheRead, cacheWrite };
+}
+
+/** What the cost's detail shows: dollars by kind, and the newest answer's cost (`undefined`: none). */
+export type CostsShown = { readonly costs: Costs; readonly last: number | undefined };
+
+/**
+ * What `spend`'s conversations spent together, the newest answer among them (the highest entry) its last: unknown while
+ * one's is unknown (its worker found none in what it read back), which may be newer.
+ */
+export function sessionCostsOf(spend: Spend): CostsShown {
+	let input = 0;
+	let output = 0;
+	let cacheRead = 0;
+	let cacheWrite = 0;
+	let total = 0;
+	let newest: Exclude<ConversationSpend["last"], "unknown"> = null;
+	let unknown = false;
+	for (const { costs, last } of spend.conversations) {
+		input += costs.input;
+		output += costs.output;
+		cacheRead += costs.cacheRead;
+		cacheWrite += costs.cacheWrite;
+		total += costs.total;
+		if (last === "unknown") unknown = true;
+		else if (last !== null && (newest === null || last.entry > newest.entry)) newest = last;
+	}
+	return { costs: { input, output, cacheRead, cacheWrite, total }, last: unknown ? undefined : newest?.cost };
+}
+
+/**
+ * `spend`'s conversations in the cost detail's order: the main one first, then the costliest first; those that spent
+ * nothing left out.
+ */
+export function byCost(spend: Spend): readonly ConversationSpend[] {
+	return spend.conversations
+		.filter((each) => each.costs.total > 0 || each.conversation === spend.main)
+		.sort((a, b) =>
+			a.conversation === spend.main ? -1 : b.conversation === spend.main ? 1 : b.costs.total - a.costs.total,
+		);
 }

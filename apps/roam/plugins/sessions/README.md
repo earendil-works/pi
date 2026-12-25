@@ -32,6 +32,10 @@ location, and gives places Session defaults, what new sessions made below them s
 - **Chat mode**: a person's message to the people in a session (`ChatEntry`) that the agent doesn't act on; the next
   message a person sends the agent carries what was said since it last heard (a `<chat>` block after the sender
   block). Whom a message goes to is each person's own choice in their composer (the transcript plugin's).
+- **What a session spent** (`SessionSpend`, on its worker): every conversation's spend by kind (the main one and each
+  subagent, archived ones too) and its newest answer's cost, read off the views the worker already follows for its
+  reports, so a page shows the session's total without holding every subagent's transcript; the composer's cost figure
+  draws it (the transcript plugin's).
 - **Page parts** other plugins place: the folder picker (`LocationPicker`), where a session runs (`SessionLocation`), a
   session row's status mark (`SessionMark`), the first-login ask (`FirstLogin`), a side pane's conversation picker
   (`ConversationPicker`: the Files and Changes panes choose whose folder or repository they show), and the move

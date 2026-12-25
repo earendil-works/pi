@@ -197,7 +197,7 @@ function Wired(
 		() => (
 			<ComposerFooterView
 				BuiltIn={ComposerFooterImpl}
-				figures={<ConversationFigures model={model} size={size} />}
+				figures={<ConversationFigures conversation={conversation} model={model} session={session} size={size} />}
 				location={<SessionLocation conversation={conversation} look="icon" session={session} />}
 				pickers={
 					<FooterPicker

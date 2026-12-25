@@ -1,38 +1,66 @@
-// The figures below the composer: how full the context is, the newest request's cache hit rate, the conversation cost.
+// The figures below the composer: how full the context is, the newest request's cache hit rate, the session's cost.
 // All from committed state: they render once per commit, never per streamed token, and the spend is summed once per
-// ledger. The context's size is "–" while the reader's earlier messages aren't loaded: Durable's measure is in an
-// answer further back. A narrow composer (a phone's) shows the context's meter without its figure and hides the cache
-// hit rate, so the model picker beside them keeps room: the context's popover then shows the cache's detail below its
-// own.
+// ledger. The cost is the session's, from its worker (`SessionSpend`: every conversation's spend, subagents' too), read
+// by the cost figure alone, so another conversation's response renders none of the others; its popover lists the
+// agents, and a press on one shows only its cost. The context's size is "–" while the reader's earlier messages aren't
+// loaded: Durable's measure is in an answer further back. A narrow composer (a phone's) shows the context's meter
+// without its figure and hides the cache hit rate, so the model picker beside them keeps room: the context's popover
+// then shows the cache's detail below its own.
 
 import { Meter, Skeleton } from "@earendil-works/elanor-react";
-import { Popover, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { SessionSpend, type Spend } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ErrorLine,
+	type Hold,
+	NotAvailable,
+	Popover,
+	useHeld,
+	useMessages,
+	usePopup,
+} from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, type RefObject, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { cacheHitRate, promptOf, spentOf, transcriptFigures, type Usage } from "./conversation-figures.ts";
+import {
+	byCost,
+	type ConversationSpend,
+	type CostsShown,
+	cacheHitRate,
+	type Prompt,
+	promptOf,
+	promptsOf,
+	sessionCostsOf,
+	transcriptFigures,
+	type Usage,
+} from "./conversation-figures.ts";
 import type { ConversationModel } from "./conversation-model.ts";
 import styles from "./figures.module.css";
 import { costFigure, messages } from "./messages.ts";
 
 /**
- * The figures of `model`'s conversation; `size`: its model's context window (`null`: no model, `undefined`: loading).
+ * The figures of `model`'s conversation (`conversation` of `session`); `size`: its model's context window (`null`: no
+ * model, `undefined`: loading).
  */
 export function ConversationFigures({
 	model,
 	size,
+	session,
+	conversation,
 }: {
 	readonly model: ConversationModel;
 	readonly size: number | null | undefined;
+	readonly session: SessionId;
+	readonly conversation: ConversationKey;
 }) {
 	const { t } = useMessages(messages);
 	const state = useSyncExternalStore(model.subscribe, () => model.state());
 	const items = useSyncExternalStore(model.subscribe, () => model.items());
 	const ledger = useSyncExternalStore(model.subscribe, () => model.ledger());
 	const { context, last } = useMemo(() => transcriptFigures(items), [items]);
-	const spent = useMemo(() => (ledger === undefined ? undefined : spentOf(ledger)), [ledger]);
+	const prompts = useMemo(() => (ledger === undefined ? undefined : promptsOf(ledger)), [ledger]);
 	// What a view that isn't there or isn't current says is the transcript's: the figures wait for a current one.
 	const loading = state !== "ready";
 	const rate = last === undefined ? null : (cacheHitRate(last) ?? null);
-	const cost = spent?.cost.total ?? 0;
 	const share = shareOf(context, size);
 	const semantic = share === undefined || share < 0.8 ? "neutral" : share < 0.95 ? "warning" : "negative";
 	const cacheTrigger = useRef<HTMLButtonElement>(null);
@@ -43,7 +71,7 @@ export function ConversationFigures({
 					<>
 						<ContextDetail context={context} size={size} />
 						<WhileHidden trigger={cacheTrigger}>
-							<CacheDetail heading="part" last={last} spent={spent} />
+							<CacheDetail heading="part" last={last} prompts={prompts} />
 						</WhileHidden>
 					</>
 				}
@@ -77,7 +105,7 @@ export function ConversationFigures({
 				</Shown>
 			</Figure>
 			<Figure
-				detail={<CacheDetail heading="title" last={last} spent={spent} />}
+				detail={<CacheDetail heading="title" last={last} prompts={prompts} />}
 				kind="cache"
 				name={loading ? t("cacheName") : t("cacheFigureName", rate)}
 				triggerRef={cacheTrigger}
@@ -86,16 +114,38 @@ export function ConversationFigures({
 					{t("cacheFigure", rate)}
 				</Shown>
 			</Figure>
-			<Figure
-				detail={<CostDetail last={last} spent={spent} />}
-				kind="cost"
-				name={loading ? t("costName") : t("costFigureName", cost)}
-			>
-				<Shown loading={loading} sample="$0.00">
-					{costFigure(t, cost)}
-				</Shown>
-			</Figure>
+			<CostFigure conversation={conversation} session={session} />
 		</div>
+	);
+}
+
+/** What the cost figure reads of `SessionSpend`. */
+const SPEND_READ = ["spend"] as const;
+
+/**
+ * The session's cost, its popover the session's in detail and its agents' (`CostDetail`): a skeleton until the worker
+ * counted every conversation, "–" where it may not be read or failed (its popover says which).
+ */
+function CostFigure({ session, conversation }: { session: SessionId; conversation: ConversationKey }) {
+	const { t } = useMessages(messages);
+	const hold = useHeld(SessionSpend, { session }, SPEND_READ);
+	const spend = hold.kind === "ready" ? hold.held.data.spend : null;
+	const shown = useMemo(() => (spend === null ? undefined : sessionCostsOf(spend)), [spend]);
+	const missing = hold.kind === "unavailable" || hold.kind === "failed";
+	return (
+		<Figure
+			detail={<CostDetail conversation={conversation} hold={hold} shown={shown} spend={spend} />}
+			kind="cost"
+			name={shown === undefined ? t("costName") : t("costFigureName", shown.costs.total)}
+		>
+			{missing ? (
+				<span data-figure-value="">{t("noFigure")}</span>
+			) : (
+				<Shown loading={shown === undefined} sample="$0.00">
+					{costFigure(t, shown?.costs.total ?? 0)}
+				</Shown>
+			)}
+		</Figure>
 	);
 }
 
@@ -193,22 +243,22 @@ function ContextDetail({ context, size }: { context: number | undefined; size: n
 }
 
 /**
- * The cache in detail: the newest request's prompt by where it came from (`last`), the conversation's rate (`spent`);
+ * The cache in detail: the newest request's prompt by where it came from (`last`), the conversation's rate (`prompts`);
  * `heading`: the popover's title (its own popover), or a section's heading below another figure's detail (a popover
  * names itself by one title only).
  */
 function CacheDetail({
 	heading,
 	last,
-	spent,
+	prompts,
 }: {
 	heading: "title" | "part";
 	last: Usage | undefined;
-	spent: Usage | undefined;
+	prompts: Prompt | undefined;
 }) {
 	const { t } = useMessages(messages);
 	const rate = last === undefined ? undefined : cacheHitRate(last);
-	const overall = spent === undefined ? undefined : cacheHitRate(spent);
+	const overall = prompts === undefined ? undefined : cacheHitRate(prompts);
 	const part = (key: PartKey, label: string, value: number): Part => ({
 		key,
 		label,
@@ -238,24 +288,115 @@ function CacheDetail({
 	);
 }
 
-/** The cost in detail: the conversation's by kind (`spent`), the last answer's (`last`). */
-function CostDetail({ last, spent }: { last: Usage | undefined; spent: Usage | undefined }) {
+/**
+ * The cost in detail: the session's by kind with its newest answer's (`shown`, `undefined` while not counted: "–"),
+ * why it isn't there (`hold` refused or failed), then the agents (`spend`'s conversations, `conversation` the one shown
+ * here) below "Session": a press on an agent shows its own, on "Session" the session's again.
+ */
+function CostDetail({
+	hold,
+	spend,
+	shown,
+	conversation,
+}: {
+	hold: Hold<typeof SessionSpend, typeof SPEND_READ>;
+	spend: Spend | null;
+	shown: CostsShown | undefined;
+	conversation: ConversationKey;
+}) {
 	const { t } = useMessages(messages);
-	const cost = spent?.cost;
-	const part = (key: PartKey, label: string, value: number): Part => ({ key, label, value, shown: t("money", value) });
+	const [picked, setPicked] = useState<ConversationKey | undefined>(undefined);
+	const agents = useMemo(() => (spend === null ? [] : byCost(spend)), [spend]);
+	const nameOf = (each: ConversationSpend) => (each.conversation === spend?.main ? t("costMain") : each.name);
+	const agent = agents.find((each) => each.conversation === picked);
+	const { costs, last } = agent === undefined ? (shown ?? NO_SHOWN) : { costs: agent.costs, last: costOf(agent.last) };
+	const money = (value: number | undefined) =>
+		shown === undefined || value === undefined ? t("noFigure") : t("money", value);
+	const part = (key: PartKey, label: string, value: number): Part => ({ key, label, value, shown: money(value) });
 	return (
-		<Section
-			figure={t("money", cost?.total ?? 0)}
-			foot={<Foot label={t("costLast")}>{last === undefined ? t("noFigure") : t("money", last.cost.total)}</Foot>}
-			parts={[
-				part("input", t("costInput"), cost?.input ?? 0),
-				part("output", t("costOutput"), cost?.output ?? 0),
-				part("read", t("costCacheRead"), cost?.cacheRead ?? 0),
-				part("written", t("costCacheWrite"), cost?.cacheWrite ?? 0),
-			]}
-			title={<Popover.Title>{t("costTitle")}</Popover.Title>}
-			whole={cost?.total ?? 0}
-		/>
+		<>
+			<Section
+				figure={money(costs.total)}
+				foot={<Foot label={t("costLast")}>{money(last)}</Foot>}
+				parts={[
+					part("input", t("costInput"), costs.input),
+					part("output", t("costOutput"), costs.output),
+					part("read", t("costCacheRead"), costs.cacheRead),
+					part("written", t("costCacheWrite"), costs.cacheWrite),
+				]}
+				title={
+					<Popover.Title className={styles.oneLine}>
+						{agent === undefined ? t("costTitle") : t("costAgentTitle", nameOf(agent))}
+					</Popover.Title>
+				}
+				whole={costs.total}
+			/>
+			{hold.kind === "unavailable" ? <NotAvailable /> : null}
+			{hold.kind === "failed" ? <ErrorLine text={hold.error} /> : null}
+			{agents.length > 1 ? (
+				<section className={styles.agents}>
+					<h3 className={styles.heading}>{t("costAgents")}</h3>
+					<ul>
+						<AgentRow
+							cost={money(shown?.costs.total)}
+							name={t("costSession")}
+							onPress={() => setPicked(undefined)}
+							pressed={agent === undefined}
+						/>
+						{agents.map((each) => (
+							<AgentRow
+								cost={t("money", each.costs.total)}
+								here={each.conversation === conversation}
+								key={each.conversation}
+								name={nameOf(each)}
+								onPress={() => setPicked(each.conversation)}
+								pressed={each === agent}
+								value={each.conversation}
+							/>
+						))}
+					</ul>
+				</section>
+			) : null}
+		</>
+	);
+}
+
+/** What an agent's newest answer cost (`undefined`: none, or unknown). */
+function costOf(last: ConversationSpend["last"]): number | undefined {
+	return last === null || last === "unknown" ? undefined : last.cost;
+}
+
+/** No cost counted yet: zeros, which the detail shows as "–". */
+const NO_SHOWN: CostsShown = { costs: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }, last: undefined };
+
+/**
+ * One row of the cost detail's agents: a button pressed while its cost shows (`value`, its conversation: none for
+ * "Session"), `here` marking the conversation this view shows.
+ */
+function AgentRow({
+	name,
+	cost,
+	pressed,
+	onPress,
+	here = false,
+	value,
+}: {
+	name: string;
+	cost: string;
+	pressed: boolean;
+	onPress: () => void;
+	here?: boolean;
+	value?: ConversationKey;
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<li>
+			<button aria-pressed={pressed} data-cost-agent={value ?? ""} onClick={onPress} type="button">
+				<span className={styles.agentName}>{name}</span>
+				{here ? <span className={styles.here}>{t("costHere")}</span> : null}
+				<span className={styles.agentCost}>{cost}</span>
+			</button>
+		</li>
 	);
 }
 
