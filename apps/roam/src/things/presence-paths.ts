@@ -30,11 +30,15 @@ export type PathAsker =
 /** A hold of one asker's paths: whether a workspace is on one of them now, and its release. */
 export type PathsHold = { has(workspace: WorkspaceId): boolean; release(): void };
 
+/** Told, inside a commit, workspace `workspace` that came onto its asker's paths or left them with it. */
+export type PathsTold = (workspace: WorkspaceId) => void;
+
 /** One asker's paths while held: the set, its holders, its admissions' observers, its watch's removal. */
 type Entry = {
 	readonly asker: PathAsker;
 	set: ReadonlySet<WorkspaceId>;
-	holds: number;
+	/** Each hold, with what it is told a change by (none: it reads the set alone). */
+	readonly holds: Set<{ readonly told: PathsTold | undefined }>;
 	readonly observers: Set<OnPathObserver>;
 	unwatch: () => void;
 };
@@ -64,18 +68,18 @@ export class PresencePaths {
 		return this.#entries.size;
 	}
 
-	/** Holds `asker`'s paths (built now when nobody held them) until `release`. */
-	hold(asker: PathAsker): PathsHold {
+	/**
+	 * Holds `asker`'s paths (built now when nobody held them) until `release`; `told`, if given, with each workspace a
+	 * commit puts on them or takes off, before the World's views take that commit in.
+	 */
+	hold(asker: PathAsker, told?: PathsTold): PathsHold {
 		const entry = this.#entry(asker);
-		entry.holds++;
-		let released = false;
+		const hold = { told };
+		entry.holds.add(hold);
 		return {
 			has: (workspace) => entry.set.has(workspace),
 			release: () => {
-				if (released) return;
-				released = true;
-				entry.holds--;
-				this.#drop(entry);
+				if (entry.holds.delete(hold)) this.#drop(entry);
 			},
 		};
 	}
@@ -114,7 +118,7 @@ export class PresencePaths {
 		const key = askerKey(asker);
 		const held = this.#entries.get(key);
 		if (held !== undefined) return held;
-		const entry: Entry = { asker, set: NONE, holds: 0, observers: new Set(), unwatch: () => {} };
+		const entry: Entry = { asker, set: NONE, holds: new Set(), observers: new Set(), unwatch: () => {} };
 		entry.set = this.#build(asker);
 		entry.unwatch = this.#watches.paths({
 			person: asker.kind === "person" ? asker.person : undefined,
@@ -127,19 +131,26 @@ export class PresencePaths {
 
 	/** Forgets `entry` once nothing holds or follows it. */
 	#drop(entry: Entry): void {
-		if (entry.holds > 0 || entry.observers.size > 0) return;
+		if (entry.holds.size > 0 || entry.observers.size > 0) return;
 		entry.unwatch();
 		this.#entries.delete(askerKey(entry.asker));
 	}
 
-	/** Builds `entry`'s paths again and tells each observer whose answer changed. */
+	/** Builds `entry`'s paths again and tells its holds what came and went, and each observer whose answer changed. */
 	#ask(entry: Entry): void {
-		entry.set = this.#build(entry.asker);
+		const before = entry.set;
+		const now = this.#build(entry.asker);
+		entry.set = now;
+		for (const { told } of entry.holds) {
+			if (told === undefined) continue;
+			for (const workspace of before) if (!now.has(workspace)) told(workspace);
+			for (const workspace of now) if (!before.has(workspace)) told(workspace);
+		}
 		for (const watching of entry.observers) {
-			const now = entry.set.has(watching.workspace);
-			if (now === watching.last) continue;
-			watching.last = now;
-			watching.observer.advance({ kind: "value", value: now, ops: [["r", now]], retired: false }, this.#context);
+			const on = now.has(watching.workspace);
+			if (on === watching.last) continue;
+			watching.last = on;
+			watching.observer.advance({ kind: "value", value: on, ops: [["r", on]], retired: false }, this.#context);
 		}
 	}
 

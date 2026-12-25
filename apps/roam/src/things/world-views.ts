@@ -16,8 +16,9 @@
 //   below W is marked stale and built again at the end of the commit's `apply`; and W's own row in every children list
 //   right above it, for every viewer: its own access counts the rows at W;
 // - a role row on a thing: that thing's row in the views of the viewers it concerns covering its place (never an owner's:
-//   their Admin passes it), and the child on the way to it in their children lists above; it makes nobody present at a
-//   workspace, so no other row and no view whole;
+//   their Admin passes it); it makes nobody present at a workspace, so no other row and no view whole;
+// - a workspace that came onto a viewer's paths to presence or left them (`presence-paths.ts` tells which, whatever the
+//   cause): its row in their children list right above it, there or gone as what leads toward them;
 // - a group membership, a group, a person: that viewer's parties read again, their views stale; a person's rows at
 //   workspaces, in the children lists right above them (an owner flag given or taken changes those counts);
 // - a mark: its person's own copy (what comparisons read), and that row in their views that read the mark;
@@ -61,7 +62,7 @@ import { addTo, removeFrom } from "./keyed-sets.ts";
 import type { ChildRow, RowAccess } from "./lists.ts";
 import type { Mark, MarkValue } from "./marks.ts";
 import { thingsPlugin } from "./plugin.ts";
-import type { PathAsker, PathsHold } from "./presence-paths.ts";
+import type { PathAsker, PathsHold, PathsTold } from "./presence-paths.ts";
 import { type SelectionRow, sortRefusal, type ViewShape, type ViewSpec } from "./selection-spec.ts";
 import type { SummaryReads } from "./summaries.ts";
 import { NO_PARENT, pathOf } from "./tables.ts";
@@ -109,8 +110,8 @@ export type ViewsWorld = Omit<
 	marks(): ReadonlyMap<string, TableItem<Mark>>;
 	/** Whether person `person` is an owner now. */
 	isOwner(person: PersonId): boolean;
-	/** Holds the paths to presence of `viewer` (a person or an agent), for a children view (`presence-paths.ts`). */
-	holdPaths(viewer: PathAsker): PathsHold;
+	/** Holds the paths to presence of `viewer` (a person or an agent), for a children view (`PresencePaths.hold`). */
+	holdPaths(viewer: PathAsker, told: PathsTold): PathsHold;
 	/** The party keys of person `person` now (their person, their groups). */
 	partiesOf(person: PersonId): readonly PartyKey[];
 	/** A viewer's first view opened: the World keeps its memoized roles while it holds one (`viewerReleased`). */
@@ -169,6 +170,11 @@ export class Views implements WorldReads {
 	readonly #memoized = new Map<string, Set<ViewerState>>();
 	/** The views ordering by places (`group` or a text sort `where`): a container's rename builds them again. */
 	readonly #placeReaders = new Set<View>();
+	/**
+	 * What the commit under way put on the paths to presence of a children list's viewer, or took off, right in the list's
+	 * workspace: a row that is there now only because it leads toward them, or no longer does (taken by `apply`).
+	 */
+	readonly #led: { readonly view: View; readonly workspace: WorkspaceId }[] = [];
 	/** The views of registered Selections, each with its name and the spec it was opened with (`attach`). */
 	readonly #named = new Map<View, Named>();
 	/** The screens attached (`attach`): ended when the World closes. */
@@ -440,7 +446,11 @@ export class Views implements WorldReads {
 		const state = this.#viewer(spec.viewer);
 		// A children list (the one view built here) shows the workspaces toward its viewer's presence too (inert): it reads
 		// their paths.
-		const paths = named.built ? this.#pathsOf(spec.viewer) : undefined;
+		const paths = named.built
+			? this.#pathsOf(spec.viewer, (workspace) => {
+					if (this.c.workspaces.get({ workspace })?.parent === spec.under) this.#led.push({ view, workspace });
+				})
+			: undefined;
 		const view = new View(key, spec, resolved ?? UNRESOLVED, state, this, paths);
 		view.redeclare(resolved);
 		for (const mark of view.resolved.marks.keys()) this.#readMarks(state, mark);
@@ -453,11 +463,11 @@ export class Views implements WorldReads {
 	}
 
 	/** The paths to presence a children view of `viewer` reads: a person's or an agent's, none for anyone else. */
-	#pathsOf(viewer: ViewSpec["viewer"]): PathsHold | undefined {
+	#pathsOf(viewer: ViewSpec["viewer"], told: PathsTold): PathsHold | undefined {
 		switch (viewer.kind) {
 			case "person":
 			case "agent":
-				return this.#w.holdPaths(viewer);
+				return this.#w.holdPaths(viewer, told);
 			default:
 				return undefined;
 		}
@@ -704,10 +714,8 @@ export class Views implements WorldReads {
 				this.#ownAccessOf(line, touch);
 			} else {
 				const thing = asThing(row.at);
-				// Its place now, or before this commit: a row on a thing removed in it.
-				const place = this.c.places.get({ thing }) ?? befores.places.get(thing);
-				if (place !== undefined)
-					this.#onThing(place, this.#lineBefore(place.workspace, befores), row.partyKey, touch);
+				const now = this.c.places.get({ thing });
+				if (now !== undefined) this.#onThing(now, this.c.workspaces.get(now), row.partyKey, touch);
 			}
 			// An agents' row, an elevation perhaps: their session's row counts its elevations (`ownAccess`).
 			const party = partyOf(row.partyKey);
@@ -716,6 +724,8 @@ export class Views implements WorldReads {
 			if (session !== undefined) this.#ownAccessOf(session, touch);
 		}
 		this.#present(presence, b, befores, { touch, rebuild, lose });
+		// What leads toward the viewer of a children list, or no longer does.
+		for (const { view, workspace } of this.#led.splice(0)) touch(view, { table: "line", workspace });
 		for (const person of b.persons) {
 			for (const row of this.c.roles
 				.index("byParty")
@@ -725,8 +735,7 @@ export class Views implements WorldReads {
 				if (line !== undefined) this.#ownAccessOf(line, touch);
 			}
 		}
-		// A thing placed, gone or moved: its row in the views covering where it lived and where it lives; moved, the
-		// paths of the parties with a row on it lead to its new place.
+		// A thing placed, gone or moved: its row in the views covering where it lived and where it lives.
 		for (const { before, after } of b.places.values()) {
 			if (before !== undefined) {
 				// Its place where that was before the commit, which may have moved it on or taken it out: its name is gone then.
@@ -739,14 +748,8 @@ export class Views implements WorldReads {
 						if (gone) lose(view);
 					});
 			}
-			if (after === undefined || after.workspace === before?.workspace) continue;
-			const now = this.c.workspaces.get(after);
-			this.#thingAt(after, now, touch);
-			if (before === undefined) continue;
-			for (const { partyKey } of this.c.roles.index("here").get(after.thing).values()) {
-				this.#onThing(before, this.#lineBefore(before.workspace, befores), partyKey, touch);
-				this.#onThing(after, now, partyKey, touch);
-			}
+			if (after !== undefined && after.workspace !== before?.workspace)
+				this.#thingAt(after, this.c.workspaces.get(after), touch);
 		}
 		for (const { before, after } of b.things.values()) {
 			if (before === undefined || after === undefined) continue;
@@ -906,17 +909,9 @@ export class Views implements WorldReads {
 				// Below a workspace removed before: what the removal's sweep clears left every view when that one was cut.
 				if (!this.#stood(line.pathText, befores)) continue;
 				this.#cut(line, reach);
-				// What it led to is gone: a children list above it checks its child on the way there.
-				if (this.c.workspaces.index("children").get(line.workspace).size > 0)
-					presence.push({ line, partyKey: undefined });
 				// Its parent's names change with its role once the last below it went.
 				if (this.c.workspaces.index("children").get(line.parent).size === 0) this.#forget(line.parent);
-			} else {
-				this.#forget(line.workspace);
-				// A container restored: whom a children list above leads there.
-				if (this.c.workspaces.index("children").get(line.workspace).size > 0)
-					presence.push({ line, partyKey: undefined });
-			}
+			} else this.#forget(line.workspace);
 			// Nothing a view reads or shows changed (its view, its maker): the new record only takes the old one's
 			// slot.
 			const swap = before !== undefined && after !== undefined && sameShown(before, after);
@@ -958,10 +953,9 @@ export class Views implements WorldReads {
 	/**
 	 * A workspace moved from `before`'s place to `after`'s (target §8, "Moving a workspace"): every viewer's place keys
 	 * at and below it forgotten (its names and who is present there may differ); the views scoped at or below it built
-	 * again; the views scoped above its old or its new place reached by what the move changes for them: a `here` view
-	 * the child of its scope on each of the two paths (the moved one right below its old and new parent; above them,
-	 * whether that child still leads toward a children view's viewer), a deep view its subtree's lines and things as
-	 * candidates, or built again when it orders by places (`where`); every other view untouched. O(depth + subtree),
+	 * again; the views scoped above its old or its new place reached by what the move changes for them: a `here` view at
+	 * its old or new parent its row, a deep view its subtree's lines and things as candidates, or built again when it
+	 * orders by places (`where`); every other view untouched (a children list further above: `#led`). O(depth + subtree),
 	 * the views found by scope.
 	 */
 	#moved(before: WorkspaceLine, after: WorkspaceLine, { touch, rebuild }: Reach): void {
@@ -971,18 +965,14 @@ export class Views implements WorldReads {
 		this.#forget(before.parent);
 		this.#forget(after.parent);
 		this.#scopedAtOrBelow(after.pathText, rebuild);
-		// A view scoped above takes the child of its scope on each path (a `here` view); a deep one, once whichever paths
-		// pass its scope (their shared ancestors), the moved subtree's candidates it selects (`candidatesAt`: its kinds,
-		// no thing for a view of no thing kind), or is built again when it orders by places.
+		for (const parent of [before.parent, after.parent])
+			for (const view of this.#here.get(parent) ?? []) touch(view, { table: "line", workspace: after.workspace });
+		// A deep view scoped above, once whichever paths pass its scope (their shared ancestors), takes the moved subtree's
+		// candidates it selects (`candidatesAt`: its kinds, no thing for a view of no thing kind), or is built again when it
+		// orders by places.
 		const deep = new Set<View>();
-		for (const path of [before.pathText, after.pathText]) {
-			const ids = pathOf(path).slice(0, -1);
-			ids.forEach((id, i) => {
-				const child = i + 1 < ids.length ? ids[i + 1]! : after.workspace;
-				for (const view of this.#here.get(id) ?? []) touch(view, { table: "line", workspace: child });
-				for (const view of this.#deep.get(id) ?? []) deep.add(view);
-			});
-		}
+		for (const path of [before.pathText, after.pathText])
+			for (const id of pathOf(path).slice(0, -1)) for (const view of this.#deep.get(id) ?? []) deep.add(view);
 		for (const view of deep) {
 			if (this.#placeReaders.has(view)) rebuild(view);
 			else for (const candidate of view.candidatesAt(after)) touch(view, candidate);
@@ -1016,11 +1006,8 @@ export class Views implements WorldReads {
 					}
 					if (!line.pathText.startsWith(scope.pathText)) continue;
 					if (view.spec.depth === "here") {
-						// Right in the scope: the line's own row is all a presence change at it reaches. Deeper, in a children
-						// view, the scope's child on its path: whether that child leads toward the viewer's presence may change.
+						// Right in the scope: the line's own row is all a presence change at it reaches.
 						if (line.parent === scope.workspace) touch(view, { table: "line", workspace: line.workspace });
-						else if (view.paths !== undefined)
-							touch(view, { table: "line", workspace: childOnPath(line, scope) });
 						continue;
 					}
 					if (madeIn(befores, line)) continue;
@@ -1041,11 +1028,9 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * A row of party `partyKey` on the thing at `place`, in the workspace of line `line`, given, changed or taken, or that
-	 * thing moved from or to there: in the views of the viewers it concerns that can hold it, the thing's row (none where
-	 * the line is gone), and in a children list above the place the scope's child on the way there (whether it still leads
-	 * toward the thing, inert). An owner's Admin passes it: nothing in theirs. Nobody's presence at a workspace changed, so
-	 * no line's row and no order.
+	 * A row of party `partyKey` on the thing at `place`, in the workspace of line `line`, given, changed or taken: that
+	 * thing's row in the views of the viewers it concerns that can hold it (none where the line is gone). An owner's
+	 * Admin passes it: nothing in theirs. Nobody's presence at a workspace changed, so no line's row and no order.
 	 */
 	#onThing(
 		{ thing, kind }: PlaceLine,
@@ -1056,14 +1041,8 @@ export class Views implements WorldReads {
 		if (line === undefined) return;
 		for (const state of this.#viewersOf.get(partyKey) ?? []) {
 			if (state.owner) continue;
-			for (const view of this.#byViewer.get(state.key) ?? []) {
+			for (const view of this.#byViewer.get(state.key) ?? [])
 				if (view.selects("thing", kind) && view.holdsThingsOf(line)) touch(view, { table: "thing", thing });
-				if (view.paths === undefined) continue;
-				const scope = this.c.workspaces.get({ workspace: view.spec.under });
-				if (scope === undefined || scope.workspace === line.workspace) continue;
-				if (line.pathText.startsWith(scope.pathText))
-					touch(view, { table: "line", workspace: childOnPath(line, scope) });
-			}
 		}
 	}
 
@@ -1139,12 +1118,6 @@ export class Views implements WorldReads {
 			for (const view of this.#deep.get(id) ?? []) visit(view);
 		}
 	}
-}
-
-/** The workspace right below `scope` on the path of `line`, a line below it (the path text holds the ids). */
-function childOnPath(line: WorkspaceLine, scope: WorkspaceLine): WorkspaceId {
-	// The first id of the line's path text below the scope's.
-	return line.pathText.slice(scope.pathText.length).split("/", 1)[0]! as WorkspaceId;
 }
 
 /** Whether the commit of `befores` made or put back workspace line `line`: none was there before it. */

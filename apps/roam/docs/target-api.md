@@ -5979,9 +5979,9 @@ const list = await ctx.get(SelectionList,
 - **A registration changed** (the plugin reloaded with another spec, or uninstalled) builds that name's views again
   with the new spec, their screens told their rows whole; one whose name is unregistered holds nothing (reported).
 - **A move reaches the views near it:** the views scoped at
-  or below the moved workspace are built again; one scoped at a workspace on its old or new path takes the child of its
-  scope on that path (a `here` view) or the moved subtree's rows (a deep view, built again when it orders by place);
-  every other view is untouched. Place keys are read anew at and below it and for its two parents.
+  or below the moved workspace are built again; a `here` view at its old or new parent takes its row, a deep view scoped
+  on its old or new path the moved subtree's rows (built again when it orders by place); every other view is untouched
+  (a children list further up follows its viewer's paths to presence, section 8). Place keys are read anew at and below it and for its two parents.
 - **A mark or a fact reaches only the views that can hold its row:** routed by where the row sits (a workspace's
   parent and the workspaces above it, each thing's place and those above), to the views of the mark's person that
   select its kind. A role row reaches the views of those it names (a person, a group's members): at a place, the rows at

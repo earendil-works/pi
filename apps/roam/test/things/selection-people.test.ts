@@ -814,6 +814,23 @@ describe("a children list's crumb toward a thing someone has a role on", () => {
 		assert.equal(names(), "", "no crumb without the role");
 	});
 
+	it("goes and comes with what it leads to: a session they have a role in, or one holding a thing they have one on", async () => {
+		const names = await crumbs();
+		for (const on of ["the session", "a thing in it"] as const) {
+			const room = await place(project, "Room", TestSession.name);
+			await give(kim, "viewer", room, on === "the session" ? undefined : await thing(room, "page"));
+			assert.equal(names(), "Project", `a role on ${on}`);
+			await store.setArchived({ parent: project, workspace: room, archived: true }, context);
+			assert.equal(names(), "", `${on}: archived`);
+			await store.setArchived({ parent: project, workspace: room, archived: false }, context);
+			assert.equal(names(), "Project", `${on}: restored`);
+			await store.moveWorkspace({ parent: project, workspace: room, to: desk }, context);
+			assert.equal(names(), "Desk", `${on}: moved`);
+			await store.removeWorkspace({ workspace: room }, context);
+			assert.equal(names(), "", `${on}: removed`);
+		}
+	});
+
 	it("goes with the thing removed", async () => {
 		const page = await thing(session, "page");
 		await give(kim, "viewer", session, page);

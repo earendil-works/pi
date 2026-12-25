@@ -36,9 +36,11 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import type { WorkspaceLine } from "../../src/things/caches.ts";
 import { managedByKey, partyKey, sourceKey } from "../../src/things/contract.ts";
 import { type Condition, SelectionRowOrder, type ViewSpec } from "../../src/things/selection-spec.ts";
 import { WorkspaceContractKind } from "../../src/things/workspace.ts";
+import type { World as Engine } from "../../src/things/world.ts";
 import { isThing, type Ref, type View, type ViewOp } from "../../src/things/world-view.ts";
 import { collected } from "../until.ts";
 import { Board, TestArea } from "./kinds.ts";
@@ -317,6 +319,21 @@ describe("the views against a fresh build and the reference", () => {
 					else windows.get(id)!.splice(op[2], op[3], ...op[4].map((ref) => view.project(ref)));
 				});
 			}
+			// Each person's children lists, their rows as told: who leads where, through what lives far below.
+			const childrenOf = async (from: Engine) => {
+				const lists: { readonly at: string; readonly rows: () => unknown }[] = [];
+				for (const person of PERSONS)
+					for (const workspace of ["pi", "coding"].map(ids.workspace)) {
+						const source = { workspace, viewer: { kind: "person", person } } as const;
+						const hold = (await from.attachChildren(source, { advance: () => {}, end: () => {} }))!;
+						lists.push({
+							at: `${person}'s children of ${workspace}`,
+							rows: () => hold.view.rows.map((ref) => hold.projectChild(ref as WorkspaceLine)),
+						});
+					}
+				return lists;
+			};
+			const children = await childrenOf(world);
 			// The projects there are: one removed has another made in its stead.
 			let projects: readonly WorkspaceId[] = PROJECTS;
 			const containers = () => [ids.workspace("coding"), ...projects];
@@ -405,6 +422,8 @@ describe("the views against a fresh build and the reference", () => {
 								: chance(0.6) && sessions.length > 0
 									? pick(sessions)
 									: pick(containers());
+					// The store refuses a role at an archived place, and the paths a children list reads count on it.
+					if (!live(at)) return Promise.resolve();
 					const who = party();
 					return write((tx: Tx) => {
 						if (chance(0.4))
@@ -513,15 +532,17 @@ describe("the views against a fresh build and the reference", () => {
 				},
 				// A role on one board given, changed or taken, for a person or the team.
 				() => {
-					if (boards.length === 0) return Promise.resolve();
-					const { thing } = aBoard();
+					// The store refuses a role on a thing at an archived place.
+					const placed = boards.filter(({ thing }) => caches.places.get({ thing }) !== undefined);
+					if (placed.length === 0) return Promise.resolve();
+					const { thing } = aBoard(placed);
 					const who = party();
 					return write((tx) => {
 						if (chance(0.4)) tx.delete(tables.roles, { at: thing, partyKey: partyKey(who) });
 						else put.role(tx, thing, who, pick(["none", "viewer", "editor", "admin"] as const));
 					});
 				},
-				// A board moved to another live place, or removed (its rows with it, or cleared later).
+				// A board moved to another live place, or removed, its role rows with it.
 				() => {
 					const placed = boards.filter(({ thing }) => caches.places.get({ thing }) !== undefined);
 					const to = pick([...containers(), ...sessions].filter((id) => live(id) && !removed.has(id)));
@@ -535,7 +556,7 @@ describe("the views against a fresh build and the reference", () => {
 					return write((tx) => {
 						tx.delete(tables.places, { thing: board.thing });
 						tx.delete(tables.things, { thing: board.thing });
-						if (chance(0.5)) tx.deleteWhere(tables.roles, (r) => eq(r.at, board.thing));
+						tx.deleteWhere(tables.roles, (r) => eq(r.at, board.thing));
 					});
 				},
 				// A person made an owner, with their Admin row at Pi, or no longer (as the store's `setOwner` writes them).
@@ -661,6 +682,10 @@ describe("the views against a fresh build and the reference", () => {
 				const at = `step ${step}${what}`;
 				const other = fresh();
 				try {
+					const anew = await childrenOf(other);
+					children.forEach((list, i) => {
+						assert.deepEqual(list.rows(), anew[i]!.rows(), `${at}: ${list.at} after commits ${made.join()}`);
+					});
 					const all = readEverything(file, owner);
 					for (const [id, view] of open) {
 						const built = other.views.open(id, view.spec);
@@ -803,6 +828,30 @@ describe("what a view's upkeep costs", () => {
 		assert.deepEqual(checked(), [0, 3], "a mark on a board in a session");
 		await write((tx) => put.role(tx, ids.thing("beside"), ada, "none"));
 		assert.deepEqual(checked(), [1, 4], "a role on one beside it");
+	});
+
+	it("a children list loses the crumb toward a board moved in the commit that took the viewer's role on it", async (t) => {
+		const { world, write, put, tables } = await setUp(t);
+		// Someone with a role on nothing else.
+		const dee = { kind: "person", person: ids.person("dee") } as const;
+		await write((tx) => {
+			put.line(tx, ids.workspace("s1"), ids.workspace("p1"), { kind: Session.name });
+			put.line(tx, ids.workspace("s2"), ids.workspace("p2"), { kind: Session.name });
+			put.board(tx, ids.thing("board"), ids.workspace("s1"));
+			put.role(tx, ids.thing("board"), dee, "viewer");
+		});
+		const list = (await world.attachChildren(
+			{ workspace: ids.workspace("coding"), viewer: dee },
+			{ advance: () => {}, end: () => {} },
+		))!;
+		const crumbs = () => list.value.map((ref) => String(list.project(ref).row));
+		assert.deepEqual(crumbs(), ["p1"], "the crumb toward the board");
+		await write((tx) => {
+			tx.update(tables.places, { thing: ids.thing("board") }, { workspace: ids.workspace("s2") });
+			tx.delete(tables.roles, { at: ids.thing("board"), partyKey: partyKey(dee) });
+		});
+		assert.deepEqual(crumbs(), [], "none without the role");
+		list.detach();
 	});
 
 	it("a view a commit reaches whole is built again inside that commit, however commits chain", async (t) => {

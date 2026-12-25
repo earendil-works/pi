@@ -3717,6 +3717,9 @@ builds it.
        place. So where a row of a view was in a place its viewer came to or left in a commit, or that is gone, or left it
        in that commit, the view goes over its rows once (`View.settleWhole`), as a mass change does; where none was, it
        doesn't (a session's Private flag would else cost every list by place a pass over all its rows).
+     - **In children lists (target §8), older than this:** a place shown inert only because it leads to a session stayed
+       there, by name, once that session was archived or removed. `PresencePaths` now tells a list which workspaces came
+       onto its viewer's paths or left them, whatever the cause, instead of each kind of change guessing the row.
      - **Cost:** a row what a session's costs, and one index read of the thing's own role rows (`docs/performance.md`,
        "People's Selections"). A role row on a thing, the maker's among them, used to build every view of its party around
        the thing's place again; it now evaluates that thing's row in them. One at a place holding others built a view

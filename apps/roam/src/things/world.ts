@@ -575,7 +575,7 @@ export class World {
 				selects: (rows, kind) => selectsKind(rows, kind, this.#kinds(), this.#catalogNow()),
 				marks,
 				isOwner: (person) => this.c.persons.get({ person })?.owner === 1,
-				holdPaths: (viewer) => this.#paths.hold(viewer),
+				holdPaths: (viewer, told) => this.#paths.hold(viewer, told),
 				partiesOf: (person) => [partyKey({ kind: "person", person }), ...personOf(this.c, person).groups],
 				viewerHeld: (viewer) => {
 					if (viewer.kind !== "server") this.#hold(viewerMemoKey(viewer));
