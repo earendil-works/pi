@@ -1,6 +1,6 @@
 // The team plugin on the page: the team workspace kind's look and board, the hub app (which hubs open with) with its
 // piece, a badge view of persons, an overview on every workspace and a sessions view on Pi, the teams'
-// home app, a chip in coding sessions' headers and its parts of the coding app's rail (`coding.tsx`), the message of the
+// home app and its tile on Home, a chip in coding sessions' headers and its parts of the coding app's rail (`coding.tsx`), the message of the
 // day with its Settings part (`motd-settings.tsx`); its texts.
 import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import {
@@ -13,6 +13,7 @@ import {
 	workspaceView,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Badge } from "./badge.tsx";
 import { OPEN_BOARD, TEAM_ROWS, TEAMS_SECTION } from "./coding.tsx";
@@ -27,6 +28,7 @@ import {
 	Team,
 	TeamsHomeApp,
 } from "./contract.ts";
+import { TeamsTile } from "./home-tile.tsx";
 import { HubAppView } from "./hub-app.tsx";
 import { hubRoute } from "./hub-route.ts";
 import { messages } from "./messages.ts";
@@ -61,6 +63,7 @@ export default defineFacet((_host, self) => {
 		kinds: [Pi],
 	});
 	appView(self, { id: TeamsHomeApp, title: messages.message("home"), icon: GroupIcon, component: TeamsHome });
+	homePart(self, { slot: "tile", part: teamPlugin.id("tile"), component: TeamsTile });
 	self.contribute(SessionParts, [{ slot: "header", part: teamPlugin.id("chip"), component: SessionChip }]);
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);
 	self.contribute(CodingRailRows, [TEAM_ROWS]);

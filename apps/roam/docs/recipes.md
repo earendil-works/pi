@@ -1175,7 +1175,7 @@ opens with it (Opens with, holding below) or the address names it (`?app=`: Swit
 reaches a workspace whose own Opens with names another registered app);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
 Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
-can't show a place (`AppCannotShow`). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
+can't show a place (`AppCannotShow`). It isn't on Home by itself: give it [a tile](#i-want-my-app-on-home-a-tile). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
 a workspace whose own Opens with names another app. The hub app's piece is `~settings` or nothing ([a settings screen
 per level](#i-want-a-settings-screen-per-level-in-my-app)).
 
@@ -3412,12 +3412,68 @@ import { Sessions } from "./sessions.tsx";
 
 See: target [§21 "Views and apps", "Which app or view draws"](target-api.md#views-and-apps).
 
+### I want my app on Home: a tile
+
+No app shows on Home by itself: Home draws Coding's tile, then one for every plugin that adds a `tile` part, in plugin
+order. The part draws nothing. It tells Home a title in the reader's language, an icon on the brand's pixel grid, the address it
+opens, and `null` where this reader should see none. The icon (`PixelGlyph`) is five rows high and as many columns wide as you say:
+each cell its row and column, counted from 0, and one of the logo's colors, `coral`, `yellow`, `blue` or `cyan`. Without a tile people reach an app
+through ⌘K's Switch app, or where a place opens with it.
+
+```tsx
+// rc-team/web.tsx
+import { homePart } from "@earendil-works/pi-roam/v1/web/home";
+import { TeamsTile } from "./home-tile.tsx";
+import { teamPlugin } from "./plugin.ts";
+
+  homePart(self, { slot: "tile", part: teamPlugin.id("tile"), component: TeamsTile });
+```
+```tsx
+// rc-team/home-tile.tsx
+import { homePath, useMessages } from "@earendil-works/pi-roam/v1/web";
+import type { HomeTileProps, PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
+import { useLayoutEffect } from "react";
+import { TeamsHomeApp } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+/** Two people on the brand's pixel grid: each cell its row, column and color. */
+const PEOPLE: PixelGlyph = {
+  columns: 5,
+  cells: [
+    [0, 1, "coral"],
+    [0, 3, "blue"],
+    [2, 0, "coral"],
+    [2, 1, "coral"],
+    [2, 3, "blue"],
+    [2, 4, "blue"],
+  ],
+};
+
+/** Tells Home the tile before the page paints, and draws nothing itself (`onTile(null)`: no tile for this reader). */
+export function TeamsTile({ onTile }: HomeTileProps) {
+  const { t } = useMessages(messages);
+  const title = t("home");
+  useLayoutEffect(() => {
+    onTile({ title, glyph: PEOPLE, path: homePath([], TeamsHomeApp) });
+  }, [onTile, title]);
+  return null;
+}
+```
+
+- `useLayoutEffect`, not `useEffect`: the tile is there with the page, not after it.
+- A tile that depends on something (a role, a setting): any hook works in the part. Tell `null` until you know and while the
+  answer is no; Home takes the tile in or out at each call.
+- The home plugin needn't be in `plugin.json`'s `requires`: without it there is no Home, and the part goes nowhere.
+
+See: the home plugin's README (`pi.home` in the docs tools), "What it adds"; a tile only owners see: `ShowAroundTile` in
+`plugins/onboarding/show-around.tsx`.
+
 ### I want an app for home
 
 Home is drawn by an app with no path and no focus: `?app=`, the install's default (an owner's Start app in
 Preferences under This Pi), the first listed app in plugin order. A Pi's default is the home plugin's launcher (`pi.home.app`, set
-at its first start), so a new app shows there as a tile and in Switch app (unless it registers `listed: false`), and
-draws home only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
+at its first start), so a new app shows in Switch app (unless it registers `listed: false`), on Home only with [a
+tile](#i-want-my-app-on-home-a-tile), and draws home itself only by its tile or entry (`?app=`), or when an owner makes it the start app. Every app is an `appView`; it
 also draws anywhere the address names it.
 
 ```tsx

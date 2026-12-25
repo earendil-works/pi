@@ -79,7 +79,7 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 - An agent tool for your kind: recipe "I want an agent tool for my kind"; `pi:harness` (`docs/harness.md`).
 - A view, its address, the phone and the desktop: recipe "I want a view for my kind, and its piece of the address";
   `pi:page` (`docs/page.md`).
-- An app: recipe "I want an app"; `pi:apps` (`docs/apps.md`).
+- An app: recipe "I want an app"; `pi:apps` (`docs/apps.md`). It isn't on Home by itself: recipe "I want my app on Home: a tile".
 - Another look for a part of Pi Roam's pages (the title bar, the coding rail, a session's tabs) or a part of your own in
   them: `pi:ui-extension-points` (`docs/ui-extension-points.md`), every token, registry and hook with its import.
 - A setting on a thing: recipe "I want a setting on a thing"; on a place's Settings face: "I want my plugin's settings on

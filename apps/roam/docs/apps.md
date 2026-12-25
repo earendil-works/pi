@@ -92,7 +92,8 @@ the app drawn last stays mounted, so its frame survives every move inside it.
 else the first listed app in plugin order (`pickHomeApp`; Chord's plugin order, by `PluginPath`, the folder path). A
 fresh Pi's default is the home plugin's app `pi.home.app`: its server calls `Things.offerDefaultApp({ app })` at start,
 which sets the default only while none is set, so an owner's choice (Start app under This Pi in Preferences) is
-never replaced. Home draws two buttons, Coding and Craft an app. To list every app but the one drawing the page,
+never replaced. Home draws a tile for Coding, then one for every plugin that adds one (`homePart` with `slot: "tile"`, `/v1/web/home`;
+recipes.md, "I want my app on Home: a tile"): registering an app puts none there. To list every app but the one drawing the page,
 a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome/switcher.ts`, `entriesOf`).
 
 ## Rules
@@ -801,6 +802,6 @@ itself is keyed by the one it shows: [page.md "Memo and keys"](page.md#memo-and-
   and only the switching paragraph of "The chrome"; §20 "A place's Settings". "(planned)" marks unbuilt parts.
 - [recipes.md](recipes.md): "I want an app", "I want my app's sidebar to stay loaded", the coding app's extension
   points ("I want my plugin's settings on a place's Settings face", "I want my own group in the coding rail", …), "I
-  want a settings screen per level in my app", "I want an app for home".
+  want a settings screen per level in my app", "I want my app on Home: a tile", "I want an app for home".
 - Source: `src/things/page-view.ts`, `view-host.ts`, `use-view-order.ts`; tests `test/things/app-order.test.ts`,
   `coding/test/`, `chrome/test/corner-button.test.ts`.
