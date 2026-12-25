@@ -71,6 +71,8 @@ export type {
 	// Message and Entry Rendering
 	EntryRenderer,
 	EntryRenderOptions,
+	// Events - Tool
+	EventHandlerOptions,
 	ExecOptions,
 	ExecResult,
 	ExecuteToolOptions,
@@ -147,6 +149,7 @@ export type {
 	ReadToolResultEvent,
 	// Commands
 	RegisteredCommand,
+	RegisteredEventHandler,
 	RegisteredTool,
 	ReplacedSessionContext,
 	ResolvedCommand,
@@ -180,7 +183,6 @@ export type {
 	TerminalInputHandler,
 	ThinkingLevelSelectEvent,
 	ToolAnnotations,
-	// Events - Tool
 	ToolCallEvent,
 	ToolCallEventResult,
 	// Tools

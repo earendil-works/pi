@@ -28,6 +28,7 @@ import { time } from "../timings.ts";
 import type { ModelRouteRequest, VirtualModelDefinition } from "../virtual-models.ts";
 import type {
 	EntryRenderer,
+	EventHandlerOptions,
 	Extension,
 	ExtensionAPI,
 	ExtensionFactory,
@@ -41,6 +42,7 @@ import type {
 	PendingNamespace,
 	ProviderConfig,
 	RegisteredCommand,
+	RegisteredEventHandler,
 	ToolDefinition,
 	ToolNamespace,
 	ToolRendererResolver,
@@ -290,9 +292,12 @@ function createExtensionAPI(
 
 	const api = {
 		// Registration methods - write to extension
-		on(event: string, handler: HandlerFn): () => void {
+		on(event: string, handler: HandlerFn, options?: EventHandlerOptions): () => void {
 			assertActive();
-			const registeredHandler: HandlerFn = (...args) => handler(...args);
+			const registeredHandler: RegisteredEventHandler = {
+				handler: (...args) => handler(...args),
+				...(options ? { options } : {}),
+			};
 			const list = extension.handlers.get(event) ?? [];
 			list.push(registeredHandler);
 			extension.handlers.set(event, list);

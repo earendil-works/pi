@@ -1518,6 +1518,12 @@ export interface ToolCallEventResult {
 	 * Early termination only happens when every finalized tool result in the batch sets this to true.
 	 */
 	terminate?: boolean;
+	/**
+	 * Context delivered to the model as a trailing system message before the next provider request.
+	 * Collected from every handler (including a blocking one), deduplicated, and consumed once.
+	 * Use this for hook-style findings and style guidance instead of `pi.sendMessage` steer messages.
+	 */
+	additionalContext?: string;
 }
 
 /** Result from user_bash event handler */
@@ -1544,6 +1550,12 @@ export interface ToolResultEventResult {
 	structuredContent?: JsonValue;
 	isError?: boolean;
 	usage?: Usage;
+	/**
+	 * Context delivered to the model as a trailing system message before the next provider request.
+	 * Collected from every handler, deduplicated, and consumed once. The result's own `content`
+	 * is left untouched, so findings stay out of the tool result the model already received.
+	 */
+	additionalContext?: string;
 }
 
 export interface MessageEndEventResult {
@@ -1745,6 +1757,15 @@ export interface ExtensionAPI {
 	on(event: "tool_result", handler: ExtensionHandler<ToolResultEvent, ToolResultEventResult>): () => void;
 	on(event: "user_bash", handler: ExtensionHandler<UserBashEvent, UserBashEventResult>): () => void;
 	on(event: "input", handler: ExtensionHandler<InputEvent, InputEventResult>): () => void;
+	/**
+	 * Register a handler with options (`timeoutMs`, `onTimeout`). The specific overloads above
+	 * take precedence for two-argument calls; this generic form catches three-argument calls.
+	 */
+	on<E extends ExtensionEvent, R>(
+		event: E["type"],
+		handler: ExtensionHandler<E, R>,
+		options?: EventHandlerOptions,
+	): () => void;
 
 	// =========================================================================
 	// Tool Registration
@@ -2161,6 +2182,29 @@ export interface ExtensionShortcut {
 
 type HandlerFn = (...args: unknown[]) => Promise<unknown>;
 
+/** Options accepted by `pi.on(event, handler, options)`. */
+export interface EventHandlerOptions {
+	/**
+	 * Maximum time a handler may run, in milliseconds. Honored by the `tool_call` and
+	 * `tool_result` events (the hook events); other events ignore it. On expiry the
+	 * handler's fate is decided by `onTimeout`.
+	 */
+	timeoutMs?: number;
+	/**
+	 * What happens when a `tool_call` handler exceeds `timeoutMs`. `error` (default)
+	 * rethrows, which blocks the tool through the existing fail-safe path. `block`
+	 * returns `{ block: true }` with a timeout reason. `allow` skips the handler and
+	 * continues with the next one. `tool_result` timeouts always take the error path.
+	 */
+	onTimeout?: "error" | "block" | "allow";
+}
+
+/** A handler as stored after `pi.on(...)`, with its registration options. */
+export interface RegisteredEventHandler {
+	handler: HandlerFn;
+	options?: EventHandlerOptions;
+}
+
 export type SendMessageHandler = <T = unknown>(
 	message: Pick<CustomMessage<T>, "customType" | "content" | "display" | "details">,
 	options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
@@ -2346,7 +2390,7 @@ export interface Extension {
 	/** See {@link InlineExtension}. */
 	replaceable?: boolean;
 	sourceInfo: SourceInfo;
-	handlers: Map<string, HandlerFn[]>;
+	handlers: Map<string, RegisteredEventHandler[]>;
 	tools: Map<string, RegisteredTool>;
 	messageRenderers: Map<string, MessageRenderer>;
 	toolRenderers?: ToolRendererResolver[];

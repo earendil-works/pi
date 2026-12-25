@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### New Features
+
+- **`additionalContext` on `tool_call` and `tool_result`**: handlers can return text that is delivered to the model as a trailing system message before the next provider request, collected from every handler, deduplicated, and consumed once. This gives hook-style extensions (guards, lints, style context) a first-class injection channel instead of `pi.sendMessage` steer messages. See [Tool Events](docs/extensions.md#tool-events).
+- **`timeoutMs` / `onTimeout` for `tool_call` and `tool_result` handlers**: `pi.on(event, handler, { timeoutMs, onTimeout })` bounds slow hooks (for example, independent-review gates that run external processes). On timeout, `onTimeout: "error"` (default) blocks the tool through the existing fail-safe path, `"block"` returns `{ block: true }` with a timeout reason, and `"allow"` skips the handler.
+
 ### Changed
 
 - Changed the Radius MCP install description

@@ -71,6 +71,7 @@ import type {
 	ProjectTrustEventResult,
 	ProviderConfig,
 	RegisteredCommand,
+	RegisteredEventHandler,
 	RegisteredTool,
 	ReplacedSessionContext,
 	ResolvedCommand,
@@ -309,7 +310,7 @@ export async function emitProjectTrustEvent(
 	for (const { ext, handlers } of snapshotEventHandlers(extensionsResult.extensions, "project_trust")) {
 		// A single extension may register multiple handlers for the same event.
 		// The first project_trust handler that returns yes/no wins; undecided falls through.
-		for (const handler of handlers) {
+		for (const { handler } of handlers) {
 			try {
 				const handlerResult = (await handler(event, ctx)) as ProjectTrustEventResult;
 				if (handlerResult.trusted === "undecided") {
@@ -371,6 +372,8 @@ export class ExtensionRunner {
 	private sessionManager: SessionManager;
 	private modelRegistry: ModelRegistry;
 	private errorListeners: Set<ExtensionErrorListener> = new Set();
+	/** Hook `additionalContext` collected from `tool_call` / `tool_result` handlers, drained by `emitContext`. */
+	private pendingHookContext: string[] = [];
 	private getModel: () => Model<any> | undefined = () => undefined;
 	private getScopedModels: () => readonly ScopedModel[] = () => [];
 	private isIdleFn: () => boolean = () => true;
@@ -1057,7 +1060,7 @@ export class ExtensionRunner {
 		let valid = true;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, baseEvent.type)) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				const event = {
 					...baseEvent,
 					entries,
@@ -1111,7 +1114,7 @@ export class ExtensionRunner {
 		let result: SessionBeforeEventResult | undefined;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, event.type)) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const handlerResult = await handler(event, ctx);
 
@@ -1143,7 +1146,7 @@ export class ExtensionRunner {
 		let action = event.action;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, event.type)) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const result = (await handler(event, ctx)) as CacheWarmingDecisionEventResult | undefined;
 					if (result?.action !== undefined) action = result.action;
@@ -1167,7 +1170,7 @@ export class ExtensionRunner {
 		let modified = false;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "message_end")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const currentEvent: MessageEndEvent = { ...event, message: currentMessage };
 					const handlerResult = (await handler(currentEvent, ctx)) as MessageEndEventResult | undefined;
@@ -1200,16 +1203,44 @@ export class ExtensionRunner {
 		return modified ? currentMessage : undefined;
 	}
 
+	/** Queue hook `additionalContext` for delivery before the next provider request (see `emitContext`). */
+	private queueHookContext(text: string | undefined): void {
+		if (text) this.pendingHookContext.push(text);
+	}
+
+	/**
+	 * Invoke a registered handler, racing it against its `timeoutMs` when set.
+	 * Expiry throws a timeout error; callers decide via `onTimeout` what that means.
+	 */
+	private async invokeHookHandler<T>(entry: RegisteredEventHandler, invoke: () => Promise<T>): Promise<T> {
+		const timeoutMs = entry.options?.timeoutMs;
+		if (!timeoutMs) return invoke();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		try {
+			return await Promise.race([
+				invoke(),
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(() => reject(new Error(`Hook handler timed out after ${timeoutMs} ms`)), timeoutMs);
+				}),
+			]);
+		} finally {
+			if (timer) clearTimeout(timer);
+		}
+	}
+
 	async emitToolResult(event: ToolResultEvent): Promise<ToolResultEventResult | undefined> {
 		const ctx = this.createContext();
 		const currentEvent: ToolResultEvent = { ...event };
 		let modified = false;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "tool_result")) {
-			for (const handler of handlers) {
+			for (const entry of handlers) {
 				try {
-					const handlerResult = (await handler(currentEvent, ctx)) as ToolResultEventResult | undefined;
+					const handlerResult = (await this.invokeHookHandler(entry, () => entry.handler(currentEvent, ctx))) as
+						| ToolResultEventResult
+						| undefined;
 					if (!handlerResult) continue;
+					this.queueHookContext(handlerResult.additionalContext);
 
 					if (handlerResult.content !== undefined) {
 						currentEvent.content = handlerResult.content;
@@ -1264,11 +1295,26 @@ export class ExtensionRunner {
 		let result: ToolCallEventResult | undefined;
 
 		for (const { handlers } of snapshotEventHandlers(this.extensions, "tool_call")) {
-			for (const handler of handlers) {
-				const handlerResult = await handler(event, ctx);
+			for (const entry of handlers) {
+				let handlerResult: ToolCallEventResult | undefined;
+				try {
+					handlerResult = (await this.invokeHookHandler(entry, () => entry.handler(event, ctx))) as
+						| ToolCallEventResult
+						| undefined;
+				} catch (err) {
+					const policy = entry.options?.onTimeout ?? "error";
+					if (err instanceof Error && err.message.startsWith("Hook handler timed out")) {
+						if (policy === "block") {
+							return { block: true, reason: err.message };
+						}
+						if (policy === "allow") continue;
+					}
+					throw err;
+				}
 
 				if (handlerResult) {
-					result = handlerResult as ToolCallEventResult;
+					this.queueHookContext(handlerResult.additionalContext);
+					result = handlerResult;
 					if (result.block) {
 						return result;
 					}
@@ -1283,7 +1329,7 @@ export class ExtensionRunner {
 		const ctx = this.createContext();
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "user_bash")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const handlerResult = await handler(event, ctx);
 					if (handlerResult === undefined) continue;
@@ -1320,7 +1366,7 @@ export class ExtensionRunner {
 		let currentMessages = structuredClone(messages);
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "context")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const visibleMessages = currentMessages.filter((message) => message.role !== "system");
 					const visibleSnapshot = visibleMessages.slice();
@@ -1347,7 +1393,7 @@ export class ExtensionRunner {
 		}
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "context_with_system")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const hadLeadingSystemMessage = currentMessages[0]?.role === "system";
 					const event: ContextWithSystemEvent = { type: "context_with_system", messages: currentMessages };
@@ -1375,6 +1421,19 @@ export class ExtensionRunner {
 			}
 		}
 
+		// Deliver hook `additionalContext` collected since the last request as
+		// trailing system messages, consumed once so later requests do not repeat it.
+		if (this.pendingHookContext.length > 0) {
+			const pending = this.pendingHookContext;
+			this.pendingHookContext = [];
+			const seen = new Set<string>();
+			for (const text of pending) {
+				if (seen.has(text)) continue;
+				seen.add(text);
+				currentMessages.push({ role: "system", content: text, timestamp: Date.now() });
+			}
+		}
+
 		return currentMessages;
 	}
 
@@ -1383,7 +1442,7 @@ export class ExtensionRunner {
 		let currentPayload = payload;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "before_provider_request")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const event: BeforeProviderRequestEvent = {
 						type: "before_provider_request",
@@ -1413,7 +1472,7 @@ export class ExtensionRunner {
 		const ctx = this.createContext();
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "before_provider_headers")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					// Handlers mutate `headers` in place; the return value is ignored.
 					const event: BeforeProviderHeadersEvent = {
@@ -1454,7 +1513,7 @@ export class ExtensionRunner {
 		const messages: NonNullable<BeforeAgentStartEventResult["message"]>[] = [];
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "before_agent_start")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const event: BeforeAgentStartEvent = {
 						...trigger,
@@ -1503,7 +1562,7 @@ export class ExtensionRunner {
 		const themePaths: Array<{ path: string; extensionPath: string }> = [];
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "resources_discover")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const event: ResourcesDiscoverEvent = { type: "resources_discover", cwd, reason };
 					const handlerResult = await handler(event, ctx);
@@ -1546,7 +1605,7 @@ export class ExtensionRunner {
 		let currentImages = images;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "input")) {
-			for (const handler of handlers) {
+			for (const { handler } of handlers) {
 				try {
 					const event: InputEvent = {
 						type: "input",

@@ -175,6 +175,8 @@ export type {
 	TerminalInputHandler,
 	ThinkingLevelSelectEvent,
 	ToolAnnotations,
+	EventHandlerOptions,
+	RegisteredEventHandler,
 	ToolCallEvent,
 	ToolCallEventResult,
 	ToolDefinition,

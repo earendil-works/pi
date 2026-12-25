@@ -85,6 +85,8 @@ export {
 	type SessionStartEvent,
 	type SessionTreeEvent,
 	type ToolCallEvent,
+	type EventHandlerOptions,
+	type RegisteredEventHandler,
 	type ToolCallEventResult,
 	type ToolDefinition,
 	type ToolRenderResultOptions,

@@ -986,6 +986,8 @@ Behavior guarantees:
 - No re-validation is performed after your mutation
 - Return values from `tool_call` control blocking via `{ block: true, reason?: string, terminate?: boolean }`
 - `terminate` only applies to a blocked call; the agent stops early only when every finalized result in the batch is terminating
+- Return `additionalContext` to deliver text to the model as a trailing system message before the next provider request. It is collected from every handler (including a blocking one), deduplicated, and consumed once. Prefer this over `pi.sendMessage(..., { deliverAs: "steer" })` for hook-style findings and style guidance.
+- Pass `{ timeoutMs, onTimeout }` as the third argument to `pi.on("tool_call", ...)` to bound a slow hook. On timeout, `onTimeout: "error"` (default) rethrows and blocks the tool through the existing fail-safe path, `"block"` returns `{ block: true }` with a timeout reason, and `"allow"` skips the handler. The same `timeoutMs` applies to `tool_result`, where a timeout always takes the error path.
 
 ```typescript
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
@@ -1040,6 +1042,8 @@ pi.on("tool_call", (event) => {
 #### tool_result
 
 Fired after tool execution finishes and before `tool_execution_end` plus the final tool result message events are emitted. **Can modify result.**
+
+Return `additionalContext` to deliver text to the model as a trailing system message before the next provider request (collected from every handler, deduplicated, consumed once). The tool result's own `content` is left untouched. Handler timeouts via `{ timeoutMs }` apply here too; a timed-out `tool_result` handler reports an extension error and the result passes through unmodified.
 
 In parallel tool mode, `tool_result` and `tool_execution_end` may interleave in tool completion order, while final `toolResult` message events are still emitted later in assistant source order.
 

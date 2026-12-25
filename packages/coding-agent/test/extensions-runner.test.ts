@@ -1183,6 +1183,129 @@ describe("ExtensionRunner", () => {
 		});
 	});
 
+	describe("hook additionalContext and timeouts", () => {
+		const loadRunner = async () => {
+			const result = await discoverAndLoadExtensions([], tempDir, tempDir);
+			return new ExtensionRunner(result.extensions, result.runtime, tempDir, sessionManager, modelRegistry);
+		};
+		const toolCallEvent = () => ({
+			type: "tool_call" as const,
+			toolName: "bash",
+			toolCallId: "call-hook",
+			input: { command: "echo hi" },
+		});
+		const toolResultEvent = () => ({
+			type: "tool_result" as const,
+			toolName: "bash",
+			toolCallId: "call-hook",
+			input: { command: "echo hi" },
+			content: [{ type: "text" as const, text: "hi" }],
+			isError: false,
+		});
+
+		it("delivers tool_call additionalContext once, via emitContext", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "ctx-tool-call.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => ({ additionalContext: "style: parse, do not validate" })); }`,
+			);
+			const runner = await loadRunner();
+			await runner.emitToolCall(toolCallEvent());
+			const first = await runner.emitContext([]);
+			expect(first).toEqual([
+				{ role: "system", content: "style: parse, do not validate", timestamp: expect.any(Number) },
+			]);
+			// Consumed once: a second request does not repeat it.
+			expect(await runner.emitContext([])).toEqual([]);
+		});
+
+		it("delivers tool_result additionalContext without touching content", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "ctx-tool-result.ts"),
+				`export default function(pi) { pi.on("tool_result", async () => ({ additionalContext: "lint: untyped mapping" })); }`,
+			);
+			const runner = await loadRunner();
+			const chained = await runner.emitToolResult(toolResultEvent());
+			expect(chained).toBeUndefined();
+			const messages = await runner.emitContext([]);
+			expect(messages).toEqual([
+				{ role: "system", content: "lint: untyped mapping", timestamp: expect.any(Number) },
+			]);
+		});
+
+		it("deduplicates identical additionalContext from multiple handlers", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "ctx-dup-1.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => ({ additionalContext: "same note" })); }`,
+			);
+			fs.writeFileSync(
+				path.join(extensionsDir, "ctx-dup-2.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => ({ additionalContext: "same note" })); }`,
+			);
+			const runner = await loadRunner();
+			await runner.emitToolCall(toolCallEvent());
+			expect(await runner.emitContext([])).toHaveLength(1);
+		});
+
+		it("collects additionalContext from a blocking tool_call handler", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "ctx-block.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => ({ block: true, reason: "no", additionalContext: "why it was blocked" })); }`,
+			);
+			const runner = await loadRunner();
+			expect(await runner.emitToolCall(toolCallEvent())).toEqual({
+				block: true,
+				reason: "no",
+				additionalContext: "why it was blocked",
+			});
+			expect(await runner.emitContext([])).toHaveLength(1);
+		});
+
+		it("blocks on tool_call timeout with onTimeout: block", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "timeout-block.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => { await new Promise(() => {}); }, { timeoutMs: 25, onTimeout: "block" }); }`,
+			);
+			const runner = await loadRunner();
+			const result = await runner.emitToolCall(toolCallEvent());
+			expect(result?.block).toBe(true);
+			expect(result?.reason).toMatch(/timed out after 25 ms/);
+		});
+
+		it("skips a timed-out tool_call handler with onTimeout: allow", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "timeout-allow.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => { await new Promise(() => {}); }, { timeoutMs: 25, onTimeout: "allow" }); }`,
+			);
+			fs.writeFileSync(
+				path.join(extensionsDir, "timeout-allow-after.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => ({ additionalContext: "survived" })); }`,
+			);
+			const runner = await loadRunner();
+			expect(await runner.emitToolCall(toolCallEvent())).toEqual({ additionalContext: "survived" });
+		});
+
+		it("throws on tool_call timeout by default (existing fail-safe)", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "timeout-error.ts"),
+				`export default function(pi) { pi.on("tool_call", async () => { await new Promise(() => {}); }, { timeoutMs: 25 }); }`,
+			);
+			const runner = await loadRunner();
+			await expect(runner.emitToolCall(toolCallEvent())).rejects.toThrow(/timed out after 25 ms/);
+		});
+
+		it("treats a timed-out tool_result handler as an error and keeps the result", async () => {
+			const errors: string[] = [];
+			fs.writeFileSync(
+				path.join(extensionsDir, "timeout-result.ts"),
+				`export default function(pi) { pi.on("tool_result", async () => { await new Promise(() => {}); }, { timeoutMs: 25 }); }`,
+			);
+			const runner = await loadRunner();
+			runner.onError((error) => errors.push(error.error));
+			expect(await runner.emitToolResult(toolResultEvent())).toBeUndefined();
+			expect(errors.some((message) => message.includes("timed out after 25 ms"))).toBe(true);
+		});
+	});
+
 	describe("provider registration", () => {
 		it("bindCore ignores invalid queued registrations and reports extension error", async () => {
 			const runtime = createExtensionRuntime();
