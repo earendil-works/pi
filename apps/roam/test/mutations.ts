@@ -1775,8 +1775,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1059: a holder's proof answers its own nonce only",
 		file: "src/local-pipe.ts",
-		find: '.update("pi-roam-channel-v1\\0").update(nonce)',
-		replace: '.update("pi-roam-channel-v1\\0")',
+		find: '.update(nonce).digest("hex")',
+		replace: '.digest("hex")',
 		tests: ["test/local-pipe.test.ts"],
 		fails: "another nonce: a replay",
 	},

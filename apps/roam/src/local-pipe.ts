@@ -11,16 +11,41 @@
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { readFileSync, unlinkSync } from "node:fs";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import type { Server } from "node:net";
 import { basename, dirname, join } from "node:path";
 
 /**
- * The pipe of the channel whose socket path is `path`: `\\.\pipe\pi-roam-<32 hex digits of the path's SHA-256>`.
- * Windows paths name a file whatever their letters' case, so the path is hashed in lower case.
+ * How a channel's pipe is named and how its holder proves itself: Pi Roam's own, and those of the builds before the
+ * rename (ERNDL-1192, 4f2e95903b, 2026-12-21), whose servers a newer `pi-roam` finds and stops on an upgrade
+ * (`pre-rename.ts`). Both keep the same key file, so only the names and the proof's label differ.
  */
-export function pipeOf(path: string): string {
-	return `\\\\.\\pipe\\pi-roam-${createHash("sha256").update(path.toLowerCase()).digest("hex").slice(0, 32)}`;
+export type PipeNaming = { readonly prefix: string; readonly label: string };
+
+/** Pi Roam's pipes. */
+export const PI_ROAM_PIPES: PipeNaming = { prefix: "pi-roam", label: "pi-roam-channel-v1" };
+
+/** The pipes of the builds before the rename. */
+export const PRE_RENAME_PIPES: PipeNaming = { prefix: "p4", label: "p4-channel-v1" };
+
+/** Where Windows lists the pipes that exist. */
+const PIPES = "\\\\.\\pipe\\";
+
+/**
+ * The pipe of the channel whose socket path is `path`: `\\.\pipe\pi-roam-<32 hex digits of the path's SHA-256>`
+ * (under `naming`'s prefix). Windows paths name a file whatever their letters' case, so the path is hashed in lower case.
+ */
+export function pipeOf(path: string, naming = PI_ROAM_PIPES): string {
+	return `${PIPES}${naming.prefix}-${createHash("sha256").update(path.toLowerCase()).digest("hex").slice(0, 32)}`;
+}
+
+/**
+ * Whether a process holds the pipe of the channel `path` under `naming`: read from Windows' listing of its pipes, as
+ * opening the pipe would connect to its holder as a client.
+ */
+export async function pipeHeld(path: string, naming: PipeNaming): Promise<boolean> {
+	const name = pipeOf(path, naming).slice(PIPES.length);
+	return (await readdir(PIPES)).includes(name);
 }
 
 /**
@@ -95,13 +120,13 @@ export function isNonce(line: string): boolean {
 }
 
 /** The holder's proof for `nonce`: HMAC-SHA256 under `key` of a label and the nonce, hex. */
-export function proofOf(key: string, nonce: string): string {
-	return createHmac("sha256", key).update("pi-roam-channel-v1\0").update(nonce).digest("hex");
+export function proofOf(key: string, nonce: string, naming = PI_ROAM_PIPES): string {
+	return createHmac("sha256", key).update(`${naming.label}\0`).update(nonce).digest("hex");
 }
 
 /** Whether `line` is the proof for `nonce` under `key`, compared in constant time (a trust boundary: the holder's line). */
-export function isProof(line: string, key: string, nonce: string): boolean {
+export function isProof(line: string, key: string, nonce: string, naming = PI_ROAM_PIPES): boolean {
 	const said = Buffer.from(line, "utf8");
-	const expected = Buffer.from(proofOf(key, nonce), "utf8");
+	const expected = Buffer.from(proofOf(key, nonce, naming), "utf8");
 	return said.length === expected.length && timingSafeEqual(said, expected);
 }

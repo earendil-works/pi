@@ -77,9 +77,11 @@ import {
 } from "./local-socket.ts";
 import { type LoginPi, loginCommand, logoutCommand, radiusOf, radiusSignIn, throughProxy } from "./login-command.ts";
 import { migrateDataDir } from "./migrate/migrate.ts";
+import { PRE_RESET_REASON, PreResetData } from "./migrate/pre-reset-check.ts";
 import { type CommandRun, type NewCommandPi, pluginCheckCommand, pluginNewCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
 import { SourcesRefused } from "./plugin-sources/plugin-sources.ts";
+import { preRenameHeld, stopPreRename } from "./pre-rename.ts";
 import { renamedEnvWarnings } from "./renamed-env.ts";
 import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
@@ -680,6 +682,8 @@ function startFailureOf(error: unknown): StartFailure {
 	// A required plugin missing, refused or denied, or one that failed to start: by name, what it threw in the log.
 	if (error instanceof RequiredRefused || error instanceof RequiredFailed)
 		return { code: "plugins", problems: error.problems.map((text) => ({ text })) };
+	if (error instanceof PreResetData)
+		return { code: "other", problems: [{ path: error.dataDir, text: PRE_RESET_REASON }] };
 	return { code: "other", problems: [{ text: "the server failed to start; see the log" }] };
 }
 
@@ -788,7 +792,12 @@ async function restart(
 	if (replacing !== undefined && !holders.includes(replacing))
 		throw new Error(`pi-roam: not restarted: process ${replacing} does not run the Pi any more`);
 	if (dataDir === undefined || holders.length === 0) {
-		console.log("not running");
+		// A pre-rename build's server (Windows) can't take a hand-over: this build's helper is unknown to it. Stopped
+		// here, as its own build's restart would.
+		const preRename = dataDir === undefined ? "not running" : await stopPreRename(dataDir, Date.now() + waitMs);
+		console.log(
+			preRename === "not running" ? "not running" : `the old server (a build from before 2026-12-21): ${preRename}`,
+		);
 		return start(resolved, listen, flags);
 	}
 	const asked = Object.keys(listen).length > 0 ? listen : listenBefore(await supervisorOn(dataDir));
@@ -989,6 +998,7 @@ async function startedOn(
 	const server = await serverOn(dataDir);
 	if (server.kind === "silent") throw new Error(`pi-roam: the server on ${dataDir} does not answer`);
 	if (server.kind === "unproven") throw new Error(unprovenHolder(serverSocket(dataDir)));
+	if (await preRenameHeld(dataDir)) throw new Error(preRenameRunning(dataDir));
 	if (server.kind === "none" && (await supervisorOn(dataDir)).kind === "none") {
 		const command = [
 			...COMMAND,
@@ -1090,10 +1100,13 @@ function stillStarting(log: string): string {
 async function stop(path: string, waitMs: number): Promise<"not running" | "stopped" | "killed"> {
 	const dataDir = await existingDataDir(path);
 	const deadline = Date.now() + waitMs;
+	// A server of a build from before the rename answers on pipes of its own (Windows): stopped first, as an upgrade's
+	// restart and `pi-roam migrate` need it gone.
+	const preRename = dataDir === undefined ? "not running" : await stopPreRename(dataDir, deadline);
 	const server = dataDir === undefined ? NONE : await serverOn(dataDir, untilDeadline(deadline));
 	const supervisor = dataDir === undefined ? NONE : await supervisorOn(dataDir, untilDeadline(deadline));
 	if (dataDir === undefined || (server.kind === "none" && supervisor.kind === "none")) {
-		return "not running";
+		return preRename;
 	}
 	const itself = process.platform === "win32" && server.kind === "running";
 	if (supervisor.kind === "supervising" && !itself)
@@ -1165,6 +1178,11 @@ function untilDeadline(deadline: number): number {
 async function status(dirs: PiDirs): Promise<void> {
 	const dataDir = (await existingDataDir(dirs.data)) ?? dirs.data;
 	const server = await serverOn(dataDir);
+	if (server.kind !== "running" && (await preRenameHeld(dataDir))) {
+		const version = "a build from before 2026-12-21 (pi-roam restart moves it to this one)";
+		console.log(`running\n  data directory  ${dataDir}\n  version         ${version}`);
+		return;
+	}
 	if (server.kind !== "running") {
 		const state = await stateOf(dataDir, server);
 		const lines = [`${state === "stopped" ? "not running" : STATE_LABELS[state]}`, `  data directory  ${dataDir}`];
@@ -1904,6 +1922,11 @@ function described(reply: Reply<ServerAnswer | SupervisorAnswer>): string {
 		case "answered":
 			return JSON.stringify(reply.answer).slice(0, 200);
 	}
+}
+
+/** Why a start refuses while a pre-rename build's server runs the Pi with the data directory `dataDir`. */
+function preRenameRunning(dataDir: string): string {
+	return `pi-roam: a server of a Pi Roam build from before 2026-12-21 runs ${dataDir}: pi-roam restart moves it to this build, pi-roam stop stops it`;
 }
 
 /**

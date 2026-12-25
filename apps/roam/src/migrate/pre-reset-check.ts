@@ -8,7 +8,21 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { PRERESET_STORE_SCHEMA } from "./convert-store.ts";
 
-/** Throws, before anything opens it, when data directory `dataDir`'s server store is a pre-reset build's. */
+/** Why a pre-reset data directory is refused, and what to do. */
+export const PRE_RESET_REASON =
+	"holds a Pi's data from before Pi Roam's first release: convert it first with pi-roam migrate (it keeps the data as it was beside it)";
+
+/** A data directory from before the reset, refused at the start: what `pi-roam start` and `status` say about it. */
+export class PreResetData extends Error {
+	readonly dataDir: string;
+
+	constructor(dataDir: string) {
+		super(`pi-roam: ${dataDir} ${PRE_RESET_REASON}`);
+		this.dataDir = dataDir;
+	}
+}
+
+/** Throws `PreResetData`, before anything opens it, when data directory `dataDir`'s server store is a pre-reset build's. */
 export function refusePreResetData(dataDir: string): void {
 	const path = join(dataDir, "server", "store.sqlite");
 	if (!existsSync(path)) return;
@@ -29,9 +43,5 @@ export function refusePreResetData(dataDir: string): void {
 	} finally {
 		db.close();
 	}
-	if (preReset) {
-		throw new Error(
-			`pi-roam: ${dataDir} holds a Pi's data from before Pi Roam's first release: convert it first with pi-roam migrate (it keeps the data as it was beside it)`,
-		);
-	}
+	if (preReset) throw new PreResetData(dataDir);
 }

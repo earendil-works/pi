@@ -1,8 +1,9 @@
 // The data directory's channels on Windows (`src/local-pipe.ts`): a channel's pipe name is fixed by its socket path
 // whatever the letters' case, and is a lock (a second listen is held, the name free again once closed); a key is new at
 // each write, read whole, private, and removed only by the holder that wrote it; a nonce is checked as one; a proof
-// answers its own nonce under its own key only, and a line of any length is compared without a throw. The pipe cases
-// run on Windows only: elsewhere a pipe's name would be a socket file in the working directory.
+// answers its own nonce under its own key only, and a line of any length is compared without a throw; a pre-rename
+// build's pipe and proof are named apart from Pi Roam's. The pipe cases run on Windows only: elsewhere a pipe's name
+// would be a socket file in the working directory.
 
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
@@ -17,6 +18,7 @@ import {
 	listenPipe,
 	newKey,
 	newNonce,
+	PRE_RENAME_PIPES,
 	pipeOf,
 	proofOf,
 	readKey,
@@ -81,6 +83,21 @@ describe("a channel's key", () => {
 		dropKey(path, current);
 		assert.equal(await readKey(path), undefined);
 		dropKey(path, current);
+	});
+});
+
+describe("a pre-rename build's channel", () => {
+	it("is named `p4-` with the same hash, and its proof is under its own label: neither is Pi Roam's", () => {
+		const server = "C:\\Users\\ann\\AppData\\Local\\Pi\\pis\\default\\server.sock";
+		assert.equal(pipeOf(server, PRE_RENAME_PIPES), pipeOf(server).replace("\\pipe\\pi-roam-", "\\pipe\\p4-"));
+		const key = "k".repeat(64);
+		const nonce = newNonce();
+		assert.equal(isProof(proofOf(key, nonce, PRE_RENAME_PIPES), key, nonce, PRE_RENAME_PIPES), true);
+		assert.equal(
+			isProof(proofOf(key, nonce, PRE_RENAME_PIPES), key, nonce),
+			false,
+			"an old proof proves no Pi Roam holder",
+		);
 	});
 });
 

@@ -32,7 +32,21 @@ import type { EpochMs } from "./api/v1/shared/ids.ts";
 import { type FailedStart, isFailedStarts } from "./files.ts";
 import type { HandOver } from "./hand-over.ts";
 import { isListenHost, type ListenHost } from "./listen-hosts.ts";
-import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
+import {
+	dropKey,
+	isNonce,
+	isProof,
+	listenPipe,
+	newKey,
+	newNonce,
+	PI_ROAM_PIPES,
+	type PipeNaming,
+	PRE_RENAME_PIPES,
+	pipeHeld,
+	pipeOf,
+	proofOf,
+	readKey,
+} from "./local-pipe.ts";
 
 /** A held socket: `release` closes it and removes its file (the process's exit does too). */
 export type HeldSocket = { release(): Promise<void> };
@@ -167,6 +181,12 @@ async function takePipe(path: string, answer: Answer | undefined): Promise<Taken
 		answer === undefined ? undefined : (socket) => provenOn(socket, keyed.promise, answer),
 	);
 	if (!(await listenPipe(server, path))) return { kind: "held" };
+	// A pre-rename build's holder of this channel keeps the same key file: a key written over its own would cut it off
+	// from every command, its own build's too (`pre-rename.ts` stops it first).
+	if (await pipeHeld(path, PRE_RENAME_PIPES)) {
+		await closed(server, open);
+		return { kind: "held" };
+	}
 	let key: string;
 	try {
 		key = await newKey(path);
@@ -392,8 +412,10 @@ function darwinUserTemp(): Promise<string> {
  * nobody holds it (also a holder that went away before it answered), `silent` when it did not answer in time; on
  * Windows `unproven` when the holder could not prove it is this Pi's (`local-pipe.ts`).
  */
-export function exchange(path: string, request: unknown, ms = ASK_MS): Promise<Reply<unknown>> {
-	return process.platform === "win32" ? exchangePipe(path, request, ms) : exchangeSocketFile(path, request, ms);
+export function exchange(path: string, request: unknown, ms = ASK_MS, naming = PI_ROAM_PIPES): Promise<Reply<unknown>> {
+	return process.platform === "win32"
+		? exchangePipe(path, request, ms, naming)
+		: exchangeSocketFile(path, request, ms);
 }
 
 /** `exchange` on POSIX: the request, then the answer, on the socket file (through its short link when too long). */
@@ -405,26 +427,27 @@ async function exchangeSocketFile(path: string, request: unknown, ms: number): P
  * `exchange` on Windows (`local-pipe.ts`): `provenExchange`, and once more when its holder could not prove itself, both
  * within `ms`: a key read just before a restart wrote a new one, or before the holder wrote its first, is read again.
  */
-async function exchangePipe(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+async function exchangePipe(path: string, request: unknown, ms: number, naming: PipeNaming): Promise<Reply<unknown>> {
 	const deadline = Date.now() + ms;
-	const reply = await provenExchange(path, request, ms);
-	return reply.kind === "unproven" ? provenExchange(path, request, deadline - Date.now()) : reply;
+	const reply = await provenExchange(path, request, ms, naming);
+	return reply.kind === "unproven" ? provenExchange(path, request, deadline - Date.now(), naming) : reply;
 }
 
 /**
  * One connection to the channel's pipe: the client's nonce, the holder's proof for it under the key the data directory
  * holds, and only then the request and its answer.
  */
-async function provenExchange(path: string, request: unknown, ms: number): Promise<Reply<unknown>> {
+async function provenExchange(path: string, request: unknown, ms: number, naming: PipeNaming): Promise<Reply<unknown>> {
 	const key = await readKey(path);
 	const nonce = newNonce();
 	let proven = false;
 	return conversation(
-		pipeOf(path),
+		pipeOf(path, naming),
 		nonce,
 		(line) => {
 			if (proven) return answered(line, path);
-			if (key === undefined || !isProof(line, key, nonce)) return { kind: "reply", reply: { kind: "unproven" } };
+			if (key === undefined || !isProof(line, key, nonce, naming))
+				return { kind: "reply", reply: { kind: "unproven" } };
 			proven = true;
 			return { kind: "send", line: JSON.stringify(request) };
 		},
