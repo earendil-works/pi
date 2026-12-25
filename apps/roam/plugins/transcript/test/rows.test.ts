@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
+import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
 import { CODEMODE_TOOL, type Standalone } from "../cards.ts";
@@ -17,6 +18,7 @@ import { RowIndex } from "../list/row-index.ts";
 import { RowCache } from "../row-cache.ts";
 import {
 	afterKey,
+	anchoredEntry,
 	answerKey,
 	CallCache,
 	committedRows,
@@ -960,8 +962,68 @@ describe("turns", () => {
 		const working = { kind: "working", key: "act:e:1", after: false, state: "going" } as const;
 		const live = withTurns([...rowsOf([asked]), working], cache)[2];
 		const committed = withTurns(rowsOf([asked, assistant([{ type: "text", text: "Done." }])]), cache)[2];
-		assert.equal(live?.key, "turn:e:1");
+		assert.equal(live?.key, "turn:1");
 		assert.equal(committed, live);
+	});
+
+	it("begins no turn after an answer of only thinking while its run's end is still on its way, at 3 and 4", () => {
+		id = 0;
+		const items = [user("one"), assistant([{ type: "thinking", thinking: "hmm" }])];
+		for (const detail of [3, 4] as const) {
+			const rows = committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, detail);
+			const slices = {
+				answer: undefined,
+				busy: true,
+				failure: undefined,
+				compactions: undefined,
+				queued: [],
+				nested: new Map(),
+			};
+			const tail = tailRows(slices, new Set(rows.map((row) => row.key)), rows.at(-1)!, NONE, detail, []);
+			assert.deepEqual(
+				withTurns([...rows, ...tail], new RowCache()).map((row) => row.kind),
+				["edge", "user", "turn", "thought"],
+			);
+		}
+	});
+
+	it("keeps its key as earlier history loads above it, after an answer of only thinking too", () => {
+		id = 0;
+		const [asked, thought, more] = [
+			user("one"),
+			assistant([{ type: "thinking", thinking: "hmm" }]),
+			assistant([{ type: "text", text: "Done." }]),
+		];
+		const turnKey = (items: readonly TranscriptItem[]) =>
+			withTurns(committedRows(items, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2), new RowCache())
+				.filter((row) => row.kind === "turn")
+				.at(-1)?.key;
+		assert.equal(turnKey([{ kind: "earlier" }, thought, more]), "turn:2");
+		assert.equal(turnKey([asked, thought, more]), "turn:2");
+	});
+
+	it("goes on over a message people say to each other while the agent works", () => {
+		id = 0;
+		const items = [
+			user("one"),
+			assistant([call("c1")], "toolUse"),
+			result("c1"),
+			entry(ChatEntry.kind, undefined, {}),
+			assistant([{ type: "text", text: "Done." }]),
+		];
+		assert.deepEqual(turnsOf(items), ["edge", "user", "turn after 1", "activity", "user", "answer"]);
+	});
+
+	it("is put back on Back by the entry it follows, loaded around it", () => {
+		id = 0;
+		const asked = [user("one"), assistant([{ type: "text", text: "Done." }])];
+		const rows = withTurns(
+			committedRows(asked, new RowCache(), new CallCache(), NONE, NO_RESULTS, 2),
+			new RowCache(),
+		);
+		const turn = rows.find((row) => row.kind === "turn")!;
+		assert.equal(anchoredEntry(scrollAnchor(turn)), 1);
+		assert.equal(anchoredEntry("turn:start"), undefined);
 	});
 });
 

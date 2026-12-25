@@ -206,10 +206,14 @@ export function scrollAnchorAlias(row: AnyRow): string | undefined {
 	return row.kind === "answer" && row.key === row.streamingKey ? row.streamingKey : undefined;
 }
 
-/** The committed entry of a scroll anchor, checked because Chrome restores it from tab storage. */
+/**
+ * The committed entry of a scroll anchor (a message's own, the one a turn follows), checked because Chrome restores it
+ * from tab storage.
+ */
 export function anchoredEntry(anchor: string): EntryId | undefined {
-	if (!anchor.startsWith("entry:")) return undefined;
-	const id = anchor.slice("entry:".length);
+	const prefix = ["entry:", "turn:"].find((each) => anchor.startsWith(each));
+	if (prefix === undefined) return undefined;
+	const id = anchor.slice(prefix.length);
 	const entry = Number(id);
 	return Number.isSafeInteger(entry) && entry > 0 && String(entry) === id ? (entry as EntryId) : undefined;
 }
@@ -758,28 +762,28 @@ function showsWords(answer: NonNullable<LiveSlices["answer"]>, previous: readonl
 
 /**
  * `rows` with a row above each turn of the agent: before its first row after a message to it, a reset or the answer that
- * ended the turn before. Keyed by the row it follows, so it stays as the turn's first row goes from the live tail to its
- * committed one. A turn whose start isn't loaded (below the edge with more above, or a gap) has none.
+ * ended the turn before. Keyed by the entry it follows, so it stays as the turn's first row goes from the live tail to
+ * its committed one. A turn whose start isn't loaded (below the edge with more above, or a gap) has none.
  */
 export function withTurns(rows: readonly AnyRow[], cache: RowCache<TurnRow>): readonly AnyRow[] {
 	const all: AnyRow[] = [];
-	let start: { readonly key: string; readonly after: EntryId | undefined } | undefined;
+	let start: { readonly after: EntryId | undefined } | undefined;
 	for (const row of rows) {
 		// A stop's or failure's row is of the answer it cut off, whose words are the row before it.
 		const isCutOff = (row.kind === "marker" && row.marks === "stopped") || row.kind === "failed";
 		if (start !== undefined && isAgents(row) && !(isCutOff && row.entry.id === start.after)) {
 			const { after } = start;
-			const key = `turn:${start.key}`;
+			const key = `turn:${after ?? "start"}`;
 			all.push(cache.row(key, [after], () => ({ kind: "turn", key, after })));
 			start = undefined;
 		}
 		all.push(row);
-		if (row.kind === "edge") start = row.more ? undefined : { key: row.key, after: undefined };
+		if (row.kind === "edge") start = row.more ? undefined : { after: undefined };
 		// What follows a cut-off answer without a message is the same turn going on.
 		else if (row.kind === "gap" || isCutOff) start = undefined;
 		else {
 			const after = turnBoundary(row);
-			if (after !== undefined) start = { key: row.key, after };
+			if (after !== undefined) start = { after };
 		}
 	}
 	cache.sweep();
@@ -809,7 +813,8 @@ function isAgents(row: AnyRow): boolean {
 function turnBoundary(row: AnyRow): EntryId | undefined {
 	switch (row.kind) {
 		case "user":
-			return row.entry.id;
+			// Said to the people here (chat mode), not to the agent: its turn goes on.
+			return row.entry.kind === KNOWN.chat ? undefined : row.entry.id;
 		case "entry":
 			return drawnInput(row.entry) === undefined ? undefined : row.entry.id;
 		case "marker":
@@ -850,13 +855,15 @@ function inPlaceOf(previous: Row): string | undefined {
 
 /**
  * Whether the run goes on after committed row `last` with a line of its own: not after an activity (the run's line
- * already), a final answer or a stop (the run is over: the busy slice lags them by a frame); after a failure only while
+ * already), a final answer (one of only thinking too) or a stop (the run is over: the busy slice lags them by a frame); after a failure only while
  * a fresh answer streams (a retry).
  */
 function goesOn(last: Row, fresh: boolean): boolean {
 	switch (last.kind) {
 		case "activity":
 			return false;
+		case "thought":
+			return last.answeredAt === undefined;
 		case "answer":
 			return !last.final;
 		case "marker":
