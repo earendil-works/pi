@@ -3706,6 +3706,10 @@ builds it.
        nothing new: opening the thing needs it, its link names it, and `ThingPlace` answers it to the same person
        (`Locate`, `Workspace` and `TargetNames` even name the place and those above to them, as the way there). The
        other way: `parent` empty, and each open asks where the thing is first.
+     - **Nothing tells of a hidden place above it,** neither name nor id, for things and for workspaces alike (Mario
+       agreed, 2026-12-25): in an order by place, what is in a hidden place stands in the nearest above it the viewer is
+       present in, and a place right below a hidden one has its own id after its name, so two of one name stay apart.
+       Before, the order of every Selection, sessions' too, had the ids of the hidden places on the way.
      - **Agents** still hold none: nothing asks for it, and what an agent reaches comes through its tools.
      - **Found on the way:** an owner's Selection grouped or sorted by place kept the things of a session archived or
        removed: a row is looked for by the order it had, and a place's name is in that order only while the viewer is

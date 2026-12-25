@@ -809,12 +809,16 @@ export type Selected = {
 	readonly leaves: readonly string[];
 };
 
-/** A Selection's row as compared: its id and name, the workspace it is in, and where that is in the viewer's order. */
+/**
+ * A Selection's row as compared: its id and name, the workspace it is in, where that is in the viewer's order (`where`),
+ * and where the row itself is (`order`: a workspace as a place, a thing by its name in its place).
+ */
 export type SelectedRow = {
 	readonly row: string;
 	readonly name: string;
 	readonly parent: string;
 	readonly where: string;
+	readonly order: string;
 };
 
 /**
@@ -836,32 +840,34 @@ export function selectionFrom(
 		return way.some((w) => w.id === under);
 	};
 	const rows: SelectedRow[] = [];
-	const put = (row: string, name: string, parent: string, at = parent) =>
-		rows.push({ row, name, parent, where: placeKeyFrom(all, viewer, at) });
 	for (const { id, kind, name, parent } of all.workspaces) {
 		if (!selected.includes(kind) || !holds(parent)) continue;
-		if (viewer === "server" || roleAtFrom(all, viewer, id) !== "none") put(id, name, parent);
+		if (viewer !== "server" && roleAtFrom(all, viewer, id) === "none") continue;
+		const [where, order] = [parent, id].map((at) => placeKeyFrom(all, viewer, at)) as [string, string];
+		rows.push({ row: id, name, parent, where, order });
 	}
 	for (const { thing, kind, workspace } of all.places) {
 		if (!selected.includes(kind) || !holds(workspace)) continue;
 		if (depth === "below" && leaves.includes(all.workspaces.find((w) => w.id === workspace)!.kind)) continue;
 		if (viewer !== "server" && answerFrom(all, kinds, workspace, thing, viewer) === undefined) continue;
-		// A thing in a place they aren't present in stands at the nearest above it they are in (none: nowhere).
-		const seen = wayUp(all, workspace)!.find((w) => viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none");
-		put(thing, all.things.find((t) => t.thing === thing)!.name, workspace, seen?.id ?? "");
+		const { name } = all.things.find((t) => t.thing === thing)!;
+		const where = placeKeyFrom(all, viewer, workspace);
+		const order = [where, foldedOf(name)].filter((part) => part !== "").join("\u0001");
+		rows.push({ row: thing, name, parent: workspace, where, order });
 	}
 	return rows.sort((a, b) => (a.row < b.row ? -1 : 1));
 }
 
 /**
- * How a Selection orders `workspace` for `viewer`: from below Pi down to it, each workspace's name folded where they have
- * a role, its id where they have none; one whose name folds to nothing left out.
+ * How a Selection orders `workspace` for `viewer`: from below Pi down to it, the workspaces they have a role at, each by
+ * its folded name (none left: left out), and by its id after it where they have no role at the one right above it (Pi
+ * aside). One they have no role at is in no order: what is in it stands in the nearest above they have one at.
  */
 export function placeKeyFrom(all: Everything, viewer: Caller | "server", workspace: string): string {
-	return (wayUp(all, workspace) ?? [])
-		.slice(0, -1)
-		.reverse()
-		.map((w) => (viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none" ? foldedOf(w.name) : w.id))
+	const way = (wayUp(all, workspace) ?? []).slice(0, -1).reverse();
+	const seen = way.map((w) => viewer === "server" || roleAtFrom(all, viewer, w.id) !== "none");
+	return way
+		.flatMap((w, i) => (seen[i] ? [foldedOf(w.name), i > 0 && !seen[i - 1] ? w.id : ""] : []))
 		.filter((part) => part !== "")
 		.join("\u0001");
 }

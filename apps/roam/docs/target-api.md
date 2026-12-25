@@ -5939,7 +5939,8 @@ const list = await ctx.get(SelectionList,
   Selection that covers the place, as `ThingPlace` answers for it and its page opens. Of the places they aren't present
   in, the row tells what opening it takes and no more: `parent`, the id of the place it lives in, which its link names
   too, never its name (Mario, 2026-12-25). Ordered or grouped by place, it stands at the nearest place above it they
-  are present in. What each read tells such a person of those places:
+  are present in. A workspace in a place they aren't present in is the same. What each read tells such a person of
+  those places:
 
   | Read | The thing | Its place | The places above that |
   | --- | --- | --- | --- |
@@ -5972,8 +5973,9 @@ const list = await ctx.get(SelectionList,
   restored exactly after a restart: `g` the group, each fact, summary or mark key three fields (`m` true when missing,
   so a missing one sorts last both ways; `n` a number's value, negated when descending; `s` a text summary field's value
   folded as names are), `t` the text key. A place (`group: "where"`, a sort by where) is named by the folded names of
-  the workspaces the viewer is present in and by the id of one above them they aren't (a thing shared alone names none,
-  above): no hidden name leaves the server. A name that folds to nothing (an accent alone) is left out of the key.
+  the workspaces on its path the viewer is present in, and nothing of one they aren't, neither name nor id: what is
+  there stands in the nearest above it they are present in. One right below a hidden place has its own id after its
+  name, which keeps two of one name apart. A name that folds to nothing (an accent alone) is left out of the key.
 - **A registration changed** (the plugin reloaded with another spec, or uninstalled) builds that name's views again
   with the new spec, their screens told their rows whole; one whose name is unregistered holds nothing (reported).
 - **A move reaches the views near it:** the views scoped at

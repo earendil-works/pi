@@ -656,14 +656,26 @@ describe("the names a person's Selection of things carries", () => {
 		await thing(project, "beside");
 		const open = await opened(ByPlace, team);
 		const key = (name: string) => open.rows().find((row) => row.name === name)?.g;
-		// Team, above where they are, by its id, as for a workspace there.
-		assert.equal(key("beside"), [team, "project"].join("\u0001"));
+		// Project by its name and its own id: Team above it is hidden from them, and nothing tells of it.
+		assert.equal(key("beside"), ["project", project].join("\u0001"));
 		assert.equal(key("shared alone"), key("beside"), "the nearest place they are in");
 		assert.equal(key("Session"), key("beside"), "as a workspace right there");
 		// Present nowhere on the way: no place at all.
 		await take(kim, project);
 		assert.equal(key("shared alone"), "", "no place of theirs above it");
 		assert.deepEqual(open.rows(), anew(open));
+	});
+
+	it("keeps two places of one name below hidden ones apart, by their own ids", async () => {
+		const [here, there] = [await place(project, "Papers"), await place(attic, "Papers")];
+		for (const at of [here, there]) {
+			await give(kim, "viewer", at);
+			for (const name of ["a", "b"]) await thing(at, name);
+		}
+		const open = await opened(ByPlace, pi);
+		const groups = open.rows().flatMap(({ kind, g }) => (kind === Page.name ? [g] : []));
+		const key = (at: WorkspaceId) => ["papers", at].join("\u0001");
+		assert.deepEqual(groups, [key(here), key(here), key(there), key(there)].sort(), "two groups, each whole");
 	});
 
 	it("orders a thing by its place's name only while they are present there: given, taken, above and at the place", async () => {

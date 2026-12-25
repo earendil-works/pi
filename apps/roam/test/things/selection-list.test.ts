@@ -86,6 +86,14 @@ const ByPlace = testNames.selection("by-place", {
 /** Everything below, workspaces and things. */
 const Everything = testNames.selection("everything", { kinds: "all", depth: "below", sort: [] });
 
+/** Everything below, inside sessions too, grouped and ordered by where it is. */
+const Placed = testNames.selection("placed", {
+	kinds: "all",
+	depth: "everything",
+	group: "where",
+	sort: [{ by: "where", dir: "asc" }],
+});
+
 /** The sessions right in a workspace the viewer pinned, newest first. */
 const PinnedOnes = testNames.selection("pinned-ones", {
 	kinds: [TestSession],
@@ -106,7 +114,7 @@ const Unpinned = testNames.selection("unpinned", {
 const Late = testNames.selection("late", { kinds: [TestSession], depth: "here", sort: [] });
 
 /** What the views plugin registers at the start. */
-const VIEWS = [Newest, Recent, ByPlace, Everything, PinnedOnes, Unpinned];
+const VIEWS = [Newest, Recent, ByPlace, Everything, Placed, PinnedOnes, Unpinned];
 
 /** The server as a principal. */
 const SERVER: PiRoamPrincipal = { kind: "server" };
@@ -378,7 +386,7 @@ describe("the server's Selections", () => {
 });
 
 describe("the order a row carries", () => {
-	it("names in its place key only the workspaces its viewer is present in, by id where it isn't", async () => {
+	it("names in its place key the workspaces its viewer is present in, and tells of no other", async () => {
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const sub = await plain(deploy, "Sub");
@@ -387,10 +395,56 @@ describe("the order a row carries", () => {
 		await holding(ann.principal, { selection: ByPlace.name, workspace: deploy }, async (held) => {
 			const [row] = held.rows();
 			assert.equal(row?.name, "Fix");
-			// Team (above her) by its id, Deploy and Sub by their folded names.
-			assert.equal(row?.g, [team, foldName("Deploy"), foldName("Sub")].join("\u0001"));
-			assert.ok(!row?.g.includes("team"));
+			// Deploy and Sub by their folded names, Deploy's own id after its name: Team above it is hidden from her.
+			assert.equal(row?.g, [foldName("Deploy"), deploy, foldName("Sub")].join("\u0001"));
+			assert.ok(!row?.g.includes("team") && !row?.g.includes(team));
 			assert.deepEqual([row?.m1, row?.n1, row?.t], [false, 0, foldName("Fix")]);
+		});
+	});
+
+	it("tells of no hidden place above the one a row is in, a workspace's or a thing's, as the viewer comes and goes between them", async () => {
+		// Ann is present in Team and Desk; Outside between them and Vault below are Private, and she has a role on a session
+		// and a thing in Vault alone.
+		const team = await plain(pi, "Team");
+		const outside = await plain(team, "Outside");
+		const desk = await plain(outside, "Desk");
+		const vault = await plain(desk, "Vault");
+		for (const workspace of [outside, vault]) await store.setPrivate({ workspace, private: true }, context);
+		const run = await session(vault, "Run", 1);
+		const board = await store.make({ kind: Board.name, workspace: vault, name: "Board", input: {}, by: BY }, context);
+		const ann = await person("Ann", team, desk, run);
+		const role = { party: ann.party, role: "viewer", source: BY, by: BY } as const;
+		await store.setRole({ ...role, workspace: vault, thing: board }, context);
+		await holding(ann.principal, { selection: Placed.name, workspace: team }, async (held, ctx) => {
+			const hidden = [outside, vault];
+			/** Each row's order, checked to tell of no hidden place, nor its parent of one but its own. */
+			const orders = () =>
+				Object.fromEntries(
+					held.rows().map(({ name, parent, g, t }) => {
+						assert.deepEqual(
+							hidden.filter((id) => `${g} ${t}`.includes(id)),
+							[],
+							`${name}'s order tells of a hidden place`,
+						);
+						return [name, { parent, g: g.split("\u0001"), t: t.split("\u0001") }];
+					}),
+				);
+			const inDesk = ["team", "desk", desk];
+			const present = {
+				Desk: { parent: outside, g: ["team"], t: inDesk },
+				Board: { parent: vault, g: inDesk, t: [...inDesk, "board"] },
+				Run: { parent: vault, g: inDesk, t: [...inDesk, "run", run] },
+			};
+			assert.deepEqual(orders(), present);
+			await store.unsetRole({ workspace: desk, party: ann.party }, context);
+			await until(held.ref.list, ({ rows }) => rows.length === 2, within("out of Desk", ctx));
+			assert.deepEqual(orders(), {
+				Board: { parent: vault, g: ["team"], t: ["team", "board"] },
+				Run: { parent: vault, g: ["team"], t: ["team", "run", run] },
+			});
+			await store.setRole({ ...role, workspace: desk }, context);
+			await until(held.ref.list, ({ rows }) => rows.length === 3, within("back in Desk", ctx));
+			assert.deepEqual(orders(), present);
 		});
 	});
 

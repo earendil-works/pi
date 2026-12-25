@@ -86,7 +86,16 @@ const WORLD_AGED = thingsPlugin.id("world-aged");
 /** What the views read of the World besides `WorldReads`: the kinds a spec selects, the declared marks, summaries. */
 export type ViewsWorld = Omit<
 	WorldReads,
-	"pathNames" | "knownNames" | "summaryIn" | "summaryOf" | "report" | "now" | "expire" | "dropExpiries" | "ownAccess"
+	| "pathNames"
+	| "apart"
+	| "knownNames"
+	| "summaryIn"
+	| "summaryOf"
+	| "report"
+	| "now"
+	| "expire"
+	| "dropExpiries"
+	| "ownAccess"
 > & {
 	/** The World's clock: what time windows are measured against, and their timer. */
 	readonly clock: WorldClock;
@@ -247,8 +256,8 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * The place key of `workspace` for `state` (`WorldReads.pathNames`): each workspace's folded name where the viewer is
-	 * present, else its id; memoized in the viewer's state for workspaces holding others.
+	 * The place key of `workspace` for `state` (`WorldReads.pathNames`); memoized in the viewer's state for workspaces
+	 * holding others.
 	 */
 	pathNames(state: ViewerState, workspace: WorkspaceId): string {
 		const known = state.paths.get(workspace);
@@ -257,13 +266,24 @@ export class Views implements WorldReads {
 		const line = this.c.workspaces.get(this.#lineKey);
 		if (line === undefined) return "";
 		// A root's names are none (the names start below it).
-		const part = this.#w.seesLine(state, line) ? line.sort : line.workspace;
-		const names = line.parent === NO_PARENT ? "" : join(this.pathNames(state, line.parent), part);
+		let names = "";
+		if (line.parent !== NO_PARENT) {
+			names = this.pathNames(state, line.parent);
+			if (this.#w.seesLine(state, line)) names = join(names, line.sort, this.apart(state, line));
+		}
 		if (this.c.workspaces.index("children").get(workspace).size > 0) {
 			state.paths.set(workspace, names);
 			addTo(this.#memoized, workspace, state);
 		}
 		return names;
+	}
+
+	apart(state: ViewerState, line: WorkspaceLine): string {
+		this.#lineKey.workspace = line.parent;
+		const above = this.c.workspaces.get(this.#lineKey);
+		// The root is in no key, hidden or not.
+		if (above === undefined || above.parent === NO_PARENT || this.#w.seesLine(state, above)) return "";
+		return line.workspace;
 	}
 
 	knownNames(state: ViewerState, workspace: WorkspaceId): string | undefined {

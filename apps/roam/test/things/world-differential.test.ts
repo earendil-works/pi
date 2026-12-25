@@ -487,14 +487,14 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 				depth: selected.depth,
 				rows: { kind: "kinds", kinds: [...SELECTED] },
 				group: "where",
-				sort: [],
+				sort: [{ by: "where", dir: "asc" }],
 			});
 			holds.push({
 				what: `Selection ${selected.depth} ${id}`,
 				now: () =>
 					view.rows
 						.map((ref) => view.project(ref))
-						.map(({ row, name, parent, g }) => ({ row, name, parent, where: g }))
+						.map(({ row, name, parent, g, t }) => ({ row, name, parent, where: g, order: t }))
 						.sort((a, b) => (a.row < b.row ? -1 : 1)),
 				fresh: (all) => selectionFrom(all, KINDS, selected, caller as RefCaller),
 				detach: () => engine.views.close(view),

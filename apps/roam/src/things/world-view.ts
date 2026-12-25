@@ -91,11 +91,17 @@ export type WorldReads = {
 	/** Whether `state` sees thing `row` living in `workspace` (their role on it there gives a tick). */
 	seesThing(state: ViewerState, row: ThingLine, workspace: WorkspaceId): boolean;
 	/**
-	 * The place key of `workspace` for viewer `state`: from below the root down to it, each workspace's folded name
-	 * (`sort`) where the viewer is present, else its id (no hidden name leaves the server in a row's order), joined by
-	 * `PATH_SEPARATOR`; memoized per viewer for containers.
+	 * The place key of `workspace` for viewer `state`: from below the root down to it, the folded name (`sort`) of each
+	 * workspace the viewer is present in, with `apart`'s id after it, joined by `PATH_SEPARATOR`; nothing of one they
+	 * aren't in, so what is in a hidden place stands in the nearest above it they are in. Memoized per viewer for
+	 * containers.
 	 */
 	pathNames(state: ViewerState, workspace: WorkspaceId): string;
+	/**
+	 * What keeps line `line`, one viewer `state` is present in, apart from another of its name in their place keys: its own
+	 * id where the workspace right above it is hidden from them (nothing in the key names that one), else `""`.
+	 */
+	apart(state: ViewerState, line: WorkspaceLine): string;
 	/** `state`'s memoized place key of `workspace` (a container's), else `undefined`. */
 	knownNames(state: ViewerState, workspace: WorkspaceId): string | undefined;
 	/** Kind `kind`'s summary in use (a thing kind's or a workspace kind's). */
@@ -670,7 +676,7 @@ export class View {
 		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
 		if (row === undefined) return compareIds(id, d.id);
-		const at = this.#standsAt(ref);
+		const at = thing ? ref.workspace : ref.parent;
 		if (this.spec.group !== undefined) {
 			const order = this.spec.group === "kind" ? compareText(row.kind, d.g) : this.#comparePlace(at, "", d.g);
 			if (order !== 0) return order;
@@ -698,23 +704,26 @@ export class View {
 			case "kind":
 				return compareText(row.kind, other);
 			case "where":
-				// The names down to the row, the row's own last (a line's from its own record).
+				// The names down to the row, the row's own last (a line's from its own record, as its own place key).
 				if (isThing(ref)) return this.#comparePlace(at, row.sort, other);
-				return ref.parent === NO_PARENT ? compareText("", other) : this.#comparePlace(ref.parent, ref.sort, other);
+				if (ref.parent === NO_PARENT) return compareText("", other);
+				return compareJoined(this.#placeNames(ref.parent), ref.sort, this.#w.apart(this.state, ref), "", other);
 		}
 	}
 
 	/**
 	 * The place key of workspace `workspace` for its viewer (`WorldReads.pathNames`), then `tail` (`""`: none), against
-	 * `other`: a container's is kept, a leaf's is its parent's and its own name (its line before, inside a lookup; things
-	 * alone are placed by a leaf, one its viewer is present in: `#standsAt`), compared in parts.
+	 * `other`: a container's is kept, a leaf's is its parent's and its own part (its line before, inside a lookup),
+	 * compared in parts.
 	 */
 	#comparePlace(workspace: WorkspaceId, tail: string, other: string): number {
 		const known = this.#containerKey(workspace);
-		if (known !== undefined) return compareJoined(known, tail, "", other);
+		if (known !== undefined) return compareJoined(known, tail, "", "", other);
 		const line = this.#lineOf(workspace);
-		if (line === undefined || line.parent === NO_PARENT) return compareJoined("", tail, "", other);
-		return compareJoined(this.#w.pathNames(this.state, line.parent), line.sort, tail, other);
+		if (line === undefined || line.parent === NO_PARENT) return compareJoined(tail, "", "", "", other);
+		const above = this.#w.pathNames(this.state, line.parent);
+		if (!this.#w.seesLine(this.state, line)) return compareJoined(above, tail, "", "", other);
+		return compareJoined(above, line.sort, this.#w.apart(this.state, line), tail, other);
 	}
 
 	/** The place key of workspace `workspace` (see `#comparePlace`), built: a decorated row's. */
@@ -722,9 +731,9 @@ export class View {
 		const known = this.#containerKey(workspace);
 		if (known !== undefined) return known;
 		const line = this.#lineOf(workspace);
-		return line === undefined || line.parent === NO_PARENT
-			? ""
-			: join(this.#w.pathNames(this.state, line.parent), line.sort);
+		if (line === undefined || line.parent === NO_PARENT) return "";
+		const above = this.#w.pathNames(this.state, line.parent);
+		return this.#w.seesLine(this.state, line) ? join(above, line.sort, this.#w.apart(this.state, line)) : above;
 	}
 
 	/**
@@ -737,23 +746,6 @@ export class View {
 		if (known !== undefined || this.#old?.lines.has(workspace) === true) return known;
 		const holds = this.#w.c.workspaces.index("children").get(workspace).size > 0;
 		return holds ? this.#w.pathNames(this.state, workspace) : undefined;
-	}
-
-	/**
-	 * The workspace `ref` is ordered by when its view orders by places: a line's parent, a thing's place; for a thing in
-	 * a place its viewer isn't present in (a role on it alone), the nearest above it they are present in, else none
-	 * (`NO_PARENT`): its order tells of no place they couldn't list something in. Any other view reads no place.
-	 */
-	#standsAt(ref: Ref): WorkspaceId {
-		if (!isThing(ref)) return ref.parent;
-		let at = ref.workspace;
-		if (!this.reads.has("where")) return at;
-		for (;;) {
-			const line = this.#lineOf(at);
-			if (line === undefined || line.parent === NO_PARENT) return NO_PARENT;
-			if (this.#w.seesLine(this.state, line)) return at;
-			at = line.parent;
-		}
 	}
 
 	/** Workspace `workspace`'s line: before the commit inside a lookup, else now. */
@@ -778,7 +770,7 @@ export class View {
 		const id = thing ? ref.thing : ref.workspace;
 		const row = this.#rowOf(ref);
 		if (row === undefined) return { ref, g: "", n1: 0, s1: "", n2: 0, s2: "", t: "", id };
-		const at = this.#standsAt(ref);
+		const at = thing ? ref.workspace : ref.parent;
 		const n1 = this.#numbers[0];
 		const n2 = this.#numbers[1];
 		return {
@@ -967,8 +959,10 @@ export class View {
 				return row.kind;
 			case "where":
 				// The names down to the row, the row's own last (a line's from its own record).
-				if (isThing(ref)) return join(this.#placeNames(at), row.sort);
-				return ref.parent === NO_PARENT ? "" : join(this.#placeNames(ref.parent), ref.sort);
+				if (isThing(ref)) return join(this.#placeNames(at), row.sort, "");
+				return ref.parent === NO_PARENT
+					? ""
+					: join(this.#placeNames(ref.parent), ref.sort, this.#w.apart(this.state, ref));
 		}
 	}
 
@@ -1051,23 +1045,25 @@ const SUMMARY = "summary.";
 const SEPARATOR_CODE = PATH_SEPARATOR.charCodeAt(0);
 
 /**
- * `head` and `tail` joined by `PATH_SEPARATOR`, an empty one left out with its separator, as `compareJoined` reads them
- * (the root has no name; a name of marks alone folds to none).
+ * The texts `a`, `b`, `c` joined by `PATH_SEPARATOR`, an empty one left out with its separator, as `compareJoined` reads
+ * them (the root has no name; a name of marks alone folds to none).
  */
-export function join(head: string, tail: string): string {
-	if (tail === "") return head;
-	return head === "" ? tail : `${head}${PATH_SEPARATOR}${tail}`;
+export function join(a: string, b: string, c: string): string {
+	let joined = a;
+	if (b !== "") joined = joined === "" ? b : `${joined}${PATH_SEPARATOR}${b}`;
+	if (c !== "") joined = joined === "" ? c : `${joined}${PATH_SEPARATOR}${c}`;
+	return joined;
 }
 
 /**
- * The texts `a`, `b`, `c` joined by `PATH_SEPARATOR` (an empty one left out with its separator) against `other`, code
- * unit by code unit as comparing the joined text would, without building it.
+ * The texts `a`, `b`, `c`, `d` joined by `PATH_SEPARATOR` (an empty one left out with its separator) against `other`,
+ * code unit by code unit as comparing the joined text would, without building it.
  */
-export function compareJoined(a: string, b: string, c: string, other: string): number {
+export function compareJoined(a: string, b: string, c: string, d: string, other: string): number {
 	let at = 0;
 	let first = true;
-	for (let part = 0; part < 3; part++) {
-		const text = part === 0 ? a : part === 1 ? b : c;
+	for (let part = 0; part < 4; part++) {
+		const text = part === 0 ? a : part === 1 ? b : part === 2 ? c : d;
 		if (text === "") continue;
 		if (!first) {
 			if (at === other.length) return 1;

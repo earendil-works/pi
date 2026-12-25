@@ -1514,7 +1514,7 @@ describe("views, counted", () => {
 		assert.equal(keyOfRef(p1.at(-1)!), "s9");
 	});
 
-	it("names a container in a person's place key only while they are present there, its id otherwise", async (t) => {
+	it("names a container in a person's place key only while they are present there, and tells of it no other way", async (t) => {
 		const { world, write, put, tables } = await setUp(t);
 		await write((tx) => {
 			put.line(tx, ids.workspace("s0"), ids.workspace("p1"), { kind: Session.name });
@@ -1528,9 +1528,9 @@ describe("views, counted", () => {
 		const view = world.views.open("places-cy", specs().get("places-cy")!);
 		const key = () => view.project(view.rows.find((ref) => keyOfRef(ref) === "s0")!).g;
 		assert.equal(key(), ["coding", "project one"].join("\u0001"));
-		// Cy's None row at p1 (she comes from Pi): present in s0 alone (her own row there), p1 is named by its id now.
+		// Cy's None row at p1 (she comes from Pi): present in s0 alone (her own row there), which stands in Coding now.
 		await write((tx) => put.role(tx, ids.workspace("p1"), { kind: "person", person: ids.person("cy") }, "none"));
-		assert.equal(key(), ["coding", "p1"].join("\u0001"));
+		assert.equal(key(), "coding");
 		assert.ok(world.views.held().paths > 0);
 	});
 

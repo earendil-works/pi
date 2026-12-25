@@ -40,7 +40,7 @@ import { isThing, type Ref, type View } from "../../src/things/world-view.ts";
 import { Page, Policed, Starred } from "../plugins/shelf/contract.ts";
 import { Board, TestArea, TestSession } from "./kinds.ts";
 import { Sequence, shrunk } from "./random-writes.ts";
-import { ALONE, aloneIn, type Everything, foldedOf, readEverything, selectionFrom } from "./reference.ts";
+import { ALONE, aloneIn, type Everything, readEverything, selectionFrom } from "./reference.ts";
 import { seeded } from "./seeded.ts";
 import {
 	afresh,
@@ -181,12 +181,12 @@ function againstReference({ id, view, rows }: Held, engine: Engine, all: Everyth
 				at: byPlace ? t : "",
 			}))
 			.sort((a, b) => (a.row < b.row ? -1 : 1)),
-		expected.map(({ row, name, parent, where: at }) => ({
+		expected.map(({ row, name, parent, where: at, order }) => ({
 			row,
 			name,
 			parent,
 			g: group === "where" ? at : "",
-			at: byPlace ? [at, foldedOf(name)].filter((part) => part !== "").join("\u0001") : "",
+			at: byPlace ? order : "",
 		})),
 	);
 }
