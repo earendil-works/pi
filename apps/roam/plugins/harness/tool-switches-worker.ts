@@ -1,7 +1,7 @@
 // Tool switches on a session's worker (`toolSwitches`, target §6, §8): a plugin's tools given through the nearest
 // thing of its tool switches kind held with Use, each only while its switch is on, and the kind's own tools for the
-// agents (`make`, `config`, `switch`) while its `manage` is on (a call checks again; with nothing held they are given,
-// so an agent may make the first). The tools are named under the kind (`pi__docs__tools__list`), beside its own; tools
+// agents (`make`, `config`, `switch`) while its `manage` is on (a call checks again; with nothing held they are gone
+// too: `managed-tools.ts`). The tools are named under the kind (`pi__docs__tools__list`), beside its own; tools
 // named otherwise (another kind's, `pi__markdown_documents__document__read`, or names kept from before a kind gave
 // them, `pi__things__workspace__things`) keep their namespace, which the part declares as its own (`ownNamespace`). The
 // kind's own tools may be listed in that namespace too (`switchesTools`' `namespace`), so the kind adds no line of its
@@ -94,7 +94,7 @@ export function switchedTools(
 		const nearest = things.at(-1);
 		nearestNow = nearest?.thing;
 		const use = nearest === undefined ? undefined : withTick(nearest.ref, "use");
-		if (nearest === undefined || use === undefined) return {};
+		if (nearest === undefined || use === undefined) return managedPart(undefined);
 		const off = use.disabled.value;
 		const all = typeof tools === "function" ? tools(objects) : tools;
 		return {

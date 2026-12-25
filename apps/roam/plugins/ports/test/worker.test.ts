@@ -303,10 +303,10 @@ describe("refusals", () => {
 			{ workspace: things.pi, thing: await portsThing(), party, role: "none", source: BY, by: BY },
 			context,
 		);
-		// The kind's own tools stay (with nothing held an agent may make one); the forward tools go.
+		// The forward tools go, and the kind's own with them: with nothing held there is nothing here to change.
 		await eventually(
 			() => offered(harness),
-			(names) => FORWARD_TOOLS.every((name) => !names.includes(name)),
+			(names) => !names.some((name) => name.startsWith("pi__ports__forwards__")),
 		);
 	});
 

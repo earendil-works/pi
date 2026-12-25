@@ -238,8 +238,8 @@ export type HarnessPart = {
 	 */
 	readonly ownNamespace?: string;
 	/**
-	 * `withheld`: the kind's own tools (`thingTools`) are left out while the part answers this (a tool switches thing
-	 * in effect with `manage` off), and its namespace too while the part gives no tool in it; left out: given.
+	 * `withheld`: the kind's own tools (`thingTools`) are left out while the part answers this (a settings kind's thing
+	 * in effect with `manage` off, or none in effect: `managedPart`), and its namespace too while the part gives no tool in it; left out: given.
 	 */
 	readonly kindTools?: "withheld";
 	/** Prompt sections, rendered at each request, in order. */

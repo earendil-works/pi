@@ -65,7 +65,7 @@ export {
 } from "./harness-part.ts";
 export { mainOnlyTool } from "./installed-tool.ts";
 // A tool switches kind's tools: the plugin's tools through its things, and the kind's own make, config and switch.
-export { managedPart, managedTools } from "./managed-tools.ts";
+export { managedHeld, managedPart, managedTools } from "./managed-tools.ts";
 // The fix a refusal for want of a role names.
 export { ROLE_FIX } from "./role-fix.ts";
 // What shows a thing to the people viewing the session (the things tools' `open` emits through it; another part may).

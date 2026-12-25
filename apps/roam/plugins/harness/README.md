@@ -19,7 +19,7 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
   its switch, and `maxOutputTokens`, a script's output budget when the script sets none (10,000 tokens by default).
 - **Agent tools** (the interface `pi.harness.agent-tools`): every kind giving the agents a set of tools implements
   it (coding tools, code mode, places and things, context tools, docs, document tools, session tools, project tools, instructions tools, MCP server tools, widget tools, board tools, model tools, subagents, terminal
-  tools, review tools, plugin tools, port forwards), so a place's Settings shows them together under
+  tools, review tools, plugin tools, port forwards, agent to agent), so a place's Settings shows them together under
   "Agent tools". Each keeps its own switches, values and ticks; their agents' tools are named alike: `make`, `config`
   (switches and values), `switch`, and `configure` (values) where a kind has values.
 - **The things tools** (namespace `pi__things__workspace`), given by the places and things tools thing in effect
@@ -42,9 +42,14 @@ answer the commands that wait for a person's yes, or stop those runs: with a bas
 2026-12-25 (`pi-roam-approvals`, or a copy of the recipe `rc-approvals`) a waiting command runs without an answer once its
 rules no longer reach it.
 
-**Closed places get nothing from above that nobody showed there.** So their agents no longer have Agent to agent. What
-exists there stays. To give a place some of it back, add it there in Settings or show it there (Enable here), or have an
-agent do it that is Admin there.
+**Closed places get nothing from above that nobody showed there.** So their agents no longer have Agent to agent, nor the
+tools for documents, widgets, boards, sessions, projects, instructions and MCP servers, nor the tools that make and change
+tool sets and settings. What exists there stays, and people make and change things there as before. To give a place some
+of it back, add it there in Settings or show it there, or have an agent do it that sits elsewhere, has the tools and is
+Admin there.
+
+**Open places keep their tools, with one exception:** where a tool set or a setting is missing or disabled, agents there
+no longer have its make, config and switch either. Until now they could make the first one themselves.
 
 **Agents need Admin to delete, move or disable** a tool set, a setting, instructions, an MCP server, a machine or a login.
 Before, Editor was enough, and a session's own agents are Editor of it. People delete and move them as before.

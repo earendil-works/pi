@@ -523,8 +523,9 @@ values, `configure` (the values given), and any more a `switchesTools` call give
 `inbox`); its `scope: "main"` keeps them all to the main conversation; made and
 switched by people at Editor and agents at Admin, so a session's own agents use the tools but don't switch them; nor do they
 delete, move or disable a set (`placeAtLeast`, which `toolSwitches` gives every set, yours too). One more switch, `manage` ("Agents pick their own tools"), gives or withholds the
-kind's own tools where its thing is in effect (a call checks again); with nothing held they are given, so an agent may
-make the first. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
+kind's own tools where its thing is in effect (a call checks again). With nothing held (a closed place, or the kind
+disabled there) they are gone with its other tools: agents in a place never make its first one; a person does, or an
+agent sitting elsewhere that is Admin there. With every switch off, the namespace's line goes too. A kind's namespace instructions (`api()`'s) hold only
 what every tool of it needs (docs' ids); a tool's own rules go in its description, so they go with its switch and no
 text depends on which tools are on. Off, a tool is gone with no trace for the agents but the kind's own tools. A switch
 applies from the next request: a script already running keeps its tools until it ends.

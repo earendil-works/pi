@@ -94,13 +94,13 @@ function watching(part: HarnessPart): {
 }
 
 describe("the coding tools' harness part", () => {
-	it("is the worker facet's one part, for the coding tools, and gives nothing while none is held", async () => {
+	it("is the worker facet's one part, for the coding tools, and gives nothing, the kind's own tools neither, while none is held", async () => {
 		const contributed = (await n.worker(S1)).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
 			[CodingToolsKind.name],
 		);
-		await giving([], async (part) => assert.deepEqual(part, {}, "nothing held gives nothing"));
+		await giving([], async (part) => assert.deepEqual(part, { kindTools: "withheld" }, "nothing held gives nothing"));
 	});
 
 	it("gives Durable's four tools with nothing switched off, each direct, with Durable's fields unchanged", async () => {

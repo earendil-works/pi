@@ -4,6 +4,8 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, ThingKindsView } from "@earendil-works/pi-roam/v1";
+import { MessagesKind } from "@earendil-works/pi-roam/v1/agent-to-agent";
 import { BoardToolsKind } from "@earendil-works/pi-roam/v1/canvas";
 import { ProjectToolsKind } from "@earendil-works/pi-roam/v1/coding";
 import { ContextToolsKind } from "@earendil-works/pi-roam/v1/context";
@@ -19,6 +21,7 @@ import { InstructionsToolsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { SessionToolsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
+import { testServer } from "@earendil-works/pi-roam/v1/testing";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { ReviewToolsKind } from "@earendil-works/pi-roam/v1/vcs";
 
@@ -42,9 +45,21 @@ const KINDS = [
 	ReviewToolsKind,
 	PluginToolsKind,
 	PortsKind,
+	MessagesKind,
 ];
 
 describe("the agent tools", () => {
+	it("are these: every kind the built-in plugins register that implements the interface", async () => {
+		const t = await testServer({ plugins: [] }, context);
+		try {
+			const { kinds } = await t.host.get(ThingKindsView, {}, context);
+			const registered = Object.values(kinds.value).filter((kind) => kind.implements === AgentTools.name);
+			assert.deepEqual(registered.map(({ name }) => name).sort(), KINDS.map(({ name }) => name).sort());
+		} finally {
+			await t.close(context);
+		}
+	});
+
 	it("are every tools kind, each implementing the agent tools interface and overriding", () => {
 		assert.deepEqual(
 			KINDS.filter(({ info }) => info.interface?.name !== AgentTools.name || !info.override).map(({ name }) => name),

@@ -59,7 +59,7 @@ export default defineFacet((host, self) => {
 			const nearest = things.at(-1);
 			nearestNow = nearest?.thing;
 			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
-			if (nearest === undefined || use === undefined) return { effect };
+			if (nearest === undefined || use === undefined) return { effect, ...managedPart(undefined) };
 			const managed = managedPart(use.disabled.value);
 			const again = againAll(
 				againWhen([use.enabled], (on) => on),

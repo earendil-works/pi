@@ -21,7 +21,6 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
-import { againWhen } from "./again-when.ts";
 import { inEffectAt, MAKER_NOTE, makeAsAgents, noPlace, WORKSPACE_FROM } from "./agent-make.ts";
 import {
 	CODEMODE_CHANGE_FIELDS,
@@ -34,7 +33,7 @@ import {
 } from "./codemode-kind.ts";
 import { getThingWith } from "./get-thing.ts";
 import { answered, defineTool, type GivenAnswer, type SessionObjects } from "./harness-part.ts";
-import { managedPart, managedTools } from "./managed-tools.ts";
+import { managedHeld, managedTools } from "./managed-tools.ts";
 import { thingHarness } from "./thing-harness.ts";
 import { type KindToolsDeclaration, thingTools } from "./thing-tools.ts";
 import { MANAGE } from "./tool-switches.ts";
@@ -63,18 +62,11 @@ export const CODEMODE_TOOLS: KindToolsDeclaration = {
 
 /**
  * Registers code mode's part (`self`: the harness's worker facet's): its things held for the runtime, which reads the
- * nearest (`codemode-choice.ts`), and the kind's own tools withheld while the nearest held with Read has `manage` off,
- * given again when `manage` flips.
+ * nearest (`codemode-choice.ts`), and the kind's own tools withheld while the nearest held has `manage` off, or none is
+ * (`managedHeld`).
  */
 export function codemodePart(self: FacetSelf): void {
-	thingHarness(self, CodemodeKind, (things) => {
-		const read = withTicks(things.at(-1)?.ref, "read");
-		if (read === undefined) return {};
-		return {
-			...managedPart(read.disabled.value),
-			again: againWhen([read.disabled], (now) => now.includes(MANAGE)),
-		};
-	});
+	thingHarness(self, CodemodeKind, (things) => managedHeld(things));
 }
 
 /** Gives the session's agents the code mode kind's tools (`self`: the harness's worker facet's). */

@@ -467,8 +467,12 @@ async function holdsOf(Type: Contract, thing: string, during: () => Promise<unkn
 	return { max, after: count(refs.value) };
 }
 
+/** What the coding tools in effect in `stubbed`'s session give with Read. */
+const IN_EFFECT = { disabled: { value: [] }, maxLines: { value: 2000 }, maxBytes: { value: 50_000 } };
+
 /**
- * The make on stubbed session objects (no server): a call scope whose `get` answers the things list (none in effect),
+ * The make on stubbed session objects (no server): a call scope whose `get` answers the things list (one in effect,
+ * from above, nothing off),
  * the session's path (`path`: its ids, a denial, or a failure) and refuses anything else, by the contract alone (its
  * params are not checked: the cases are about order, not about which workspace is read); `here` offering the kind and
  * counting its makes; `given` as each case answers it.
@@ -480,7 +484,12 @@ function stubbed(path: readonly string[] | "denied" | Error, given: SessionObjec
 		principal: { kind: "worker", session },
 		get: async (Type: Contract) => {
 			if (Type.name === ThingsList.name)
-				return { list: { watch: async () => ({ value: { rows: [] }, stop: async () => {} }) } };
+				return {
+					list: {
+						watch: async () => ({ value: { rows: [{ thing: "c0", hidden: false }] }, stop: async () => {} }),
+					},
+				};
+			if (Type.name === CodingToolsKind.name) return { granted: new Set(["read"]), ...IN_EFFECT };
 			if (Type.name === Locate.name) {
 				if (path instanceof Error) throw path;
 				if (path === "denied") return { located: { value: { kind: "denied" } } };

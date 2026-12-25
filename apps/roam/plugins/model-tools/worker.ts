@@ -54,7 +54,7 @@ export default defineFacet((host, self) => {
 			const nearest = things.at(-1);
 			nearestNow = nearest?.thing;
 			const use = nearest === undefined ? undefined : withTicks(nearest.ref, "use");
-			if (nearest === undefined || use === undefined) return {};
+			if (nearest === undefined || use === undefined) return managedPart(undefined);
 			const disabled = use.disabled.value;
 			const on = (by: readonly ModelTool[]) => by.some((name) => !disabled.includes(name));
 			return {

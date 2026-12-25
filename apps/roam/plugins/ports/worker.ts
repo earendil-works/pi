@@ -1,7 +1,7 @@
 // The ports plugin on a session's worker: the port forwards kind's harness part and its own tools.
 // The agents get the forward tools while the nearest port forwards thing the session holds (`override`: the last held)
 // grants them Use, each only while its switch is on; without it (taken away, or none held, as in a quiet place) no
-// tool. The part is given again when the switches change, so the next request lacks a tool switched off (a call of it
+// tool, the kind's own neither. The part is given again when the switches change, so the next request lacks a tool switched off (a call of it
 // the model emitted before is refused, `agent-tools.ts`). The kind's own tools (`make`, `config`, `switch`) are the
 // agents' while `manage` is on (`switchesTools`, withheld by `managedPart`).
 
@@ -36,7 +36,7 @@ export default defineFacet((host, self) => {
 			nearestNow = nearest?.thing;
 			// The grant as published decides what is offered; the call checks the reference again.
 			const read = nearest?.granted.has("use") === true ? withTicks(nearest.ref, "read") : undefined;
-			if (nearest === undefined || read === undefined) return {};
+			if (nearest === undefined || read === undefined) return managedPart(undefined);
 			const off: readonly string[] = read.disabled.value;
 			return {
 				tools: portTools(nearest, session).filter((tool) => !off.includes(switchOf(tool.name))),

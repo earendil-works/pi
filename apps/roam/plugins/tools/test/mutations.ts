@@ -82,8 +82,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "nothing held gives nothing",
 		file: `${T}/worker.ts`,
-		find: "if (nearest === undefined || use === undefined) return {};",
-		replace: "if (nearest === undefined || use === undefined) return { tools: [] };",
+		find: "if (nearest === undefined || use === undefined) return managedPart(undefined);",
+		replace: "if (nearest === undefined || use === undefined) return {};",
 		tests: WORKER,
 		fails: "nothing held gives nothing",
 	},
