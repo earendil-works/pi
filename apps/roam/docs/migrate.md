@@ -89,7 +89,9 @@ The app carries its own Pi Roam; it puts no `pi-roam` on your PATH. Run the new 
 ## With the Windows app
 
 The Windows app shows a Pi that `pi-roam` runs; it never starts one itself. Stop the Pi, update your `pi-roam`
-(the command-line install or your checkout), migrate as above, then start it and open the app.
+(the command-line install or your checkout), migrate as above, then start it and open the app. A Pi still run by a
+build from before 2026-12-21 (its pipes named `p4-…`) is found and stopped by the new `pi-roam stop` and
+`pi-roam restart` too; `pi-roam status` says it runs, and `pi-roam migrate` refuses while it does.
 
 ## If something goes wrong
 
