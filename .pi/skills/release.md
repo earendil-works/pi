@@ -39,7 +39,7 @@ Run repository commands from the repo root (two directories above this skill), u
    PI_ALLOW_LOCKFILE_CHANGE=1 npm_config_min_release_age=0 npm run release:patch    # fixes + additions
    PI_ALLOW_LOCKFILE_CHANGE=1 npm_config_min_release_age=0 npm run release:minor    # breaking changes
    ```
-   If the test suite already passed in `npm run release:local` and only fails from machine load, `PI_RELEASE_SKIP_TESTS=1` skips `./test.sh` in the release script; checks and the packed install check still run. Use it only with the user's approval.
+   The script releases main's newest commit only, and only once CI passed for it: it waits while CI runs and stops when CI is red. It runs no tests itself. `PI_RELEASE_SKIP_CI=1` skips that wait, for a newest commit CI never ran on (one a workflow pushed); use it only with the user's approval. The tag's own CI run must pass before anything is published either way.
 
    Use `npm_config_min_release_age=0` only for the release command. The repo's normal npm age gate can otherwise block the release lockfile refresh when the current workspace package version was published recently. Review any lockfile or install lock diffs the release creates before push.
 
