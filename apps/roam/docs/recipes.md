@@ -4148,7 +4148,7 @@ export function RunSteps({ run, root, children }: RunLineProps) {
       {steps.length === 0 ? null : (
         <ol className={styles.steps}>
           {steps.map((step) => (
-            <Step key={step.id} step={step} />
+            <Step key={step.step} step={step} />
           ))}
         </ol>
       )}
@@ -4186,6 +4186,8 @@ function wordsOf(
   step's object stays while nothing of it changes, so a `memo` per step draws only the step that did.
 - A call's step has the `call` as its card gets it (`status`, `args`, `output` while it runs, then the result's); a
   thought's or a note's its `text`. `streaming`: the model is still writing it.
+- To open the Steps view at a step: `useSessionSide()?.open(StepsPane, { conversation, run: steps[0]!.step, step:
+  step.step })` (`/v1/web/transcript`); a run is named by its first step.
 - **Put `root` on the outermost element you draw.** By it the transcript marks an answer of only thinking as read and
   fades the waiting line into the answer that takes its place: without it a session can stay unread.
 - `children` rolls through the steps and opens the Steps view at a press. Drop it for a look of your own, or keep it, and

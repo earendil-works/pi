@@ -19,7 +19,7 @@ export function RunSteps({ run, root, children }: RunLineProps) {
 			{steps.length === 0 ? null : (
 				<ol className={styles.steps}>
 					{steps.map((step) => (
-						<Step key={step.id} step={step} />
+						<Step key={step.step} step={step} />
 					))}
 				</ol>
 			)}

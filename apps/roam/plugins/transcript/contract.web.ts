@@ -433,26 +433,31 @@ export type WorkingMarkProps = { readonly working: boolean; readonly className?:
 export const WorkingMark = transcriptWeb.component<WorkingMarkProps>("working-mark");
 
 /**
- * One step of a run, by an id that stays as it is committed: a call as its card gets it, live while it runs; a thought or
+ * One step of a run, named by `step`, the same while it is written and once it is stored (a `StepsSpot`'s `step`, and
+ * its `run` by the run's first step): a call as its card gets it, live while it runs; a thought or
  * (at detail 1) a note as its words. `streaming`: it is still being written (a call: its arguments).
  */
 export type RunStep =
-	| { readonly kind: "call"; readonly id: string; readonly call: ToolCall; readonly streaming: boolean }
-	| { readonly kind: "thought" | "note"; readonly id: string; readonly text: string; readonly streaming: boolean };
+	| { readonly kind: "call"; readonly step: string; readonly call: ToolCall; readonly streaming: boolean }
+	| { readonly kind: "thought" | "note"; readonly step: string; readonly text: string; readonly streaming: boolean };
 
 /**
  * A run of the agent's work between two texts: whether the agent works on it now, its steps so far in order (a step's
- * object stays while nothing of it changes), when its first began and its last ended (none before its first step).
+ * object stays while nothing of it changes), when its first began and its newest ended (while the agent works, the newest
+ * one's time so far); neither before its first step.
  */
 export type Run = {
 	readonly working: boolean;
 	readonly steps: readonly RunStep[];
-	readonly startedAt: number | undefined;
-	readonly endedAt: number | undefined;
+	readonly startedAt: EpochMs | undefined;
+	readonly endedAt: EpochMs | undefined;
 };
 
 /** A run to follow, as `useSyncExternalStore(run.subscribe, run.get)` takes it: at most one change per frame. */
-export type RunSource = { subscribe(listener: () => void): () => void; get(): Run };
+export type RunSource = {
+	readonly subscribe: (listener: () => void) => () => void;
+	readonly get: () => Run;
+};
 
 /** What `RunLine` is placed with. */
 export type RunLineProps = {

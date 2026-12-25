@@ -2,7 +2,7 @@
 // Nothing here is read or followed until a component asks, so the built-in line, which follows the live slices itself,
 // pays nothing for it. A step's object stays the same until something of that step changes.
 
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { epochOf, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { AssistantMessage, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { callStatus, toolCallOf } from "./cards.ts";
 import { answerOf, entryTime } from "./content.ts";
@@ -68,11 +68,12 @@ export function runSource(live: LiveStore, place: RunPlace, kept: RunStepCache):
 				next.every((step, i) => step === last!.steps[i])
 			)
 				return last;
+			const startedAt = startOf(steps, streaming);
 			last = {
 				working: state === "going",
 				steps: next,
-				startedAt: startOf(steps, streaming),
-				endedAt: next.length === 0 ? undefined : endOf(steps, streaming),
+				startedAt: startedAt === undefined ? undefined : epochOf(startedAt),
+				endedAt: next.length === 0 ? undefined : epochOf(endOf(steps, streaming)),
 			};
 			return last;
 		},
@@ -88,7 +89,7 @@ function committedStep(live: LiveStore, step: Step, session: SessionId, kept: Ru
 			const { thinking, text } = answerOf(step.entry.model![0] as AssistantMessage);
 			made = {
 				kind: step.kind,
-				id: stepId(step),
+				step: stepId(step),
 				text: step.kind === "thought" ? thinking : text,
 				streaming: false,
 			};
@@ -106,7 +107,7 @@ function committedStep(live: LiveStore, step: Step, session: SessionId, kept: Ru
 		return before.step;
 	const made: RunStep = {
 		kind: "call",
-		id: call.toolCall,
+		step: call.toolCall,
 		call: toolCallOf(call, slot, nested, status, session),
 		streaming: false,
 	};
@@ -136,7 +137,7 @@ function streamingSteps(
 							of: part,
 							step: {
 								kind: "call",
-								id,
+								step: id,
 								streaming: true,
 								call: {
 									name: part.name,
@@ -157,7 +158,9 @@ function streamingSteps(
 		const same = before?.of === thinking && before.step.streaming === step.streaming;
 		made.set(
 			id,
-			same ? before : { of: thinking, step: { kind: "thought", id, text: thinking, streaming: step.streaming } },
+			same
+				? before
+				: { of: thinking, step: { kind: "thought", step: id, text: thinking, streaming: step.streaming } },
 		);
 	}
 	kept.streaming = made;
