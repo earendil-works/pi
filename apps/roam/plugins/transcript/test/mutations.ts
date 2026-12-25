@@ -949,6 +949,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${T}/test/plain-list.test.tsx`],
 		fails: "at the end again",
 	},
+	{
+		rule: "a move up soon after a change of heights, within it and a viewport (WebKit's scrolling thread), doesn't leave the end",
+		file: `${T}/list/plain-list.tsx`,
+		find: "\t\t\telement.clientHeight !== s.lastClient ||\n\t\t\t(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));",
+		replace: "\t\t\telement.clientHeight !== s.lastClient;",
+		tests: [`${T}/test/plain-list.test.tsx`],
+		fails: "at the end again",
+	},
 ];
 
 await mutate(MUTATIONS);

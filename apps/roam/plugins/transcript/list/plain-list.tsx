@@ -33,7 +33,7 @@ import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo,
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
-import { listenToReader, ScrollGesture } from "./gesture.ts";
+import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
 import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
 import { listNearness, NearContext } from "./near.ts";
@@ -128,13 +128,21 @@ function puttingBack(element: HTMLElement): boolean {
 	return restoring !== undefined && restoring !== "end";
 }
 
-/** The heights the list last saw of its scroller (`onScroll` tells a layout's move by them). */
-type SeenHeights = { lastHeight: number; lastClient: number };
+/**
+ * The heights the list last saw of its scroller, and their recent changes: when the last one was, and how many pixels
+ * they changed together since a quiet `SETTLE_MS`.
+ */
+type SeenHeights = { lastHeight: number; lastClient: number; changedAt: number; changedBy: number };
 
-/** Notes `element`'s content and viewport heights as the list's last seen ones. */
+/** Notes `element`'s content and viewport heights as the list's last seen ones, and their change as a recent one. */
 function sawHeights(element: HTMLElement, seen: SeenHeights): void {
+	const by = Math.abs(element.scrollHeight - seen.lastHeight) + Math.abs(element.clientHeight - seen.lastClient);
 	seen.lastHeight = element.scrollHeight;
 	seen.lastClient = element.clientHeight;
+	if (by === 0) return;
+	const now = performance.now();
+	seen.changedBy = (now - seen.changedAt < SETTLE_MS ? seen.changedBy : 0) + by;
+	seen.changedAt = now;
 }
 
 /** The plain list (see the file's head). */
@@ -183,11 +191,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		/** The scroll position at the last scroll event or write: a gesture whose list still moves goes on. */
 		lastTop: 0,
 		/**
-		 * The scroller's content and viewport heights as the list last saw them (a scroll event, a write, the observer): a
-		 * scroll that comes with other heights is a layout's (`onScroll`).
+		 * The scroller's content and viewport heights as the list last saw them (a scroll event, a write, the observer),
+		 * and their recent changes: a move soon after, no larger than them, is WebKit's (`onScroll`).
 		 */
 		lastHeight: 0,
 		lastClient: 0,
+		changedAt: 0,
+		changedBy: 0,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
 		/** The reader scrolled since the list last asked for an earlier page (an addressed visit pages only then). */
@@ -664,7 +674,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			});
 			s.gesture = gesture;
 			s.lastTop = element.scrollTop;
-			sawHeights(element, s);
+			// The first look: no change.
+			s.lastHeight = element.scrollHeight;
+			s.lastClient = element.clientHeight;
 			const atEnd = () => fromEnd(element) <= AT_END;
 			const unlisten = listenToReader(element, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
@@ -718,10 +730,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const bouncedBack = s.fallback && s.lastTop < startTop(element) && element.scrollTop >= startTop(element);
 		// The rubber band past the end (Safari) settling back: not a move of the reader's away from it.
 		const bounced = s.lastTop > endTop(element);
-		// The heights changed since the list last saw them: a layout moved the position, not a find in page or a row brought
-		// into view. A viewport taller for one forced layout (a dock's row coming in, WebKit) clamps the position to that
-		// layout's end, and the event comes once the viewport is back, short of the end.
-		const laidOut = element.scrollHeight !== s.lastHeight || element.clientHeight !== s.lastClient;
+		// A layout moved the position, not a find in page or a row brought into view: the heights changed since the list
+		// last saw them, or the move is no larger than what they changed within `SETTLE_MS`, nor than a viewport. WebKit
+		// scrolls a nested scroller on a thread of its own, which puts back positions it worked out from the layout before
+		// (traced in the Mac app as a session opens and its composer comes in: the list pins the end, and a frame later
+		// the position is 24 to 96 px higher, the heights the same). A viewport taller for one forced layout clamps the
+		// position to that layout's end too.
+		const laidOut =
+			element.scrollHeight !== s.lastHeight ||
+			element.clientHeight !== s.lastClient ||
+			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
 		s.lastTop = element.scrollTop;
 		sawHeights(element, s);
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it

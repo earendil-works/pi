@@ -1,8 +1,8 @@
 // The transcript's list (`list/plain-list.tsx`) in a page: what only its life shows. A scroll places
 // the rows at once, queueing no frame, so a frame the browser holds back (a suspended frame queue) keeps nothing of the
 // list once it unmounted: not its props, nor what they close over (after an apply of plugins, the code of the
-// generation it was rendered by); when a row counts as laid out (`data-seen`); and that a layout's clamp of the position
-// (WebKit's order of its scroll event, made here) doesn't leave the end. Scrolling, geometry and paint as a reader sees
+// generation it was rendered by); when a row counts as laid out (`data-seen`); and that WebKit's moves of the position
+// right after a layout or the list's own write (a clamp, a position from before put back: made here) don't leave the end. Scrolling, geometry and paint as a reader sees
 // them stay in the browser: `transcript-view.test.ts`.
 
 import assert from "node:assert/strict";
@@ -180,6 +180,59 @@ describe("the transcript's list", () => {
 		// WebKit's order: the clamp's scroll event before the resize observers. Chromium sends it after them, once the
 		// list's observer pinned the end again.
 		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(fromEnd(), 0, "at the end again");
+		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
+	});
+
+	// WebKit scrolls a nested scroller on a thread of its own: as a session opens and its composer comes in, the list pins
+	// its end, and a frame later that thread puts back a position it worked out from the layout before, 24 to 96 px
+	// higher, the heights the same (traced in the Mac app). Read as the reader leaving, the list stayed there, and an
+	// earlier page drawn above carried it screens away from the end.
+	it("keeps following its end when a position from before its write comes back with the same heights", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const rows = ["edge", ...Array.from({ length: 40 }, (_, i) => `row ${i}`)].map((key) => ({ key }));
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={rows}
+					renderRow={({ key }) => <p style={{ height: 60, margin: 0 }}>{key}</p>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const content = scroller.firstElementChild as HTMLElement;
+		const fromEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+		await waitFor(() => assert.ok(scroller.scrollHeight > 1000 && fromEnd() <= 4, "drawn, at its end"));
+		// Made after the list's, this observer is told right after it in the same delivery: the list has just pinned the
+		// end for the room coming in at its end, and the old position comes back.
+		const putBack = new Promise<number>((resolve) => {
+			let reports = 0;
+			const watch = new ResizeObserver(() => {
+				// Its first report is the size the rows box has now; the room comes after it.
+				reports += 1;
+				if (reports === 1) {
+					content.style.paddingBlockEnd = "40px";
+					return;
+				}
+				watch.disconnect();
+				const pinned = fromEnd();
+				scroller.scrollTop -= 24;
+				scroller.dispatchEvent(new Event("scroll"));
+				resolve(pinned);
+			});
+			watch.observe(content, { box: "border-box" });
+		});
+		assert.equal(await putBack, 0, "the list pinned the end before the old position came back");
 		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		assert.equal(fromEnd(), 0, "at the end again");
 		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
