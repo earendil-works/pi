@@ -11,6 +11,10 @@ added in Settings, by an agent, or by an `mcp.json` file, gives its tools to the
   the tools it lists and its alias. Made by people at Editor of the place and by agents at Admin there; a program only
   by someone who may use This device (a person's Use, the agents' Work there). Agents never sign in: they ask a person
   to (`ask_sign_in`). A configuration thing: its tools reach every session where it applies.
+- **MCP server tools** (kind `pi.mcp.server-tools`) in a place's Settings under Agent tools: one switch per tool the agents get over
+  servers: set
+  up, reconnect, ask for a sign-in. Pi has one at Global with every tool on; a place overrides or disables it. A server's own tools don't go with
+  it: they come from the server.
 - **mcp.json** (kind `pi.mcp.files`): the switches saying whether the agents' own `mcp.json` files run where they work:
   the machine's file (`~/.config/pi/mcp.json`, on unless set) and the project's (`.pi/mcp.json` in the working folder,
   off unless set: a folder's file starts programs as soon as a session works there). Pi has one at Global, "mcp.json";
@@ -44,7 +48,8 @@ if (found.isError) return found.output;
 return found.structuredOutput;
 ```
 
-**The kind's own tools** (`pi__mcp__server`, `api("pi__mcp__server")`):
+**The tools over servers** (`pi__mcp__server`, `api("pi__mcp__server")`), each given while its switch is on in the MCP server
+tools in effect, the set's own `pi__mcp__server_tools__make`, `__config` and `__switch` beside them:
 
 - `make({ workspace?, name, transport })`: a server in the session or a place (Admin there); `transport` is
   `{ kind: "http", url }` or `{ kind: "stdio", command, args, folder? }` (a program on This device: the agents need

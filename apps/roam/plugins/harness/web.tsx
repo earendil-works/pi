@@ -97,7 +97,10 @@ export default defineFacet((_host, self) => {
 			set_role: { label: messages.message("placesSetRole"), line: messages.message("placesSetRoleLine") },
 			set_role_extra: { label: messages.message("placesSetRoleExtra") },
 			unset_role: { label: messages.message("placesUnsetRole") },
-			set_private: { label: messages.message("placesSetPrivate") },
+			set_private: {
+				label: messages.message("placesSetPrivate"),
+				line: messages.message("placesSetPrivateLine"),
+			},
 			preview_private: {
 				label: messages.message("placesPreviewPrivate"),
 				line: messages.message("placesPreviewPrivateLine"),

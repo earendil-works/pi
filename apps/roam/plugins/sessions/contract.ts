@@ -45,6 +45,7 @@ import {
 	ModelChoice,
 	SentMention,
 	ToolsAllowlist,
+	toolSwitches,
 } from "@earendil-works/pi-roam/v1/harness";
 import { defineMentionType, MentionPart, type MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import { messages } from "./messages.ts";
@@ -876,3 +877,15 @@ export const SessionHere = sessionsPlugin.remote(
 	},
 	{ linger: false },
 );
+
+/** The session tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const SESSION_SWITCHES = ["config", "configure", "archive", "make"] as const;
+
+/**
+ * The session tools (`pi.sessions.session-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). What the agents may change of a session stays the session's: their role there.
+ */
+export const SessionToolsKind = sessionsPlugin.thing("session-tools", toolSwitches(SESSION_SWITCHES, "Session tools"));
+
+/** A session tools thing's id. */
+export type SessionToolsId = IdOf<typeof SessionToolsKind>;

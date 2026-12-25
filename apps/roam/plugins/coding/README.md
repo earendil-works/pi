@@ -10,6 +10,8 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   model its sessions start with (the nearest session defaults' when left out) and Private. It comes with one fixed
   thing, its **Session defaults** (`pi.sessions.defaults`), holding that folder, machine and model, so a session made in
   the project starts there.
+- **Project tools** (kind `pi.coding.project-tools`) in a place's Settings under Agent tools: one switch per tool the agents get over
+  projects: **Make projects**. Pi has one at Global with every tool on; a place overrides or disables it.
 - **Coding app** (`pi.coding.app`): a global app drawing the rail beside the main area. At the plugin's first start
   in a Pi, Pi's Opens with is set to it if it is still empty, so Global and every place below open in it unless a
   place opens with another app; an owner's later choice is never undone.
@@ -29,7 +31,8 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
 
 ## For agents
-`pi__coding__project`:
+`pi__coding__project`, given while its switch is on in the project tools in effect (the set's own
+`pi__coding__project_tools__make`, `__config` and `__switch` beside it):
 - `make({ workspace, name, folder, machine?, model?, private? })`: a project right below `workspace` (from
   `pi__things__workspace__workspaces`). `machine` is a row's `thing` from
   `pi__things__workspace__things({ kind: "pi__environments__machine" })`, This device when left out; `model` what its

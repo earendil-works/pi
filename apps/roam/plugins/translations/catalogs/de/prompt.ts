@@ -70,5 +70,13 @@ export const catalog = {
 		templateNameUnusable: "Der Name lässt sich nicht nach / eingeben (er enthält ein Leerzeichen oder ist leer).",
 		templateNameCommand: (name: string) => `/${name} ist ein eigener Befehl des Eingabefelds.`,
 		argumentHint: (hint: string) => `Argumente: ${hint}`,
+		instructionsToolsTitle: "Anweisungswerkzeuge",
+		instructionsToolsNote:
+			"Anweisungen sind Texte, die jeder Agent hier und darunter zu lesen bekommt. Agenten können sie lesen und ändern.",
+		instructionsToolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Anweisungswerkzeuge.",
+		instructionsToolRead: "Anweisungen lesen",
+		instructionsToolWrite: "Anweisungen neu schreiben",
+		instructionsToolAdmin: "Nur dort, wo sie Admin sind.",
+		instructionsToolMake: "Anweisungen erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

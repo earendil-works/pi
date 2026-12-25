@@ -31,7 +31,7 @@ import { ids, Place, within } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { BOARD, Board } from "../../../test/things/kinds.ts";
 import { collected } from "../../../test/until.ts";
-import { SessionWorkspace } from "../contract.ts";
+import { SessionToolsKind, SessionWorkspace } from "../contract.ts";
 import { onWorkspace as holding, type SessionsServer, sessionsServer, workspaceMethods } from "./sessions.ts";
 
 /**
@@ -235,7 +235,8 @@ describe("ERNDL-1503's own case: a group's Editor row on a project", () => {
 
 describe("a make that takes the maker's last Make", () => {
 	it("answers with its thing; the next call meets the workspace without Make", async () => {
-		// Only an `override` kind beside: a session offers its Editors that alone (never Session defaults).
+		// Only `override` kinds: a session offers its Editors this one and the plugin's own Session tools (never Session
+		// defaults), one of which is there already.
 		const t = await sessionsServer(context, [ONE_FACET]);
 		try {
 			const session = await t.session("S");
@@ -245,6 +246,7 @@ describe("a make that takes the maker's last Make", () => {
 				kim,
 				session,
 				async (ref, ctx) => {
+					await ref.makeThing!({ kind: SessionToolsKind.name, name: "Tools", input: { disabled: [] } }, ctx);
 					assert.ok(workspaceMethods(ref).includes("makeThing"));
 					// Her make commits and takes her Make: the call answers with its thing all the same.
 					const { thing } = await ref.makeThing!({ kind: One.name, name: "Kim's", input: {} }, ctx);

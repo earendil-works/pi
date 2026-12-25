@@ -2,17 +2,34 @@
 // The things layer admits every caller. The plugin's one AGENTS.md files thing in Pi is fixed; nearer ones can go.
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { NodeExecutionEnv, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { serveAgentsFilesList } from "./agents-files-object.ts";
 import { AgentsFilesStore, ALL_ON, serveAgentsFilesStore } from "./agents-files-store.ts";
-import { AgentsFilesKind, InstructionsKind, SWITCHES } from "./contract.ts";
+import {
+	AgentsFilesKind,
+	INSTRUCTIONS_SWITCHES,
+	InstructionsKind,
+	InstructionsToolsKind,
+	SWITCHES,
+} from "./contract.ts";
+import { promptPlugin } from "./plugin.ts";
 import { serveSkillsList } from "./skills-object.ts";
 import { PromptStore, serveStore } from "./store.ts";
 import { switchesPolicy } from "./switches-policy.ts";
 import { serveSwitchesKinds } from "./switches-store.ts";
 import { serveTemplatesList } from "./templates-object.ts";
 
+/** The instructions tools' switches, a value per thing (`switchesValue`). */
+const InstructionsToolSwitches = promptPlugin.thingValue(
+	InstructionsToolsKind,
+	"instructions-tools-switches",
+	switchesValue(INSTRUCTIONS_SWITCHES),
+);
+
 export default defineFacet((host) => {
+	serveToolSwitches(host, InstructionsToolsKind, INSTRUCTIONS_SWITCHES, InstructionsToolSwitches);
 	serveStore(host);
 	thingServer(host, InstructionsKind, {
 		implement: ({ thing, self }) => {

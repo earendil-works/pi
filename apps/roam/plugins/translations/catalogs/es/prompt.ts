@@ -69,5 +69,14 @@ export const catalog = {
 		templateNameUnusable: "Su nombre no se puede escribir después de / (contiene un espacio o está vacío).",
 		templateNameCommand: (name: string) => `/${name} es un comando propio del cuadro de mensaje.`,
 		argumentHint: (hint: string) => `Argumentos: ${hint}`,
+		instructionsToolsTitle: "Herramientas de instrucciones",
+		instructionsToolsNote:
+			"Las instrucciones son textos que recibe cada agente de aquí y de los lugares inferiores. Los agentes pueden leerlas y cambiarlas.",
+		instructionsToolsHidden:
+			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de instrucciones.",
+		instructionsToolRead: "Leer instrucciones",
+		instructionsToolWrite: "Reescribir instrucciones",
+		instructionsToolAdmin: "Solo donde tienen permisos de administrador.",
+		instructionsToolMake: "Crear instrucciones",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

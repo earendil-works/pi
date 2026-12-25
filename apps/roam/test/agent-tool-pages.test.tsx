@@ -8,6 +8,9 @@ import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
 import { WidgetToolsKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { McpServerToolsKind } from "@earendil-works/pi-roam/v1/mcp";
+import { InstructionsToolsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { SessionToolsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { ReviewToolsKind } from "@earendil-works/pi-roam/v1/vcs";
@@ -119,6 +122,27 @@ describe("agent tools in Settings and Override here", () => {
 			["canvas", "mentions", "sessions", "commands"],
 			[["", ["view", "read", "draw", "change", "erase", "make", "manage"]]],
 			"Also what people drew.",
+		));
+	it("says what a session's settings are", () =>
+		checkPage(
+			SessionToolsKind,
+			["sessions", "coding", "files", "environments", "providers", "mentions", "commands"],
+			[["", ["config", "configure", "archive", "make", "manage"]]],
+			"Name, model, where it works, what it opens with and whether it is Private. Places and things tools can also rename it and make it Private.",
+		));
+	it("tells the tools setting servers up from those a server brings", () =>
+		checkPage(
+			McpServerToolsKind,
+			["mcp", "auth", "mentions"],
+			[["", ["config", "configure", "reconnect", "ask_sign_in", "make", "manage"]]],
+			"To take away the tools a server brings, disable that server.",
+		));
+	it("says where agents may change instructions", () =>
+		checkPage(
+			InstructionsToolsKind,
+			["prompt", "mentions", "files", "environments"],
+			[["", ["read", "write", "make", "manage"]]],
+			"Only where they are Admin.",
 		));
 	it("keeps the scope of review comments next to the review switches", () =>
 		checkPage(

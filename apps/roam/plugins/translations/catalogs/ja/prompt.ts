@@ -69,5 +69,13 @@ export const catalog = {
 		templateNameUnusable: "名前を/の後に入力できません（スペースを含むか、空です）。",
 		templateNameCommand: (name: string) => `/${name}は入力欄の組み込みコマンドです。`,
 		argumentHint: (hint: string) => `引数：${hint}`,
+		instructionsToolsTitle: "指示ツール",
+		instructionsToolsNote:
+			"指示とは、ここと下位のすべてのエージェントが読むテキストです。エージェントは指示を読み取り、変更できます。",
+		instructionsToolsHidden: "ここでは無効：ここと下位のエージェントには指示ツールが提供されません。",
+		instructionsToolRead: "指示の読み取り",
+		instructionsToolWrite: "指示の書き直し",
+		instructionsToolAdmin: "管理者である場所でのみ可能です。",
+		instructionsToolMake: "指示の作成",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -93,5 +93,15 @@ export const catalog = {
 		projectFileOff: (path: string) =>
 			`${path}이(가) 있지만 여기서는 읽지 않습니다. 위의 '프로젝트의 파일'을 켜세요(먼저 프로젝트에서 '여기서 재정의').`,
 		filesNoMachine: "에이전트가 세션의 머신에서 작업할 수 없으므로 mcp.json 서버가 실행되지 않습니다.",
+		serverToolsTitle: "MCP 서버 도구",
+		serverToolsNote:
+			"에이전트가 MCP 서버를 설정합니다. 서버가 제공하는 도구를 쓰지 못하게 하려면 해당 서버를 비활성화하세요.",
+		serverToolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트는 MCP 서버를 설정할 수 없습니다.",
+		serverToolConfig: "서버의 상태와 설정 읽기",
+		serverToolConfigure: "서버 변경",
+		serverToolAdmin: "관리자인 곳에서만 가능합니다.",
+		serverToolReconnect: "서버 다시 연결",
+		serverToolAskSignIn: "사용자에게 서버 로그인 요청",
+		serverToolMake: "MCP 서버 만들기",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

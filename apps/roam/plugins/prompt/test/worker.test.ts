@@ -21,7 +21,14 @@ import { ids, type KindServer, kindServer, Place, refused, within } from "@earen
 import type { PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import { type HarnessPart, type HeldThing, ThingHarnessParts } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BY } from "../../../test/things/kind-server.ts";
-import { AgentsFilesKind, type InstructionsId, InstructionsKind, SkillsKind, TemplatesKind } from "../contract.ts";
+import {
+	AgentsFilesKind,
+	type InstructionsId,
+	InstructionsKind,
+	InstructionsToolsKind,
+	SkillsKind,
+	TemplatesKind,
+} from "../contract.ts";
 import promptServer from "../server.ts";
 
 /** The prompt plugin's root. */
@@ -65,7 +72,7 @@ describe("the instructions kind's harness part", () => {
 		const contributed = (await n.worker(S1)).contributions(ThingHarnessParts);
 		assert.deepEqual(
 			contributed.flatMap(({ value }) => value.map(({ kind }) => kind)),
-			[AgentsFilesKind.name, InstructionsKind.name, SkillsKind.name, TemplatesKind.name],
+			[AgentsFilesKind.name, InstructionsKind.name, SkillsKind.name, TemplatesKind.name, InstructionsToolsKind.name],
 		);
 		await giving([], async (part) => {
 			assert.deepEqual([part.tools, part.description], [undefined, undefined]);

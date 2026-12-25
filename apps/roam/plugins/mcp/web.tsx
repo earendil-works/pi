@@ -3,8 +3,16 @@
 // The MCP server has no view of its own.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { DataObjectIcon, KeyIcon, PlugConnectIcon, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { McpServerKind } from "./contract.ts";
+import {
+	CheckRow,
+	DataObjectIcon,
+	KeyIcon,
+	PlugConnectIcon,
+	requestForm,
+	thingPage,
+} from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { MCP_SERVER_SWITCHES, McpServerKind, McpServerToolsKind } from "./contract.ts";
 import { McpFilesKind } from "./files-kind.ts";
 import { McpFilesMake, McpFilesSettings } from "./files-settings.tsx";
 import { messages } from "./messages.ts";
@@ -41,4 +49,19 @@ export default defineFacet((_host, self) => {
 		keepDraft: true,
 	});
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, McpServerToolsKind, {
+		makeRow: CheckRow,
+		title: messages.message("serverToolsTitle"),
+		icon: PlugConnectIcon,
+		switches: MCP_SERVER_SWITCHES,
+		note: messages.message("serverToolsNote"),
+		hiddenLine: messages.message("serverToolsHidden"),
+		labels: {
+			config: { label: messages.message("serverToolConfig") },
+			configure: { label: messages.message("serverToolConfigure"), line: messages.message("serverToolAdmin") },
+			reconnect: { label: messages.message("serverToolReconnect"), line: messages.message("serverToolAdmin") },
+			ask_sign_in: { label: messages.message("serverToolAskSignIn") },
+			make: { label: messages.message("serverToolMake"), line: messages.message("serverToolAdmin") },
+		},
+	});
 });

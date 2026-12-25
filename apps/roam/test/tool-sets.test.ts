@@ -2,8 +2,9 @@
 // session with every built-in plugin's worker facet, as an ordinary session has them: Pi's seeded set gives each tool,
 // and its own make, config and switch, in one namespace, so a set costs the prompt no line; a lookup of the namespace
 // (`api()`) shows every tool with its whole description, the set's own three in under 900 characters, its make saying
-// first what it makes and what not; a thing of the set names that namespace as where its tools are. A set a place makes
-// with every tool off takes all of them, and no other set's. (A set's page: `agent-tool-pages.test.tsx`.)
+// first what it makes and what not and how its switches are named; a thing of the set names that namespace as where its
+// tools are, which the refusal of a second one in a place sends to; no section of the prompt names a set, for an Admin
+// either. A set a place makes with every tool off takes all of them, and no other set's. (A set's page: `agent-tool-pages.test.tsx`.)
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -13,11 +14,16 @@ import {
 	agentKind,
 	agentTool,
 	BACKGROUND_CONTEXT as context,
+	sessionOf,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
 import { BOARD_SWITCHES, BoardKind, BoardToolsKind } from "@earendil-works/pi-roam/v1/canvas";
+import { PROJECT_SWITCHES, Project, ProjectToolsKind } from "@earendil-works/pi-roam/v1/coding";
 import { WIDGET_SWITCHES, WidgetKind, WidgetToolsKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DOCUMENT_SWITCHES, DocumentKind, DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { MCP_SERVER_SWITCHES, McpServerKind, McpServerToolsKind } from "@earendil-works/pi-roam/v1/mcp";
+import { INSTRUCTIONS_SWITCHES, InstructionsKind, InstructionsToolsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { SESSION_SWITCHES, SessionToolsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	owner as machineOwner,
 	TEST_MODEL_PROVIDER,
@@ -28,7 +34,9 @@ import {
 	testServer,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { KindTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { eventually } from "./until.ts";
 
 /** The built-in plugins whose worker facets give the agents tools, besides the base's (things, harness, sessions). */
@@ -80,6 +88,30 @@ const SETS: readonly {
 		over: BoardKind,
 		switches: BOARD_SWITCHES,
 		first: "Makes a set of Board tools for a place, not a board: ",
+	},
+	{
+		Kind: SessionToolsKind,
+		over: SessionWorkspace,
+		switches: SESSION_SWITCHES,
+		first: "Makes a set of Session tools for a place, not a session: ",
+	},
+	{
+		Kind: ProjectToolsKind,
+		over: Project,
+		switches: PROJECT_SWITCHES,
+		first: "Makes a set of Project tools for a place, not a project: ",
+	},
+	{
+		Kind: InstructionsToolsKind,
+		over: InstructionsKind,
+		switches: INSTRUCTIONS_SWITCHES,
+		first: "Makes a set of Instructions tools for a place, not instructions: ",
+	},
+	{
+		Kind: McpServerToolsKind,
+		over: McpServerKind,
+		switches: MCP_SERVER_SWITCHES,
+		first: "Makes a set of MCP server tools for a place, not a server: ",
 	},
 ];
 
@@ -181,6 +213,67 @@ describe("a tool set over another kind's things", () => {
 			assert.ok(own.startsWith(`// ${set.first}`), shown);
 			assert.ok(own.trimEnd().length < 900, `${namespace}: its set's own take ${own.length}:\n${own}`);
 		}
+	});
+
+	it("says how to name its switches in its lookup, and names them all when one is wrong", async () => {
+		for (const set of SETS) {
+			const own = (await script(`return await api("${agentKind(set.over.name)}");`)).split(`// ${set.first}`)[1]!;
+			assert.match(own, /`disabled`[^.]*last parts/, own);
+			assert.match(own, /`tool`[^.]*last part/, own);
+			const made = await script(
+				`try { return await tools.${agentTool(set.Kind.name, "make")}({ disabled: ["reed"] }); } catch (error) { return error.message; }`,
+			);
+			assert.ok(made.includes(`reed is no switch here: ${[...set.switches, "manage"].join(", ")}`), made);
+		}
+	});
+
+	it("costs a request nothing: no section names a set, for the agents' own role and for Admin", async () => {
+		const own = { kind: "agent", session: sessionOf(h.workspace) } as const;
+		const forms = SETS.map(({ Kind }) => agentKind(Kind.name));
+		const named = () => [...h.sections()].filter(([, text]) => forms.some((form) => text.includes(form)));
+		await script("return 1;");
+		assert.deepEqual(named(), []);
+		await store.setRole({ workspace: h.workspace, party: own, role: "admin", source: by, by }, context);
+		// What an Admin may make here is told: the sets of old, never these, which `api()` shows.
+		await eventually(
+			async () => {
+				await script("return 1;");
+				return h.sections().get("where")!;
+			},
+			(where) => where.includes(agentTool(CodingToolsKind.name, "make")),
+		);
+		assert.deepEqual(named(), []);
+	});
+
+	it("is found through what the refusal of a second one in a place names", async () => {
+		for (const { Kind, over } of SETS) {
+			const make = agentTool(Kind.name, "make");
+			const [first, refusal] = JSON.parse(
+				await script(
+					`const { thing } = await tools.${make}({}); ` +
+						`return [thing, await tools.${make}({}).then(() => "", (error) => error.message)];`,
+				),
+			) as [ThingId, string];
+			assert.match(
+				refusal,
+				/change that one \(pi__things__workspace__things lists it, its tools' namespace in `toolsIn`\)/,
+			);
+			const shown = await script(
+				`const rows = await tools.pi__things__workspace__things({ kind: "${agentKind(Kind.name)}" }); ` +
+					`return await api(rows.find(({ thing }) => thing === "${first}").toolsIn);`,
+			);
+			assert.ok(shown.includes(`tools.${agentTool(Kind.name, "switch")}(`), `${over.name}: ${shown}`);
+			await store.remove({ workspace: h.workspace, thing: first }, context);
+		}
+	});
+
+	it("is declared with its namespace's line, as every kind's tools are", async () => {
+		const declared = (await h.host.registry(KindTools, context)).value;
+		assert.ok(SETS.every(({ Kind }) => declared.has(Kind.name)));
+		assert.deepEqual(
+			[...declared].filter(([, { value }]) => typeof value.description !== "string").map(([kind]) => kind),
+			[],
+		);
 	});
 
 	it("takes its tools, and no other set's, where a place made one with them off", async () => {

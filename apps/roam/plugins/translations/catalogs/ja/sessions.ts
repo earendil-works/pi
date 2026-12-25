@@ -124,5 +124,15 @@ export const catalog = {
 		paneConversation: "会話",
 		mainConversation: "メインの会話",
 		underAMinute: "たった今",
+		sessionToolsTitle: "セッションツール",
+		sessionToolsNote: "エージェントは、セッションを作成し、自分のセッションを含む設定を変更します。",
+		sessionToolsHidden: "ここでは無効：ここと下位のエージェントにはセッションツールが提供されません。",
+		sessionToolConfig: "セッション設定の読み取り",
+		sessionToolConfigure: "セッション設定の変更",
+		sessionToolConfigureLine:
+			"名前、モデル、作業場所、開くアプリ、非公開かどうかです。名前の変更と非公開への切り替えは、場所とアイテムのツールでも行えます。",
+		sessionToolArchive: "自分のセッションのアーカイブ",
+		sessionToolArchiveLine: "回答を終えた後に行われます。",
+		sessionToolMake: "セッションの作成",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

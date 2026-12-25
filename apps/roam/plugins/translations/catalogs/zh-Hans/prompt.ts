@@ -68,5 +68,12 @@ export const catalog = {
 		templateNameUnusable: "名称无法在 / 后输入（包含空格或为空）。",
 		templateNameCommand: (name: string) => `/${name} 是输入框自带的命令。`,
 		argumentHint: (hint: string) => `参数：${hint}`,
+		instructionsToolsTitle: "指令工具",
+		instructionsToolsNote: "指令是此处及下级的每个 Agent 都会读到的文本。Agent 可以读取和更改指令。",
+		instructionsToolsHidden: "此处已停用：此处及下级的 Agent 不会获得指令工具。",
+		instructionsToolRead: "读取指令",
+		instructionsToolWrite: "重写指令",
+		instructionsToolAdmin: "仅限其为管理员的位置。",
+		instructionsToolMake: "创建指令",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

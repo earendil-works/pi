@@ -14,6 +14,7 @@
 // archive.
 
 import {
+	agentTool,
 	type Context,
 	forbidden,
 	invalid,
@@ -42,11 +43,12 @@ import {
 	type SessionObjects,
 	topLevel,
 } from "@earendil-works/pi-roam/v1/worker/harness";
+import { SessionWorkspace } from "./contract.ts";
 import { OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
-/** The tool's name in the session kind's namespace (`pi__sessions__session__archive`). */
-export const ARCHIVE_OWN_TOOL = "archive";
+/** The tool's name (`pi__sessions__session__archive`). */
+export const ARCHIVE_OWN_TOOL = agentTool(SessionWorkspace.name, "archive");
 
 /**
  * `archive`: marks the calling conversation's run so that the session is archived once the run answered (see the
@@ -57,10 +59,9 @@ export function archiveOwnTool(here: SessionObjects["here"]) {
 		name: ARCHIVE_OWN_TOOL,
 		description:
 			"Archives your own session once this run ends with your answer: write your last message as usual; then the " +
-			"session goes out of the lists and its work stops until a person restores it (their Restore, or an agent's " +
+			"session goes out of the lists and its work stops until it is restored (a person's Restore, or an agent's " +
 			"pi__things__workspace__restore with its id). A run that fails or is stopped archives nothing. Main agent " +
-			"only; needs Move in your session (Editor). Only when you were asked to. Answers " +
-			'`{ archives: "when this run ends" }`.',
+			"only; needs Move in your session (Editor). Only when you were asked to.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ archives: lit("when this run ends") }),
 		// Marking the same run again writes the same mark.

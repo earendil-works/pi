@@ -128,5 +128,16 @@ export const catalog = {
 		paneConversation: "Conversación",
 		mainConversation: "Conversación principal",
 		underAMinute: "ahora",
+		sessionToolsTitle: "Herramientas de sesiones",
+		sessionToolsNote: "Los agentes crean sesiones y cambian ajustes, también los de su propia sesión.",
+		sessionToolsHidden:
+			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de sesiones.",
+		sessionToolConfig: "Leer los ajustes de sesiones",
+		sessionToolConfigure: "Cambiar los ajustes de sesiones",
+		sessionToolConfigureLine:
+			"Nombre, modelo, dónde trabaja, con qué se abre y si es Privada. Las herramientas de lugares y elementos también pueden renombrarla y marcarla como Privada.",
+		sessionToolArchive: "Archivar su propia sesión",
+		sessionToolArchiveLine: "Después de terminar de responder.",
+		sessionToolMake: "Crear sesiones",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

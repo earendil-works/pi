@@ -122,5 +122,15 @@ export const catalog = {
 		paneConversation: "對話",
 		mainConversation: "主要對話",
 		underAMinute: "剛剛",
+		sessionToolsTitle: "工作階段工具",
+		sessionToolsNote: "Agent 會建立工作階段並變更設定，包括自己工作階段的設定。",
+		sessionToolsHidden: "此處已停用：此處及下層的 Agent 不會取得工作階段工具。",
+		sessionToolConfig: "讀取工作階段設定",
+		sessionToolConfigure: "變更工作階段設定",
+		sessionToolConfigureLine:
+			"名稱、模型、工作位置、開啟方式，以及是否為私人。位置與項目工具也可以重新命名工作階段並將其設為私人。",
+		sessionToolArchive: "封存自己的工作階段",
+		sessionToolArchiveLine: "在回答結束之後。",
+		sessionToolMake: "建立工作階段",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

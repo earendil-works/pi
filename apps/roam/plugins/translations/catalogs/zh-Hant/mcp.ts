@@ -92,5 +92,14 @@ export const catalog = {
 		projectFileOff: (path: string) =>
 			`${path} 存在，但此處不會讀取：請開啟上方的「專案的檔案」（請先在專案上「在此覆寫」）。`,
 		filesNoMachine: "Agent 無法在工作階段所在的機器上工作，因此不會執行任何 mcp.json 伺服器。",
+		serverToolsTitle: "MCP 伺服器工具",
+		serverToolsNote: "Agent 會設定 MCP 伺服器。若要取消伺服器本身提供的工具，請停用該伺服器。",
+		serverToolsHidden: "此處已停用：此處及下層的 Agent 無法設定 MCP 伺服器。",
+		serverToolConfig: "讀取伺服器的狀態與設定",
+		serverToolConfigure: "變更伺服器",
+		serverToolAdmin: "僅限其為管理員的位置。",
+		serverToolReconnect: "重新連接伺服器",
+		serverToolAskSignIn: "請使用者登入伺服器",
+		serverToolMake: "建立 MCP 伺服器",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

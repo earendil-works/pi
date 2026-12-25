@@ -94,5 +94,15 @@ export const messages = mcpPlugin.messages({
 		projectFileOff: (path: string) =>
 			`${path} is there but isn't read here: turn on “The project's file” above (Override here on the project first).`,
 		filesNoMachine: "The agents can't work on the session's machine, so no mcp.json servers run.",
+		// The MCP server tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
+		serverToolsTitle: "MCP server tools",
+		serverToolsNote: "Agents set up MCP servers. To take away the tools a server brings, disable that server.",
+		serverToolsHidden: "Disabled here: agents here and below can't set up MCP servers.",
+		serverToolConfig: "Read a server's status and settings",
+		serverToolConfigure: "Change servers",
+		serverToolAdmin: "Only where they are Admin.",
+		serverToolReconnect: "Reconnect servers",
+		serverToolAskSignIn: "Ask people to sign in to a server",
+		serverToolMake: "Make MCP servers",
 	},
 });

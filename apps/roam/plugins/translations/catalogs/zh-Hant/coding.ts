@@ -180,5 +180,9 @@ export const catalog = {
 		elevatedTakeBack: "收回",
 		elevatedTakeBackAll: "全部收回",
 		hereShareSession: "邀請使用者加入此工作階段",
+		projectToolsTitle: "專案工具",
+		projectToolsNote: "Agent 會設定專案：機器上供工作階段啟動的資料夾。",
+		projectToolsHidden: "此處已停用：此處及下層的 Agent 不會取得專案工具。",
+		projectToolMake: "建立專案",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

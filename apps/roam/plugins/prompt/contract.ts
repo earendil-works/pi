@@ -3,6 +3,7 @@
 // what agents do: a setup agent writes them, a session's own agents (Editors of their session) don't.
 
 import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, viewer } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { promptPlugin } from "./plugin.ts";
 
@@ -184,3 +185,18 @@ export const TemplatesKind = promptPlugin.thing("templates", {
 /** A prompt templates thing's id. */
 export type TemplatesId = IdOf<typeof TemplatesKind>;
 export const TemplatesId = str<TemplatesId>();
+
+/** The instructions tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const INSTRUCTIONS_SWITCHES = ["read", "write", "make"] as const;
+
+/**
+ * The instructions tools (`pi.prompt.instructions-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). What the agents may do with instructions stays the instructions': their Read and Edit.
+ */
+export const InstructionsToolsKind = promptPlugin.thing(
+	"instructions-tools",
+	toolSwitches(INSTRUCTIONS_SWITCHES, "Instructions tools"),
+);
+
+/** An instructions tools thing's id. */
+export type InstructionsToolsId = IdOf<typeof InstructionsToolsKind>;

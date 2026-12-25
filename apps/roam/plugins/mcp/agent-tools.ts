@@ -1,4 +1,5 @@
-// The MCP server kind's tools for a session's agents (target §6): make one, read it (`config`), change how it is
+// The agents' tools over MCP servers (target §6), given through the MCP server tools thing in effect, each while its
+// switch is on (`switchedTools`), named under the server kind: make one, read it (`config`), change how it is
 // reached and its alias, reconnect it, and ask a person to sign in. Agents make one at Admin of the place and change
 // one through `configure` (Admin); a stdio one needs Work on This device, checked on the server as for a person's make
 // (the machine rule). They never sign in: `ask_sign_in` raises `McpSignInRequest`, whose card in the asking
@@ -6,6 +7,7 @@
 // namespace (`worker.ts`). Nothing is held for these tools: each opens the server for its call.
 
 import {
+	agentKind,
 	agentTool,
 	arr,
 	bool,
@@ -34,9 +36,9 @@ import {
 import { chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
+	type CodeModeTool,
 	defineTool,
 	getThingWith,
-	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
@@ -89,21 +91,28 @@ const ServerInfo = obj({
 	),
 });
 
-/** The MCP server kind's tools for the agents, as `thingTools` takes them. */
-export const AGENT_TOOLS: KindToolsDeclaration = {
+/**
+ * The tools' namespace: the server kind's agent form. Its instructions (`api()`'s) hold only what every tool of it
+ * needs, a tool's own rules being in its description, gone with it while its switch is off.
+ */
+export const SERVERS = {
+	name: agentKind(McpServerKind.name),
 	description:
 		"MCP servers: make, configure, ask a person to sign in; their tools reach the agents at and below their place.",
 	instructions:
-		"A server's own tools are in the code-mode namespace `mcp__<alias>` once it connects; read its status with " +
-		"`config`. When the status is `signIn`, ask a person with `ask_sign_in`. You never sign in yourself. " +
-		CHECK_CONNECTION,
-	tools: ({ here }) => [make(here), config(), configure(), reconnect(), askSignIn(here)],
+		"A server's own tools are in the code-mode namespace `mcp__<alias>` once it connects. A status `signIn` waits for a " +
+		"person: you never sign in yourself.",
 };
+
+/** The agents' tools over MCP servers. */
+export function serverTools({ here }: SessionObjects): readonly CodeModeTool[] {
+	return [config(), configure(), reconnect(), askSignIn(here), make(here)];
+}
 
 /** `make`: an MCP server at a place, reached through `transport`. */
 function make(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "make",
+		name: agentTool(McpServerKind.name, "make"),
 		description:
 			`Makes an MCP server in your session, or in a place (${WORKSPACE_FROM}; needs Admin there), whose tools reach ` +
 			`the agents at and below it; \`name\` also names its tools (\`mcp__<name>__…\`, letters and digits with \`_\` ` +
@@ -124,7 +133,7 @@ function make(here: SessionObjects["here"]) {
 /** `config`: a server's status, problem, tools, alias and (with `configure`) how it is reached. */
 function config() {
 	return defineTool({
-		name: "config",
+		name: agentTool(McpServerKind.name, "config"),
 		description:
 			`Reads an MCP server (${SERVER_FROM}): its status, last problem, tools, alias and how it is reached. A server ` +
 			"still connecting the first time is waited for a few seconds.",
@@ -162,7 +171,7 @@ function problemText(status: McpStatus): string | null {
 /** `configure`: how a server is reached and its alias, each only when given. */
 function configure() {
 	return defineTool({
-		name: "configure",
+		name: agentTool(McpServerKind.name, "configure"),
 		description:
 			`Changes an MCP server you may configure (${SERVER_FROM}; Admin): \`transport\` (a new ` +
 			'address drops its sign-in) and `alias` (its tools\' prefix; `""` uses its name), each only when given. ' +
@@ -184,7 +193,7 @@ function configure() {
 /** `reconnect`: a server's connection started over. */
 function reconnect() {
 	return defineTool({
-		name: "reconnect",
+		name: agentTool(McpServerKind.name, "reconnect"),
 		description: `Starts the connection of an MCP server you may configure (${SERVER_FROM}) over. Answers \`{}\`.`,
 		parameters: obj({ server: Server }),
 		structuredOutputSchema: obj({}),
@@ -201,7 +210,7 @@ function reconnect() {
 /** `ask_sign_in`: a person asked, in this session, to sign in at a server that asks for a sign-in. */
 function askSignIn(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "ask-sign-in",
+		name: agentTool(McpServerKind.name, "ask-sign-in"),
 		description:
 			`Asks the people of this session to sign in at an MCP server (${SERVER_FROM}) whose status is \`signIn\` ` +
 			"(one still connecting the first time is waited for a few seconds): its Sign in button shows in this " +

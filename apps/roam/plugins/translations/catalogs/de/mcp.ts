@@ -98,5 +98,15 @@ export const catalog = {
 			`${path} ist vorhanden, wird hier aber nicht gelesen: Schalte oben „Die Datei des Projekts“ ein (zuerst „Hier überschreiben“ im Projekt).`,
 		filesNoMachine:
 			"Die Agenten können nicht auf dem Rechner der Sitzung arbeiten, daher laufen keine mcp.json-Server.",
+		serverToolsTitle: "MCP-Server-Werkzeuge",
+		serverToolsNote:
+			"Agenten richten MCP-Server ein. Um die Werkzeuge wegzunehmen, die ein Server mitbringt, deaktiviere diesen Server.",
+		serverToolsHidden: "Hier deaktiviert: Agenten hier und darunter können keine MCP-Server einrichten.",
+		serverToolConfig: "Status und Einstellungen eines Servers lesen",
+		serverToolConfigure: "Server ändern",
+		serverToolAdmin: "Nur dort, wo sie Admin sind.",
+		serverToolReconnect: "Server neu verbinden",
+		serverToolAskSignIn: "Personen bitten, sich bei einem Server anzumelden",
+		serverToolMake: "MCP-Server erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

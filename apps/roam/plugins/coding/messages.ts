@@ -244,5 +244,10 @@ export const messages = codingPlugin.messages({
 		elevatedTakeBackAll: "Take back all",
 		// The chip's label while the reader is alone and the session gives nobody a role (its stand-in).
 		hereShareSession: "Invite people to this session",
+		// The Project tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
+		projectToolsTitle: "Project tools",
+		projectToolsNote: "Agents set up projects: a folder on a machine that sessions start in.",
+		projectToolsHidden: "Disabled here: agents here and below get no project tools.",
+		projectToolMake: "Make projects",
 	},
 });

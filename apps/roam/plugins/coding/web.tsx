@@ -6,6 +6,7 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	appView,
+	CheckRow,
 	CodeIcon,
 	Components,
 	componentOf,
@@ -18,11 +19,12 @@ import {
 	useLinks,
 	workspacePage,
 } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { TranscriptEntryLink, type TranscriptEntryLinkProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
 import { CodingCommandsHold, codingCommands } from "./commands.tsx";
-import { CodingApp, Project, ProjectView } from "./contract.ts";
+import { CodingApp, PROJECT_SWITCHES, Project, ProjectToolsKind, ProjectView } from "./contract.ts";
 import {
 	CodingRailActions,
 	CodingRailRows,
@@ -119,6 +121,17 @@ export default defineFacet((host, self) => {
 	railKeys(self);
 	pageHold(self, CodingCommandsHold);
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, ProjectToolsKind, {
+		makeRow: CheckRow,
+		title: messages.message("projectToolsTitle"),
+		icon: FolderIcon,
+		switches: PROJECT_SWITCHES,
+		note: messages.message("projectToolsNote"),
+		hiddenLine: messages.message("projectToolsHidden"),
+		labels: {
+			make: { label: messages.message("projectToolMake") },
+		},
+	});
 });
 
 /** Reveal an exact entry in its session, including a subagent's conversation in its own tab. */

@@ -5,14 +5,18 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BoardToolsKind } from "@earendil-works/pi-roam/v1/canvas";
+import { ProjectToolsKind } from "@earendil-works/pi-roam/v1/coding";
 import { ContextToolsKind } from "@earendil-works/pi-roam/v1/context";
 import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { DocsToolsKind } from "@earendil-works/pi-roam/v1/docs";
 import { AgentTools, CodemodeKind, PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
 import { WidgetToolsKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { DocumentToolsKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { McpServerToolsKind } from "@earendil-works/pi-roam/v1/mcp";
 import { ModelToolsKind } from "@earendil-works/pi-roam/v1/model-tools";
 import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
+import { InstructionsToolsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { SessionToolsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
 import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
@@ -28,6 +32,10 @@ const KINDS = [
 	PlacesToolsKind,
 	DocsToolsKind,
 	DocumentToolsKind,
+	SessionToolsKind,
+	ProjectToolsKind,
+	InstructionsToolsKind,
+	McpServerToolsKind,
 	WidgetToolsKind,
 	BoardToolsKind,
 	TerminalToolsKind,

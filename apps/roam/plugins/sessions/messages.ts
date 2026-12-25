@@ -151,5 +151,16 @@ export const messages = sessionsPlugin.messages({
 		mainConversation: "Main conversation",
 		// How long ago (`time-ago.ts`) for under a minute, where a count would read "0m".
 		underAMinute: "now",
+		// The Session tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
+		sessionToolsTitle: "Session tools",
+		sessionToolsNote: "Agents make sessions and change settings, their own session's too.",
+		sessionToolsHidden: "Disabled here: agents here and below get no session tools.",
+		sessionToolConfig: "Read session settings",
+		sessionToolConfigure: "Change session settings",
+		sessionToolConfigureLine:
+			"Name, model, where it works, what it opens with and whether it is Private. Places and things tools can also rename it and make it Private.",
+		sessionToolArchive: "Archive their own session",
+		sessionToolArchiveLine: "After they have finished answering.",
+		sessionToolMake: "Make sessions",
 	},
 });

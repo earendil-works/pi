@@ -4,6 +4,7 @@
 import { agentTool, defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ChatBubbleIcon,
+	CheckRow,
 	Components,
 	componentOf,
 	moveOption,
@@ -13,9 +14,10 @@ import {
 	thingPage,
 	workspacePage,
 } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { type CardCall, type Label, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
 import { LocationCommandView, LocationPageView, locationCommand } from "./change-location.tsx";
-import { AgentKind, SessionDefaultsKind, SessionWorkspace } from "./contract.ts";
+import { AgentKind, SESSION_SWITCHES, SessionDefaultsKind, SessionToolsKind, SessionWorkspace } from "./contract.ts";
 import {
 	ConversationPicker,
 	FirstLogin,
@@ -93,6 +95,23 @@ export default defineFacet((_host, self) => {
 		summary: (count, place) => ({ message: messages.message("cardEditedTimes", count, place), count }),
 	});
 	self.contribute(Translations, messages.translations);
+	switchesPage(self, SessionToolsKind, {
+		makeRow: CheckRow,
+		title: messages.message("sessionToolsTitle"),
+		icon: ChatBubbleIcon,
+		switches: SESSION_SWITCHES,
+		note: messages.message("sessionToolsNote"),
+		hiddenLine: messages.message("sessionToolsHidden"),
+		labels: {
+			config: { label: messages.message("sessionToolConfig") },
+			configure: {
+				label: messages.message("sessionToolConfigure"),
+				line: messages.message("sessionToolConfigureLine"),
+			},
+			archive: { label: messages.message("sessionToolArchive"), line: messages.message("sessionToolArchiveLine") },
+			make: { label: messages.message("sessionToolMake") },
+		},
+	});
 });
 
 /** The edit's card label: a move's folder, else the settings it changes, else (arguments kept cut) the session. */

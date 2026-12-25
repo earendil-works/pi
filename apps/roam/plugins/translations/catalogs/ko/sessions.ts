@@ -123,5 +123,15 @@ export const catalog = {
 		paneConversation: "대화",
 		mainConversation: "메인 대화",
 		underAMinute: "방금",
+		sessionToolsTitle: "세션 도구",
+		sessionToolsNote: "에이전트가 세션을 만들고 자기 세션을 포함한 설정을 변경합니다.",
+		sessionToolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 세션 도구가 제공되지 않습니다.",
+		sessionToolConfig: "세션 설정 읽기",
+		sessionToolConfigure: "세션 설정 변경",
+		sessionToolConfigureLine:
+			"이름, 모델, 작업 위치, 열기 방식, 비공개 여부입니다. 위치 및 항목 도구로도 이름을 바꾸고 비공개로 만들 수 있습니다.",
+		sessionToolArchive: "자기 세션 보관",
+		sessionToolArchiveLine: "답변을 모두 마친 뒤에 보관됩니다.",
+		sessionToolMake: "세션 만들기",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -68,5 +68,13 @@ export const catalog = {
 		templateNameUnusable: "이름을 / 뒤에 입력할 수 없습니다(공백이 있거나 비어 있음).",
 		templateNameCommand: (name: string) => `/${name}은(는) 입력창의 기본 명령입니다.`,
 		argumentHint: (hint: string) => `인수: ${hint}`,
+		instructionsToolsTitle: "지침 도구",
+		instructionsToolsNote:
+			"지침은 여기와 그 아래의 모든 에이전트가 읽는 텍스트입니다. 에이전트가 지침을 읽고 변경할 수 있습니다.",
+		instructionsToolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 지침 도구가 제공되지 않습니다.",
+		instructionsToolRead: "지침 읽기",
+		instructionsToolWrite: "지침 다시 쓰기",
+		instructionsToolAdmin: "관리자인 곳에서만 가능합니다.",
+		instructionsToolMake: "지침 만들기",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -98,5 +98,16 @@ export const catalog = {
 			`${path} existe, pero aquí no se lee: activa «El archivo del proyecto» arriba (antes, «Sustituir aquí» en el proyecto).`,
 		filesNoMachine:
 			"Los agentes no pueden trabajar en el equipo de la sesión, así que no se ejecuta ningún servidor de mcp.json.",
+		serverToolsTitle: "Herramientas de servidores MCP",
+		serverToolsNote:
+			"Los agentes configuran servidores MCP. Para quitar las herramientas que trae un servidor, desactiva ese servidor.",
+		serverToolsHidden:
+			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no pueden configurar servidores MCP.",
+		serverToolConfig: "Leer el estado y los ajustes de un servidor",
+		serverToolConfigure: "Cambiar servidores",
+		serverToolAdmin: "Solo donde tienen permisos de administrador.",
+		serverToolReconnect: "Reconectar servidores",
+		serverToolAskSignIn: "Pedir a las personas que inicien sesión en un servidor",
+		serverToolMake: "Crear servidores MCP",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

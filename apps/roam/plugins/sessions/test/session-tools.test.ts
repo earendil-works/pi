@@ -508,9 +508,7 @@ function stubbedEdit(
 	const objects = { here: workspace, agent, given: undefined } as unknown as SessionObjects;
 	// The worker's settings: only their `main` is read, once known.
 	const settings = { value: { known: true, main }, ...standing({ known: true, main }) } as never;
-	const tool = sessionToolsOf(settings)
-		.tools(objects)
-		.find(({ name }) => name === "configure")!;
+	const tool = sessionToolsOf(settings)(objects).find(({ name }) => name.endsWith("__configure"))!;
 	const record_ = { id: conversationId, ...(owned ? { owner: { taskId: 1, conversationId: 1 } } : {}) };
 	const api = {
 		conversationId,

@@ -92,5 +92,14 @@ export const catalog = {
 		projectFileOff: (path: string) =>
 			`${path} 存在，但此处不读取：请开启上方的“项目的文件”（先在项目上选择“在此覆盖”）。`,
 		filesNoMachine: "Agent 不能在会话所在的机器上工作，因此不运行任何 mcp.json 服务器。",
+		serverToolsTitle: "MCP 服务器工具",
+		serverToolsNote: "Agent 设置 MCP 服务器。要取消某个服务器自带的工具，请停用该服务器。",
+		serverToolsHidden: "此处已停用：此处及下级的 Agent 无法设置 MCP 服务器。",
+		serverToolConfig: "读取服务器的状态和设置",
+		serverToolConfigure: "更改服务器",
+		serverToolAdmin: "仅限其为管理员的位置。",
+		serverToolReconnect: "重新连接服务器",
+		serverToolAskSignIn: "请用户登录服务器",
+		serverToolMake: "创建 MCP 服务器",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -27,6 +27,7 @@ import {
 	viewer,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 
@@ -181,3 +182,19 @@ export type McpServerKey = Brand<string, "pi.mcp.server-key">;
 
 /** An MCP server's key as a schema. */
 export const McpServerKey = str<McpServerKey>({ min: 1, max: 4096 });
+
+/** The MCP server tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const MCP_SERVER_SWITCHES = ["config", "configure", "reconnect", "ask_sign_in", "make"] as const;
+
+/**
+ * The MCP server tools (`pi.mcp.server-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). The servers' own tools aren't these: a server gives them where it is. What the agents may do with a
+ * server stays the server's: its Read and Configure.
+ */
+export const McpServerToolsKind = mcpPlugin.thing(
+	"server-tools",
+	toolSwitches(MCP_SERVER_SWITCHES, "MCP server tools"),
+);
+
+/** An MCP server tools thing's id. */
+export type McpServerToolsId = IdOf<typeof McpServerToolsKind>;

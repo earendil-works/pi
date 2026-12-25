@@ -178,5 +178,9 @@ export const catalog = {
 		elevatedTakeBack: "회수",
 		elevatedTakeBackAll: "모두 회수",
 		hereShareSession: "이 세션에 사용자 초대",
+		projectToolsTitle: "프로젝트 도구",
+		projectToolsNote: "에이전트가 세션이 시작되는 머신의 폴더인 프로젝트를 설정합니다.",
+		projectToolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 프로젝트 도구가 제공되지 않습니다.",
+		projectToolMake: "프로젝트 만들기",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -1,5 +1,6 @@
-// The session's own tools for its agents (`pi__sessions__session`, target §6, §9, §20): make, config and configure a session,
-// and archive their own (`archive-own.ts`).
+// The agents' tools over sessions (`pi__sessions__session`, target §6, §9, §20): make, config and configure a session, and
+// archive their own (`archive-own.ts`); given through the session tools thing in effect, each while its switch is on
+// (`tools.ts`). What people, the automatic naming and other plugins' server code do with a session needs none of them.
 // A made session's agents wait for a person's message: Send is a people's tick. `configure` writes each field through the
 // method that owns it, as the agents. The main agent changes the session (its defaults and the main conversation's
 // own); a subagent changes only its own model and location. Both apply from the conversation's next request or tool
@@ -50,9 +51,9 @@ import { type ModelId, ModelProvider, type ProviderId } from "@earendil-works/pi
 import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
+	type CodeModeTool,
 	defineTool,
 	inEffectAt,
-	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeWorkspaceAsAgents,
 	ROLE_FIX,
@@ -76,18 +77,21 @@ import { PlaceInput, placeOf } from "./place.ts";
 /** What the session's tools read of the worker's settings: the main conversation the agent thing names. */
 type Followed = RegistryValue<WorkerSettings | undefined | null>;
 
-/** The session kind's tools (`make`, `config`, `configure`), `settings` the worker's (the main conversation's). */
-export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
-	return {
-		description:
-			"Sessions: make one, read and change settings (name, model, the machine and folder it works in), archive.",
-		tools: ({ here, agent }) => [
-			makeSession(here),
-			readSession(here, agent, settings),
-			editSession(here, agent, settings),
-			archiveOwnTool(here),
-		],
-	};
+/** The tools' namespace: the session kind's agent form. */
+export const SESSIONS = {
+	name: agentKind(SessionWorkspace.name),
+	description:
+		"Sessions: make one, read and change settings (name, model, the machine and folder it works in), archive.",
+};
+
+/** The agents' tools over sessions, `settings` the worker's (the main conversation's). */
+export function sessionToolsOf(settings: Followed): (objects: SessionObjects) => readonly CodeModeTool[] {
+	return ({ here, agent }) => [
+		readSession(here, agent, settings),
+		editSession(here, agent, settings),
+		archiveOwnTool(here),
+		makeSession(here),
+	];
 }
 
 /** The main conversation the worker's settings name, once they are known (a worker without them: refused). */
@@ -101,7 +105,7 @@ async function mainOf(settings: Followed, ctx: Ctx<PiRoamPrincipal>): Promise<Co
 /** `make`: a session in a workspace where the agents may make one. */
 function makeSession(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "make",
+		name: agentTool(SessionWorkspace.name, "make"),
 		description:
 			`Makes a session in a workspace (${WORKSPACE_FROM}): a place with an agent of its own. \`shared: false\` ` +
 			"makes it Private (only people given a role in it, and Admins from above, see it), which needs your Admin " +
@@ -159,21 +163,16 @@ const SessionSettings = obj(SETTINGS);
 /** A session's settings (see `SessionSettings`). */
 type SessionSettings = Static<typeof SessionSettings>;
 
-/** What `config` and `configure` say a session's `model` and `location` are, once for both. */
-const MODEL_AND_LOCATION =
-	"`model` (provider, model, thinking) and `location` (machine, folder) are the calling conversation's own, else the " +
-	"session's";
-
 /** Where `config`'s and `configure`'s `session` comes from, as its description says it. */
 const SESSION_FROM = `a row of ${agentTool(Workspace.name, "workspaces")} of kind \`${agentKind(SessionWorkspace.name)}\``;
 
 /** `config`: the calling session's settings, or another session's (`session`). */
 function readSession(here: SessionObjects["here"], agent: SessionObjects["agent"], settings: Followed) {
 	return defineTool({
-		name: "config",
+		name: agentTool(SessionWorkspace.name, "config"),
 		description:
-			"Reads your session's settings: `name`, `model`, `location`, `shared` (false: Private) and `opensWith` (the " +
-			`view it opens in, \`null\`: the place's); ${MODEL_AND_LOCATION}. ` +
+			"Reads your session's settings: `model` and `location` the calling conversation's own, else the session's; " +
+			"`shared: false` is Private; `opensWith` the view it opens in (`null`: the place's). " +
 			`\`session\` (the \`workspace\` of ${SESSION_FROM}) reads that session's instead, its \`model\` and ` +
 			"`location` its main conversation's, else its default (needs Read there: Viewer).",
 		parameters: obj({ session: opt(WorkspaceId) }),
@@ -226,29 +225,26 @@ type Edited = Static<typeof Edited>;
 /** `configure`: the calling session's settings, or another session's (`session`), those given changed, the others kept. */
 function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"], settings: Followed) {
 	return defineTool({
-		name: "configure",
+		name: agentTool(SessionWorkspace.name, "configure"),
 		description:
-			"Changes your session's settings: the fields you give change, the others stay (the fields of `config`). As " +
-			"the main agent, `model` and `location` change the session (new " +
-			"conversations start with them) and your conversation; as a subagent, only your own, and the session's other " +
-			"settings are not yours to change. `location`: `folder`, a full path, and `machine`, a machine's id or a name " +
-			"exactly one machine here has (left out: the one you work on; needs Work there). `location: null`: as a " +
-			"subagent you work where the agent that spawned you works again; as the main agent the session and your " +
-			"conversation then work nowhere (no folder: file tools and commands cannot run), and so do new conversations " +
-			"and subagents without a location of their own. `model: null` as a subagent: the main agent's as it is now. " +
-			"`model` takes a model's " +
-			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi__providers__model" …>\`, or a row of ` +
-			`${agentTool(ModelProvider.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
-			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
-			"nearest level. To change model and level, give both in one call. `name` renames the session; " +
-			"`shared: false` makes it Private (needs Share, Admin). Change only what you were asked to; a mention alone " +
-			"is no request to switch. Model and location apply at once: from your next tool call (later calls of the same " +
-			"script too) and your next request. As the main agent, `session` (the `workspace` of " +
+			"Changes your session's settings: the fields you give change, the others stay (the fields of `config`). Change " +
+			"only what you were asked to; a mention alone is no request to switch. `model` takes a model's `provider` and " +
+			`\`model\` (a mentioned model's, \`<mention type="pi__providers__model" …>\`, or a row of ` +
+			`${agentTool(ModelProvider.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only the level ` +
+			"of the model you run on now (a mentioned level's `level`); a model that thinks less uses its nearest level. To " +
+			"change model and level, give both in one call. `location`: `folder`, a full path, and `machine`, a machine's id " +
+			"or a name exactly one machine here has (left out: the one you work on; needs Work there). `name` renames the " +
+			"session; `shared: false` makes it Private (needs Share, Admin). As the main agent, `model` and `location` change " +
+			"the session (new conversations start with them) and your conversation; `location: null`: they then work nowhere " +
+			"(no folder: no file tools, no commands), as do subagents without a location of their own. As a subagent, you " +
+			"change only your own two: `location: null` is where the agent that spawned you works, `model: null` the main " +
+			"agent's model as it is now. Both apply at once: from your next tool call (later calls of the same script too) " +
+			"and your next request. As the main agent, `session` (the `workspace` of " +
 			`${SESSION_FROM}) changes that session instead, as a person would: its model and location are its main ` +
 			"conversation's and its default (needs Configure there, Editor; a `location`'s machine one of that session's, " +
 			"needing Work for you and its agents; `thinking` alone changes the level of its model), its name and " +
 			"`opensWith` need Rename there, `shared` Share; they apply from its next request or tool call. Answers the " +
-			`settings as \`config\` does and \`note\`: from when; ${MODEL_AND_LOCATION}.`,
+			"settings as `config` does and `note`: from when.",
 		parameters: obj({
 			session: opt(WorkspaceId),
 			name: opt(str({ min: 1, max: 200 })),

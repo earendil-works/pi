@@ -69,5 +69,13 @@ export const catalog = {
 		templateNameUnusable: "Son nom ne peut pas être tapé après / (il contient un espace ou il est vide).",
 		templateNameCommand: (name: string) => `/${name} est une commande propre à la zone de saisie.`,
 		argumentHint: (hint: string) => `Arguments : ${hint}`,
+		instructionsToolsTitle: "Outils d’instructions",
+		instructionsToolsNote:
+			"Les instructions sont des textes que lit chaque agent d’ici et en dessous. Les agents peuvent les lire et les modifier.",
+		instructionsToolsHidden: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil d’instructions.",
+		instructionsToolRead: "Lire des instructions",
+		instructionsToolWrite: "Réécrire des instructions",
+		instructionsToolAdmin: "Seulement là où ils sont administrateurs.",
+		instructionsToolMake: "Créer des instructions",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

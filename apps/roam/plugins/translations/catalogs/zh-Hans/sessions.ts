@@ -121,5 +121,15 @@ export const catalog = {
 		paneConversation: "对话",
 		mainConversation: "主对话",
 		underAMinute: "刚刚",
+		sessionToolsTitle: "会话工具",
+		sessionToolsNote: "Agent 创建会话并更改设置，包括自己会话的设置。",
+		sessionToolsHidden: "此处已停用：此处及下级的 Agent 不会获得会话工具。",
+		sessionToolConfig: "读取会话设置",
+		sessionToolConfigure: "更改会话设置",
+		sessionToolConfigureLine:
+			"名称、模型、工作位置、打开方式以及是否为私有。位置和条目工具也可以重命名会话并将其设为私有。",
+		sessionToolArchive: "归档自己的会话",
+		sessionToolArchiveLine: "在回答结束之后。",
+		sessionToolMake: "创建会话",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

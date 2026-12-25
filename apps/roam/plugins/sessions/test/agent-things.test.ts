@@ -13,11 +13,12 @@ import {
 	Server,
 	until,
 } from "@earendil-works/pi-roam/v1";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { callerKey, Gives } from "@earendil-works/pi-roam/v1/server";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { DEVICES, Device, Local } from "../../../test/things/devices.ts";
 import { serveAgentThings } from "../agent-things.ts";
-import { AgentKind } from "../contract.ts";
+import { AgentKind, SessionToolsKind } from "../contract.ts";
 import { AgentThings, type GivenRow } from "../own.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -43,6 +44,7 @@ describe("AgentThings", () => {
 				).then((things) => things.rows);
 				const device = local.find(({ kind }) => kind === Local.name)!;
 				const defaults = local.find(({ kind }) => kind === "pi.sessions.defaults")!;
+				const tools = local.find(({ kind }) => kind === SessionToolsKind.name)!;
 				// Pi's (depth 1, by id), then the session's own agent thing (depth 0).
 				assert.deepEqual(
 					local.map(({ thing, kind, implements: face, depth }) => [thing, kind, face, depth]),
@@ -50,6 +52,7 @@ describe("AgentThings", () => {
 						...[
 							[device.thing, Local.name, Device.name, 1],
 							[defaults.thing, "pi.sessions.defaults", "", 1],
+							[tools.thing, SessionToolsKind.name, AgentTools.name, 1],
 						].sort(([a], [b]) => (String(a) < String(b) ? -1 : 1)),
 						[agent, "pi.sessions.agent", "", 0],
 					],

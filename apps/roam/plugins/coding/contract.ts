@@ -1,8 +1,9 @@
 // The coding plugin's contract (`@earendil-works/pi-roam/v1/coding`, target §8, §20): its workspace kind, a project.
 // Data only: no app is named here (the coding app is a global app).
 
-import { bool, editor, obj, opt, type Static, str, TypedPath } from "@earendil-works/pi-roam/v1";
+import { bool, editor, type IdOf, obj, opt, type Static, str, TypedPath } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { codingPlugin } from "./plugin.ts";
 
@@ -33,3 +34,15 @@ export const Project = codingPlugin.workspace("project", {
 	make: { atLeast: editor },
 	input: ProjectInput,
 });
+
+/** The project tools' switches, in the order Settings shows them: each the last part of its tool's name. */
+export const PROJECT_SWITCHES = ["make"] as const;
+
+/**
+ * The project tools (`pi.coding.project-tools`): one switch per tool, seeded in Pi with every tool on; Use gives the agents those
+ * switched on (`toolSwitches`). Who may make a project where stays the place's: a role there.
+ */
+export const ProjectToolsKind = codingPlugin.thing("project-tools", toolSwitches(PROJECT_SWITCHES, "Project tools"));
+
+/** A project tools thing's id. */
+export type ProjectToolsId = IdOf<typeof ProjectToolsKind>;

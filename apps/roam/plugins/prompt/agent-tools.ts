@@ -1,5 +1,5 @@
-// The prompt plugin's kinds' tools for a session's agents (target §6): instructions (make, read, write) and the three
-// switch kinds, AGENTS.md files, skills and prompt templates (make, config, configure: names.md's settings verbs). Making and changing any of them is the
+// The prompt plugin's kinds' tools for a session's agents (target §6): instructions (make, read, write), given through
+// the instructions tools thing in effect, each while its switch is on (`switchedTools`), and the three switch kinds, AGENTS.md files, skills and prompt templates (make, config, configure: names.md's settings verbs). Making and changing any of them is the
 // agents' only at Admin (the kinds' own rule: it changes what agents get), so a setup agent writes them and a session's
 // own agents read them. The switch kinds are one per place (`override`): a make there is Override here, starting from
 // the one in effect, the switches given replacing its; `configure` changes only the switches it is given, in the store's
@@ -8,6 +8,7 @@
 // the last save wins). Nothing is held for these tools: each opens its thing for its call.
 
 import {
+	agentKind,
 	agentTool,
 	type FacetSelf,
 	obj,
@@ -26,6 +27,8 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
+	switchedTools,
+	switchesTools,
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -33,9 +36,11 @@ import {
 	AgentsFilesId,
 	AgentsFilesKind,
 	AgentsFilesSwitches,
+	INSTRUCTIONS_SWITCHES,
 	InstructionsId,
 	InstructionsKind,
 	InstructionsText,
+	InstructionsToolsKind,
 	SkillsId,
 	SkillsKind,
 	SkillsSwitches,
@@ -49,9 +54,17 @@ import {
 
 /** Gives the session's agents the prompt kinds' tools (`self`: the prompt plugin's facet's). */
 export function agentTools(self: FacetSelf): void {
-	thingTools(self, InstructionsKind, {
-		description: "Instructions: text that reaches the prompt of the agents at and below their place.",
-		tools: ({ here }) => [makeInstructions(here), readInstructions(), writeInstructions()],
+	switchedTools(
+		self,
+		InstructionsToolsKind,
+		({ here }) => [readInstructions(), writeInstructions(), makeInstructions(here)],
+		INSTRUCTIONS,
+	);
+	switchesTools(self, InstructionsToolsKind, {
+		namespace: INSTRUCTIONS,
+		makes: "instructions",
+		names: INSTRUCTIONS_SWITCHES,
+		seed: "Instructions tools",
 	});
 	thingTools(self, AgentsFilesKind, {
 		description: "AGENTS.md files: which AGENTS.md files reach the prompt of the agents at and below their place.",
@@ -66,6 +79,12 @@ export function agentTools(self: FacetSelf): void {
 		tools: ({ here }) => [makeTemplates(here), readTemplates(), setTemplates()],
 	});
 }
+
+/** The instructions' tools' namespace: the instructions kind's agent form. */
+const INSTRUCTIONS = {
+	name: agentKind(InstructionsKind.name),
+	description: "Instructions: text that reaches the prompt of the agents at and below their place.",
+};
 
 /** A thing's id parameter's source, as the tools' descriptions say it. */
 const from = (field: string) => `\`${field}\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
@@ -85,7 +104,7 @@ const SET_SWITCHES =
 /** `make`: instructions at a place, with a first text. */
 function makeInstructions(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "make",
+		name: agentTool(InstructionsKind.name, "make"),
 		description:
 			`Makes instructions in your session, or in a place (${WORKSPACE_FROM}; needs Admin there: your session's own ` +
 			"agents are Editor of it, so give a `workspace` where you are Admin), whose `text` " +
@@ -105,7 +124,7 @@ function makeInstructions(here: SessionObjects["here"]) {
 /** `read`: an instructions thing's text. */
 function readInstructions() {
 	return defineTool({
-		name: "read",
+		name: agentTool(InstructionsKind.name, "read"),
 		description: `Reads the text of instructions (${from("instructions")}).`,
 		parameters: obj({ instructions: InstructionsId }),
 		structuredOutputSchema: obj({ text: InstructionsText }),
@@ -123,7 +142,7 @@ function readInstructions() {
 /** `write`: an instructions thing's whole text replaced. */
 function writeInstructions() {
 	return defineTool({
-		name: "write",
+		name: agentTool(InstructionsKind.name, "write"),
 		description:
 			`Replaces the whole text of instructions you may edit (${from("instructions")}; Admin). ` +
 			"Read it first to keep what should stay. Answers `{}`.",

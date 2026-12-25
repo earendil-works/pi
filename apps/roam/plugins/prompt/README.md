@@ -9,6 +9,9 @@ of a message. Each is a configuration a place sets for the sessions below it.
 - **Instructions** (thing kind `pi.prompt.instructions`, a configuration): a text for the agents at and below its place,
   no length limit. They add up: every one from Global down reaches a session's agents, the farthest place's first,
   each place's by name, unless one is disabled at a place on the way. Any number per place; none ships.
+- **Instructions tools** (kind `pi.prompt.instructions-tools`) in a place's Settings under Agent tools: one switch per tool the agents get over
+  instructions. Pi has one at Global with every tool on; a place overrides or disables it. The texts reach the
+  prompt whatever is off.
 - **AGENTS.md files** (`pi.prompt.agents-files`, a configuration): three switches, all on unless set, for which files
   reach the prompt: Home folder on this Pi's machine, Home folder on the session's machine (each `~/.config/pi`), and
   Working folder and parents. Pi has one, seeded at Global (fixed there); a nearer one replaces it for its subtree
@@ -36,7 +39,8 @@ What this plugin gives arrives in the prompt:
 The kinds' tools (`agent-tools.ts`), making and changing any of them only at Admin of the place; read them with
 Viewer:
 - `pi__prompt__instructions`: `make({ workspace?, name, text })`, `read({ instructions })`, `write({ instructions,
-  text })` (the whole text replaced: read it first).
+  text })` (the whole text replaced: read it first), each given while its switch is on in the instructions tools in
+  effect; the set's own `pi__prompt__instructions_tools__make`, `__config` and `__switch` stand beside them.
 - `pi__prompt__agents_files`, `pi__prompt__skills`, `pi__prompt__templates`: `make({ workspace?, switches? })` (one per
   place: Override here, starting from the one in effect, `switches` given replacing its), `config({ <id> })` and
   `configure({ <id>, switches })` (only the switches given change; it answers `{}`), the id named `agentsFiles`, `skills`,

@@ -32,7 +32,8 @@ export const catalog = {
 		placesOpen: "Mostrar elementos a las personas",
 		placesOpenLine: "Se abren junto a la conversación.",
 		placesRename: "Renombrar",
-		placesRenameLine: "La sesión, un lugar o un elemento.",
+		placesRenameLine:
+			"La sesión, un lugar o un elemento. Las herramientas de sesiones también pueden renombrar una sesión.",
 		placesRemove: "Eliminar lugares y elementos",
 		placesRemoveLine: "Los lugares y elementos eliminados no se pueden restaurar.",
 		placesArchive: "Archivar lugares",
@@ -53,6 +54,7 @@ export const catalog = {
 		placesSetRoleExtra: "Dar roles de complemento",
 		placesUnsetRole: "Volver a los roles heredados",
 		placesSetPrivate: "Marcar lugares como Privados",
+		placesSetPrivateLine: "Con una sesión, también pueden hacerlo las herramientas de sesiones.",
 		placesPreviewPrivate: "Previsualizar Privado",
 		placesPreviewPrivateLine: "No cambia nada.",
 		placesInvite: "Crear enlaces de invitación",

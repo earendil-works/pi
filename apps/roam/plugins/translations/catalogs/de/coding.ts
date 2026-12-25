@@ -183,5 +183,9 @@ export const catalog = {
 		elevatedTakeBack: "Zurücknehmen",
 		elevatedTakeBackAll: "Alle zurücknehmen",
 		hereShareSession: "Personen zu dieser Sitzung einladen",
+		projectToolsTitle: "Projektwerkzeuge",
+		projectToolsNote: "Agenten richten Projekte ein: ein Ordner auf einem Rechner, in dem Sitzungen starten.",
+		projectToolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Projektwerkzeuge.",
+		projectToolMake: "Projekte erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

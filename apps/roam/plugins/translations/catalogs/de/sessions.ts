@@ -126,5 +126,15 @@ export const catalog = {
 		paneConversation: "Unterhaltung",
 		mainConversation: "Hauptunterhaltung",
 		underAMinute: "jetzt",
+		sessionToolsTitle: "Sitzungswerkzeuge",
+		sessionToolsNote: "Agenten erstellen Sitzungen und ändern Einstellungen, auch die ihrer eigenen Sitzung.",
+		sessionToolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Sitzungswerkzeuge.",
+		sessionToolConfig: "Sitzungseinstellungen lesen",
+		sessionToolConfigure: "Sitzungseinstellungen ändern",
+		sessionToolConfigureLine:
+			"Name, Modell, Arbeitsort, womit sie sich öffnet und ob sie Privat ist. Auch die Werkzeuge für Orte und Dinge können sie umbenennen und privat machen.",
+		sessionToolArchive: "Ihre eigene Sitzung archivieren",
+		sessionToolArchiveLine: "Nachdem sie fertig geantwortet haben.",
+		sessionToolMake: "Sitzungen erstellen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

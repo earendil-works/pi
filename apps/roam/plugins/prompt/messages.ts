@@ -71,5 +71,14 @@ export const messages = promptPlugin.messages({
 		templateNameUnusable: "Its name can't be typed after / (it holds a space, or is empty).",
 		templateNameCommand: (name: string) => `/${name} is the composer's own command.`,
 		argumentHint: (hint: string) => `Arguments: ${hint}`,
+		// The Instructions tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
+		instructionsToolsTitle: "Instructions tools",
+		instructionsToolsNote:
+			"Instructions are texts every agent here and below gets to read. Agents can read and change them.",
+		instructionsToolsHidden: "Disabled here: agents here and below get no instructions tools.",
+		instructionsToolRead: "Read instructions",
+		instructionsToolWrite: "Rewrite instructions",
+		instructionsToolAdmin: "Only where they are Admin.",
+		instructionsToolMake: "Make instructions",
 	},
 });

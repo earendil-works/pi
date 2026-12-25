@@ -1,5 +1,5 @@
-// The sessions plugin's tools for a session's agents (target §6, §9, §20): session defaults' (the session kind's own
-// are `session-tools.ts`'s). Session defaults are never made in a session: they shape only sessions made below their
+// The sessions plugin's tools for a session's agents (target §6, §9, §20): session defaults', and those over sessions
+// (`session-tools.ts`), given through the session tools thing in effect. Session defaults are never made in a session: they shape only sessions made below their
 // place. Agents make one only with Admin there, and edit an agent's only at Admin. A location is placed first, so the
 // make is one write and nothing is made when it can't be placed. `configure` changes only the fields given, in the store's
 // commit, so a script's edits at once all hold. Nothing is held for them. Beside them, the extension that archives the
@@ -33,22 +33,24 @@ import {
 	SessionHarness,
 	type SessionObjects,
 	SessionSettings,
+	switchedTools,
+	switchesTools,
 	thingTools,
 	WORKSPACE_FROM,
-	workspaceTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { archiveOwnExtension } from "./archive-own.ts";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
+	SESSION_SWITCHES,
 	SessionDefaults,
 	SessionDefaultsId,
 	SessionDefaultsKind,
-	SessionWorkspace,
+	SessionToolsKind,
 } from "./contract.ts";
 import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { sessionToolsOf } from "./session-tools.ts";
+import { SESSIONS, sessionToolsOf } from "./session-tools.ts";
 
 /** What a defaults' `location` holds, as the tools' descriptions say it. */
 const LOCATION_NOTE =
@@ -70,7 +72,14 @@ export function sessionTools(host: FacetHost<PiRoamPrincipal>): void {
 			description: "Session defaults: what a new session made at or below their place starts with.",
 			tools: ({ here }) => [makeDefaults(here, harness), readDefaults(), editDefaults()],
 		});
-		workspaceTools(self, SessionWorkspace, sessionToolsOf(self.registry(SessionSettings)));
+		switchedTools(self, SessionToolsKind, sessionToolsOf(self.registry(SessionSettings)), SESSIONS);
+		switchesTools(self, SessionToolsKind, {
+			namespace: SESSIONS,
+			makes: "a session",
+			names: SESSION_SWITCHES,
+			seed: "Session tools",
+		});
+		// Always there, not the set's: a run marked before the tools went still archives, and stored work goes on.
 		self.contribute(HarnessPlugins, [archiveOwnExtension(self.registry(WorkerRuntime).value.session)]);
 	});
 }

@@ -267,8 +267,8 @@ export function switchesTools(
 				defineTool({
 					name: "switch",
 					description:
-						`Switches one tool of a ${seed} set (${from}; needs Admin): \`tool\` is its name's last part, or ` +
-						"`manage`: these three.",
+						`Switches a tool in a set of ${seed} (${from}; needs Admin): \`tool\` is its name's last part, or ` +
+						"`manage`: these.",
 					parameters: obj({ thing: Id, tool: str(), on: bool() }),
 					structuredOutputSchema: obj({ disabled: Off }),
 					execute: async ({ thing, tool, on }, _api, context) =>

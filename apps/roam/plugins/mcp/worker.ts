@@ -35,12 +35,14 @@ import {
 	HeldThings,
 	type OpenHarness,
 	SessionHarness,
+	switchedTools,
+	switchesTools,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { AGENT_TOOLS } from "./agent-tools.ts";
+import { SERVERS, serverTools } from "./agent-tools.ts";
 import { answerOf, hashedPart, isObject, namePart, namespaceOf, toolShape } from "./code-mode-tools.ts";
-import { McpServerKind, type McpTool } from "./contract.ts";
+import { MCP_SERVER_SWITCHES, McpServerKind, McpServerToolsKind, type McpTool } from "./contract.ts";
 import { McpFileAuth } from "./file-auth.ts";
 import { serveFileReport } from "./file-report.ts";
 import { FileServers } from "./file-servers.ts";
@@ -108,9 +110,15 @@ export default defineFacet((host, self) => {
 		const namespaces = [...servers.flatMap(pendingNamespace), ...fromFiles.pending];
 		return { tools, namespaces, again, ready: (context) => files.ready(context) };
 	});
-	// The kinds' own tools: the server's (make, read, configure, reconnect, ask_sign_in) beside its servers' tools, the
-	// mcp.json switches' (make, read, set).
-	thingTools(self, McpServerKind, AGENT_TOOLS);
+	// The tools that set servers up, through the MCP server tools in effect (the servers' own tools, above, don't go with
+	// them), and the mcp.json switches' (make, read, set).
+	switchedTools(self, McpServerToolsKind, serverTools, SERVERS);
+	switchesTools(self, McpServerToolsKind, {
+		namespace: SERVERS,
+		makes: "a server",
+		names: MCP_SERVER_SWITCHES,
+		seed: "MCP server tools",
+	});
 	thingTools(self, McpFilesKind, FILES_TOOLS);
 	thingHarness(self, McpFilesKind, (things) => {
 		// An `override` kind: the nearest held applies (held nearest last), the ones above it don't.

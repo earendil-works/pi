@@ -95,5 +95,15 @@ export const catalog = {
 		projectFileOff: (path: string) =>
 			`${path}はありますが、ここでは読み込まれません。上の「プロジェクトのファイル」をオンにしてください（先にプロジェクトで「ここで上書き」を行います）。`,
 		filesNoMachine: "エージェントがセッションのマシンで作業できないため、mcp.jsonのサーバーは実行されません。",
+		serverToolsTitle: "MCPサーバーツール",
+		serverToolsNote:
+			"エージェントはMCPサーバーを設定します。サーバーが提供するツールを使えなくするには、そのサーバーを無効にしてください。",
+		serverToolsHidden: "ここでは無効：ここと下位のエージェントはMCPサーバーを設定できません。",
+		serverToolConfig: "サーバーの状態と設定の読み取り",
+		serverToolConfigure: "サーバーの変更",
+		serverToolAdmin: "管理者である場所でのみ可能です。",
+		serverToolReconnect: "サーバーの再接続",
+		serverToolAskSignIn: "サーバーへのサインインを人に依頼",
+		serverToolMake: "MCPサーバーの作成",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -68,5 +68,12 @@ export const catalog = {
 		templateNameUnusable: "名稱無法在 / 之後輸入（含有空格，或名稱為空）。",
 		templateNameCommand: (name: string) => `/${beforeHan(name)}是輸入框本身的指令。`,
 		argumentHint: (hint: string) => `引數：${hint}`,
+		instructionsToolsTitle: "指示工具",
+		instructionsToolsNote: "指示是此處及下層的每個 Agent 都會讀到的文字。Agent 可以讀取和變更指示。",
+		instructionsToolsHidden: "此處已停用：此處及下層的 Agent 不會取得指示工具。",
+		instructionsToolRead: "讀取指示",
+		instructionsToolWrite: "重寫指示",
+		instructionsToolAdmin: "僅限其為管理員的位置。",
+		instructionsToolMake: "建立指示",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
