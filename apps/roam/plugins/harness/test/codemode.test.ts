@@ -52,7 +52,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { collected, eventually } from "../../../test/until.ts";
 import { CODEMODE_HEAP_BYTES, sessionCodemode, workerSandbox } from "../codemode.ts";
-import type { OpenHarness } from "../contract.worker.ts";
+import { HarnessPlugins, type OpenHarness } from "../contract.worker.ts";
 import type { HarnessTool, HeldThing } from "../harness-part.ts";
 import { defineTool } from "../harness-part.ts";
 import { thingTools } from "../thing-tools.ts";
@@ -245,6 +245,40 @@ describe("kind tools behind code mode", () => {
 			answer("ok"),
 		]);
 		assert.equal(await ask(harness, "read", "r-guarded"), "done");
+		assert.match((await scriptResult(harness.durable)).text, /refused: .*boards are guarded/);
+	});
+
+	it("installs a kind's gate also where the kind gives no tools itself: the tool comes from elsewhere", async () => {
+		const Board = testNames.thing("board", { version: 1, ticks: {}, input: obj({}) });
+		const read = defineTool({
+			name: "board__read",
+			description: "Reads a board.",
+			parameters: obj({}),
+			structuredOutputSchema: str(),
+			execute: async () => said("cards"),
+		});
+		const guard = hook(ToolTask, {
+			beforeTool: (call) => (call.name === read.name ? { block: "boards are guarded" } : undefined),
+		});
+		world = await harnessWorld(context, {
+			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER] }),
+			settings: SETTINGS,
+			facets: [
+				{
+					name: "test.board",
+					facet: defineFacet((_host, self) => {
+						self.contribute(HarnessPlugins, [defineExtension({ name: "test.boards", tools: [read] })]);
+						thingTools(self, Board, { description: "Boards.", tools: () => [], hooks: [guard] });
+					}),
+				},
+			],
+		});
+		const harness = await world.harness(context);
+		FAUX.setResponses([
+			scripted("try { return await tools.board__read({}); } catch (error) { return 'refused: ' + error.message; }"),
+			answer("ok"),
+		]);
+		assert.equal(await ask(harness, "read", "r-guarded-elsewhere"), "done");
 		assert.match((await scriptResult(harness.durable)).text, /refused: .*boards are guarded/);
 	});
 

@@ -1,9 +1,11 @@
 // The tally plugin on the page: the kind's title, icon, view with its piece, and Settings part; tallies as mentions
 // (`@` in a composer) and a composer button that asks to count; the add tool's card in transcripts (keyed by its
-// installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; its texts.
+// installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; the tally tools' switches;
+// its texts.
 import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { BuildIcon, HowToVoteIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { BuildIcon, CheckRow, HowToVoteIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	type ComposerButtonProps,
@@ -11,7 +13,7 @@ import {
 	entryRenderer,
 	toolCard,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { ADD_TOOL, TallyKind, TallyNote, TallyView } from "./contract.ts";
+import { ADD_TOOL, TALLY_SWITCHES, TallyKind, TallyNote, TallyToolsKind, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyRoute } from "./tally-route.ts";
@@ -33,6 +35,20 @@ export default defineFacet((_host, self) => {
 			},
 		],
 		settings: { component: TallySettings, read: SETTINGS_READ },
+	});
+	// The tally tools under Agent tools: a row per switch, in Settings and in their make form.
+	switchesPage(self, TallyToolsKind, {
+		title: messages.message("toolsTitle"),
+		icon: BuildIcon,
+		makeRow: CheckRow,
+		note: messages.message("toolsNote"),
+		hiddenLine: messages.message("toolsHidden"),
+		switches: TALLY_SWITCHES,
+		labels: {
+			read: { label: messages.message("toolRead") },
+			add: { label: messages.message("toolAdd"), line: messages.message("toolAddLine") },
+			make: { label: messages.message("toolMake") },
+		},
 	});
 	// Its things in the composer's "Things here", with the kind's title and icon (the generic chip and source).
 	thingMention(self, TallyKind, { title: messages.message("kindTitle"), icon: BuildIcon });

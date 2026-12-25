@@ -78,12 +78,13 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### The agent: a kind's tools, a harness part, prompt sections, hooks
 - **Docs:** core, `harness.md`; about 44k.
-- **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
-  tool"; for hooks "I want a gate on my kind's tool", "I want a person to approve an agent's tool call". No kind yet:
-  copy `docs/recipes/rc-tally/`.
+- **Recipes:** "I want to give agents tools" (start here), "I want an agent tool for my kind", "I want to put text in
+  the agent's prompt", "I want to test an agent tool"; for hooks "I want a gate on my kind's tool", "I want a person
+  to approve an agent's tool call". No kind yet: copy `docs/recipes/rc-dice/` (tools alone) or
+  `docs/recipes/rc-tally/` (tools over a kind).
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
-- **Source:** a kind's tools a place can switch off: `plugins/markdown-documents/worker.ts`; an acting kind's, always
-  there: `plugins/html-widgets/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
+- **Source:** a set of tools: `plugins/docs/worker.ts`; one over a kind's things:
+  `plugins/markdown-documents/worker.ts`; a settings kind's own tools: `plugins/sessions/tools.ts`; a shaping part:
   `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone:
   `plugins/prompt/worker.ts`; files read through the request's environment: `plugins/prompt/project-context.ts`;
   `plugins/harness/compose.ts`, `again-when.ts`, `installed-tool.ts` (`harness.md` "Reference code").

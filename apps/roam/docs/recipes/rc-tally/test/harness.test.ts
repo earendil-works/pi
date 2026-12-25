@@ -3,7 +3,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, sessionOf, Workspace } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, sessionOf, until, Workspace } from "@earendil-works/pi-roam/v1";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
 	owner,
 	TEST_MODEL_PROVIDER,
@@ -11,8 +12,10 @@ import {
 	type TestServer,
 	testHarness,
 	testServer,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { TallyToolsKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -22,6 +25,10 @@ beforeEach(async () => {
 	// The test model provider gives the agent its faux model; the harness's worker loads the tally's worker facet.
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	h = await testHarness(t, { plugins: [ROOT] }, context);
+	// The agents' tools come from the tally tools seeded in Pi, which the session's worker holds a moment later.
+	const { thing } = await t.host.get(OneThing, { kind: TallyToolsKind.name }, context);
+	const tools = await until(thing, (id) => id !== "", within("the tally tools", context));
+	await h.held(tools, (held) => held.granted.has("use"), within("the tally tools held", context));
 });
 afterEach(async () => {
 	// The server closes also when the harness's close throws (that failure still fails the case).

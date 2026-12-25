@@ -10,7 +10,8 @@ worker   sessions/holding.ts   the session's objects (its Workspace and agent th
                                reference per given thing of a kind with a part -> HeldThings
          harness/runtime.ts    opens Durable on the session's store; calls every part; resumes work
          harness/agent-parts.ts  one extension per kind (or per interface slot), installed in one Durable registry
-         <your plugin>/worker.ts thingTools(self, Kind, declaration) (acting) or thingHarness(self, Kind, part) (shaping)
+         <your plugin>/worker.ts switchedTools(self, ToolsKind, tools) (the agents' tools, from a set each place
+                               switches: "The rule" below) or thingHarness(self, Kind, part) (shaping)
 ```
 
 In `plugins/harness/`: `contract.ts` (`ConversationKey`, `Location`, `ModelChoice`, `ToolsAllowlist`; an input:
@@ -42,13 +43,26 @@ agent tools' other pieces: `AgentTools`, `toolSwitches`, `switchesValue`, `switc
 `chord`, `hold`, and Durable's values (`hook`, `ToolTask`, `defineExtension`, `section`). Schemas (`obj`, `str`, `opt`,
 ...), `agentTool`, `Workspace`, `WorkspaceId`, `withTicks` and `defineFacet` come from `@earendil-works/pi-roam/v1`.
 
+### The rule: an agent's tools come from a set
+
+What an agent **has** comes from the place it sits in; what it **may do** with it, from its role. So no plugin gives
+its tools to every session. It gives them through an agent tools kind, a **set** (`toolSwitches`, `switchedTools`): one
+is seeded at Global with every tool on, and a place's Settings → Things → Agent tools shows them all. A place switches single tools off,
+overrides the set (Override here) or takes it out (Disable here); a closed place, where nothing comes down from above,
+has none until a person, or an agent sitting elsewhere that is Admin there, puts one there or shows one there. Disable here
+takes the tools, not what they work on: people see and change the things as before, and agents that have the places and
+things tools still see them listed. The pieces: "Agent tools" below. The recipes, each a whole plugin:
+[recipes.md](recipes.md) "I want to give agents tools" and "I want an agent tool for my kind".
+
+`thingTools` and `workspaceTools`, which install tools always, are left with three uses: a set's own `make`, `config`
+and `switch` (`switchesTools` calls it), a settings kind's own tools (wrapped in `managedTools`: "A settings kind that
+is no set" below) and a gate on a kind's tools (`hooks`, with `tools: () => []`). A thing that brings its tools itself
+(an MCP server, a model provider) needs no set: it is there or it isn't.
+
 ### Acting or shaping
 
-- **Acting kinds** (what the agent works on: widgets, session defaults, the session (its own settings, and another
-  session's), plain and project workspace kinds, every agent tools kind's own make/config/switch/configure) give tools with
-  `thingTools(self, Kind, declaration)` or
-  `workspaceTools(self, WorkspaceKind, declaration)`. Nothing is held for them; each tool opens what it acts on for
-  its call.
+- **Acting kinds** (what the agent works on: documents, widgets, the session, places): their tools open what they act
+  on for each call; nothing is held for them. The tools come from a set beside the kind.
 - **Shaping kinds** (what the agent is: coding tools' Durable tools, machines, model providers) give a part with
   `thingHarness(self, Kind, part)`, called with the things of the kind the agent holds. A kind may be both (coding
   tools): one extension, the part's tools first. A kind with no part of its own, held only through an interface's
@@ -61,27 +75,36 @@ agent tools' other pieces: `AgentTools`, `toolSwitches`, `switchesValue`, `switc
 ### Tools on a kind (acting)
 
 ```ts
-// A document kind's worker.ts, its tools always there. (The built-in's go through a set a place can switch off:
-// markdown-documents/worker.ts, "Agent tools" below.)
-import { agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/pi-roam/v1";
+// markdown-documents/worker.ts (shortened): the tools over documents, given through the document tools in effect
+import { agentKind, agentTool, defineFacet, obj, str, Workspace } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
 	getThingWith,
 	type SessionObjects,
-	thingTools,
+	switchedTools,
+	switchesTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { DocumentEdits, DocumentId, DocumentKind } from "./contract.ts";
+import { DOCUMENT_SWITCHES, DocumentEdits, DocumentId, DocumentKind, DocumentToolsKind } from "./contract.ts";
 
 /** Where a document's id comes from, as the tools' descriptions say it. */
 const DOCUMENT_FROM = `\`document\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
+/** The namespace the tools are listed in: the document kind's. */
+const DOCUMENTS = {
+	name: agentKind(DocumentKind.name),
+	description: "Documents: Markdown for a person (a plan, a report, notes) …",
+	instructions: INSTRUCTIONS,
+};
+
 export default defineFacet((_host, self) => {
-	thingTools(self, DocumentKind, {
-		description: "Documents: Markdown for a person (a plan, a report, notes) …",
-		instructions: INSTRUCTIONS,
-		tools: ({ here }) => [make(here), write(), edit(), read()],
+	switchedTools(self, DocumentToolsKind, ({ here }) => [read(), write(), edit(), make(here)], DOCUMENTS);
+	switchesTools(self, DocumentToolsKind, {
+		namespace: DOCUMENTS,
+		makes: "a document",
+		names: DOCUMENT_SWITCHES,
+		seed: "Document tools",
 	});
 });
 
@@ -90,7 +113,7 @@ const DONE = {};
 
 function read() {
 	return defineTool({
-		name: "read",
+		name: agentTool(DocumentKind.name, "read"), // whole: a bare verb is refused here, and reported
 		description: `Reads the text of a document (${DOCUMENT_FROM}) as it is now, whole. Answers \`{ markdown }\`.`,
 		parameters: obj({ document: DocumentId }),
 		structuredOutputSchema: obj({ markdown: str() }),
@@ -107,7 +130,7 @@ function read() {
 
 function edit() {
 	return defineTool({
-		name: "edit", // its verb: installed as `pi__markdown_documents__document__edit`
+		name: agentTool(DocumentKind.name, "edit"), // `pi__markdown_documents__document__edit`; its switch is `edit`
 		description:
 			`Applies \`edits\` to the text of a document you may write (${DOCUMENT_FROM}) as it is now, in order: each ` +
 			"`old` must occur exactly once in the text it applies to, or nothing is changed.",
@@ -122,26 +145,25 @@ function edit() {
 }
 ```
 
-- **The declaration** (`KindToolsDeclaration`):
+- **The declaration** (`KindToolsDeclaration`), what `thingTools` and `workspaceTools` take:
 
   | Field | Meaning |
   | --- | --- |
   | `description` | the namespace's one line in every request (`agentKind(Kind.name)`); no request carries it while none of the tools is listed there (a set over another kind's things, whose tools name their `namespace`; a gate alone) |
   | `instructions` | how to use the tools, on demand (`api(kind)`, discovery) |
-  | `tools(objects)` | the tools, built once per session's objects (`{ here, agent, given }`); each named by its verb |
+  | `tools(objects)` | the tools, built once per session's objects (`{ here, agent, given }`); each named by its verb. `switchedTools` takes such a function too, its tools named whole |
   | `hooks` | Durable hooks guarding the tools, installed with them (below) |
 
 - **`tools(objects)`** is called once per session's objects: `here` is the session's `Workspace`, `agent` its agent
   thing, both held as the session's agents (see "The session's objects" below for how long).
-- **Installed always:** a kind's tools are in the agent's tools from the first applied holding on, whether or not a
-  thing of the kind is in the session.
-- **A gate on a kind's tools** is the declaration's `hooks`: installed with the tools, whether or not a thing of the
-  kind is held (not "while held", as a part's hooks are), and matching a call by its installed name,
+- **Installed always:** a declaration's tools are in the agent's tools from the first applied holding on, whether or
+  not a thing of the kind is in the session: what the rule above keeps for a few.
+- **A gate on a kind's tools** is the declaration's `hooks`: installed always, whether or not a thing of the
+  kind is held (not "while held", as a part's hooks are) and also where a set gives the tools (`tools: () => []`), and matching a call by its installed name,
   `agentTool(Kind.name, verb)`, never the bare verb (`call.name` is `acme__tally__tally__add`). Wakes, order and
   throwing follow "Hooks while held" below. The recipe: recipes.md "I want a gate on my kind's tool".
-- **Reads** set `replay: "safe"` (above); a write keeps Durable's default. A workspace kind's make:
-  `workspaceTools(self, WorkspaceKind, { ... })` and `makeWorkspaceAsAgents` (recipes.md "I want my workspace kind
-  made by agents").
+- **Reads** set `replay: "safe"` (above); a write keeps Durable's default. A workspace kind's make is a set's tool too,
+  through `makeWorkspaceAsAgents` (recipes.md "I want my workspace kind made by agents").
 - **`getThing(Kind, thing, ctx)`** opens a thing for the call scope, as the agents: through the session (where it lives
   in it or comes down), else at its place (`ThingPlace`). One refusal, naming no place, for anything unreachable; every
   failure that is no "no access" (`catchingUp`, a deadline, a cancellation) is thrown as it came. A thing the holding
@@ -274,11 +296,11 @@ server: its `send` is `SessionHarness.submit` with the author the server code de
 
 ### Tools
 
-- **Names:** a kind's tool is named by its verb (kebab case) and installed under the kind's agent form
+- **Names:** `thingTools` names a kind's tool by its verb (kebab case) and installs it under the kind's agent form
   (`pi.markdown-documents.document` reads `pi__markdown_documents__document`, the tool
   `pi__markdown_documents__document__edit`; scripts may also write `tools.pi.markdown_documents.document.edit(...)`).
-  A part's own tools behind code mode carry their full name under the form
-  (`pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
+  A part's own tools behind code mode, a set's (`switchedTools`) among them, carry their full name under the form
+  (`agentTool(Kind.name, "models")`: `pi__providers__model_provider__models`); direct tools keep theirs; other always-installed tools are
   `<noun>__<verb>` ([names.md](names.md)). The exception: a part's tool in a namespace of its own (Durable's
   `ToolRegistration.namespace`) is named under that namespace, an MCP server's or the one its part declares
   (`ownNamespace`: `pi__things__workspace`, `pi__control__plugins`, names kept from before a kind gave them, "Agent
@@ -449,9 +471,7 @@ step together, queued follow-ups one next run: two subagents' reports are read i
 
 ### Agent tools: every tool set switchable
 
-Every set of tools a part gives the agents is given by a thing, so a place can switch each tool off (tools given with
-`thingTools` are installed always, an agent tools kind's own make/config/switch/configure among them, each gated by its
-switches where they apply). The tools over a kind of content can be such a set too, beside the kind: the document tools
+Every set of tools the agents get is given by a thing, so a place can switch each tool off (the rule above). The tools over a kind of content can be such a set too, beside the kind: the document tools
 (`DocumentToolsKind`) say which of the tools over documents a place's agents have, a document's Read and Write what they
 may do with it. A kind that gives tools implements the agent tools interface (`AgentTools` from `/v1/harness`, no members):
 a place's Settings shows all of them under one heading, "Agent tools", as it shows model providers under theirs. Each
@@ -470,7 +490,7 @@ export const DocsToolsKind = docsPlugin.thing("tools", toolSwitches(DOCS_SWITCHE
 const DocsSwitches = docsPlugin.thingValue(DocsToolsKind, "switches", switchesValue(DOCS_SWITCHES)); // `/v1/harness`
 serveToolSwitches(host, DocsToolsKind, DOCS_SWITCHES, DocsSwitches); // `/v1/server/harness`
 
-// worker.ts: the tools, named under the kind (`pi__docs__tools__list`), each while its switch is on; the kind's own tools
+// worker.ts: the tools, named under the kind (`agentTool(DocsToolsKind.name, "list")`), each while its switch is on; the kind's own tools
 // beside them, in its namespace, its line and instructions what `api("pi__docs__tools")` answers
 switchedTools(self, DocsToolsKind, [listTool(), readTool()]);
 switchesTools(self, DocsToolsKind, { description, instructions, names: DOCS_SWITCHES, seed: "Docs" });
@@ -514,6 +534,13 @@ A tool added later is a switch more, and the switches are in the kind's schemas 
 `Disabled`) and its value's (`switchesValue(TOOLS)`), so adding one changes both: the kind's next version
 (`Kind.evolve`: `state("disabled", Disabled)`, `method("switchTool", …)`, its `input`) and the value's, with a
 `migrate` (an older value is a list of switches the new version knows, kept as it is; [data.md](data.md)).
+
+**The names `make`, `config`, `switch` and `manage` belong to the set.** Name none of your own tools under the set's
+kind `make`, `config` or `switch` (nor `configure`, or what you give in `own`): two tools of one name are refused, and
+the agent then gets none of the set's tools; only the log says so. Call no switch `manage`: with it off, the set's own
+tools go too. A tool under another kind's name is free to be called so (`pi__markdown_documents__document__make` beside
+`pi__markdown_documents__tools__make`). Where your tools make something an agent may ask for, give `makes` ("a port
+forward"): the set's own `make` then says "Makes a set of Port forward tools for a place, not a port forward".
 
 `switchedTools` follows the switches, not only the grant: a flip gives the part again, so the next request lacks the
 tool, and a call is checked again (its thing still the nearest, Use held, its switch on now). A section that must stay

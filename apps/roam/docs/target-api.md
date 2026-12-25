@@ -1433,19 +1433,28 @@ it; each tool opens what it acts on for its call (`getThingWith`, below) and the
 agents may do. A **shaping** kind changes what the agent is (its tool list, prompt, models, where its tools run: coding
 tools' Durable tools, machines, model providers): its part is given the things of the kind the agent holds.
 
+**An agent's tools come from a set.** What an agent has comes from the place it sits in, what it may do with it from its
+role: a plugin gives its tools through an agent tools kind (`toolSwitches`, `switchedTools`), seeded at Global with every
+tool on, which a place switches, overrides or takes out and a closed place lacks (harness.md "The rule"). `thingTools`
+alone installs tools in every session: it is left to a set's own tools, a settings kind's (`managedTools`) and a gate.
+
 ```ts
 // notes/worker.ts: an acting kind (target §24; the notes plugin, taken over by Markdown documents)
+/** The tools' namespace, the notes kind's: its one line in every request. */
+const NOTEBOOKS = { name: agentKind(NotesKind.name), description: "Notebooks: lists of notes everyone here sees." };
+
 export default defineFacet((_host, self) => {
-  thingTools(self, NotesKind, {
-    description: "Notebooks: lists of notes everyone here sees.",
-    tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],
+  // Given through the note tools in effect (NotesToolsKind, `toolSwitches(NOTES_SWITCHES, "Note tools")`), a switch each.
+  switchedTools(self, NotesToolsKind, ({ here }) => [read(), add(), edit(), remove(), order(), make(here)], NOTEBOOKS);
+  switchesTools(self, NotesToolsKind, {
+    namespace: NOTEBOOKS, makes: "a notebook", names: NOTES_SWITCHES, seed: "Note tools",
   });
 });
 
 /** `pi__notes__notes__add`: a note added, as the agents, Write checked at the call. */
 function add() {
   return defineTool({
-    name: "add",                                   // the verb: installed as `pi__notes__notes__add`
+    name: agentTool(NotesKind.name, "add"),        // whole: `pi__notes__notes__add`; its last part is its switch
     description: `Adds a note to a notebook you may write (${NOTEBOOK_FROM}). Answers \`{ note }\`.`,
     parameters: obj({ notebook: NotebookId, text: NoteText }),
     structuredOutputSchema: obj({ note: NoteId }),
@@ -7564,7 +7573,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | page | `CommandMenu` (`pi.command-menu`), `KeyLog` (`pi.key-log`) (the base's, `/v1/web/kit`) | the command menu a handler's `{ page }` opens in, and the key log told every press's decision: each the first contribution, the commands plugin's (new) | |
 | worker | `thingHarness` (`pi.harness.parts`; `pi.harness.interface-parts` for an interface) | a kind's registration and harness part; an interface-wide part, one per plugin and interface, all applied (the harness gives it the holding's list at its slot `<interface>@<plugin>`: the things implementing the interface, of every kind, nearest last, at the binding selected for its interface version) | replaces `ThingHarnessParts`; the model providers' interface-wide part replaces `LoginProviders` (`providers.providers`) |
 | worker | `ModelProviderCode` (`pi.providers.code`) | a model provider kind's request code, keyed by kind, loaded at its first request (new) | replaces `LoginProviders`' request code |
-| worker | `thingTools` / `workspaceTools` (`pi.harness.kind-tools`, `KindTools`, keyed by the kind's name) | an acting kind's tools and the hooks guarding them, built from the session's objects, installed from the first applied holding on, never held (section 6); a second declaration for a kind is reported, the first in plugin order keeps it (new) | |
+| worker | `thingTools` / `workspaceTools` (`pi.harness.kind-tools`, `KindTools`, keyed by the kind's name) | an acting kind's tools and the hooks guarding them, built from the session's objects, installed from the first applied holding on, never held (section 6); a plugin's tools for the agents come through `switchedTools` instead, so a place can switch them; a second declaration for a kind is reported, the first in plugin order keeps it (new) | |
 | worker | `HarnessPlugins` *(reference)* | extensions always installed, opened before resume, their tools installed as a part's (behind code mode unless `direct`; a tool made without `defineTool` is outside its type check; a tool name an earlier extension owns is left out and reported: section 6) (new) | |
 | worker | `mentionExpander`, `thingMention` (`MentionExpanders`, the mentions plugin's) | mention types' worker sides by type name: `ids`, `available`, `expand`, run as the agents in a call scope of their own each, with the session's objects (section 6, "Mentions"; a thing's mention opens its thing for the call, nothing held) (new) | |
 | worker | `SlashRewrites` (the mentions plugin's) | the one rewrite of a send whose said text starts with `/` (the prompt plugin's templates), run as the agents before the mentions expand (section 6, "Mentions") (new) | |
@@ -10551,20 +10560,26 @@ function notesList(self: Self, store: Reference<typeof NotesStore>, people: Refe
 
 ### `notes/worker.ts`: the notes kind's tools
 
-Notes is an acting kind (section 6): its tools act on a notebook opened for the call, never on a held list.
+Notes is an acting kind (section 6): its tools act on a notebook opened for the call, never on a held list. They come
+from a set beside the kind, the note tools, whose server and page parts are one call each (`serveToolSwitches`,
+`switchesPage`: harness.md "Agent tools").
 
 ```ts
+/** The tools' namespace, the notes kind's: its one line in every request. */
+const NOTEBOOKS = { name: agentKind(NotesKind.name), description: "Notebooks: lists of notes everyone here sees." };
+
 export default defineFacet((_host, self) => {
-  thingTools(self, NotesKind, {
-    description: "Notebooks: lists of notes everyone here sees.",
-    tools: ({ here }) => [make(here), read(), add(), edit(), remove(), order()],
+  // Given through the note tools in effect (NotesToolsKind, `toolSwitches(NOTES_SWITCHES, "Note tools")`), a switch each.
+  switchedTools(self, NotesToolsKind, ({ here }) => [read(), add(), edit(), remove(), order(), make(here)], NOTEBOOKS);
+  switchesTools(self, NotesToolsKind, {
+    namespace: NOTEBOOKS, makes: "a notebook", names: NOTES_SWITCHES, seed: "Note tools",
   });
 });
 
 /** `pi__notes__notes__make`: a notebook in the session, or at `workspace`, with an optional first note. */
 function make(here: SessionObjects["here"]) {
   return defineTool({
-    name: "make",
+    name: agentTool(NotesKind.name, "make"),
     description:
       `Makes a notebook in your session, or in a place (${WORKSPACE_FROM}), with an optional first note \`text\`. ` +
       `Answers \`{ notebook }\`. ${MAKER_NOTE}`,

@@ -2,7 +2,8 @@
 // and agents, may make one, starting at an optional count. Read sees the count and the goal and hears each count; Count
 // adds and includes Read; Many (Editor, read at the place the tally is counted from) lets Count add more than one at a
 // time; Edit (people) sets the goal and includes Read. A new link starts with Count for everyone and
-// the agents; a share's guests read. Also the last count a person saw (a rising mark) and a note entry kind for
+// the agents; a share's guests read. The tally tools (`acme.tally.tools`) are the set a place's agents get their tools over
+// tallies from. Also the last count a person saw (a rising mark) and a note entry kind for
 // transcripts. Data only: every facet imports it.
 import {
 	agentTool,
@@ -16,6 +17,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -47,6 +49,15 @@ export const TallyKind = tallyPlugin.thing("tally", {
 	},
 	input: obj({ start: opt(int({ min: 0, max: 1_000_000 })) }),
 });
+
+/** The switches of the agents' tools over tallies, each its tool's last part (`acme__tally__tally__add`). */
+export const TALLY_SWITCHES = ["read", "add", "make"] as const;
+
+/**
+ * The tally tools: the set a place's agents get the tools over tallies from, a switch per tool. Which tallies they may
+ * read and count with them is each tally's Read and Count.
+ */
+export const TallyToolsKind = tallyPlugin.thing("tools", toolSwitches(TALLY_SWITCHES, "Tally tools"));
 
 /** The add tool's installed name (`acme__tally__tally__add`): the big-count gate's key and the transcript card's. */
 export const ADD_TOOL = agentTool(TallyKind.name, "add");

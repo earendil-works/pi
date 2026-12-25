@@ -64,6 +64,7 @@ const BUILT_IN = [
  * built-in ones.
  */
 const ADDED = [
+	"docs/recipes/rc-dice",
 	"docs/recipes/rc-tally",
 	"docs/recipes/rc-gauge",
 	"test/plugins/harness-probe",
@@ -79,9 +80,17 @@ const ADDED = [
  * gate.
  */
 const INVENTORY = [
+	"acme__dice__tools__config",
+	"acme__dice__tools__make",
+	"acme__dice__tools__pick",
+	"acme__dice__tools__roll",
+	"acme__dice__tools__switch",
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
 	"acme__tally__tally__read",
+	"acme__tally__tools__config",
+	"acme__tally__tools__make",
+	"acme__tally__tools__switch",
 	"pi__agent_to_agent__messages__answer",
 	"pi__agent_to_agent__messages__config",
 	"pi__agent_to_agent__messages__inbox",

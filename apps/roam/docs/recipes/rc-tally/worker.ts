@@ -1,10 +1,11 @@
-// The tally kind on a session's worker: an acting kind (nothing is held for it), its tools in its kind's code-mode
-// namespace `acme__tally__tally`: `make` a tally in the session or a place with a role, `read` one's count and goal,
-// `add` to one the agents may count; each opens its tally for the call and checks its tick then (`getThingWith`). The
-// agent finds tallies with `pi__things__workspace__things`. A gate on `add`, installed with the tools: a big count
-// waits for a person's yes. A mentioned tally's expansion: its count and goal, read as the agents (the tally opened for
+// The tally kind on a session's worker: its tools in its kind's code-mode namespace `acme__tally__tally`, given through
+// the tally tools in effect where the session sits, each while its switch is on: `make` a tally in the session or a
+// place with a role, `read` one's count and goal, `add` to one the agents may count; each opens its tally for the call
+// (no tally is held) and checks its tick then (`getThingWith`). The agent finds tallies with
+// `pi__things__workspace__things`. A gate on `add`, always installed: a big count waits for a person's yes. A mentioned tally's expansion: its count and goal, read as the agents (the tally opened for
 // the call, as a tool opens it).
 import {
+	agentKind,
 	agentTool,
 	bool,
 	defineFacet,
@@ -24,22 +25,32 @@ import {
 	MAKER_NOTE,
 	makeAsAgents,
 	type SessionObjects,
+	switchedTools,
+	switchesTools,
 	thingTools,
 	WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { thingMention } from "@earendil-works/pi-roam/v1/worker/mentions";
-import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
+import { ADD_TOOL, TALLY_SWITCHES, TallyId, TallyKind, TallyToolsKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
 /** Where a tally's id comes from, as the tools' descriptions say it. */
 const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a make's answer`;
 
+/** The tools' namespace, the tally kind's: its one line in every request. */
+const TALLIES = { name: agentKind(TallyKind.name), description: "Tallies: numbers people count up, with goals." };
+
 export default defineFacet((_host, self) => {
-	thingTools(self, TallyKind, {
-		description: "Tallies: numbers people count up, with goals.",
-		tools: ({ here }) => [make(here), read(), add()],
-		hooks: BIG_COUNTS,
+	switchedTools(self, TallyToolsKind, ({ here }) => [read(), add(), make(here)], TALLIES);
+	// The set's own make, config and switch, listed in the same namespace: no second line in every request.
+	switchesTools(self, TallyToolsKind, {
+		namespace: TALLIES,
+		makes: "a tally",
+		names: TALLY_SWITCHES,
+		seed: "Tally tools",
 	});
+	// The gate, on the kind: whichever set gives `add`.
+	thingTools(self, TallyKind, { description: TALLIES.description, tools: () => [], hooks: BIG_COUNTS });
 	// A tally mentioned in an input: what the model reads of it, within the mention's budget (a line here).
 	thingMention(self, TallyKind, {
 		expand: async (tally) => {
@@ -57,7 +68,7 @@ export default defineFacet((_host, self) => {
 /** acme__tally__tally__make: a tally in the session, or in `workspace`. */
 function make(here: SessionObjects["here"]) {
 	return defineTool({
-		name: "make",
+		name: agentTool(TallyKind.name, "make"),
 		description:
 			`Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
 			`Answers \`{ tally }\`. ${MAKER_NOTE}`,
@@ -77,7 +88,7 @@ function make(here: SessionObjects["here"]) {
 /** acme__tally__tally__read: a tally's count and goal. */
 function read() {
 	return defineTool({
-		name: "read",
+		name: agentTool(TallyKind.name, "read"),
 		description: `Reads a tally's \`count\` and \`goal\` (0: none; ${TALLY_FROM}).`,
 		parameters: obj({ tally: TallyId }),
 		structuredOutputSchema: obj({ count: int(), goal: int() }),
@@ -95,7 +106,7 @@ function read() {
 /** acme__tally__tally__add: counts a tally up. */
 function add() {
 	return defineTool({
-		name: "add",
+		name: ADD_TOOL,
 		description:
 			`Adds \`by\` (1 to 1000) to a tally you may count (${TALLY_FROM}). More than 100 waits for a person's yes. ` +
 			"Answers `{ count }`.",

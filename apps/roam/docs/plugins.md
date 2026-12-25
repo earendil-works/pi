@@ -16,8 +16,8 @@ plugins/<plugin>/     a folder of a repository (the built-ins: apps/roam/plugins
   messages.ts         <plugin>Plugin.messages(…): every text a person reads
   store.ts            the store object: tables, named queries, writes
   server.ts           server facet: thingServer, the store, routes
-  worker.ts           worker facet: thingTools (an acting kind's tools) or thingHarness (a shaping part) (harness.md);
-                      tools of your own the agents get come through an agent tools kind (harness.md "Agent tools")
+  worker.ts           worker facet: switchedTools (the agents' tools, from a set each place switches: harness.md
+                      "The rule") or thingHarness (a shaping part)
   web.tsx             page facet: thingPage, views (page.md)
   test/               one test file per source file
   README.md           what it does, for people choosing plugins: a `# Title` line and a paragraph (required)
@@ -44,7 +44,7 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 
 - Each facet is `export default defineFacet((host, self) => { … })`, found by file name; nothing registers a plugin.
   `plugin()` makes the names, and the facets register what they serve with `defineFacet` and the things layer's
-  helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`thingTools`,
+  helpers (`thingServer` from `/v1/server`, `thingPage` from `/v1/web`) and the harness's (`switchedTools`,
   `thingHarness` from `/v1/worker/harness`).
 - **Names** ([target-api.md](target-api.md) §2 "Names"): `plugin.ts`'s
   `markdownDocumentsPlugin = plugin("pi.markdown-documents")` makes every name the plugin declares:

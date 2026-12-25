@@ -29,7 +29,7 @@ reading-list/
 
 The starter is the recipe "I want the smallest plugin: a counter" (`pi:recipes`, `docs/recipes/rc-counter/`) renamed
 for your plugin: rename the kind and grow it from there. It has no agent tool, no Settings part and no worker facet
-(step 4).
+(step 4). Tools for the agents always come from a set a place can switch off: the README it writes says where to start.
 
 **Names** (`pi:names`, `docs/names.md`): dot-separated kebab-case parts starting with a letter (`acme.reading-list`),
 yours to make unique; `pi.` and `earendil.` are Pi's own and refused. Every name the plugin declares is
@@ -76,7 +76,10 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
   `configuration: true` in its `thingPage`, so Settings and "+ New" show it with the configuration and it is shared
   through its place; one whose things people make and work in (the starter's counter) leaves it out. `pi:plugins` §2
   "A kind", "Configuration or content".
-- An agent tool for your kind: recipe "I want an agent tool for my kind"; `pi:harness` (`docs/harness.md`).
+- Tools for the agents: recipe "I want to give agents tools" (a whole plugin, `docs/recipes/rc-dice/`), and "I want an
+  agent tool for my kind" where they act on your things. They come from a set, a switch per tool, so each place decides
+  what its agents have; never from `thingTools`, which gives them to every session. `pi:harness` (`docs/harness.md`),
+  "The rule".
 - A view, its address, the phone and the desktop: recipe "I want a view for my kind, and its piece of the address";
   `pi:page` (`docs/page.md`).
 - An app: recipe "I want an app"; `pi:apps` (`docs/apps.md`). It isn't on Home by itself: recipe "I want my app on Home: a tile".

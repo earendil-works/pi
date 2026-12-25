@@ -1,15 +1,23 @@
-// The tally kind on the server: its store, its shared counting, its mark, and what a tally is for one caller.
+// The tally kind on the server: its store, its shared counting, its mark, and what a tally is for one caller; the tally
+// tools' switches.
 import { defineFacet, forbidden } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { serveMarks, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { SeenAt, TallyKind } from "./contract.ts";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { SeenAt, TALLY_SWITCHES, TallyKind, TallyToolsKind } from "./contract.ts";
 import { serveCounting, TallyCounting } from "./counting.ts";
 import { messages } from "./messages.ts";
+import { tallyPlugin } from "./plugin.ts";
 import { serveStore, TallyStore } from "./store.ts";
+
+/** The tally tools' switches off, a value per thing. */
+const TallySwitches = tallyPlugin.thingValue(TallyToolsKind, "switches", switchesValue(TALLY_SWITCHES));
 
 export default defineFacet((host) => {
 	serveStore(host);
 	serveCounting(host);
 	serveMarks(host, [SeenAt]);
+	serveToolSwitches(host, TallyToolsKind, TALLY_SWITCHES, TallySwitches);
 	thingServer(host, TallyKind, {
 		implement: ({ thing, granted, self }) => {
 			const store = self.get(TallyStore, {});

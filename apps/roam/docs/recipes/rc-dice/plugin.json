@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.dice",
+	"version": "1.0.0",
+	"title": "Dice",
+	"description": "Tools for the agents: roll dice, pick one of several. A place switches each on or off.",
+	"icon": "steps",
+	"requires": ["pi.harness"]
+}

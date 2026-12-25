@@ -7,14 +7,15 @@ Each recipe is a task: how, the code, the rules that bite, a test, and where to 
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
 Read on a machine reach), `rc-runs` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
-server) and `rc-approvals` (a gate a person answers: bash rules and approvals). Every block below is an excerpt from those checked files,
+server), `rc-dice` (tools for the agents, a switch per tool) and `rc-approvals` (a gate a person answers: bash rules
+and approvals). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
-`acme.ops`, `acme.approvals`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
+`acme.ops`, `acme.dice`, `acme.approvals`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -3050,19 +3051,194 @@ See: `plugins/backup/contract.ts` (`BackupKind`), `plugins/backup/folder.ts`.
 
 ## The agent
 
-### I want an agent tool for my kind
+### I want to give agents tools
 
-`thingTools(self, Kind, { description, tools: (objects) => [...], hooks? })` gives the session's agents tools to act
-on things of the kind (`workspaceTools` for a workspace kind). Nothing is held for them: each tool opens what it acts
-on for its call, as the agents, with the tick it needs there (`getThingWith`). The tools are behind code mode, each
-named by its verb and installed under the kind's agent form (`acme__tally__tally__add`); each declares
-`structuredOutputSchema` and returns `structuredOutput` (`answered`); the model looks them up with
-`api("acme__tally__tally")` and calls them from scripts.
+The agents' tools come from a **set**: a thing with a switch per tool. Your plugin declares its kind with
+`toolSwitches`, and one is seeded at Global with every tool on. A person finds it under Settings → Things → Agent tools, switches
+single tools off, sets it differently for a project (Override here) or takes it out there (Disable here); in a closed
+place there is none until someone puts one in. So a place has only the tools that should be active there, and none of
+that is yours to write: one call per facet. The names `make`, `config`, `switch` and `manage` belong to the set: with a
+tool of yours called `make`, `config` or `switch` the agents get none of the set's tools (only the log says so), and a
+switch called `manage` takes the set's own tools with it. The whole plugin (`rc-dice`), beside its `plugin.ts`:
 
 ```ts
+// rc-dice/contract.ts
+import { type IdOf, str } from "@earendil-works/pi-roam/v1";
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+import { dicePlugin } from "./plugin.ts";
+
+/** The switches, each its tool's last part (`acme__dice__tools__roll`), in the order Settings shows them. */
+export const DICE_SWITCHES = ["roll", "pick"] as const;
+
+/** The dice tools: which of them are off, who switches them, and the one in Pi. */
+export const DiceToolsKind = dicePlugin.thing("tools", toolSwitches(DICE_SWITCHES, "Dice tools"));
+
+/** A dice tools thing's id. */
+export type DiceToolsId = IdOf<typeof DiceToolsKind>;
+export const DiceToolsId = str<DiceToolsId>();
+```
+```ts
+// rc-dice/server.ts
+import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
+import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
+import { DICE_SWITCHES, DiceToolsKind } from "./contract.ts";
+import { dicePlugin } from "./plugin.ts";
+
+/** The switches off, per dice tools thing. */
+const DiceSwitches = dicePlugin.thingValue(DiceToolsKind, "switches", switchesValue(DICE_SWITCHES));
+
+export default defineFacet((host) => {
+  serveToolSwitches(host, DiceToolsKind, DICE_SWITCHES, DiceSwitches);
+});
+```
+```ts
+// rc-dice/worker.ts
+import { agentTool, arr, defineFacet, int, obj, opt, str } from "@earendil-works/pi-roam/v1";
+import { answered, defineTool, switchedTools, switchesTools } from "@earendil-works/pi-roam/v1/worker/harness";
+import { DICE_SWITCHES, DiceToolsKind } from "./contract.ts";
+
+export default defineFacet((_host, self) => {
+  switchedTools(self, DiceToolsKind, [roll(), pick()]);
+  switchesTools(self, DiceToolsKind, {
+    // The namespace's one line in every request: what the agent decides by whether to look the tools up.
+    description: "Dice: roll dice, pick one of several at random.",
+    names: DICE_SWITCHES,
+    seed: "Dice tools",
+  });
+});
+
+/** acme__dice__tools__roll: rolls dice. */
+function roll() {
+  return defineTool({
+    name: agentTool(DiceToolsKind.name, "roll"), // the whole name; its last part is its switch
+    description:
+      "Rolls a die with `sides` sides (6 unless said) `times` times (once unless said). Answers `{ rolls }`.",
+    parameters: obj({ sides: opt(int({ min: 2, max: 1_000 })), times: opt(int({ min: 1, max: 100 })) }),
+    structuredOutputSchema: obj({ rolls: arr(int()) }),
+    replay: "safe", // changes nothing: a restart may roll again
+    execute: async ({ sides = 6, times = 1 }) =>
+      answered({ rolls: Array.from({ length: times }, () => 1 + Math.floor(Math.random() * sides)) }),
+  });
+}
+
+/** acme__dice__tools__pick: picks one of several texts. */
+function pick() {
+  return defineTool({
+    name: agentTool(DiceToolsKind.name, "pick"),
+    description: "Picks one of the texts in `from` at random. Answers `{ picked }`.",
+    parameters: obj({ from: arr(str(), { min: 1, max: 1_000 }) }),
+    structuredOutputSchema: obj({ picked: str() }),
+    replay: "safe",
+    execute: async ({ from }) => answered({ picked: from[Math.floor(Math.random() * from.length)]! }),
+  });
+}
+```
+```tsx
+// rc-dice/web.tsx
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { BuildIcon, CheckRow } from "@earendil-works/pi-roam/v1/web";
+import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { DICE_SWITCHES, DiceToolsKind } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+export default defineFacet((_host, self) => {
+  switchesPage(self, DiceToolsKind, {
+    title: messages.message("toolsTitle"),
+    icon: BuildIcon,
+    makeRow: CheckRow,
+    note: messages.message("toolsNote"),
+    hiddenLine: messages.message("toolsHidden"),
+    switches: DICE_SWITCHES,
+    labels: {
+      roll: { label: messages.message("toolRoll") },
+      pick: { label: messages.message("toolPick") },
+    },
+  });
+  self.contribute(Translations, messages.translations);
+});
+```
+```ts
+// rc-dice/messages.ts
+import { dicePlugin } from "./plugin.ts";
+
+export const messages = dicePlugin.messages({
+  en: {
+    toolsTitle: "Dice tools",
+    toolsNote: "Agents can roll dice and pick at random.",
+    toolsHidden: "Disabled here: agents here and below get no dice tools.",
+    toolRoll: "Roll dice",
+    toolPick: "Pick one of several",
+  },
+});
+```
+```json
+// rc-dice/plugin.json: the set is the harness's block
+  "requires": ["pi.harness"]
+```
+
+- **A tool's `name` is whole**: `agentTool(DiceToolsKind.name, "roll")`, `acme__dice__tools__roll`. Its last part is its
+  switch, so it stands in `DICE_SWITCHES`. A bare `"roll"` is refused and reported in the session's log, and the agent
+  doesn't get it.
+- The agents call the tools from scripts (code mode). Every request carries only the namespace's one line,
+  `description`: it decides whether the agent looks further. How to use a tool goes in the tool's `description`, so it
+  goes away with its switch; `instructions` (beside `description`) holds only what every tool needs.
+- `switchesTools` adds the set's own `make`, `config` and `switch`, for an agent a person made Admin. "Agents in here can
+  change this", the last row on the page, takes them away.
+- Disable here takes the tools, not the things from sight: people work with your things as before, and agents still see
+  them listed (`pi__things__workspace__things`). What nobody should see there is a matter of roles.
+- Never give tools with `thingTools` or an always-installed extension: every session would have them, and no place could
+  take them out.
+- A tool that needs your server calls an object of yours for the call:
+  `chord(async (ctx) => (await ctx.get(Contract, params)).method(args, ctx), context)`
+  ([`harness.md`](harness.md) "Tools").
+- Tools over things of your kind: the next recipe. A tool added after the plugin shipped is a new version of the kind and
+  of its switches ([`harness.md`](harness.md) "Agent tools").
+
+Test it with an agent on a faux model: the seeded set, held by the session's worker, then a script.
+
+```ts
+// rc-dice/test/harness.test.ts
+beforeEach(async () => {
+  t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+  h = await testHarness(t, { plugins: [ROOT] }, context);
+  const { thing } = await t.host.get(OneThing, { kind: DiceToolsKind.name }, context);
+  // The seeded thing of the kind asked for.
+  dice = (await until(thing, (id) => id !== "", within("the dice tools", context))) as DiceToolsId;
+  // The session's worker holds the set a moment after it opens; from then on the agent has its tools.
+  await h.held(dice, (held) => held.granted.has("use"), within("the dice tools held", context));
+});
+```
+
+`rc-dice/test/harness.test.ts` is the whole file: a tool goes with its switch, all of them with the set. See:
+[an agent tool's test](#i-want-to-test-an-agent-tool), [`harness.md`](harness.md) "The rule", "Agent tools".
+
+### I want an agent tool for my kind
+
+Tools that act on things of your kind come from a set too ([the recipe before](#i-want-to-give-agents-tools)): the set
+says which tools a place's agents have, each thing's ticks what they may do with it. Nothing is held for them: each
+tool opens what it acts on for its call, as the agents, with the tick it needs there (`getThingWith`). They are named
+under your kind (`acme__tally__tally__add`), so you give `switchedTools` that namespace, and the set's own tools go in it
+too: one line in every request for both. Each declares `structuredOutputSchema` and returns `structuredOutput`
+(`answered`); the model looks them up with `api("acme__tally__tally")` and calls them from scripts.
+
+```ts
+// rc-tally/contract.ts
+import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+
+/** The switches of the agents' tools over tallies, each its tool's last part (`acme__tally__tally__add`). */
+export const TALLY_SWITCHES = ["read", "add", "make"] as const;
+
+/**
+ * The tally tools: the set a place's agents get the tools over tallies from, a switch per tool. Which tallies they may
+ * read and count with them is each tally's Read and Count.
+ */
+export const TallyToolsKind = tallyPlugin.thing("tools", toolSwitches(TALLY_SWITCHES, "Tally tools"));
+```
+```ts
 // rc-tally/worker.ts
-import { agentTool, bool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { chord, defineSignal, hook, ToolTask } from "@earendil-works/pi-roam/v1/worker";
+import { agentKind, agentTool, defineFacet, int, obj, opt, str, Workspace, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
   answered,
   defineTool,
@@ -3070,17 +3246,23 @@ import {
   MAKER_NOTE,
   makeAsAgents,
   type SessionObjects,
-  thingTools,
+  switchedTools,
+  switchesTools,
   WORKSPACE_FROM,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { ADD_TOOL, TallyId, TallyKind } from "./contract.ts";
-import { tallyPlugin } from "./plugin.ts";
+import { ADD_TOOL, TALLY_SWITCHES, TallyId, TallyKind, TallyToolsKind } from "./contract.ts";
+
+/** The tools' namespace, the tally kind's: its one line in every request. */
+const TALLIES = { name: agentKind(TallyKind.name), description: "Tallies: numbers people count up, with goals." };
 
 export default defineFacet((_host, self) => {
-  thingTools(self, TallyKind, {
-    description: "Tallies: numbers people count up, with goals.",
-    tools: ({ here }) => [make(here), read(), add()],
-    hooks: BIG_COUNTS, // the big-count gate, installed with the tools: [a gate](#i-want-a-gate-on-my-kinds-tool)
+  switchedTools(self, TallyToolsKind, ({ here }) => [read(), add(), make(here)], TALLIES);
+  // The set's own make, config and switch, listed in the same namespace: no second line in every request.
+  switchesTools(self, TallyToolsKind, {
+    namespace: TALLIES,
+    makes: "a tally", // two tools named `make` stand there: the set's own says "…, not a tally"
+    names: TALLY_SWITCHES,
+    seed: "Tally tools",
   });
 });
 
@@ -3090,7 +3272,7 @@ const TALLY_FROM = `\`tally\` from ${agentTool(Workspace.name, "things")} or a m
 /** acme__tally__tally__add: counts a tally up. */
 function add() {
   return defineTool({
-    name: "add",
+    name: ADD_TOOL, // agentTool(TallyKind.name, "add"): whole, its last part its switch
     description:
       `Adds \`by\` (1 to 1000) to a tally you may count (${TALLY_FROM}). More than 100 waits for a person's yes. ` +
       "Answers `{ count }`.",
@@ -3110,7 +3292,7 @@ function add() {
 /** acme__tally__tally__make: a tally in the session, or in `workspace`. */
 function make(here: SessionObjects["here"]) {
   return defineTool({
-    name: "make",
+    name: agentTool(TallyKind.name, "make"),
     description:
       `Makes a tally in your session, or in a place (${WORKSPACE_FROM}), starting at \`start\`. ` +
       `Answers \`{ tally }\`. ${MAKER_NOTE}`,
@@ -3128,11 +3310,13 @@ function make(here: SessionObjects["here"]) {
 }
 ```
 
+- The server and page parts of the set are `rc-dice`'s: `serveToolSwitches` in `rc-tally/server.ts`, `switchesPage` in
+  `rc-tally/web.tsx`. People's own ways to make and change a tally never depend on the set.
 - No list tool: the agent finds tallies with `pi__things__workspace__things({ kind: "acme__tally__tally" })`.
-- Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form). `getThingWith(Kind, thing, tick,
-  ctx)` opens the thing for the call with that tick, or refuses with what the agents may do and the fix; a make tool
-  takes its input by rest-spread (an argument left out is absent, never `undefined`): [`harness.md`](harness.md)
-  "Tools".
+- Names: [`names.md`](names.md) (a kind's tool: its verb under the kind's agent form, written whole in a set).
+  `getThingWith(Kind, thing, tick, ctx)` opens the thing for the call with that tick, or refuses with what the agents
+  may do and the fix; a make tool takes its input by rest-spread (an argument left out is absent, never `undefined`):
+  [`harness.md`](harness.md) "Tools".
 - Each description names where every id comes from (`tally` from `pi__things__workspace__things` or a make's answer,
   `workspace` from `pi__things__workspace__workspaces`).
 - Text that depends on the things (a section naming each tally's count) is shaping: keep a `thingHarness` part for it
@@ -3143,17 +3327,20 @@ Test it: [an agent tool](#i-want-to-test-an-agent-tool). See: target
 
 ### I want my workspace kind made by agents
 
-`workspaceTools(self, WorkspaceKind, { description, tools: ({ here }) => [make(here)] })`: the make tool goes through
-`makeWorkspaceAsAgents`, which makes right below a place where the agents have a role, as its kind's `make` allows them
+A `make` tool in a set ([tools for the agents](#i-want-to-give-agents-tools)), named under the workspace kind. It goes
+through `makeWorkspaceAsAgents`, which makes right below a place where the agents have a role, as its kind's `make` allows them
 (a session holds no workspaces: "s1 is a session, which holds no workspaces").
 
 ```ts
-// coding/worker.ts: the project kind made by agents
-workspaceTools(self, Project, {
-  description: "Projects: a folder on a machine that its sessions start in.",
-  tools: ({ here }) => [make(here)],
+// coding/worker.ts: the project kind made by agents, while the project tools in effect have `make` on
+switchedTools(self, ProjectToolsKind, ({ here }) => [make(here)], PROJECTS);
+switchesTools(self, ProjectToolsKind, {
+  namespace: PROJECTS, // { name: agentKind(Project.name), description: "Projects: …" }
+  makes: "a project",
+  names: PROJECT_SWITCHES, // ["make"]
+  seed: "Project tools",
 });
-// in make(here): `workspace` is required; the rest is the kind's input, passed on as given
+// in make(here), named agentTool(Project.name, "make"): `workspace` is required; the rest is the kind's input, passed on as given
 execute: async ({ workspace, name, ...input }, _api, context) =>
   answered({
     workspace: await chord((ctx) => makeWorkspaceAsAgents(here, workspace, Project, { name, input }, ctx), context),
@@ -3199,9 +3386,10 @@ See: target [§6](target-api.md#6-a-kind-and-the-agent-thingtools-acting-and-thi
 ### I want a gate on my kind's tool
 
 A gate is a Durable `beforeTool` hook: it passes a call (`undefined`), blocks it (`{ block }`) or parks it
-(`{ sleep: { signals } }`) until an answer comes. An acting kind's gate goes on its tools' declaration (`hooks`) and is
-installed with the tools, whether or not a thing of the kind is held; it matches a call by the tool's installed name
-(`agentTool(Kind.name, verb)`), never the bare verb. (A shaping part's `hooks` differ: they apply only while a thing
+(`{ sleep: { signals } }`) until an answer comes. The gate on your kind's tools goes on the kind (`thingTools`, with no
+tools of its own: they come from the set) and is always installed, whatever set gives the tool and whether or not a
+thing of the kind is held; it matches a call by the tool's installed name (`agentTool(Kind.name, verb)`), never the bare
+verb. (A shaping part's `hooks` differ: they apply only while a thing
 of the kind is held, [`harness.md`](harness.md) "Hooks while held".)
 
 ```ts
@@ -3218,11 +3406,9 @@ import { ADD_TOOL, TallyKind } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
 export default defineFacet((_host, self) => {
-  thingTools(self, TallyKind, {
-    description: "Tallies: numbers people count up, with goals.",
-    tools: ({ here }) => [make(here), read(), add()],
-    hooks: BIG_COUNTS, // installed with the tools, with no tally held
-  });
+  // … switchedTools and switchesTools, as above
+  // The gate, on the kind: whichever set gives `add`.
+  thingTools(self, TallyKind, { description: TALLIES.description, tools: () => [], hooks: BIG_COUNTS });
 });
 
 /**
@@ -3254,11 +3440,11 @@ const BIG_COUNTS = [
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
   To ask a person, raise a request from the call: [the next recipe](#i-want-a-person-to-approve-an-agents-tool-call).
 - Wakes, order and a throwing hook: [`harness.md`](harness.md) "Hooks while held"; this gate stays installed when
-  the last tally goes (it is the tools', not a part's).
+  the last tally goes (it is the kind's, not a part's).
 
 Test it: a hook is a function. Take it from the kind's declaration as the worker facet registers it (`KindTools`:
 `entry.hooks[0].handlers`) and call its `beforeTool` with each answer it may read (`rc-tally/test/worker.test.ts`,
-"come with the big-count gate").
+"the tally kind's gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
 
@@ -4633,8 +4819,8 @@ See: [`testing.md`](testing.md) "Component tests in a browser".
 ### I want to test an agent tool
 
 A kind's tools act as the session's agents through a real worker: test them with `testHarness` (below), a script per
-case. The declaration itself (its tools' names, its hooks) is read from the worker facet's `KindTools` contribution
-(`kindServer(...).worker(session).contributions(KindTools)`), and a hook is called directly. A shaping part is built
+case. A gate is read from the worker facet's `KindTools` contribution
+(`kindServer(...).worker(session).contributions(KindTools)`), and its hook is called directly. A shaping part is built
 with `kindServer.giving` (real references held as the session's agent; `runTool` runs a tool, `toolNames` lists
 them).
 
@@ -4647,8 +4833,9 @@ them).
 
 With an agent on a faux model, from any plugin's tests (`/v1/testing` only): `testHarness(t, { plugins }, ctx)` runs
 the session's worker in the test's process, linked to a `testServer` that loads your plugin and `TEST_MODEL_PROVIDER`.
-The agent works in `h.workspace`, a real session made for it; a shaping kind's things given there are held (`h.held`
-waits for one), an acting kind's never are (a tally or a document made there is used at once). `h.respond` sets the
+The agent works in `h.workspace`, a real session made for it; the sets of tools in effect there and a shaping kind's
+things are held (`h.held` waits for one: do so before a script calls a set's tools), what the tools act on never is (a
+tally or a document made there is used at once). `h.respond` sets the
 model's next answers (a `codemode` call runs a script), `h.ask` sends an input and waits for the run, `h.results` and
 `h.sections` read what the model received.
 
@@ -4657,15 +4844,18 @@ model's next answers (a `codemode` call runs a script), `h.ask` sends an input a
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
   TEST_MODEL_PROVIDER,
   type TestHarness,
   type TestServer,
   testHarness,
   testServer,
+  within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { TallyToolsKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
@@ -4675,6 +4865,10 @@ beforeEach(async () => {
   // The test model provider gives the agent its faux model; the harness's worker loads the tally's worker facet.
   t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
   h = await testHarness(t, { plugins: [ROOT] }, context);
+  // The agents' tools come from the tally tools seeded in Pi, which the session's worker holds a moment later.
+  const { thing } = await t.host.get(OneThing, { kind: TallyToolsKind.name }, context);
+  const tools = await until(thing, (id) => id !== "", within("the tally tools", context));
+  await h.held(tools, (held) => held.granted.has("use"), within("the tally tools held", context));
 });
 afterEach(async () => {
   // The server closes also when the harness's close throws (that failure still fails the case).
