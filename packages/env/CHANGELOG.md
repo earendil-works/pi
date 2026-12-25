@@ -12,7 +12,7 @@
 
 ### Fixed
 
-- On Windows the daemon, `ssh` and `ssh-keygen` start without a console window: a Pi worker starting its pi-env daemon no longer opens a terminal window.
+- On Windows the daemon, `ssh` and `ssh-keygen` start without a console window: a Pi worker starting its pi-env daemon no longer opens a terminal window ([#13537](https://github.com/earendil-works/pi/pull/13537)).
 - On macOS, kept terminals open under a `TMPDIR` too long for their socket paths (a Nix shell's): the runtime folder is then in the per-user temporary folder, where daemons with the default `TMPDIR` find them too ([#13550](https://github.com/earendil-works/pi/issues/13550)).
 - `RemoteExecutionEnv.writeFile` no longer leaves a truncated file when the connection drops or the write is aborted midway: content over 512 KiB is staged in the daemon and written only once all of it arrived (feature `stagedWrite`: `write`'s `stage`, `stageChunk` and `commit`, `docs/protocol.md`); daemons released before it are written to as before ([#13621](https://github.com/earendil-works/pi/issues/13621)).
 

@@ -5,7 +5,11 @@
 ### Added
 
 - Added `@earendil-works/pi-ai/providers/preferred` with `PREFERRED_PROVIDER_IDS`, `isPreferredProvider()` and `compareProviders()` to show preferred providers first, then the rest by name, without loading the model catalog.
-- Added optional `verificationUriComplete` to the `device_code` login event (`AuthEvent`): the verification address with the code filled in, for a link or a QR code. The Radius login sets it
+- Added optional `verificationUriComplete` to the `device_code` login event (`AuthEvent`): the verification address with the code filled in, for a link or a QR code. The Radius login sets it.
+
+### Changed
+
+- Changed the Google AI Ultra plan's sign-in errors to say "Please sign in again" instead of naming pi's `/login` command, so other apps signing in with the plan can show them, and to read a pasted redirect address with the shared `authorizationCodeFromRedirect()`.
 
 ## [1.11.0] - 2026-12-21
 

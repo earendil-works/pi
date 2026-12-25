@@ -5,6 +5,7 @@
 ### Changed
 
 - Changed the Radius MCP install description
+- Changed the Google AI Ultra plan's expired sign-in and sign-in errors to say "Please sign in again" instead of "Run /login to sign in again"
 
 ### Fixed
 
