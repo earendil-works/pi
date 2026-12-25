@@ -11,14 +11,11 @@
 // is the code that stops: a build already installed never has to know how a later one starts.
 
 import { spawn } from "node:child_process";
-import { fchmodSync, openSync } from "node:fs";
-import { dirname } from "node:path";
-import { privateDirectory, serverLog } from "./files.ts";
 
 /** What starts a helper: Node and its arguments, its whole environment and its working folder (the command's own). */
 export type HandOver = {
 	readonly command: readonly string[];
-	readonly env: Readonly<Record<string, string>>;
+	readonly env: NodeJS.ProcessEnv;
 	readonly cwd: string;
 };
 
@@ -56,16 +53,4 @@ export function isHandOver(value: unknown): value is HandOver {
 		Object.values(env).every((text) => typeof text === "string") &&
 		typeof cwd === "string"
 	);
-}
-
-/**
- * Opens the server's log in `stateDir` (`logs/server.log`) to append to: where the background server, its supervisor
- * and a restart's helper print. Private also when it existed looser.
- */
-export async function openServerLog(stateDir: string): Promise<number> {
-	const log = serverLog(stateDir);
-	await privateDirectory(dirname(log));
-	const out = openSync(log, "a", 0o600);
-	fchmodSync(out, 0o600);
-	return out;
 }

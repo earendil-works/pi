@@ -152,6 +152,9 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   is enough on macOS and Linux; on Windows such a helper stays in the job object of an agent's command and ends with it,
   so the first restart onto a build with the hand-over has to come from the person's own terminal. The helper prints to
   the server's log.
+  A restart replaces one server, the one that ran as it was asked: helpers of one Pi take turns (a process lock), and one
+  whose target is gone does nothing. So of two restarts at once the second's command takes the first's server, or fails
+  if that is another build's or listens otherwise than it asked, and a Pi stopped meanwhile stays stopped.
   With no listen flag the new server listens as the old one was told to (`--port`, `--host`, `--public-host`, from the
   supervisor's `command`; an earlier build's doesn't say); with one given, only as the flags say. The page's Restart and
   the agents' tool run the same build again: they load what changed in a checkout, never another install's build.

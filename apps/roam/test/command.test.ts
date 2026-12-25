@@ -1189,7 +1189,8 @@ export default defineFacet((host) => {
 		assert.match(same.out, /^or through the proxy: https:\/\/pi\.example\.com\/\S+#\S+$/m, "its host name too");
 		const restarted = await roam("restart", "--port", String(port));
 		assert.equal(restarted.code, 0, restarted.out);
-		assert.doesNotMatch(restarted.out, /every IPv4 interface|through the proxy/, "a restart without them drops them");
+		assert.doesNotMatch(restarted.out, /every IPv4 interface|through the proxy/, "a restart with another drops them");
+		assert.match((await roam("restart")).out, new RegExp(`port ${port}\\.`), "a plain one keeps the port given");
 	});
 
 	it("listens where pi.json's host says, --host before it, reports it against where the server listens, and holds one it doesn't take", async (t) => {
@@ -1438,24 +1439,58 @@ export default defineFacet((host) => {
 	});
 
 	// An agent's `pi-roam restart` ends with its session's worker once the server stops: the Pi stayed down.
-	it("restarts though what ran the command is killed once the old server went, as an agent's command is", async (t) => {
-		const { roam, pids, env, dataDir } = await homeOf(t);
+	it(
+		"restarts though what ran the command is killed once the old server went, as an agent's command is",
+		{
+			// Its shell and what it runs as one process group; Windows has none (a job object there).
+			skip: process.platform === "win32",
+		},
+		async (t) => {
+			const { roam, pids, env, dataDir, log } = await homeOf(t);
+			assert.equal((await roam("--port", "0")).code, 0);
+			const { pid } = await pids();
+			// A process group of its own, as an agent's command has.
+			const restart = spawn(process.execPath, [...COMMAND, "restart"], { env, detached: true, stdio: "ignore" });
+			const ended = new Promise<unknown>((resolve) => restart.once("exit", (_code, signal) => resolve(signal)));
+			await eventually(
+				() => alive(pid),
+				(lives) => !lives,
+			);
+			process.kill(-restart.pid!, "SIGKILL");
+			assert.equal(await ended, "SIGKILL", "the command had not finished");
+			await eventually(
+				() => runningOn(dataDir),
+				(now) => now !== undefined && now !== pid,
+			);
+			assert.ok((await pids()).supervisor !== undefined, "the new server runs under a supervisor");
+			assert.match(
+				await readFile(log, "utf8"),
+				/supervisor: a restart is asked: its helper runs/,
+				"not the command's own",
+			);
+		},
+	);
+
+	// Astra, code review: a helper that came late stopped the server another restart had started.
+	it("replaces only the server it was asked to: two restarts at once leave one new server, a late helper leaves it", async (t) => {
+		const { home, roam, pids, env, log } = await homeOf(t);
 		assert.equal((await roam("--port", "0")).code, 0);
-		const { pid } = await pids();
-		// A process group of its own, as an agent's command has.
-		const restart = spawn(process.execPath, [...COMMAND, "restart"], { env, detached: true, stdio: "ignore" });
-		const ended = new Promise<unknown>((resolve) => restart.once("exit", (_code, signal) => resolve(signal)));
-		await eventually(
-			() => alive(pid),
-			(lives) => !lives,
+		const old = await pids();
+		const both = await Promise.all([roam("restart"), roam("restart")]);
+		assert.deepEqual(
+			both.map(({ code }) => code),
+			[0, 0],
+			both.map(({ out }) => out).join("\n"),
 		);
-		process.kill(-restart.pid!, "SIGKILL");
-		assert.equal(await ended, "SIGKILL", "the command had not finished");
-		await eventually(
-			() => runningOn(dataDir),
-			(now) => now !== undefined && now !== pid,
-		);
-		assert.ok((await pids()).supervisor !== undefined, "the new server runs under a supervisor");
+		const now = await pids();
+		assert.notEqual(now.pid, old.pid);
+		const late = { dirs: piDirsIn(home), listen: {}, waitMs: 5000, target: old.supervisor };
+		await run(process.execPath, [...COMMAND, "restart"], {
+			env: { ...env, PI_ROAM_HAND_OVER: JSON.stringify(late) },
+			timeout: 60_000,
+		});
+		assert.equal((await pids()).pid, now.pid, "the late helper's target was gone: nothing done");
+		assert.equal((await readFile(log, "utf8")).match(/restart: the old server: stopped/g)?.length, 1, "one stop");
 	});
 
 	it("restarts a server no supervisor runs, starting the helper itself, and leaves it supervised", async (t) => {

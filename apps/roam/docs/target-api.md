@@ -10762,9 +10762,9 @@ checked):
   with the reason; a `radius` pin is refused as "not supported yet"; `port`, `host` and the Pi's own plugins keys
   (`on`, `off`, `updateChecks`) are refused there with a hint. The other files' device policy never stops a start: a
   bad one is held and reported.
-- **The port**, the first that applies: `--port` (this start only), `pi.json`'s `port`, the port the Pi picked at an
+- **The port**, the first that applies: `--port` (this start and its restarts), `pi.json`'s `port`, the port the Pi picked at an
   earlier start (`<data>/port.json`), else 8799 for the default Pi and a free one for others, then kept there.
-- **The listen address**, `--host` (this start only), else `pi.json`'s `host`, else `127.0.0.1`: `127.0.0.1` or
+- **The listen address**, `--host` (this start and its restarts), else `pi.json`'s `host`, else `127.0.0.1`: `127.0.0.1` or
   `0.0.0.0` (every IPv4 interface, loopback included, so the owner link and the relays' loopback requests still reach
   it), nothing between. Chord's admission is the same on either: a connection on another address is admitted only for
   an allowed host name (`Http`'s `hosts`: Public address's, a start's `--public-host`), its origin https (whether TLS

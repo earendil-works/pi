@@ -14,11 +14,11 @@ pi-roam login           get into the Pi, started unless it runs: sign it in to R
                         (--radius), or a fresh owner link for this machine (--link); asks which
 pi-roam logout          sign the running Pi out of Radius
 pi-roam server          run the server in the foreground
-pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, start time and
-                        session workers
+pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, build, start time
+                        and session workers
 pi-roam stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers
                         it names)
-pi-roam restart         stop, then start in the background
+pi-roam restart         stop, then start this build in the background, listening as before unless a listen flag is given
 pi-roam apply           build the plugins changed since the start or the last apply, roll them out, and name the base
                         files changed since the start ("restart needed": `pi-roam restart` applies them)
 pi-roam list            the Pis on this machine and their state (--json: as one JSON object, for the apps that read it)
@@ -96,8 +96,8 @@ What that means for the setup:
   (a login, a client certificate, a rate limit). Firewall the port to the proxy.
 
 `--public-host <name>` admits one more host name, so the first sign-in works through the proxy before any is listed:
-the start prints the owner link at `https://<name>` too. It lasts as long as the server, through the supervisor's
-restarts, until `pi-roam stop` or `pi-roam restart`; Public address's Settings show it among the other allowed names,
+the start prints the owner link at `https://<name>` too. It lasts through restarts until `pi-roam stop`, or a `pi-roam
+restart` with other listen flags; Public address's Settings show it among the other allowed names,
 and removing it there doesn't end it. Add it under Public address to keep it across starts. A start that asks a running
 Pi for a `--host` or `--public-host` it doesn't have is refused: restart it with them. `pi-roam status` says where it
 listens.

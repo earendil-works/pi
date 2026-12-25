@@ -76,7 +76,9 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   await tools.pi__control__plugins__restart({}); // answers { restarted: true } after the restart
 ```
 
-Never `pi-roam restart` from the agent's own shell: it stops the server and with it the worker running the command.
+Not `pi-roam restart` from the agent's own shell: the Pi restarts, but the command is cut off with the session's worker,
+where the tool answers after the restart. It is for moving to another build, which the tool never does (it runs the same
+one again); on Windows the first time from a terminal outside the Pi (`docs/base.md`, "`pi-roam restart`").
 
 ## For people
 

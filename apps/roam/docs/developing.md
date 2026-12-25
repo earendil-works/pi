@@ -68,7 +68,7 @@ You work on Pi Roam in its checkout ~/pi; the Pi you run in is served from it (-
 After editing plugin files, apply them from a script: await tools.pi__control__plugins__apply({})
   (or in your shell: node --conditions=source --disable-warning=ExperimentalWarning apps/roam/src/bin.ts apply --pi dev).
 If the apply says "restart needed", check (cd apps/roam && npm run check), then restart from a script:
-  await tools.pi__control__plugins__restart({}); your run goes on after it. Never pi-roam restart from your shell.
+  await tools.pi__control__plugins__restart({}); your run goes on after it. Not pi-roam restart from your shell: it is cut off.
   A restart is refused while the checkout isn't installed or built (after a pull or checkout): run what it says
   (npm ci --ignore-scripts, npm run build at the repository's root), then restart again.
 Commit small, by explicit paths (docs/process.md).
@@ -123,8 +123,8 @@ Commit small, by explicit paths (docs/process.md).
    The server closes and its supervisor starts it again at once on the new base; open pages come back on it (a page
    whose base changed reloads); the session's worker comes back and the agent's run goes on through Durable (a read
    cut off runs again, a write cut off answers `interrupted`).
-   Not `pi-roam restart` from the agent's own shell: it stops the server, and with it the worker running the command, so
-   nothing may be left to start the server again. `pi-roam restart` is for a terminal outside the Pi.
+   Not `pi-roam restart` from the agent's own shell: the Pi restarts, but the command is cut off with the session's
+   worker, so the agent gets no answer. `pi-roam restart` is for a terminal outside the Pi.
 4. **Check and commit.** `npm run check` in `apps/roam`, the tests of what changed ([testing.md](testing.md)); then a
    small commit (below).
 

@@ -26,8 +26,8 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { writeSync } from "node:fs";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { epochNow } from "./api/v1/shared/ids.ts";
-import { FAILED_STARTS, type FailedStart, RESTART_EXIT } from "./files.ts";
-import { isHandOver, openServerLog, startHelper } from "./hand-over.ts";
+import { FAILED_STARTS, type FailedStart, openServerLog, RESTART_EXIT } from "./files.ts";
+import { isHandOver, startHelper } from "./hand-over.ts";
 import { type SupervisorAnswer, supervisorSocket, takeSocket } from "./local-socket.ts";
 import { asStartFailure, forgetStartFailure, keepStartFailure, START_FILE, type StartFailure } from "./start-result.ts";
 
@@ -60,6 +60,8 @@ export async function supervise(
 	let log: Log | undefined;
 	// Ready before the socket answers: a stop asked while the log opens is kept, and no server starts after it.
 	const stop = (): void => {
+		// Once: the server closes on its first `SIGTERM`, a second would end it halfway.
+		if (stopping) return;
 		stopping = true;
 		child?.kill("SIGTERM");
 		// After the answer: woken during its wait, the supervisor releases its socket at once, which would cut off the
@@ -70,7 +72,7 @@ export async function supervise(
 		supervisorSocket(dataDir),
 		BACKGROUND_CONTEXT,
 		async (request): Promise<SupervisorAnswer> => {
-			// A trust boundary: a request on the socket; only its kind matters.
+			// A trust boundary: a request on the socket: its kind, and a helper's shape (`isHandOver`).
 			const kind =
 				typeof request === "object" && request !== null ? (request as { kind?: unknown }).kind : undefined;
 			if (kind === "status") return { kind: "supervising", pid: process.pid, server: child?.pid ?? null, command };

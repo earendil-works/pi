@@ -9,7 +9,7 @@
 // app must find one Pi in one place.
 
 import { randomBytes } from "node:crypto";
-import type { Stats } from "node:fs";
+import { fchmodSync, openSync, type Stats } from "node:fs";
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, parse, posix, resolve, win32 } from "node:path";
@@ -493,6 +493,18 @@ export function insideFolder(path: string, folder: string): boolean {
 export async function privateDirectory(dir: string): Promise<void> {
 	await mkdir(dir, { recursive: true, mode: 0o700 });
 	await chmod(dir, 0o700);
+}
+
+/**
+ * Opens the server's log in `stateDir` (`serverLog`) to append to: where the background server, its supervisor and a
+ * restart's helper print. Private also when it existed looser.
+ */
+export async function openServerLog(stateDir: string): Promise<number> {
+	const log = serverLog(stateDir);
+	await privateDirectory(dirname(log));
+	const out = openSync(log, "a", 0o600);
+	fchmodSync(out, 0o600);
+	return out;
 }
 
 /**
