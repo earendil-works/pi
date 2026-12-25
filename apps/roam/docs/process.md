@@ -68,9 +68,9 @@ test files of the code it changes and of the behaviour it touches (a page's brow
 the gating tests and the set again where the rebase touched its files; green, it pushes. A push that loses a race to
 another push rebases, runs `npm run check` and pushes again; it reruns tests only when the commits it rebased over
 touch the same files. **After landing, GitHub runs everything**, about 6 minutes, as one workflow, "CI": the checks, Pi
-Roam's whole suite (its browser files too), Chord, Durable and the other packages. The Mac and Windows apps publish only
-a commit whose CI passed. Nobody runs a whole suite on their own machine for it. Whoever pushed waits for it and fixes
-forward or reverts what is red at once, before new work:
+Roam's whole suite (its browser files too), Chord, Durable and the other packages. The npm release and the Mac and
+Windows apps publish only a commit whose CI passed. Nobody runs a whole suite on their own machine for it. Whoever
+pushed waits for it and fixes forward or reverts what is red at once, before new work:
 
 ```sh
 sha=$(git rev-parse HEAD)   # the commit you pushed; its run shows up a few seconds after the push

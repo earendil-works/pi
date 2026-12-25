@@ -2,12 +2,11 @@
 # installs it from npm (`npm run release:roam:local`, apps/roam/scripts/release-local.ts), then the test run against the
 # install. On Linux, where every case of it runs: `childrenOf` (apps/roam/test/support.ts) reads /proc.
 #
-# It tests one commit, `sha`: build-binaries.yml calls it with a release's commit, `keep-tarball` and `skip-test` (a
-# release runs none of Pi Roam's tests: whoever tags it ran them before), and publishes the tarball it packed and
-# installed; a dispatch tests its input, or the dispatched ref's commit without one. The Mac app's workflow
-# runs the same test against the pieces it ships (its build-pi-roam's trial), not this npm form. A caller grants each of
-# its jobs `contents: read` at least: the jobs here ask for no more, and a called workflow can't have more than its
-# caller gave.
+# It tests one commit, `sha`: build-binaries.yml calls it with a release's commit and `keep-tarball`, and publishes the
+# tarball it packed, installed and tested; a dispatch tests its input, or the dispatched ref's commit without one. The
+# Mac app's workflow runs the same test against the pieces it ships (its build-pi-roam's trial), not this npm form. A
+# caller grants each of its jobs `contents: read` at least: the jobs here ask for no more, and a called workflow can't
+# have more than its caller gave.
 #
 #   daemons  every system's pi-env daemon, built from the commit (env-daemons.yml): what an npm release of it ships in
 #            pi-env's bin/, and what release-local.ts refuses to build without. build-binaries.yml builds them once for
@@ -15,10 +14,10 @@
 #   release  the checkout installed with pi-ai's model data (the caller's artifact `model-data`, fetched once for its
 #            whole run; without one, hydrate:model-data here), the daemons in packages/env/bin/ with mode 755 again
 #            (artifacts lose it), then release:roam:local, which builds Pi Roam and the workspace packages it ships,
-#            installs the tarballs in a temporary folder and, unless `skip-test`, runs the release test against it, its
-#            device policy case included (`PI_ROAM_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad
-#            /etc/pi/pi.json for that case alone and the case removes it; a step after the test removes it again
-#            whatever happened, only if the case marked it as its own).
+#            installs the tarballs in a temporary folder and runs the release test against it, its device policy case
+#            included (`PI_ROAM_RELEASE_ETC_PI=1`: the runner's passwordless sudo writes a bad /etc/pi/pi.json for that
+#            case alone and the case removes it; a step after the test removes it again whatever happened, only if the
+#            case marked it as its own).
 #
 # No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is Pi Roam's
 # choice later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
@@ -35,11 +34,6 @@ on:
       keep-tarball:
         description: >-
           Upload Pi Roam's tarball the run packed (artifact pi-roam.tgz), for build-binaries.yml's publish-pi-roam
-        required: false
-        type: boolean
-        default: false
-      skip-test:
-        description: Build, pack and install the release without running the release test against it (a release's run)
         required: false
         type: boolean
         default: false
@@ -146,10 +140,7 @@ jobs:
         timeout-minutes: 25
         env:
           PI_ROAM_RELEASE_ETC_PI: "1"
-          SKIP_TEST: ${{ inputs.skip-test }}
-        run: |
-          if [ "$SKIP_TEST" = true ]; then set -- --skip-test; fi
-          npm run release:roam:local -- --out "$RUNNER_TEMP/pi-roam-release" "$@"
+        run: npm run release:roam:local -- --out "$RUNNER_TEMP/pi-roam-release"
 
       # The device policy folder that case made (it marks it), gone also when the test failed or timed out mid-case;
       # a folder the case didn't make is left alone.
