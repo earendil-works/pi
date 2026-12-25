@@ -7,8 +7,9 @@
 // World says: the rung there (`roleAt`), the answer on every thing and the workspace (rule (c)), whether each workspace
 // is on their paths to presence, and every list's rows read afresh (`ThingsList`, the management listing, each row
 // with the caller's ticks, `ShareList` on the workspace and on each thing, `Locate` of each thing, `InviteLinks`); and
-// the holds opened at the start (lists, `Locate`, `ThingPlace`, `RolePlaces`, `Gives`, paths) must hold
-// what a fresh read says (`ThingPlace`'s and `RolePlaces`' the reference's). A mismatch fails with its seed and the
+// the holds opened at the start (lists, `Locate`, `ThingPlace`, `RolePlaces`, `Gives`, paths, Selections of things and
+// workspaces) must hold what a fresh read says (`ThingPlace`'s, `RolePlaces`' and the Selections' the reference's; the
+// Selections after every commit, with more writes and kinds: `selection-oracle.test.ts`). A mismatch fails with its seed and the
 // shortest sequence of writes found that still fails. Once every hold is let go, the World holds nothing for them: no
 // role memo, view, watch or path (the workspace memos of containers are kept by design, `world.ts`).
 //
@@ -21,33 +22,26 @@ import {
 	type Caller,
 	BACKGROUND_CONTEXT as context,
 	type FollowObserver,
-	type GroupId,
-	isChordError,
 	type LocateAnswer,
 	NO_KIND,
 	NOT_ASKED,
-	type Party,
 	type PartyKey,
 	type PersonId,
-	type Reference,
 	type Role,
 	type RolePlaceRow,
 	type SessionId,
-	type Source,
 	sessionOf,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { ThingsStore } from "../../src/things/contract.server.ts";
 import { partyOf } from "../../src/things/contract.ts";
 import { inviteLinks } from "../../src/things/invite-links.ts";
 import { managedList, shareList, thingsList } from "../../src/things/list-rows.ts";
 import { locatedOf } from "../../src/things/located.ts";
-import { NO_PARENT } from "../../src/things/tables.ts";
 import { WorkspaceContractKind } from "../../src/things/workspace.ts";
 import type { World as Engine } from "../../src/things/world.ts";
 import { Board, Defaults, Guide, Kit, Login, TestArea, TestSession, Tools } from "./kinds.ts";
+import { type Op, type PartyRef, ROLES, Sequence, shrunk, WORKSPACE_KINDS } from "./random-writes.ts";
 import {
 	answersFrom,
 	type Everything,
@@ -63,11 +57,11 @@ import {
 	roleAtFrom,
 	rolePlacesFrom,
 	type ShareRowSeen,
+	selectionFrom,
 	shareListFrom,
 	thingsListFrom,
 } from "./reference.ts";
 import { seeded } from "./seeded.ts";
-import { type World, worldWithEngine } from "./world.ts";
 
 const KINDS = kindTicksOf([Board, WorkspaceContractKind, Defaults, Login, Kit, Guide, Tools]);
 
@@ -91,63 +85,9 @@ const MAKE_KINDS: MakeKinds = [
 /** The thing kinds the writes make: additive (Board twice, Guide in instructions' shape), override, agents only. */
 const THING_KINDS = [Board.name, Board.name, Defaults.name, Guide.name, Kit.name];
 
-/** The workspace kinds the writes make. */
-const WORKSPACE_KINDS = [TestArea.name, TestArea.name, TestSession.name];
-
-const ROLES: readonly (Role | "unset")[] = ["none", "viewer", "participant", "editor", "admin", "unset"];
-
-const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
-
-/** A party a write names, by the index of what made it. */
-type PartyRef =
-	| { readonly kind: "person"; readonly i: number }
-	| { readonly kind: "group"; readonly i: number }
-	| { readonly kind: "agent"; readonly i: number };
-
-/** One write of a sequence: what it names by index into what the sequence made, so a shorter one replays. */
-type Op =
-	| { readonly op: "workspace"; readonly parent: number; readonly kind: number; readonly by: PartyRef | null }
-	| { readonly op: "thing"; readonly at: number; readonly kind: number; readonly by: PartyRef | null }
-	| { readonly op: "person" }
-	| { readonly op: "group"; readonly managedBy: number | null }
-	| {
-			readonly op: "role";
-			readonly at: { readonly workspace: number } | { readonly thing: number; readonly from: number };
-			readonly party: PartyRef;
-			readonly role: Role | "unset";
-	  }
-	| { readonly op: "private"; readonly at: number; readonly on: boolean }
-	| { readonly op: "switch"; readonly at: number; readonly thing: number; readonly shown: boolean | null }
-	| { readonly op: "quiet"; readonly at: number; readonly shows: boolean }
-	| { readonly op: "moveThing"; readonly thing: number; readonly to: number }
-	| { readonly op: "removeThing"; readonly thing: number }
-	| { readonly op: "moveWorkspace"; readonly workspace: number; readonly to: number }
-	| { readonly op: "removeWorkspace"; readonly workspace: number }
-	| { readonly op: "archive"; readonly workspace: number; readonly archived: boolean }
-	| {
-			readonly op: "invite";
-			readonly at: number;
-			readonly thing: number | null;
-			readonly role: Role;
-			readonly uses: number;
-			readonly expired: boolean;
-			readonly group: number | null;
-			readonly by: number;
-	  }
-	| { readonly op: "redeem"; readonly invite: number; readonly person: number | null }
-	| { readonly op: "revoke"; readonly invite: number; readonly removePeople: boolean }
-	| { readonly op: "join"; readonly group: number; readonly person: number }
-	| { readonly op: "leave"; readonly group: number; readonly person: number }
-	| { readonly op: "rename"; readonly what: "person" | "group" | "thing" | "workspace"; readonly i: number };
-
-/** What a sequence made, by index: the ids its writes name. */
-type Made = {
-	readonly workspaces: WorkspaceId[];
-	readonly things: ThingId[];
-	readonly persons: PersonId[];
-	readonly groups: GroupId[];
-	readonly invites: { readonly invite: string; readonly workspace: WorkspaceId; readonly link: string }[];
-};
+/** The kinds the held Selections select, thing kinds and workspace kinds, and the leaf ones among these. */
+const SELECTED = [Board.name, Defaults.name, Guide.name, Kit.name, TestArea.name, TestSession.name];
+const LEAVES = [TestSession.name];
 
 /** An observer keeping the last value it was told. */
 function latest(first: unknown): { observer: FollowObserver<unknown>; value: () => unknown } {
@@ -161,242 +101,6 @@ function latest(first: unknown): { observer: FollowObserver<unknown>; value: () 
 		} as unknown as FollowObserver<unknown>,
 		value: () => value,
 	};
-}
-
-/** A sequence run against a fresh World (see the file's head). */
-class Sequence {
-	readonly w: World;
-	readonly engine: Engine;
-	readonly store: Reference<typeof ThingsStore>;
-	readonly made: Made = { workspaces: [], things: [], persons: [], groups: [], invites: [] };
-	#names = 0;
-
-	constructor(w: World, engine: Engine, store: Reference<typeof ThingsStore>) {
-		this.w = w;
-		this.engine = engine;
-		this.store = store;
-	}
-
-	static async open(): Promise<Sequence> {
-		const { w, engine } = await worldWithEngine(context);
-		const store = await w.host.get(ThingsStore, {}, context);
-		const sequence = new Sequence(w, engine, store);
-		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
-		sequence.made.workspaces.push(pi);
-		sequence.made.persons.push((await store.machineOwner({}, context)).person);
-		return sequence;
-	}
-
-	/** The party `ref` names, if what made it ran (an agent: a session's). */
-	#party(ref: PartyRef): Party | undefined {
-		switch (ref.kind) {
-			case "person": {
-				const person = this.made.persons[ref.i];
-				return person === undefined ? undefined : { kind: "person", person };
-			}
-			case "group": {
-				const group = this.made.groups[ref.i];
-				return group === undefined ? undefined : { kind: "group", group };
-			}
-			case "agent": {
-				const session = this.made.workspaces[ref.i];
-				return session === undefined ? undefined : { kind: "agent", session: sessionOf(session) };
-			}
-		}
-	}
-
-	/** Who made something as `ref` (a person or a session's agents), the plugin for none. */
-	#by(ref: PartyRef | null): Source {
-		const party = ref === null ? undefined : this.#party(ref);
-		if (party === undefined || party.kind === "group") return BY;
-		return party;
-	}
-
-	/** The parent of workspace `workspace` as its line holds it, live or archived. */
-	async #parent(workspace: WorkspaceId): Promise<WorkspaceId | undefined> {
-		const [line] = (await this.store.workspaces.one.page({ workspace }, 1, context)).items;
-		return line?.parent;
-	}
-
-	/** Runs `op`; a refusal of the store's (a structure the write may not take) is an answer, not a failure. */
-	async run(op: Op): Promise<void> {
-		try {
-			await this.#run(op);
-		} catch (error) {
-			if (!isChordError(error) || (error.code !== "invalid" && error.code !== "forbidden")) throw error;
-		}
-	}
-
-	async #run(op: Op): Promise<void> {
-		const { store, made } = this;
-		const name = () => `n${this.#names++}`;
-		switch (op.op) {
-			case "workspace": {
-				const parent = made.workspaces[op.parent];
-				if (parent === undefined) return;
-				const kind = WORKSPACE_KINDS[op.kind]!;
-				const workspace = await store.makeWorkspace(
-					{ kind, workspace: parent, name: name(), input: {}, by: this.#by(op.by) },
-					context,
-				);
-				made.workspaces.push(workspace);
-				return;
-			}
-			case "thing": {
-				const at = made.workspaces[op.at];
-				if (at === undefined) return;
-				const kind = THING_KINDS[op.kind]!;
-				made.things.push(
-					await store.make({ kind, workspace: at, name: name(), input: {}, by: this.#by(op.by) }, context),
-				);
-				return;
-			}
-			case "person":
-				made.persons.push(await store.createPerson({ name: name(), madeBy: BY }, context));
-				return;
-			case "group": {
-				const managing = op.managedBy === null ? undefined : made.workspaces[op.managedBy];
-				made.groups.push(
-					managing === undefined
-						? await store.makeGroup({ name: name(), managedBy: { kind: "people" } }, context)
-						: await store.makeWorkspaceGroup({ workspace: managing, name: name() }, context),
-				);
-				return;
-			}
-			case "role": {
-				const party = this.#party(op.party);
-				if (party === undefined) return;
-				const at = op.at;
-				const workspace = made.workspaces["workspace" in at ? at.workspace : at.from];
-				const thing = "thing" in at ? made.things[at.thing] : undefined;
-				if (workspace === undefined || ("thing" in at && thing === undefined)) return;
-				const target = { workspace, ...(thing === undefined ? {} : { thing }) };
-				if (op.role === "unset") await store.unsetRole({ ...target, party }, context);
-				else await store.setRole({ ...target, party, role: op.role, source: BY, by: BY }, context);
-				return;
-			}
-			case "private": {
-				const workspace = made.workspaces[op.at];
-				if (workspace !== undefined) await store.setPrivate({ workspace, private: op.on }, context);
-				return;
-			}
-			case "switch": {
-				const [workspace, thing] = [made.workspaces[op.at], made.things[op.thing]];
-				if (workspace === undefined || thing === undefined) return;
-				const item = { kind: "thing", thing } as const;
-				await store.setSwitch({ workspace, item, ...(op.shown === null ? {} : { shown: op.shown }) }, context);
-				return;
-			}
-			case "quiet": {
-				const workspace = made.workspaces[op.at];
-				if (workspace !== undefined) await store.setDefaults({ workspace, showsThings: op.shows }, context);
-				return;
-			}
-			case "moveThing": {
-				const [thing, to] = [made.things[op.thing], made.workspaces[op.to]];
-				if (thing === undefined || to === undefined) return;
-				const [place] = (await store.places.one.page({ thing }, 1, context)).items;
-				if (place !== undefined) await store.move({ workspace: to, from: place.workspace, thing }, context);
-				return;
-			}
-			case "removeThing": {
-				const thing = made.things[op.thing];
-				if (thing === undefined) return;
-				const [place] = (await store.places.one.page({ thing }, 1, context)).items;
-				if (place !== undefined) await store.remove({ workspace: place.workspace, thing }, context);
-				return;
-			}
-			case "moveWorkspace": {
-				const [workspace, to] = [made.workspaces[op.workspace], made.workspaces[op.to]];
-				if (workspace === undefined || to === undefined) return;
-				const parent = await this.#parent(workspace);
-				if (parent !== undefined && parent !== NO_PARENT)
-					await store.moveWorkspace({ parent, workspace, to }, context);
-				return;
-			}
-			case "removeWorkspace": {
-				const workspace = made.workspaces[op.workspace];
-				if (workspace === undefined || op.workspace === 0) return;
-				await store.removeWorkspace({ workspace }, context);
-				return;
-			}
-			case "archive": {
-				const workspace = made.workspaces[op.workspace];
-				if (workspace === undefined) return;
-				const parent = await this.#parent(workspace);
-				if (parent !== undefined && parent !== NO_PARENT)
-					await store.setArchived({ parent, workspace, archived: op.archived }, context);
-				return;
-			}
-			case "invite": {
-				const [workspace, by] = [made.workspaces[op.at], made.persons[op.by]];
-				const target = op.thing === null ? undefined : made.things[op.thing];
-				const group = op.group === null ? undefined : made.groups[op.group];
-				if (workspace === undefined || by === undefined || (op.thing !== null && target === undefined)) return;
-				const created = await store.createInvite(
-					{
-						workspace,
-						...(target === undefined ? {} : { target }),
-						...(group === undefined ? {} : { group }),
-						role: op.role === "none" ? "viewer" : op.role,
-						uses: op.uses,
-						...(op.expired ? { expires: 1 } : {}),
-						by: { kind: "person", person: by },
-					},
-					context,
-				);
-				made.invites.push({ invite: created.invite, workspace, link: created.link });
-				return;
-			}
-			case "redeem": {
-				const invite = made.invites[op.invite];
-				if (invite === undefined) return;
-				const person = op.person === null ? undefined : made.persons[op.person];
-				const answer = await store.redeemInvite(
-					person === undefined ? { link: invite.link, name: name() } : { link: invite.link, person },
-					context,
-				);
-				if (answer.kind === "made") {
-					if (!made.persons.includes(answer.person)) made.persons.push(answer.person);
-					if (!answer.several) await store.spendInvite({ link: invite.link, person: answer.person }, context);
-				}
-				return;
-			}
-			case "revoke": {
-				const invite = made.invites[op.invite];
-				if (invite === undefined) return;
-				await store.revokeInvite(
-					{ workspace: invite.workspace, invite: invite.invite, removePeople: op.removePeople },
-					context,
-				);
-				return;
-			}
-			case "join":
-			case "leave": {
-				const [group, person] = [made.groups[op.group], made.persons[op.person]];
-				if (group === undefined || person === undefined) return;
-				if (op.op === "join") await store.addToGroup({ group, person, source: BY }, context);
-				else await store.removeFromGroup({ group, person, source: BY }, context);
-				return;
-			}
-			case "rename": {
-				const n = name();
-				if (op.what === "person") {
-					const person = made.persons[op.i];
-					if (person !== undefined) await store.renamePerson({ person, name: n }, context);
-				} else if (op.what === "thing") {
-					const thing = made.things[op.i];
-					if (thing !== undefined) await store.rename({ thing, name: n }, context);
-				} else if (op.what === "workspace") {
-					const workspace = made.workspaces[op.i];
-					if (workspace !== undefined && op.i !== 0) await store.renameWorkspace({ workspace, name: n }, context);
-				} else {
-					// Groups keep their names: no write renames one (a group's name is its maker's).
-				}
-				return;
-			}
-		}
-	}
 }
 
 /** A sequence of `steps` writes for `seed`: a setup (places, people, groups, things, rows), then random writes. */
@@ -769,6 +473,33 @@ async function holdsOf(sequence: Sequence): Promise<Hold[]> {
 				detach: value.detach,
 			});
 		}
+		for (const [i, under] of made.workspaces.slice(0, 3).entries()) {
+			const selected = {
+				under,
+				depth: (["everything", "below", "here"] as const)[i]!,
+				kinds: SELECTED,
+				leaves: LEAVES,
+			};
+			const id = `${JSON.stringify(caller)} ${under}`;
+			const view = engine.views.open(id, {
+				viewer: caller as Exclude<Caller, { kind: "server" }>,
+				under,
+				depth: selected.depth,
+				rows: { kind: "kinds", kinds: [...SELECTED] },
+				group: "where",
+				sort: [],
+			});
+			holds.push({
+				what: `Selection ${selected.depth} ${id}`,
+				now: () =>
+					view.rows
+						.map((ref) => view.project(ref))
+						.map(({ row, parent, g }) => ({ row, parent, where: g }))
+						.sort((a, b) => (a.row < b.row ? -1 : 1)),
+				fresh: (all) => selectionFrom(all, KINDS, selected, caller as RefCaller),
+				detach: () => engine.views.close(view),
+			});
+		}
 		for (const under of made.workspaces.slice(0, 2)) {
 			const told = latest(undefined);
 			const asker = caller as Caller & { kind: "person" | "agent" };
@@ -816,7 +547,7 @@ type Outcome = { readonly step: number; readonly mismatch: Mismatch } | undefine
 
 /** Runs `ops` on a fresh World, comparing after each write past the setup's (`from`); closes it. */
 async function play(ops: readonly Op[], from: number, check: (sequence: Sequence) => Promise<void>): Promise<Outcome> {
-	const sequence = await Sequence.open();
+	const sequence = await Sequence.open(THING_KINDS);
 	try {
 		for (const op of ops.slice(0, from)) await sequence.run(op);
 		const holds = await holdsOf(sequence);
@@ -832,21 +563,6 @@ async function play(ops: readonly Op[], from: number, check: (sequence: Sequence
 	} finally {
 		await sequence.w.close(context);
 	}
-}
-
-/** The shortest prefix-preserving sequence found that still fails: each write dropped in turn where it still fails. */
-async function shrunk(ops: readonly Op[], from: number, step: number): Promise<{ ops: Op[]; outcome: Outcome }> {
-	let kept = ops.slice(0, step);
-	let outcome = await play(kept, from, async () => {});
-	for (let i = kept.length - 1; i >= 0; i--) {
-		const fewer = [...kept.slice(0, i), ...kept.slice(i + 1)];
-		const tried = await play(fewer, Math.min(from, fewer.length), async () => {});
-		if (tried !== undefined) {
-			kept = fewer;
-			outcome = tried;
-		}
-	}
-	return { ops: kept, outcome };
 }
 
 /** What a released World still holds for its callers: nothing but the memos of the containers. */
@@ -867,7 +583,9 @@ describe("the World against the reference, every write it follows", () => {
 			const setup = ops.length - STEPS;
 			const outcome = await play(ops, setup, nothingHeld);
 			if (outcome === undefined) return;
-			const { ops: minimal, outcome: last } = await shrunk(ops, setup, outcome.step);
+			const { ops: minimal, outcome: last } = await shrunk(ops, setup, outcome.step, (fewer, from) =>
+				play(fewer, from, async () => {}),
+			);
 			t.diagnostic(`seed ${seed}: ${JSON.stringify(minimal)}`);
 			assert.fail(
 				`seed ${seed}, after write ${outcome.step}: ${outcome.mismatch.what}\n` +
