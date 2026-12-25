@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseDocument } from "yaml";
@@ -7,8 +7,11 @@ import { execNpmSync } from "./npm-command.mjs";
 
 const dependencySections = ["dependencies", "devDependencies", "optionalDependencies"];
 
+// npm resolves a relative `file:` specifier from its working directory's real path, so the path between the two is
+// taken from real paths: a consumer under a linked folder (macOS's `/var/folders`, behind `/var` -> `/private/var`)
+// would otherwise point one folder off.
 function createFileSpecifier(fromDirectory, path) {
-	const relativePath = relative(fromDirectory, path);
+	const relativePath = relative(realpathSync(fromDirectory), realpathSync(path));
 	return isAbsolute(relativePath) ? pathToFileURL(path).href : `file:./${relativePath.replaceAll("\\", "/")}`;
 }
 
@@ -84,8 +87,8 @@ function verifyLocalResolutions(directory, artifactSet, directPackageName) {
 		if (typeof installed.resolved !== "string" || !installed.resolved.startsWith("file:")) {
 			throw new Error(`${name} did not resolve from a local artifact: ${String(installed.resolved)}`);
 		}
-		const resolvedPath = new URL(installed.resolved, pathToFileURL(`${directory}/`));
-		if (resolvedPath.protocol !== "file:" || resolvedPath.pathname !== pathToFileURL(artifact.tarballPath).pathname) {
+		const resolvedPath = new URL(installed.resolved, pathToFileURL(`${realpathSync(directory)}/`));
+		if (resolvedPath.protocol !== "file:" || resolvedPath.pathname !== pathToFileURL(realpathSync(artifact.tarballPath)).pathname) {
 			throw new Error(`${name} resolved from the wrong local artifact: ${installed.resolved}`);
 		}
 		resolvedNames.add(name);
