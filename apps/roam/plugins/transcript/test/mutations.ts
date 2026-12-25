@@ -108,8 +108,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, a resize (a viewport made smaller, a row grown) pins the end before the frame paints",
 		file: `${T}/list/plain-list.tsx`,
-		find: '\t\t\tif (s.owner.kind === "end") pin();\n\t\t\telse keepRow();\n\t\t});',
-		replace: "\t\t\tkeepRow();\n\t\t});",
+		find: '\t\t\tif (s.owner.kind === "end") pin();\n\t\t\telse keepRow();\n\t\t\tsawHeights(element, s);\n\t\t});',
+		replace: "\t\t\tkeepRow();\n\t\t\tsawHeights(element, s);\n\t\t});",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
@@ -940,6 +940,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\t\t\t\treturn pendingOf(job);",
 		tests: [`${T}/test/uploads.test.tsx`],
 		fails: "out of this draft once handed over",
+	},
+	{
+		rule: "a layout's move (a clamp to a taller viewport's end) doesn't leave the end the list follows",
+		file: `${T}/list/plain-list.tsx`,
+		find: "!atEnd && (unpinned || moved)) pin();",
+		replace: "!atEnd && unpinned) pin();",
+		tests: [`${T}/test/plain-list.test.tsx`],
+		fails: "at the end again",
 	},
 ];
 

@@ -1,7 +1,9 @@
 // The transcript's list (`list/plain-list.tsx`) in a page: what only its life shows. A scroll places
 // the rows at once, queueing no frame, so a frame the browser holds back (a suspended frame queue) keeps nothing of the
 // list once it unmounted: not its props, nor what they close over (after an apply of plugins, the code of the
-// generation it was rendered by); and when a row counts as laid out (`data-seen`). Scrolling, geometry and paint stay in the browser: `transcript-view.test.ts`.
+// generation it was rendered by); when a row counts as laid out (`data-seen`); and that a layout's clamp of the position
+// (WebKit's order of its scroll event, made here) doesn't leave the end. Scrolling, geometry and paint as a reader sees
+// them stay in the browser: `transcript-view.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -141,5 +143,45 @@ describe("the transcript's list", () => {
 		frame();
 		frame();
 		assert.deepEqual(seen(), ["edge", "b", "c", "d"]);
+	});
+
+	// WebKit lays out the session view once with the list's viewport taller while the dock's row comes in under it, and
+	// clamps the position to that layout's end; the scroll event comes once the viewport is back and the row's room at
+	// the list's end is in, short of the end. Read as the reader leaving, the list stayed there with its to-end button.
+	it("keeps following its end when a layout with a taller viewport clamped its position", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const rows = ["edge", ...Array.from({ length: 40 }, (_, i) => `row ${i}`)].map((key) => ({ key }));
+		page.render(
+			<div data-box="" style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={rows}
+					renderRow={({ key }) => <p style={{ height: 60, margin: 0 }}>{key}</p>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const box = document.querySelector<HTMLElement>("[data-box]")!;
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const fromEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+		await waitFor(() => assert.ok(scroller.scrollHeight > 1000 && fromEnd() <= 4, "drawn, at its end"));
+		box.style.height = "500px";
+		const clamped = scroller.scrollTop;
+		(scroller.firstElementChild as HTMLElement).style.paddingBlockEnd = "40px";
+		box.style.height = "400px";
+		assert.ok(fromEnd() > 100, `the clamp left it short of the end (${fromEnd()} px, from ${clamped})`);
+		// WebKit's order: the clamp's scroll event before the resize observers. Chromium sends it after them, once the
+		// list's observer pinned the end again.
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(fromEnd(), 0, "at the end again");
+		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
 	});
 });

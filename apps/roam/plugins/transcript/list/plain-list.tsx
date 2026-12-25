@@ -128,6 +128,15 @@ function puttingBack(element: HTMLElement): boolean {
 	return restoring !== undefined && restoring !== "end";
 }
 
+/** The heights the list last saw of its scroller (`onScroll` tells a layout's move by them). */
+type SeenHeights = { lastHeight: number; lastClient: number };
+
+/** Notes `element`'s content and viewport heights as the list's last seen ones. */
+function sawHeights(element: HTMLElement, seen: SeenHeights): void {
+	seen.lastHeight = element.scrollHeight;
+	seen.lastClient = element.clientHeight;
+}
+
 /** The plain list (see the file's head). */
 export function PlainList<R extends { readonly key: string }>(props: PlainListProps<R>) {
 	const { rows, anchorOf, anchorAliasOf } = props;
@@ -173,6 +182,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		kept: [] as readonly KeptRow[],
 		/** The scroll position at the last scroll event or write: a gesture whose list still moves goes on. */
 		lastTop: 0,
+		/**
+		 * The scroller's content and viewport heights as the list last saw them (a scroll event, a write, the observer): a
+		 * scroll that comes with other heights is a layout's (`onScroll`).
+		 */
+		lastHeight: 0,
+		lastClient: 0,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
 		/** The reader scrolled since the list last asked for an earlier page (an addressed visit pages only then). */
@@ -238,6 +253,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.programmatic = top;
 		element.scrollTop = top;
 		s.lastTop = element.scrollTop;
+		sawHeights(element, s);
 	}, []);
 
 	/** The fallback reads the reader's first visible rows (at rest: what a correction puts back). */
@@ -595,6 +611,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (wasHidden) nextStep((n) => n + 1);
 			if (s.owner.kind === "end") pin();
 			else keepRow();
+			sawHeights(element, s);
 		});
 	}, [keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
@@ -647,6 +664,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			});
 			s.gesture = gesture;
 			s.lastTop = element.scrollTop;
+			sawHeights(element, s);
 			const atEnd = () => fromEnd(element) <= AT_END;
 			const unlisten = listenToReader(element, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
@@ -700,7 +718,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const bouncedBack = s.fallback && s.lastTop < startTop(element) && element.scrollTop >= startTop(element);
 		// The rubber band past the end (Safari) settling back: not a move of the reader's away from it.
 		const bounced = s.lastTop > endTop(element);
+		// The heights changed since the list last saw them: a layout moved the position, not a find in page or a row brought
+		// into view. A viewport taller for one forced layout (a dock's row coming in, WebKit) clamps the position to that
+		// layout's end, and the event comes once the viewport is back, short of the end.
+		const laidOut = element.scrollHeight !== s.lastHeight || element.clientHeight !== s.lastClient;
 		s.lastTop = element.scrollTop;
+		sawHeights(element, s);
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
@@ -712,9 +735,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			!ours && !reader && s.pinnedFrom !== undefined && Math.abs(element.scrollTop - s.pinnedFrom) <= 1;
 		// Only a move up leaves the end: a scroll down short of an end that grows meanwhile still follows.
 		// Without the reader's input too (find in page, a focused row brought into view), past the browser's clamp of a
-		// pixel or so as the end comes up.
+		// pixel or so as the end comes up, but not a layout's move: the end is pinned back.
+		const moved = !ours && !reader && laidOut;
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
-		if (s.owner.kind === "end" && !atEnd && unpinned) pin();
+		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
 		else if (reader && s.owner.kind === "place" && atEnd) own(END);
 		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
