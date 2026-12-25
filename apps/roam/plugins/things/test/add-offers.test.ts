@@ -148,6 +148,29 @@ describe("the sheet's parts", () => {
 		});
 	});
 
+	it("filters CJK and mixed titles in Recommended, More and interface headings while keeping English prefix-only", () => {
+		const kanban = offer(ids.kind("acme.kanban.board"), "kanban", "协作看板 · Kanban");
+		const providerA = offer(ids.kind("pi.providers.a"), "providers", "官方模型", PROVIDER);
+		const providerB = offer(ids.kind("pi.providers.b"), "providers", "自定义网关", PROVIDER);
+		const cjkOffers = [kanban, providerA, providerB];
+		const cjkHeading = (name: KindName) => (name === PROVIDER ? "模型提供方 · Model provider" : name);
+
+		for (const query of ["协作", "看板", "Kanban", "kanban", "看板 kan"]) {
+			assert.deepEqual(
+				offersOf(cjkOffers, [], NONE_FOLDED, query, cjkHeading).things,
+				[{ kind: "offer", offer: kanban }],
+				query,
+			);
+		}
+		assert.deepEqual(offersOf(cjkOffers, [], NONE_FOLDED, "ban", cjkHeading).things, []);
+		assert.deepEqual(offersOf(cjkOffers, [], NONE_FOLDED, "提供方", cjkHeading).things, [
+			{ kind: "interface", name: PROVIDER, title: "模型提供方 · Model provider", offers: [providerA, providerB] },
+		]);
+		assert.deepEqual(offersOf(cjkOffers, [], NONE_FOLDED, "网关", cjkHeading).things, [
+			{ kind: "offer", offer: providerB },
+		]);
+	});
+
 	it("leaves the folded kinds out of Things for Configuration, by title: an interface there where all its kinds are", () => {
 		const shown = offersOf(withConfiguration, [SESSION, DOCUMENT], FOLDED, "", heading);
 		assert.deepEqual(
