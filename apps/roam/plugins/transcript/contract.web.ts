@@ -489,7 +489,10 @@ export type SenderLineProps = { readonly sender: MessageSender };
  */
 export const SenderLine = transcriptWeb.component<SenderLineProps>("sender-line");
 
-/** What `MessageFoot` is placed with: a stored message to the agent, or one said to the people here, by its entry. */
+/**
+ * What `MessageFoot` is placed with: a stored message by its entry, whoever sent it: to the agent (a person's, another
+ * agent's, a plugin's), or said to the people here (chat mode).
+ */
 export type MessageFootProps = {
 	readonly session: SessionId;
 	readonly conversation: ConversationKey;
@@ -498,8 +501,8 @@ export type MessageFootProps = {
 
 /**
  * The place under a stored message's bubble, empty as built in: a plugin fills it (what the message cost, say). What it
- * draws brings its own spacing and is a row of the message's grid (`grid-column: 1 / -1` for its whole width). None
- * under a message queued or on its way.
+ * draws stands on the bubble's side, as wide as it is (`align-self: stretch` for the row's whole width), and brings its
+ * own spacing. None under a message queued or on its way. One plugin fills it: a second one's is reported.
  */
 export const MessageFoot = transcriptWeb.component<MessageFootProps>("message-foot");
 

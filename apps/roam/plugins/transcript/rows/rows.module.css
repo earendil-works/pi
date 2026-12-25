@@ -467,6 +467,22 @@
 	gap: var(--semantic-dimension-space-gap-small);
 }
 
+/*
+ * What a plugin draws under a stored message (`MessageFoot`): a line of Elanor's message grid below the bubble and its
+ * footer, on the bubble's side. Without a place of its own there, it would go beside the bubble.
+ */
+.messageFoot {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+}
+
+[data-align="end"] > .messageFoot {
+	align-items: flex-end;
+}
+
 /* A drawn input's body (a page's send): the renderer's own content inside the bubble, as wide as the bubble lets it. */
 .drawnBody {
 	min-inline-size: 0;
