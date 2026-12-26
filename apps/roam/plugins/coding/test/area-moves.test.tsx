@@ -214,6 +214,40 @@ describe("the area's moves", () => {
 		);
 	});
 
+	it("starts another tab at each pick from + of an entry with a tab per piece, at the piece its shape gives", async () => {
+		stored = FRESH_AREA;
+		let made = 0;
+		const each: SidePart = { ...entry("acme.new", "grouped", "each"), pieceOf: () => [`new-${++made}`] };
+		const page = await componentPage({ builtIns: [], viewport: DESKTOP });
+		let act: AreaActions | undefined;
+		function AreaAt() {
+			const [piece, setPiece] = useState<readonly string[]>([]);
+			const route = useHostedRoute(codingRoute, piece, setPiece);
+			const [grid, setGrid] = useState(FRESH_AREA);
+			const moves = useAreaMoves(
+				route,
+				[...ENTRIES, each],
+				[
+					grid,
+					(next) => {
+						stored = next;
+						setGrid(next);
+					},
+				],
+			);
+			act = moves.act;
+			return null;
+		}
+		page.render(<AreaAt />);
+		await waitFor(() => assert.ok(act !== undefined));
+		const tab = (name: string) => paneOfView({ kind: "part", part: each.part, tabs: "each", piece: [name] });
+		for (const name of ["new-1", "new-2"]) {
+			act!.add({ kind: "part", part: each.part });
+			await waitFor(() => assert.ok(stored.views[tab(name)] !== undefined, `${name} opened`));
+		}
+		assert.ok(stored.views[tab("new-1")] !== undefined, "the first still open");
+	});
+
 	it("shows the view shown before on a phone when the shown view closes, in place", async () => {
 		stored = FRESH_AREA;
 		const page = await componentPage({ builtIns: [], viewport: PHONE });

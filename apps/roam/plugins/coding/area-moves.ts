@@ -253,7 +253,7 @@ type Asked =
  * by the area's rule (`openView`), as the pending tab or kept: with the focus (the default) it becomes the
  * focused view (see `show`; a pending tab shown that the next one replaces, in place); without, it stays unseen until
  * shown. An entry the registry doesn't have opens nothing. A value left out keeps the view where it was, else its
- * start.
+ * start; an entry with a tab per piece starts another tab, at the piece its own shape gives no value.
  */
 function openIn(
 	latest: { current: Latest },
@@ -266,7 +266,9 @@ function openIn(
 	if (asked.kind === "part" && entry === undefined) return;
 	const start = asked.kind === "part" ? { kind: "part" as const, part: asked.part, tabs: entry!.tabs } : asked;
 	const last = grid.views[paneOfView({ ...start, piece: [] })]?.piece ?? [];
-	const piece = asked.kind === "part" && asked.value !== undefined ? entry!.pieceOf(asked.value) : last;
+	// A tab per piece: picked from "+" it is another tab, at the start its entry gives it.
+	const starts = asked.kind === "part" && (asked.value !== undefined || entry!.tabs === "each");
+	const piece = starts ? entry!.pieceOf(asked.value) : last;
 	const view: AreaView = { ...start, piece };
 	const focus = options?.focus !== false;
 	const tab = options?.pending === true ? "pending" : "kept";
