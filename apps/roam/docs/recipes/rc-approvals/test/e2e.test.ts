@@ -1,13 +1,15 @@
 // The gate on a real server with real session workers (`testServer`) and the test model, whose script calls bash:
 // a command the rules allow runs at once; one they ask about waits until the owner answers on its card or in their
 // Inbox (yes: it runs; no or a decline: it is refused), also across a server restart, and runs once the rules allow it
-// while it waits, its question withdrawn; one they deny never runs and raises nothing.
+// while it waits, its question withdrawn; one they deny never runs and raises nothing. A call a person was asked about
+// never runs because the rules are gone: disabled, deleted, kept out of a closed session. An agent can't delete rules.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
@@ -23,10 +25,13 @@ import {
 	ThingsList,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -40,6 +45,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { RulesKind } from "../contract.ts";
 
@@ -155,13 +161,122 @@ it("refuses a command the rules deny, asking nobody", async () => {
 	assert.equal(await inboxCount(), 0);
 });
 
-/** A session in Home whose model calls bash with `command`, then answers "Done.". */
-async function sessionCalling(command: string): Promise<SessionId> {
-	const provider = await testModelProvider(
-		t,
-		{ workspace: home, by: owner, script: [callAnswer("bash", { command }), "Done."] },
-		context,
+it("keeps a session's own rules from its agent, which is Editor there", async () => {
+	const session = await sessionScripting(
+		callAnswer("codemode", {
+			code: `const rows = await tools.pi__things__workspace__things({ kind: "acme__approvals__rules" });
+const { thing } = rows.find((row) => row.from === "here");
+return await tools.pi__things__workspace__remove({ thing });`,
+		}),
 	);
+	await asServer(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const by = { kind: "person", person: owner.person } as const;
+		await makeThing(
+			things,
+			RulesKind,
+			{ workspace: session, name: "Strict", input: { rules: "otherwise deny" }, by },
+			ctx,
+		);
+	});
+	assert.match(lastToolResult(await send(session)), /needs Admin of agents at/);
+	await as(owner, async (ctx) => {
+		const list = await ctx.get(ThingsList, { workspace: session, kind: RulesKind.name, from: "" });
+		const { rows } = await until(list.list, (now) => now.rows.length === 2, within("both rules", ctx));
+		assert.ok(
+			rows.some((row) => row.from === null),
+			"the session's own is still there",
+		);
+	});
+});
+
+/** What takes the rules from a session while its call waits, as the owner does it. */
+const AWAY: Readonly<Record<string, (session: SessionId, ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>>> = {
+	disabled: async (session, ctx) =>
+		(await ctx.get(Workspace, { workspace: session })).hideThing!({ thing: rules, shown: false }, ctx),
+	deleted: async (_session, ctx) =>
+		(await ctx.get(Workspace, { workspace: home })).removeThing!({ thing: rules }, ctx),
+	"kept out of a closed session": async (session, ctx) => {
+		const place = await ctx.get(Workspace, { workspace: session });
+		// What the call needs stays: the machine, the coding tools and the model.
+		for (const kind of [ThisDevice.name, CodingToolsKind.name, ModelProvider.name]) {
+			const { list } = await ctx.get(ThingsList, { workspace: session, kind, from: "" });
+			const { rows } = await until(list, (now) => now.rows.length > 0, within(kind, ctx));
+			for (const { thing } of rows) await place.hideThing!({ thing, shown: true }, ctx);
+		}
+		await place.setShowsThings!({ shown: false }, ctx);
+	},
+};
+
+for (const [how, take] of Object.entries(AWAY))
+	for (const restarts of how.startsWith("kept") ? [false, true] : [false])
+		it(`keeps a call it asked about waiting once the rules are ${how}${restarts ? ", across a restart" : ""}: only a yes runs it`, async () => {
+			for (const allow of [true, false]) {
+				if (!allow && how === "deleted") await rulesAgain();
+				const file = `${allow ? "yes" : "no"}.txt`;
+				const session = await sessionCalling(`touch ${file}`);
+				send(session).catch(() => {});
+				const request = await asked();
+				await as(owner, (ctx) => take(session, ctx));
+				if (restarts) t = await t.restart(context);
+				// Longer than the worker takes to hear of it and to run the call.
+				await as(owner, (ctx) => mainOf(session, ctx));
+				await sleep(restarts ? 4000 : 1500);
+				assert.equal(existsSync(join(folder, file)), false, "not run without an answer");
+				assert.equal(await inboxCount(), 1, "still asked");
+				await as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { allow } }, ctx));
+				const view = await answerIn(session);
+				assert.equal(existsSync(join(folder, file)), allow);
+				if (!allow) assert.match(lastToolResult(view), /declined to run this command/);
+			}
+		});
+
+it("decides a waiting call by the rules once they are back", async () => {
+	const session = await sessionCalling("touch back.txt");
+	const answered = send(session);
+	await asked();
+	const show = (shown: boolean) =>
+		as(owner, async (ctx) =>
+			(await ctx.get(Workspace, { workspace: session })).hideThing!({ thing: rules, shown }, ctx),
+		);
+	await show(false);
+	await sleep(1000);
+	assert.equal(existsSync(join(folder, "back.txt")), false);
+	await as(owner, async (ctx) => {
+		const edit = withTicks(await ctx.get(RulesKind.contract, { workspace: home, thing: rules }), "edit")!;
+		await edit.setRules({ rules: "allow touch *\n" }, ctx);
+	});
+	await show(true);
+	await answered;
+	assert.ok(existsSync(join(folder, "back.txt")));
+	assert.equal(await inboxCount(), 0, "its question withdrawn");
+});
+
+it("lets every command run where there are no rules", async () => {
+	await as(owner, async (ctx) => (await ctx.get(Workspace, { workspace: home })).removeThing!({ thing: rules }, ctx));
+	await send(await sessionCalling("rm -f nothing && touch free.txt"));
+	assert.ok(existsSync(join(folder, "free.txt")));
+	assert.equal(await inboxCount(), 0);
+});
+
+/** Home's rules made again, for a second session after the first ones were deleted. */
+async function rulesAgain(): Promise<void> {
+	await asServer(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		const by = { kind: "person", person: owner.person } as const;
+		const input = { rules: RULES };
+		rules = (await makeThing(things, RulesKind, { workspace: home, name: "Bash rules", input, by }, ctx)).thing;
+	});
+}
+
+/** A session in Home whose model calls bash with `command`, then answers "Done.". */
+function sessionCalling(command: string): Promise<SessionId> {
+	return sessionScripting(callAnswer("bash", { command }));
+}
+
+/** A session in Home whose model gives `first`, then answers "Done.". */
+async function sessionScripting(first: ReturnType<typeof callAnswer>): Promise<SessionId> {
+	const provider = await testModelProvider(t, { workspace: home, by: owner, script: [first, "Done."] }, context);
 	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
 	return asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});

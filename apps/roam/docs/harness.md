@@ -431,7 +431,8 @@ slot's task id).
 
 - Every wake (an answer, an extension installed or removed, a reopen) runs every `beforeTool` again from the top: key
   the question by the arguments, memoize deadlines (`api.memo`), keep side effects idempotent.
-- When the kind's last thing goes, a call parked by its gate wakes and is checked again without that gate.
+- When the kind's last thing goes, a call parked by its gate wakes and is checked again without that gate: it runs. A
+  gate that asks a person is therefore installed always (`HarnessPlugins`) and reads what is held at each pass.
 - Order is install order (code mode, the `HarnessPlugins` present at open, then the rest as added; image fitting last).
   Nothing reorders, so a gate can't count on running after an argument rewrite.
 - A throwing `beforeTool` blocks the call silently; any other throwing hook is reported and skipped.

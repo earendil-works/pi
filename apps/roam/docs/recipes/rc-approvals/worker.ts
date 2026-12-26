@@ -1,27 +1,34 @@
-// The bash approvals plugin on a session's worker: the gate on the agent's bash calls, installed while the agents hold
-// a rules thing (from the session or any place above it).
+// The bash approvals plugin on a session's worker: the gate on the agent's bash calls, installed always, deciding by the
+// rules things the agents hold now (from the session or any place above it).
 //
 // The gate decides each call by the rules held (`rules.ts`): allow passes it, deny blocks it with the rule, ask parks
-// it until a person answers. It asks by raising `BashApproval` from the call (its card shows under the call), and keeps
-// the request and the command in the call's task (a memo); Things signals the settlement to that task
-// (`RequestSettled`, the type's `notice: false`), which wakes the call. A parked call runs its gate again on every wake
-// (the answer, an install, a reopened harness): a pass reads the settlement and lets the call run or refuses it; one
-// before it raises again (the same call, the same request: the status a restart may have missed) and parks again. A
-// call whose command changed since it was asked about (an earlier hook rewrote it) is refused: an approval is for the
-// command a person read. A rules change gives the part again: a call parked under the old rules is decided by the new
-// ones on its next wake, and a question it no longer needs is withdrawn from the card and the Inbox.
+// it until a person answers; with no rules held a call runs. It asks by raising `BashApproval` from the call (its card
+// shows under the call), and keeps the request and the command in the call's task (a memo); Things signals the
+// settlement to that task (`RequestSettled`, the type's `notice: false`), which wakes the call. A parked call runs its
+// gate again on every wake (the answer, an install, a reopened harness): a pass reads the settlement and lets the call
+// run or refuses it; one before it raises again (the same call, the same request: the status a restart may have missed)
+// and parks again. A call whose command changed since it was asked about (an earlier hook rewrote it) is refused: an
+// approval is for the command a person read. A rules change wakes the parked calls: one parked under the old rules is
+// decided by the new ones, and a question it no longer needs is withdrawn from the card and the Inbox.
+//
+// Rules that go (disabled, deleted, not inherited any more) decide nothing about a call a person was asked about: it
+// waits on for the answer, and only a yes runs it. That is why the gate is no hook of the rules kind's part: such a hook
+// goes with the last rules thing, and the call it parked wakes and runs without it.
 import {
 	type Context,
 	contribute,
 	defineFacet,
 	type JsonValue,
+	type NativeWatchable,
 	type RequestId,
 	type SessionId,
 	SessionRequestWrites,
+	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import {
 	chord,
+	defineExtension,
 	hook,
 	RequestSettled,
 	type RequestSettledValue,
@@ -30,10 +37,10 @@ import {
 	WorkerRuntime,
 	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
-import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { againAll, againWhen, HarnessPlugins, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BashApproval, RulesKind } from "./contract.ts";
 import { approvalsPlugin } from "./plugin.ts";
-import { decide, parseRules, type Rules } from "./rules.ts";
+import { type Decision, decide, parseRules, type Rules } from "./rules.ts";
 
 /** The tool the gate is on: Durable's bash, the same name in a script's nested calls. */
 const BASH = "bash";
@@ -54,31 +61,34 @@ type Asked = { readonly request: RequestId; readonly command: string };
 const ASKED = approvalsPlugin.id("asked");
 
 export default defineFacet((host) => {
-	// The part reads `WorkerRuntime` (the session's id): a registry is read from an object's `self`.
+	// The gate reads `WorkerRuntime` (the session's id): a registry is read from an object's `self`.
 	contribute(host, approvalsPlugin.id("gate"), (self) => {
 		const session = self.registry(WorkerRuntime).value.session;
+		/** The rules held now, one parsed text per rules thing; not known (`undefined`) until the part was first called. */
+		const held = self.writable<readonly Rules[] | undefined>(undefined);
+		self.contribute(HarnessPlugins, [
+			defineExtension({ name: approvalsPlugin.id("gate"), hooks: [gate(session, held)] }),
+		]);
+		// The part only says which rules are held. It is called also with none.
 		thingHarness(self, RulesKind, (things) => {
-			const readable = things.flatMap((held) => {
-				const read = withTicks(held.ref, "read");
+			const readable = things.flatMap((thing) => {
+				const read = withTicks(thing.ref, "read");
 				return read === undefined ? [] : [read];
 			});
+			held.set(readable.map((read) => parseRules(read.rules.value)));
 			if (readable.length === 0) return {};
 			return {
-				hooks: [
-					gate(
-						session,
-						readable.map((read) => parseRules(read.rules.value)),
-					),
-				],
-				// Each text as it is: a change gives the part again with the new rules.
+				// A hook that does nothing, new with each change of the rules: an install wakes the parked calls.
+				hooks: [hook(ToolTask, {})],
+				// Each text as it is: a change calls the part again with the new rules.
 				again: againAll(...readable.map((read) => againWhen([read.rules], (text) => text))),
 			};
 		});
 	});
 });
 
-/** The gate on session `session`'s bash calls under `rules` (one parsed text per rules thing held). */
-function gate(session: SessionId, rules: readonly Rules[]) {
+/** The gate on session `session`'s bash calls, by the rules held at each pass (`held`). */
+function gate(session: SessionId, held: NativeWatchable<readonly Rules[] | undefined>) {
 	return hook(ToolTask, {
 		beforeTool: async (call, api, context) => {
 			if (call.name !== BASH) return undefined;
@@ -86,7 +96,9 @@ function gate(session: SessionId, rules: readonly Rules[]) {
 			const asked = await api.memo<Asked>(ASKED, context);
 			if (asked !== undefined && asked.command !== command)
 				return { block: "The command changed after a person was asked about it." };
-			const decision = decide(rules, command);
+			// A plugin just reloaded waits a moment here: not known yet is not "no rules".
+			const rules = (await until(held, (now) => now !== undefined, context)) ?? [];
+			const decision = rules.length === 0 && asked !== undefined ? GONE : decide(rules, command);
 			if (decision.verdict !== "ask") {
 				// Decided without the answer (the rules changed while it waited): the question goes.
 				if (asked !== undefined) await withdraw(session, asked.request, context);
@@ -116,6 +128,9 @@ function gate(session: SessionId, rules: readonly Rules[]) {
 		},
 	});
 }
+
+/** What decides a call a person was asked about once no rules are held any more: still their answer. */
+const GONE: Decision = { verdict: "ask", because: "the rules that asked are gone" };
 
 /** Whether a settlement says run it: resolved with a yes. */
 function approved({ status, result }: RequestSettledValue): boolean {

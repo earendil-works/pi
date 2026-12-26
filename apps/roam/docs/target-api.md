@@ -5248,7 +5248,9 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 - **Only while held:** a part called with no thing of its kind installs none of its hooks. A call parked by a kind's
   gate is woken when the kind's last thing is let go (every install or removal wakes parked calls) and checked again
   from the top without that gate: it runs if its tool is still offered and every other `beforeTool` passes; a part
-  that gives its tool only while held takes it with the gate, and the call ends `tool_unavailable`.
+  that gives its tool only while held takes it with the gate, and the call ends `tool_unavailable`. So a gate that asks
+  a person is no part's hook: install it always (`HarnessPlugins`) and let it read what is held at each pass, so that a
+  call somebody was asked about waits for the answer whatever goes meanwhile (`docs/recipes/rc-approvals`).
 - **Order:** hooks run in install order: code mode, the `HarnessPlugins` extensions present at open, then every
   extension added later in the order added (each kind's, a `HarnessPlugins` extension contributed after open, a kind
   whose part went and came back); one given again or reloaded keeps its place; image fitting always last. Nothing

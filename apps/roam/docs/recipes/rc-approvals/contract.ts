@@ -2,7 +2,8 @@
 //
 // - `RulesKind` (`acme.approvals.rules`): a rules text (`rules.ts` says its form). A thing at a place applies to every
 //   session below it; with several, each must allow a command (the strictest verdict wins). Admins of a place make and
-//   edit one; people and agents read it (agents hold it, which installs the gate on their bash calls).
+//   edit, disable, move and delete one; people and agents read it (the gate decides by those the agents hold). A closed
+//   place gets none from above: make one there.
 // - `BashApproval` (`acme.approvals.bash`): the request a person answers on its card or in the Inbox: run this
 //   command, yes or no. Raised by the gate from the call it parks, so its card shows under that call; `notice: false`:
 //   its settlement wakes the parked call (`RequestSettled`) instead of starting a turn.
@@ -18,6 +19,9 @@ export const RulesText = str({ max: 20_000 });
 export const RulesKind = approvalsPlugin.thing("rules", {
 	version: 1,
 	make: { atLeast: admin },
+	// Whoever may not write the rules may not take them away: without it an agent (Editor of its own session) deletes a
+	// session's rules, and with them the gate on its bash calls.
+	placeAtLeast: admin,
 	state: { rules: str() },
 	methods: {
 		/** Replaces the rules text. */

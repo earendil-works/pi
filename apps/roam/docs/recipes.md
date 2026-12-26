@@ -3294,13 +3294,16 @@ import {
   contribute,
   defineFacet,
   type JsonValue,
+  type NativeWatchable,
   type RequestId,
   type SessionId,
   SessionRequestWrites,
+  until,
   withTicks,
 } from "@earendil-works/pi-roam/v1";
 import {
   chord,
+  defineExtension,
   hook,
   RequestSettled,
   type RequestSettledValue,
@@ -3309,10 +3312,10 @@ import {
   WorkerRuntime,
   withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
-import { againAll, againWhen, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { againAll, againWhen, HarnessPlugins, thingHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { BashApproval, RulesKind } from "./contract.ts";
 import { approvalsPlugin } from "./plugin.ts";
-import { decide, parseRules, type Rules } from "./rules.ts";
+import { type Decision, decide, parseRules, type Rules } from "./rules.ts";
 
 /** The tool the gate is on: Durable's bash, the same name in a script's nested calls. */
 const BASH = "bash";
@@ -3332,8 +3335,35 @@ type Asked = { readonly request: RequestId; readonly command: string };
 /** The memo of a call's task holding its `Asked`. */
 const ASKED = approvalsPlugin.id("asked");
 
-/** The gate on session `session`'s bash calls under `rules` (one parsed text per rules thing held). */
-function gate(session: SessionId, rules: readonly Rules[]) {
+export default defineFacet((host) => {
+  // The gate reads `WorkerRuntime` (the session's id): a registry is read from an object's `self`.
+  contribute(host, approvalsPlugin.id("gate"), (self) => {
+    const session = self.registry(WorkerRuntime).value.session;
+    /** The rules held now, one parsed text per rules thing; not known (`undefined`) until the part was first called. */
+    const held = self.writable<readonly Rules[] | undefined>(undefined);
+    self.contribute(HarnessPlugins, [
+      defineExtension({ name: approvalsPlugin.id("gate"), hooks: [gate(session, held)] }),
+    ]);
+    // The part only says which rules are held. It is called also with none.
+    thingHarness(self, RulesKind, (things) => {
+      const readable = things.flatMap((thing) => {
+        const read = withTicks(thing.ref, "read");
+        return read === undefined ? [] : [read];
+      });
+      held.set(readable.map((read) => parseRules(read.rules.value)));
+      if (readable.length === 0) return {};
+      return {
+        // A hook that does nothing, new with each change of the rules: an install wakes the parked calls.
+        hooks: [hook(ToolTask, {})],
+        // Each text as it is: a change calls the part again with the new rules.
+        again: againAll(...readable.map((read) => againWhen([read.rules], (text) => text))),
+      };
+    });
+  });
+});
+
+/** The gate on session `session`'s bash calls, by the rules held at each pass (`held`). */
+function gate(session: SessionId, held: NativeWatchable<readonly Rules[] | undefined>) {
   return hook(ToolTask, {
     beforeTool: async (call, api, context) => {
       if (call.name !== BASH) return undefined;
@@ -3341,7 +3371,9 @@ function gate(session: SessionId, rules: readonly Rules[]) {
       const asked = await api.memo<Asked>(ASKED, context);
       if (asked !== undefined && asked.command !== command)
         return { block: "The command changed after a person was asked about it." };
-      const decision = decide(rules, command);
+      // A plugin just reloaded waits a moment here: not known yet is not "no rules".
+      const rules = (await until(held, (now) => now !== undefined, context)) ?? [];
+      const decision = rules.length === 0 && asked !== undefined ? GONE : decide(rules, command);
       if (decision.verdict !== "ask") {
         // Decided without the answer (the rules changed while it waited): the question goes.
         if (asked !== undefined) await withdraw(session, asked.request, context);
@@ -3372,6 +3404,9 @@ function gate(session: SessionId, rules: readonly Rules[]) {
   });
 }
 
+/** What decides a call a person was asked about once no rules are held any more: still their answer. */
+const GONE: Decision = { verdict: "ask", because: "the rules that asked are gone" };
+
 /** Whether a settlement says run it: resolved with a yes. */
 function approved({ status, result }: RequestSettledValue): boolean {
   return status === "resolved" && isAllow(result);
@@ -3399,19 +3434,24 @@ function isAllow(result: JsonValue | undefined): boolean {
   refused, and one too long to show whole is never asked about.
 - A call decided without the answer (the rules changed while it waited) withdraws its request: nobody is left asked
   about a command that already ran or was refused.
+- **Install a gate that asks a person always** (`HarnessPlugins`), and read what it decides by at each pass. As a hook of
+  the rules kind's part it would go with the last rules thing (disabled, deleted, its place closed), and the call it
+  parked would wake and run with nobody's answer. Here such a call waits on: only a yes runs it. The part only says which
+  rules are held, and gives a hook that does nothing, new with each change, because an install wakes the parked calls.
 - Things delivers the settlement to the worker once its parts are back (after a restart too), so the woken call finds
-  its gate installed. A gate whose plugin is gone is gone: a call it parked runs without it, as a removed gate's does.
+  its gate installed. A gate whose plugin is turned off is gone: a call it parked runs without it.
+- `placeAtLeast: admin` on the rules kind: else a session's agent, Editor there, deletes the rules it is held by.
 - `RequestSettled` carries the status and a resolved request's result (here `{ allow }`): a "No" resolves, a decline
   declines; both refuse.
 - `notice: false` is the type's when the request is raised: a type gone or changed by the settlement decides nothing.
   Raise it at the session (the default): its wake goes with the session.
-- A part's gate (`thingHarness`, here the rules kind's part, installed while its rules are held) gates another
-  plugin's tool (the coding tools' bash); a kind's own gate (`thingTools({ hooks })`, the previous recipe) its tools.
+- An always-installed gate may gate any plugin's tool (here the coding tools' bash); a kind's own gate
+  (`thingTools({ hooks })`, the previous recipe) its tools.
 - A request raised by server code instead (no call to wake) is followed with `RequestOutcomeOf` (`/v1/server`).
 
 Test it end to end: a real server with real workers and the test model calling bash
 (`rc-approvals/test/e2e.test.ts`: allowed, approved, answered no, declined, denied, approved across a server
-restart, and run once the rules allow it while it waits, its question withdrawn).
+restart, run once the rules allow it while it waits, its question withdrawn, and never run because the rules went).
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 [§13](target-api.md#13-requests-and-the-inbox) "Deliver".
