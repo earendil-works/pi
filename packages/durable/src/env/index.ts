@@ -164,14 +164,37 @@ export interface LineScan {
 	firstLineBytes: number;
 }
 
+/**
+ * A directory entry whose metadata could not be read (permission denied, a file the system holds): its name, its path
+ * and why.
+ */
+export interface UnreadableEntry {
+	name: string;
+	path: string;
+	error: FileError;
+}
+
+/** One page of a `DirReader`. */
+export interface DirPage {
+	entries: FileInfo[];
+	/**
+	 * Entries listed by name whose metadata could not be read; the rest of the directory is still read. Absent when there
+	 * is none, and from a reader that does not report them (it fails the call on such an entry instead).
+	 */
+	unreadable?: UnreadableEntry[];
+	/** The end: it may come with the last entries or with an empty page. */
+	done: boolean;
+}
+
 /** Pages of one directory's entries. */
 export interface DirReader {
 	/**
-	 * Up to `maxEntries` entries in the order the file system returns them, continuing where the previous call stopped.
-	 * `done` marks the end; it may come with the last entries or with an empty page. An entry that disappears before its
-	 * metadata is read is skipped, as are entries of unsupported kinds. After a failed or aborted call, close the reader.
+	 * Up to `maxEntries` entries and unreadable entries together, in the order the file system returns them, continuing
+	 * where the previous call stopped. An entry that disappears before its metadata is read is skipped, as are entries of
+	 * unsupported kinds; one whose metadata cannot be read is reported in `unreadable` (`NodeExecutionEnv` reports them),
+	 * else it fails the call. After a failed or aborted call, close the reader.
 	 */
-	next(maxEntries: number, context: Context): Promise<Result<{ entries: FileInfo[]; done: boolean }, FileError>>;
+	next(maxEntries: number, context: Context): Promise<Result<DirPage, FileError>>;
 	close(context: Context): Promise<void>;
 }
 
@@ -316,6 +339,11 @@ export interface FileSystem {
 	flushDir(path: string, context: Context): Promise<Result<void, FileError>>;
 	renameFile(sourcePath: string, destinationPath: string, context: Context): Promise<Result<void, FileError>>;
 	fileInfo(path: string, context: Context): Promise<Result<FileInfo, FileError>>;
+	/**
+	 * A directory's entries. Entries removed before their metadata is read and entries of unsupported kinds are skipped;
+	 * any other entry that cannot be read fails the listing, so a listing that succeeds is complete. `openDirReader`
+	 * reports such entries instead.
+	 */
 	listDir(path: string, context: Context): Promise<Result<FileInfo[], FileError>>;
 	/**
 	 * Optional: the files, directories and symbolic links below a directory, at any depth, for indexes such as file

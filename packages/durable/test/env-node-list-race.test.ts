@@ -12,7 +12,8 @@ const race = vi.hoisted(() => ({
 	beforeLstat: undefined as (() => Promise<void>) | undefined,
 }));
 
-// Run a one-shot callback right before the lstat of `race.path`, as another process would between readdir and lstat.
+// Run a one-shot callback right before the lstat of `race.path`, as another process would between readdir and lstat;
+// a callback that throws fails that lstat.
 vi.mock("node:fs/promises", async (importOriginal) => {
 	const actual = await importOriginal<typeof FsPromises>();
 	return {
@@ -55,5 +56,72 @@ describe("NodeExecutionEnv.listDir under concurrent changes", () => {
 
 		expect(race.beforeLstat).toBeUndefined();
 		expect(entries.map((entry) => entry.name)).toEqual(["doc-1.jsonl"]);
+	});
+});
+
+/** An error as Node's lstat throws it, with `code`. */
+function lstatError(code: string, path: string): NodeJS.ErrnoException {
+	return Object.assign(new Error(`${code}: lstat '${path}'`), { code, syscall: "lstat", path });
+}
+
+describe("NodeExecutionEnv listings with entries whose metadata can't be read", () => {
+	// Windows refuses lstat of the files it holds (C:\DumpStack.log.tmp: EPERM).
+	it("reports such an entry in the reader's page and reads the rest of the directory", async () => {
+		const dir = join(tmpdir(), `pi-durable-list-held-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		mkdirSync(dir, { recursive: true });
+		tempDirs.push(dir);
+		writeFileSync(join(dir, "a.txt"), "a");
+		writeFileSync(join(dir, "held.tmp"), "held");
+		race.path = join(dir, "held.tmp");
+		race.beforeLstat = async () => {
+			throw lstatError("EPERM", join(dir, "held.tmp"));
+		};
+
+		const reader = getOrThrow(await new NodeExecutionEnv({ cwd: dir }).openDirReader(".", BACKGROUND_CONTEXT));
+		try {
+			const page = getOrThrow(await reader.next(10, BACKGROUND_CONTEXT));
+			expect(page.entries.map((entry) => entry.name)).toEqual(["a.txt"]);
+			expect(page.unreadable?.map(({ name, path, error }) => ({ name, path, code: error.code }))).toEqual([
+				{ name: "held.tmp", path: join(dir, "held.tmp"), code: "permission_denied" },
+			]);
+			expect(page.done).toBe(true);
+		} finally {
+			await reader.close(BACKGROUND_CONTEXT);
+		}
+	});
+
+	it("counts reported entries towards a page's maxEntries", async () => {
+		const dir = join(tmpdir(), `pi-durable-list-held-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		mkdirSync(dir, { recursive: true });
+		tempDirs.push(dir);
+		writeFileSync(join(dir, "held.tmp"), "held");
+		race.path = join(dir, "held.tmp");
+		race.beforeLstat = async () => {
+			throw lstatError("EBUSY", join(dir, "held.tmp"));
+		};
+
+		const reader = getOrThrow(await new NodeExecutionEnv({ cwd: dir }).openDirReader(".", BACKGROUND_CONTEXT));
+		try {
+			const page = getOrThrow(await reader.next(1, BACKGROUND_CONTEXT));
+			expect([page.entries.length, page.unreadable?.length, page.done]).toEqual([0, 1, false]);
+			expect(getOrThrow(await reader.next(1, BACKGROUND_CONTEXT))).toEqual({ entries: [], done: true });
+		} finally {
+			await reader.close(BACKGROUND_CONTEXT);
+		}
+	});
+
+	it("fails listDir, whose listing must be complete", async () => {
+		const dir = join(tmpdir(), `pi-durable-list-held-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+		mkdirSync(dir, { recursive: true });
+		tempDirs.push(dir);
+		writeFileSync(join(dir, "held.tmp"), "held");
+		race.path = join(dir, "held.tmp");
+		race.beforeLstat = async () => {
+			throw lstatError("EPERM", join(dir, "held.tmp"));
+		};
+
+		const result = await new NodeExecutionEnv({ cwd: dir }).listDir(".", BACKGROUND_CONTEXT);
+
+		expect(result.ok ? undefined : result.error.code).toBe("permission_denied");
 	});
 });
