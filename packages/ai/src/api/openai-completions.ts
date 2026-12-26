@@ -1254,7 +1254,12 @@ export function convertMessages(
 					// reasoning_details is the structured alternative to a raw reasoning field.
 					if (reasoningReplay?.kind !== "details") {
 						let field = reasoningReplay?.field;
-						if (model.provider === "opencode-go" && field === "reasoning") {
+						// Some backends treat reasoning and reasoning_content as aliases of the same
+						// field. Normalize to the required field so the fill below cannot emit both.
+						if (
+							field === "reasoning" &&
+							(model.provider === "opencode-go" || compat.requiresReasoningContentOnAssistantMessages)
+						) {
 							field = "reasoning_content";
 						}
 						if (field) {
