@@ -69,4 +69,37 @@ describe("search", () => {
 			["tuned"],
 		);
 	});
+
+	it("matches CJK words inside provider and model names while keeping English prefix-only", () => {
+		const rows = [
+			{
+				provider: ids.thing("c", ModelProvider),
+				name: "协作网关 · Gateway",
+				providerName: "Compatible",
+				models: [model("qwen-3", "通义千问 · Qwen"), model("jp-1", "ユーザーモデル")],
+			},
+		];
+		assert.deepEqual(
+			filtered(rows, "网关").flatMap(({ models }) => models.map(({ model }) => model)),
+			["qwen-3", "jp-1"],
+		);
+		assert.deepEqual(
+			filtered(rows, "千问").flatMap(({ models }) => models.map(({ model }) => model)),
+			["qwen-3"],
+		);
+		assert.deepEqual(
+			filtered(rows, "モデル").flatMap(({ models }) => models.map(({ model }) => model)),
+			["jp-1"],
+		);
+		assert.deepEqual(
+			filtered(rows, "way").flatMap(({ models }) => models.map(({ model }) => model)),
+			[],
+		);
+		assert.deepEqual(
+			modelSearch(rows[0]!.models, rows[0]!.name)
+				.filter("千问 qwe")
+				.map(({ model }) => model),
+			["qwen-3"],
+		);
+	});
 });

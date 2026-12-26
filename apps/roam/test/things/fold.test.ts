@@ -24,6 +24,79 @@ describe("a name folded and searched", () => {
 		assert.equal(matches("Leo's Wish list", wordsOf("li wi")), true);
 		assert.equal(matches("anything", []), true);
 	});
+
+	it("matches CJK words inside a run while keeping English word-prefix matching and separator boundaries", () => {
+		const board = "协作看板 · Kanban";
+		assert.deepEqual(wordsOf(board), ["协作看板", "kanban"]);
+		assert.equal(matchesWords(board, "协作"), true);
+		assert.equal(matchesWords(board, "看板"), true);
+		assert.equal(matchesWords(board, "Kanban"), true);
+		assert.equal(matchesWords(board, "kanban"), true);
+		assert.equal(matchesWords(board, "kan"), true);
+		assert.equal(matchesWords(board, "ban"), false, "English stays prefix-only");
+		assert.equal(matchesWords(board, "协作 Kanban"), true);
+		assert.equal(matchesWords(board, "看板 kan"), true);
+		assert.equal(matchesWords(board, "kan 看板"), true, "multi-word query matches in any order");
+		assert.equal(matchesWords(board, "板看"), false, "one CJK term must stay contiguous and in order");
+		assert.equal(matchesWords(board, "板 看"), true, "space-separated CJK terms match independently");
+		assert.equal(matchesWords(board, "·"), true, "punctuation-only query has no words");
+		assert.equal(matchesWords(board, "   "), true);
+
+		// Spaces and punctuation end a CJK run so a term never bridges across a break.
+		assert.equal(matchesWords("解压，缩小", "压缩"), false);
+		assert.equal(matchesWords("解压 缩小", "压缩"), false);
+		assert.equal(matchesWords("协作 · 看板", "协作看板"), false);
+		assert.equal(matchesWords("协作 · 看板", "协作 看板"), true);
+		assert.equal(matchesWords("协作 · 看板", "看板"), true);
+	});
+
+	it("splits CJK from adjacent Latin and digits, and matches Chinese, Japanese and Korean", () => {
+		// Mixed CJK and Latin/digits without spaces.
+		assert.deepEqual(wordsOf("协作看板Kanban"), ["协作看板", "kanban"]);
+		assert.equal(matchesWords("协作看板Kanban", "看板"), true);
+		assert.equal(matchesWords("协作看板Kanban", "Kanban"), true);
+		assert.equal(matchesWords("协作看板Kanban", "ban"), false);
+		assert.equal(matchesWords("Android看板", "droid看板"), false, "mixed query does not widen English to substring");
+		assert.equal(matchesWords("Android看板", "and看板"), true);
+		assert.equal(matchesWords("数据库PostgreSQL", "PostgreSQL"), true);
+		assert.equal(matchesWords("数据库PostgreSQL", "post"), true);
+		assert.equal(matchesWords("数据库PostgreSQL", "sql"), false);
+		assert.equal(matchesWords("数据库PostgreSQL", "据库"), true);
+		assert.equal(matchesWords("第2版文档", "2"), true);
+		assert.equal(matchesWords("第2版文档", "文档"), true);
+		assert.equal(matchesWords("ＡＢＣ看板１２３", "abc"), true);
+		assert.equal(matchesWords("ＡＢＣ看板１２３", "bc"), false);
+		assert.equal(matchesWords("ＡＢＣ看板１２３", "123"), true);
+		assert.equal(matchesWords("ＡＢＣ看板１２３", "看板"), true);
+
+		// Japanese: Hiragana, Katakana, Kanji, long vowel mark (full/halfwidth), dakuten.
+		assert.equal(matchesWords("ユーザーIDとボタン", "ユーザー"), true);
+		assert.equal(matchesWords("ユーザーIDとボタン", "ID"), true);
+		assert.equal(matchesWords("ユーザーIDとボタン", "ボタン"), true);
+		assert.equal(matchesWords("ユーザーIDとボタン", "ﾎﾞﾀﾝ"), true);
+		assert.equal(matchesWords("ユーザーIDとボタン", "d"), false);
+		assert.equal(matchesWords("コラボレーション", "レーション"), true);
+		assert.equal(matchesWords("コラボ看板 · カンバン", "看板"), true);
+		assert.equal(matchesWords("コラボ看板 · カンバン", "ｶﾝﾊﾞﾝ"), true);
+		assert.equal(matchesWords("かんばんボード", "ばん"), true);
+		assert.equal(matchesWords("かんばんボード", "ボード"), true);
+
+		// Korean: Hangul syllables, spaces, mixed with Latin.
+		assert.equal(matchesWords("협업칸반 · Kanban", "협업"), true);
+		assert.equal(matchesWords("협업칸반 · Kanban", "칸반"), true);
+		assert.equal(matchesWords("협업칸반 · Kanban", "반"), true);
+		assert.equal(matchesWords("협업칸반 · Kanban", "Kanban"), true);
+		assert.equal(matchesWords("협업칸반 · Kanban", "ban"), false);
+		assert.equal(matchesWords("로그인 버튼", "버튼"), true);
+		assert.equal(matchesWords("로그인 버튼", "그인"), true);
+		assert.equal(matchesWords("로그인 버튼", "인버"), false);
+		assert.equal(matchesWords("로그인API설정", "API"), true);
+		assert.equal(matchesWords("로그인API설정", "설정"), true);
+		assert.equal(matchesWords("로그인API설정", "pi"), false);
+		assert.equal(matchesWords("한국어", "국어"), true);
+		assert.equal(matchesWords("한국어", "안"), false);
+		assert.equal(matchesWords("한국어", "나"), false);
+	});
 });
 
 describe("the page's name rule", () => {

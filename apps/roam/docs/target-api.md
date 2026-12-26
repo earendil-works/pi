@@ -5630,7 +5630,8 @@ other page hooks above are `/v1/web`'s.
   host refused the hold itself, its params refused, `error` in the reader's words; the page goes on). Filters take a
   kind or interface token (`{ kind: ModelProvider }`); the hook sends the name. The page sorts a whole list for
   display and filters it by words itself, with `compareNames` (the folded name, the row's own key breaking ties) and
-  `matchesWords` (each folded word of the query starts a word of the name) from `/v1`, the same folding the server's
+  `matchesWords` (each folded CJK word inside a word of the name, each other word at a word start) from `/v1`, the same
+  folding the server's
   searches use.
 - **The rows' order** is the one `/v1` declares with them: the things lists (`ThingRowOrder`, `ManagedRowOrder`) by
   each row's `level`, then its `thing`: nearest last (below); every other whole list by its key (its own id field).
