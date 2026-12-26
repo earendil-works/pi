@@ -1029,6 +1029,11 @@ export interface Conversation {
 	 * summary through a write submission: at once when idle, otherwise at the next boundary (spec §8.7).
 	 */
 	compact(instructions: string | undefined, context: Context): Promise<TaskId<CompactionResult>>;
+	/**
+	 * Like `compact()`, but inside the caller's commit. The task and its `pi.live` status are stored with that commit
+	 * or not at all. Wait for the returned task ID only after the commit succeeds. Rejects a transaction of another Session.
+	 */
+	admitCompaction(tx: Tx, instructions?: string): Promise<TaskId<CompactionResult>>;
 
 	/** Session commit whose `tx.createTask()` defaults to this conversation; `options` as for `Session.commit()`. */
 	commit<T>(change: (tx: Tx) => T | Promise<T>, context: Context, options?: CommitOptions): Promise<T>;
@@ -1070,9 +1075,9 @@ export type ConversationWatch = WatchHandle<ConversationView>;
 export interface Harness extends Session {
 	/**
 	 * Enable task scheduling. Idempotent; throws after close, and `ReadOnlySession` on a read-only Harness. Calls that
-	 * ask for progress enable it too: `Conversation.submit()`, `Conversation.compact()`, `Conversation.abort()`,
-	 * `Submission.wait()`, `waitForTask()`, `Harness.waitForIdle()`, and `Conversation.waitForIdle()`. Read-only viewers
-	 * never do.
+	 * ask for progress enable it too: `Conversation.submit()`, `Conversation.admit()`, `Conversation.compact()`,
+	 * `Conversation.admitCompaction()`, `Conversation.abort()`, `Submission.wait()`, `waitForTask()`, `Harness.waitForIdle()`,
+	 * and `Conversation.waitForIdle()`. Read-only viewers never do.
 	 */
 	resume(): void;
 	/**

@@ -727,6 +727,16 @@ if (outcome.status === "completed" && outcome.result.submissionId !== undefined)
 }
 ```
 
+To check for an existing compaction and start one in the same commit, use `admitCompaction(tx, instructions?)`. The task and its status in `pi.live` are stored with your writes or not at all. Wait for the task only after the commit succeeds.
+
+```typescript
+const id = await root.commit(async (tx) => {
+	const live = await tx.doc(LiveDoc, root.id);
+	if (live.compactions?.length) throw new Error("Already compacting");
+	return root.admitCompaction(tx);
+}, context);
+```
+
 The conversation keeps working while the summary is made. The summary is placed at once when the conversation is idle, otherwise at the next turn boundary. Esc (`abort()`) cancels a manual compaction.
 
 Generation also compacts on its own, controlled by the [settings](#settings):

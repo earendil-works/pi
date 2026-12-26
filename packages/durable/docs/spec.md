@@ -759,6 +759,7 @@ interface Conversation {
     context: Context,
   ): Promise<Conversation>;
   compact(instructions: string | undefined, context: Context): Promise<TaskId<CompactionResult>>;
+  admitCompaction(tx: Tx, instructions?: string): Promise<TaskId<CompactionResult>>;
   reset(handoff: string | undefined, context: Context): Promise<void>;
   /**
    * `{ background: true }` also aborts background work under the conversation (section 5.4). Resolves with the
@@ -848,8 +849,9 @@ tasks whose time has come runnable, which is how a host wakeup resumes them
 close. Work that must happen
 before any task runs, such as installing extensions or seeding, happens before
 `resume()`. Calls that ask for progress also enable scheduling, so they never
-wait on a paused Harness: `Conversation.submit()`, `Conversation.compact()`,
-`Conversation.abort()`, `Submission.wait()`, `Harness.signal()`,
+wait on a paused Harness: `Conversation.submit()`, `Conversation.admit()`,
+`Conversation.compact()`, `Conversation.admitCompaction()`, `Conversation.abort()`,
+`Submission.wait()`, `Harness.signal()`,
 `Harness.waitForTask()`, `Harness.waitForIdle()`, and
 `Conversation.waitForIdle()`. Recovered work starts with them. A viewer that only reads never enables scheduling: `inspect()`,
 `getTask()`, `submission()`, `Submission.status()`, `usage()`, document reads,
@@ -1086,7 +1088,11 @@ because `Harness extends Session`.
 `fork()` requires a concrete visible parent entry and explicit ownership, then
 applies section 3.7.
 `compact()` admits a manual compaction task in one commit and returns its ID,
-not its future summary entry. The task is conversation-owned and not background,
+not its future summary entry. `admitCompaction(tx, instructions?)` admits the
+same task inside the caller's commit. It rejects a transaction from another
+Session. The task and its `pi.live` status are stored with the caller's writes
+or not at all. Wait for the task only after the commit succeeds.
+The task is conversation-owned and not background,
 so `Conversation.abort()` cancels it and idle waits include it. It does not take
 run control, so it does not make the conversation busy: the conversation keeps
 working while it summarizes, and its summary is placed through a write
@@ -6253,7 +6259,7 @@ ways to start one; the task is the same, only ownership and placement differ:
 
 | started by | owner | background | generation waits | placement |
 |---|---|---|---|---|
-| `Conversation.compact()` | conversation | no | no | write submission |
+| `Conversation.compact()` or `Conversation.admitCompaction()` | conversation | no | no | write submission |
 | generation above the background threshold | conversation | yes | no | write submission |
 | generation above the blocking threshold, or on overflow | the generation | no | yes | direct append |
 
