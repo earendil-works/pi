@@ -27,10 +27,18 @@ describe("shareSession", () => {
 	beforeAll(() => initTheme("dark"));
 	beforeEach(() => vi.clearAllMocks());
 
-	it("keeps concurrent session exports isolated", async () => {
-		const uploads: string[] = [];
+	// #7217: each gist should identify the session whose HTML it contains.
+	it("keeps concurrent session exports and their gist descriptions together", async () => {
+		const sessionIds = {
+			A: "019fa7eb-4dd0-7a5f-a95b-5b08a4fc3201",
+			B: "019fa7eb-4dd1-7172-b0cc-12562f931e02",
+		};
+		const uploads: { html: string; description: string }[] = [];
 		childProcessMocks.spawn.mockImplementation((_command, args: string[]) => {
-			uploads.push(readFileSync(args.at(-1)!, "utf8"));
+			uploads.push({
+				html: readFileSync(args.at(-1)!, "utf8"),
+				description: args[args.indexOf("--desc") + 1],
+			});
 			const child = Object.assign(new EventEmitter(), {
 				stdout: new PassThrough(),
 				stderr: new PassThrough(),
@@ -51,7 +59,7 @@ describe("shareSession", () => {
 		const context = (name: "A" | "B") => ({
 			session: {
 				sessionManager: {
-					getSessionId: () => name,
+					getSessionId: () => sessionIds[name],
 					getCwd: () => "/tmp",
 					getBranch: () => [],
 				},
@@ -86,7 +94,10 @@ describe("shareSession", () => {
 		releaseB.resolve();
 		await shareB;
 
-		expect(uploads).toEqual(["A", "B"]);
+		expect(uploads).toEqual([
+			{ html: "A", description: `pi session ${sessionIds.A}` },
+			{ html: "B", description: `pi session ${sessionIds.B}` },
+		]);
 		expect(errors).toEqual([]);
 	});
 
@@ -111,7 +122,7 @@ describe("shareSession", () => {
 
 		await shareSession({
 			session: {
-				sessionManager: { getSessionId: () => "gist", getCwd: () => "/tmp", getBranch: () => [] },
+				sessionManager: { getSessionId: () => "private-project", getCwd: () => "/tmp", getBranch: () => [] },
 				state: { systemPrompt: "", tools: [] },
 				settingsManager: { getSessionShareDestination: () => "gist" },
 				modelRuntime: { getProvider },
@@ -129,6 +140,8 @@ describe("shareSession", () => {
 			"gist",
 			"create",
 			"--public=false",
+			"--desc",
+			"pi session",
 			expect.any(String),
 		]);
 		expect(statuses[0]).toContain("https://pi.dev/session/#forced-gist");
