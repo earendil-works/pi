@@ -108,6 +108,12 @@ export class InteractiveThemeController {
 		this.queryTerminalColors();
 	}
 
+	/** Apply newly discovered configured themes without replacing an extension's in-memory theme. */
+	applyDiscoveredThemes(): void {
+		if (this.activeThemeName === "<in-memory>") return;
+		this.applyFromSettings();
+	}
+
 	/**
 	 * Wait until the latest color query completed or timed out. Content that bakes theme colors into
 	 * strings, such as the startup header, should be built after this. Terminals answer the DA1 request

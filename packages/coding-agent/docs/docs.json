@@ -110,6 +110,10 @@
               "path": "extensions.md"
             },
             {
+              "title": "Register Editors and Footers",
+              "path": "editor-footer-registration.md"
+            },
+            {
               "title": "Add Custom Providers",
               "path": "custom-provider.md"
             },

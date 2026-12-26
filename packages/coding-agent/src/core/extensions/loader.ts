@@ -394,6 +394,16 @@ function createExtensionAPI(
 			extension.toolRenderers.push(resolver);
 		},
 
+		registerEditor(factory): void {
+			assertActive();
+			extension.editorFactory = factory;
+		},
+
+		registerFooter(factory): void {
+			assertActive();
+			extension.footerFactory = factory;
+		},
+
 		// Flag access - checks extension registered it, reads from runtime
 		getFlag(name: string): boolean | string | undefined {
 			assertActive();
