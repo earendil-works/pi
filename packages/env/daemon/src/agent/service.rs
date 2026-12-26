@@ -159,8 +159,8 @@ fn alive(pid: u32) -> bool {
 }
 
 #[cfg(windows)]
-fn alive(_pid: u32) -> bool {
-    false
+fn alive(pid: u32) -> bool {
+    crate::sys::runs_as_this_user(pid)
 }
 
 /// Stop an agent started without a service manager, by the pid it reported.
@@ -659,11 +659,16 @@ mod platform {
         run("schtasks", &["/Delete", "/TN", &record.name, "/F"]).map(|_| ())
     }
 
-    pub fn status(_state: &State, record: &ServiceRecord) -> &'static str {
-        match run("schtasks", &["/Query", "/TN", &record.name, "/FO", "LIST"]) {
-            Ok(output) if output.contains("Running") => "running",
-            Ok(_) => "stopped",
-            Err(_) => "not_installed",
+    /// The task by `schtasks /Query`'s exit code and the agent by its own pid: what `schtasks` prints is in the
+    /// system's language ("Running" is "Wird ausgeführt" on a German Windows), and a running task says only that
+    /// what it started still runs.
+    pub fn status(state: &State, record: &ServiceRecord) -> &'static str {
+        if run("schtasks", &["/Query", "/TN", &record.name]).is_err() {
+            "not_installed"
+        } else if agent_pid(state).is_some_and(alive) {
+            "running"
+        } else {
+            "stopped"
         }
     }
 
