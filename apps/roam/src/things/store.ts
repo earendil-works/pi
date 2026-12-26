@@ -234,7 +234,7 @@ import {
 	usesCount,
 } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
-import { serveWorkspaceChanges } from "./workspace-changes.ts";
+import { OWNERS_CHANGED, serveWorkspaceChanges } from "./workspace-changes.ts";
 import { type PolicyChange, World } from "./world.ts";
 
 const EXPIRED: ElevationEnding = { kind: "expired" };
@@ -760,8 +760,27 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			restoring.set(restores.value.active());
 			return ended;
 		};
-		/** `write` through `transact`: `gated` for every write but the cleanup of work begun before a restore. */
+		/**
+		 * `write` through `transact`: `gated` for every write but the cleanup of work begun before a restore. A write
+		 * whose workspace changes were queued for other handlers than those contributed at its commit is made again
+		 * (`OWNERS_CHANGED`): a handler contributed meanwhile gets the change, or its catch-up read sees it.
+		 */
 		const writeIn = async <R>(
+			transact: Transact,
+			fn: (tx: Tx, changes: Changes) => Promise<R>,
+			ctx: Context,
+			checked?: Checked,
+		): Promise<R> => {
+			for (;;) {
+				try {
+					return await writeOnce(transact, fn, ctx, checked);
+				} catch (error) {
+					if (error !== OWNERS_CHANGED) throw error;
+				}
+			}
+		};
+		/** One try of `writeIn`. */
+		const writeOnce = async <R>(
 			transact: Transact,
 			fn: (tx: Tx, changes: Changes) => Promise<R>,
 			ctx: Context,
@@ -959,7 +978,12 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		});
 		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
-		const workspaceTellings = serveWorkspaceChanges(self, { handlers: workspaceChangeHandlers, incarnation });
+		const workspaceTellings = serveWorkspaceChanges(self, {
+			handlers: workspaceChangeHandlers,
+			archivedOf: (workspaces, ctx) => archivedOf(q, workspaces, ctx),
+			root: (fn, context) => runtime.value.host.root(fn, context),
+			incarnation,
+		});
 		const deliveries = serveRequestDeliveries(self, {
 			incarnation,
 			available: ({ delivery }, ctx) =>

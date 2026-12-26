@@ -7063,8 +7063,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: an archive takes the workspace's whole live subtree",
 		file: "src/things/archive.ts",
-		find: 'for (const { workspace, kind } of c.workspaces.index("under").get(line.pathText).values())\n\t\t\tlines.push({ workspace, kind });',
-		replace: "lines.push({ workspace: line.workspace, kind: line.kind });",
+		find: "const workspaces = under.map((row) => row.workspace);",
+		replace: "const workspaces = [line.workspace];",
 		tests: ["test/things/archive.test.ts"],
 	},
 	{
@@ -7084,7 +7084,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: a restore inside an archived workspace brings each one between back with what is at it",
 		file: "src/things/archive.ts",
-		find: "\t\tfor (const { workspace, kind } of found.between) lines.push({ workspace, kind });\n",
+		find: "\t\tfor (const { workspace } of found.between) coming.push(workspace);\n",
 		replace: "",
 		tests: ["test/things/archive.test.ts"],
 	},
@@ -10424,6 +10424,30 @@ const MUTATIONS: readonly Mutation[] = [
 			"\t\t\t\tconst { change } = next;\n\t\t\t\tawait self.tx((tx) => tx.delete(queue, { owner, seq: next.seq }), ctx);\n",
 		tests: [WORKSPACE_CHANGES],
 		fails: "told once it answers",
+	},
+	{
+		rule: "target §8 Telling plugins: a workspace below a cut one is told only as removed",
+		file: "src/things/archive.ts",
+		find: "\t\tif (workspace !== top && !hanging.has(parent)) continue;\n",
+		replace: "",
+		tests: [WORKSPACE_CHANGES],
+		fails: "a workspace gone at the cut told only as removed",
+	},
+	{
+		rule: "target §8 Telling plugins: a change is told only for the workspaces it still holds for",
+		file: "src/things/workspace-changes.ts",
+		find: '\tif (change.change === "removed") return change;\n',
+		replace: "\treturn change;\n",
+		tests: [WORKSPACE_CHANGES],
+		fails: "a live session is not told archived",
+	},
+	{
+		rule: "target §8 Telling plugins: each call runs in a scoped root of its own",
+		file: "src/things/workspace-changes.ts",
+		find: "await store.root((scoped) => handler.changed(told, scoped), ctx);",
+		replace: "await handler.changed(told, ctx);",
+		tests: [WORKSPACE_CHANGES],
+		fails: "a scope per call",
 	},
 ];
 

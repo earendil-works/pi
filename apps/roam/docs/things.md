@@ -41,8 +41,9 @@ move: ({ caller, ...args }, ctx) =>
    cleared one: `workspaceGone` hooks), the plugins' steps for removed persons (`persons-removed.ts`, the job
    `pi.things.sign-out` running every `PersonsRemoved` step: the sign-in plugin ends their sign-ins), and what an archive,
    a restore or a clear did to workspaces (`changes.workspaceChanges`), queued per `WorkspaceChanges` handler's owner in
-   the table `workspace-change-queue` and drained by `pi.things.workspace-changes`, keyed by the owner
-   (`workspace-changes.ts`: one change at a time in commit order, deleted only once the handler answered).
+   the table `workspace-change-queue` and drained by `pi.things.tell-workspace-changes`, keyed by the owner
+   (`workspace-changes.ts`: one change at a time in commit order, each narrowed to what still holds, deleted only once
+   the handler answered).
 
 **Records bound to things** (`thing-records.ts`, `ThingRecords` in `/v1/server`): a plugin reserves a row naming
 itself (`owner`), a token and a thing on the store's transaction line, so it is atomic with the thing's make, then

@@ -68,7 +68,7 @@ type Archiving =
 	| {
 			readonly kind: "archive";
 			readonly workspaces: readonly WorkspaceId[];
-			/** The same workspaces, each with its workspace kind (what the plugins are told). */
+			/** Those hanging from it by standing lines, each with its workspace kind, it first: what the plugins are told. */
 			readonly lines: readonly ChangedWorkspace[];
 			readonly things: readonly ThingId[];
 			/** Whether a make in the subtree has not run its `made` yet. */
@@ -86,6 +86,7 @@ type Restoring = Restore | { readonly kind: "live"; readonly path: readonly Work
 /** A restore to make: its target's path and archive, and the archived workspaces between with their archives. */
 type Restore = {
 	readonly kind: "restore";
+	readonly workspace: WorkspaceId;
 	readonly pathText: WorkspacePath;
 	readonly value: EpochMs;
 	readonly between: readonly { readonly workspace: WorkspaceId; readonly kind: KindName; readonly value: EpochMs }[];
@@ -102,7 +103,10 @@ type RestorePlan = {
 	readonly values: readonly EpochMs[];
 	/** The subtree its target's archive took (index `archived_under`), and the workspaces between. */
 	readonly coming: readonly WorkspaceId[];
-	/** The same workspaces, each with its workspace kind (what the plugins are told). */
+	/**
+	 * Those hanging from the target by standing lines, it first, then the workspaces between, each with its workspace
+	 * kind: what the plugins are told.
+	 */
 	readonly lines: readonly ChangedWorkspace[];
 	/** The places whose rows come back: the workspaces coming back and the things living there. */
 	readonly places: readonly ThingOrWorkspaceId[];
@@ -252,13 +256,20 @@ export class ArchiveWrites {
 	async #restorePlan(tx: Tx, found: Restore, ended: EpochMs): Promise<RestorePlan> {
 		const t = this.#t;
 		const values = [...new Set([found.value, ...found.between.map(({ value }) => value)])];
-		const lines: ChangedWorkspace[] = [];
+		const coming: WorkspaceId[] = [];
+		const takenLines: SubtreeLine[] = [];
 		const taken = query(Workspaces)
 			.where((w) => and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)))
 			.orderBy((w) => w.pathText, "asc");
-		for await (const { workspace, kind } of tx.rows(t.workspaces, taken)) lines.push({ workspace, kind });
-		for (const { workspace, kind } of found.between) lines.push({ workspace, kind });
-		const coming = lines.map(({ workspace }) => workspace);
+		for await (const line of tx.rows(t.workspaces, taken)) {
+			coming.push(line.workspace);
+			takenLines.push(line);
+		}
+		for (const { workspace } of found.between) coming.push(workspace);
+		const lines = [
+			...hangingFrom(found.workspace, takenLines),
+			...found.between.map(({ workspace, kind }) => ({ workspace, kind })),
+		];
 		const back = new Set(coming);
 		const liveAfter = (workspace: WorkspaceId) =>
 			back.has(workspace) || this.#c.workspaces.get({ workspace }) !== undefined;
@@ -333,10 +344,9 @@ export class ArchiveWrites {
 		if (line.archivedAt !== NOT_ARCHIVED) return { kind: "archived", parent: line.parent };
 		// What it takes is live: the caches' rows (the body holds the store's line, so they are as of its turn).
 		const c = this.#c;
-		const lines: ChangedWorkspace[] = [];
-		for (const { workspace, kind } of c.workspaces.index("under").get(line.pathText).values())
-			lines.push({ workspace, kind });
-		const workspaces = lines.map(({ workspace }) => workspace);
+		const under = [...c.workspaces.index("under").get(line.pathText).values()];
+		const workspaces = under.map((row) => row.workspace);
+		const lines = hangingFrom(workspace, under);
 		const inside = new Set(workspaces);
 		const things: ThingId[] = [];
 		for (const at of workspaces) for (const { thing } of c.places.index("here").get(at).values()) things.push(thing);
@@ -362,7 +372,7 @@ export class ArchiveWrites {
 			if (above === undefined) return NONE;
 			between.push({ workspace, kind: above.kind, value: above.archivedAt });
 		}
-		return { kind: "restore", pathText: line.pathText, value: line.archivedAt, between };
+		return { kind: "restore", workspace, pathText: line.pathText, value: line.archivedAt, between };
 	}
 
 	/**
@@ -376,6 +386,31 @@ export class ArchiveWrites {
 		tx.put(this.#t.archiveClock, { ...CLOCK, archivedAt: value });
 		return value;
 	}
+}
+
+/** A workspace line of a subtree as `hangingFrom` reads it. */
+type SubtreeLine = {
+	readonly workspace: WorkspaceId;
+	readonly kind: KindName;
+	readonly parent: WorkspaceId;
+	readonly pathText: WorkspacePath;
+};
+
+/**
+ * The lines of `lines`, a subtree of `top` read by path, that hang from `top` by lines still standing, `top` first, each
+ * after its parent (path order: a path sorts before those below it): a line below a cut one, waiting for its removal's
+ * sweep, is gone already and none of them.
+ */
+function hangingFrom(top: WorkspaceId, lines: readonly SubtreeLine[]): ChangedWorkspace[] {
+	const byPath = [...lines].sort((a, b) => (a.pathText < b.pathText ? -1 : a.pathText > b.pathText ? 1 : 0));
+	const hanging = new Set<WorkspaceId>();
+	const told: ChangedWorkspace[] = [];
+	for (const { workspace, kind, parent } of byPath) {
+		if (workspace !== top && !hanging.has(parent)) continue;
+		hanging.add(workspace);
+		told.push({ workspace, kind });
+	}
+	return told;
 }
 
 const CLOCK = { clock: "archive" } as const;

@@ -2235,11 +2235,11 @@ See: target [§8 "Archived workspaces"](target-api.md#archived-workspaces).
 ### I want to clean up when a workspace goes away
 
 A plugin keeping something per workspace or session outside the things store (a session's browser profile, a cache
-folder, a process) contributes a handler to `WorkspaceChanges`: every commit that archives, restores or removes
-workspaces queues its change for the handler, told after the commit with each workspace's kind (a session's subtree
-too). What went while the plugin was off it reads at its start with `Things.archivedOf`. A kind's own rows need none of
-this: they go in its `deleted` and `workspaceGone` hooks, a session's rows in `SessionRemoved` ("Rows of a session or a
-person go with it", [plugins.md](plugins.md) §7).
+folder, a process) contributes a handler to `WorkspaceChanges` (`/v1/server`): every commit that archives, restores or
+removes workspaces queues its change for the handler, told after the commit with each workspace's kind (a session's
+subtree too). What went while the plugin was off it reads at its start with `Things.archivedOf`. A kind's own rows need
+none of this: they go in its `deleted` and `workspaceGone` hooks, a session's rows in `SessionRemoved` ("Rows of a
+session or a person go with it", [plugins.md](plugins.md) §7).
 
 ```ts
 // rc-scratch/server.ts
@@ -2267,6 +2267,11 @@ import { scratchPlugin } from "./plugin.ts";
 		self.onLive((ctx) => removeGone(rootOf(runtime.value.cacheDir), remove, ctx));
 	});
 
+/** The plugin's folder in cache directory `cacheDir`: one folder per session, named by its id. */
+function rootOf(cacheDir: string): string {
+	return join(cacheDir, "acme.scratch");
+}
+
 /**
  * Removes the folders in `root` of sessions archived or removed while the plugin was off: one read of all of them
  * (`archivedOf` leaves out an id of no workspace, a removed one).
@@ -2286,17 +2291,29 @@ async function removeGone(
 }
 ```
 
-- **What it is told:** `{ change, top, workspaces }`: `change` is `"archived"`, `"restored"` or `"removed"`, `top` the
-  workspace the call named, `workspaces` each changed one with its `kind` (`SessionWorkspace.name` for a session). An
-  archive of a project names it and every live session in it; a removal tells each workspace as its sweep clears it,
-  deepest first; more than 500 come in several changes.
+- **Where it lives:** `ServerRuntime` (`/v1/server`) gives the Pi's folders: `cacheDir` for what can be made again
+  (this scratch folder), `dataDir` for what a person would lose (a browser profile they signed in to). Name a folder by
+  its workspace's id: a UUID, a safe file name.
+- **What it is told:** `changed(change, ctx)`, `change` being `{ change, top, workspaces }`: `"archived"`,
+  `"restored"` or `"removed"`, `top` the workspace the call named, `workspaces` each changed one with its `kind`
+  (`SessionWorkspace.name` for a session), `top` first. An archive of a project names it and every live session in
+  it; a removal tells each workspace as its sweep clears it, deepest first; more than 500 come in several changes.
+  `ctx` is the server's, a scoped root of its own per call (what you get with it is released at the call's end): use
+  it for `ctx.get`, and heed its abort.
 - **In order, at least once, safe to repeat:** a handler gets its changes one at a time in commit order, after the
-  commit, as the server. One that throws gets the same change again with backoff; changes queued while its plugin is
-  off or the server down wait for it. A crash right after it answered tells it again.
+  commit. One that throws gets the same change again with backoff, each failure reported; changes queued while its
+  plugin is off or the server down wait for it. A crash right after it answered tells it again. A change is told only
+  for the workspaces it still holds for (an archive's not restored since, a restore's not archived again), so a late
+  one never tells a state that's over.
+- **Work outside Pi:** stop a process of the session's in the handler too; the session's own worker stops by itself.
 - **`owner` is your plugin's declared name** (`<plugin>Plugin.name`): the queue is kept under it across restarts, so
   it must not change.
-- **Off at the commit, nothing queued:** read what you keep with `Things.archivedOf` at your start (`onLive`), after
-  contributing the handler. An id left out is removed.
+- **Off at the commit, nothing queued:** read what you keep with `Things.archivedOf` at your start (`self.onLive`: at
+  every start of your plugin's server objects, a server start, an apply of your plugin, its switch turned on), after
+  contributing the handler, so nothing falls between. `archivedOf` takes any number of ids and leaves out an id of no
+  workspace (a removed one, a folder name that is none). Two races stay, each costing only something made again: a
+  session restored between the read and the removal loses its folder; a folder made for a session whose make hasn't
+  committed yet reads as none.
 - **Archived is not removed:** a restore brings the session back as it was. Clear at `"archived"` only what can be
   made again; keep what a person would lose.
 - **Its test**, on a `testServer` with your plugin: make the thing a session keeps, archive and remove the session

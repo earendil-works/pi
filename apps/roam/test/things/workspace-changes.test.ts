@@ -1,13 +1,16 @@
 // The plugins' handlers of workspace changes (`workspace-changes.ts`, `WorkspaceChanges`; target §8 "Telling plugins"):
 // an archive, a restore and each workspace a removal clears is queued in its commit for every handler contributed then,
-// and told to it after the commit, with each workspace's kind, one change at a time in commit order. A handler that
-// throws gets the same change again until it answers, also after the store restarts; changes queued for a handler that
-// went wait until it is back; a plugin with no handler at the commit gets nothing for it. Server tests on the things
-// layer's host (`world.ts`): the rule is the store's, no other plugin takes part.
+// and told to it after the commit, with each workspace's kind, the named one first, one change at a time in commit
+// order, each only for the workspaces it still holds for; a line below a cut one is no workspace of an archive or a
+// restore. A handler that throws gets the same change again until it answers, also after the store restarts, each call
+// in a scope of its own; changes queued for a handler that went wait until it is back; a plugin with no handler at the
+// commit gets nothing for it. Server tests on the things layer's host (`world.ts`): the rule is the store's, no other
+// plugin takes part.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type Facet,
@@ -20,6 +23,7 @@ import { type WorkspaceChange, WorkspaceChanges } from "@earendil-works/pi-roam/
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
+import { TreeWrites } from "../../src/things/tree.ts";
 import { eventually } from "../until.ts";
 import { TestArea, TestLeaf } from "./kinds.ts";
 import { THINGS, type World, world } from "./world.ts";
@@ -33,7 +37,7 @@ const OWNER = ids.plugin(PLUGIN);
 /** A second one: no handler at first. */
 const OTHER = "test-workspace-changes-other";
 
-const JOB = "pi.things.workspace-changes";
+const JOB = "pi.things.tell-workspace-changes";
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -73,11 +77,12 @@ async function recording(): Promise<WorkspaceChange[]> {
 	return told;
 }
 
-/** `change` with its workspaces in id order (an archive's order is the index's). */
-const sorted = (change: WorkspaceChange): WorkspaceChange => ({
-	...change,
-	workspaces: [...change.workspaces].sort((a, b) => a.workspace.localeCompare(b.workspace)),
-});
+/** Resolves once no run of the job is left: every queued change told. */
+const told = () =>
+	eventually(
+		() => w.runs(JOB),
+		(count) => count === 0,
+	);
 
 /** Resolves once every removal swept and no run of the job is left: every queued change told. */
 const settled = () =>
@@ -90,8 +95,8 @@ const area = (workspace: WorkspaceId) => ({ workspace, kind: TestArea.name });
 const leaf = (workspace: WorkspaceId) => ({ workspace, kind: TestLeaf.name });
 
 describe("what a handler is told", () => {
-	it("an archive tells the live subtree it took, a restore what it brought back, each with its kind", async () => {
-		const told = await recording();
+	it("an archive tells the live subtree it took, the named one first; a restore what it brought back", async () => {
+		const changes = await recording();
 		const team = await space(pi, "Team");
 		const inner = await space(team, "Inner");
 		const s1 = await space(inner, "s1", TestLeaf.name);
@@ -99,47 +104,48 @@ describe("what a handler is told", () => {
 		// Archived on its own before: the team's archive doesn't take it, nor does its restore bring it back.
 		await archive(team, s2);
 		await archive(pi, team);
+		await told();
 		await archive(pi, team, false);
-		await settled();
+		await told();
 		assert.deepEqual(
-			told.map(sorted),
+			changes,
 			[
 				{ change: "archived", top: s2, workspaces: [leaf(s2)] },
-				sorted({ change: "archived", top: team, workspaces: [area(team), area(inner), leaf(s1)] }),
-				sorted({ change: "restored", top: team, workspaces: [area(team), area(inner), leaf(s1)] }),
+				{ change: "archived", top: team, workspaces: [area(team), area(inner), leaf(s1)] },
+				{ change: "restored", top: team, workspaces: [area(team), area(inner), leaf(s1)] },
 			],
 			"each archive's live subtree told, then what the restore brought back",
 		);
 	});
 
-	it("a restore inside an archived workspace tells the workspaces between it brought back", async () => {
+	it("a restore inside an archived workspace tells the workspaces between it brought back, after it", async () => {
 		const team = await space(pi, "Team");
 		const inner = await space(team, "Inner");
 		const s1 = await space(inner, "s1", TestLeaf.name);
 		await space(team, "s2", TestLeaf.name);
 		await archive(pi, team);
-		const told = await recording();
+		const changes = await recording();
 		await archive(pi, s1, false);
-		await settled();
+		await told();
 		assert.deepEqual(
-			told.map(sorted),
-			[sorted({ change: "restored", top: s1, workspaces: [leaf(s1), area(team), area(inner)] })],
+			changes,
+			[{ change: "restored", top: s1, workspaces: [leaf(s1), area(team), area(inner)] }],
 			"the restored workspace and those between told",
 		);
 	});
 
 	it("a removal tells each workspace it clears, archived ones too, deepest first, the removed one last", async () => {
-		const told = await recording();
+		const changes = await recording();
 		const team = await space(pi, "Team");
 		const inner = await space(team, "Inner");
 		const s1 = await space(inner, "s1", TestLeaf.name);
 		await archive(inner, s1);
 		await settled();
-		const archivedTold = told.length;
+		const archivedTold = changes.length;
 		await store.removeWorkspace({ workspace: team }, context);
 		await settled();
 		assert.deepEqual(
-			told.slice(archivedTold),
+			changes.slice(archivedTold),
 			[
 				{ change: "removed", top: team, workspaces: [leaf(s1)] },
 				{ change: "removed", top: team, workspaces: [area(inner)] },
@@ -149,8 +155,44 @@ describe("what a handler is told", () => {
 		);
 	});
 
+	it("a workspace below a cut one, waiting for its sweep, is no workspace of an archive or a restore", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const changes = await recording();
+		const team = await space(pi, "Team");
+		const cut = await space(team, "Cut");
+		const s1 = await space(cut, "s1", TestLeaf.name);
+		// The sweep's first clear fails: the removal tries again after a second, s1 still standing below the cut line.
+		let failing = true;
+		const clear = TreeWrites.prototype.clear;
+		t.mock.method(
+			TreeWrites.prototype,
+			"clear",
+			function failingFirst(this: TreeWrites, ...args: Parameters<typeof clear>) {
+				if (failing && args[2].workspace === s1) throw new Error("not yet");
+				return clear.apply(this, args);
+			},
+		);
+		await store.removeWorkspace({ workspace: cut }, context);
+		await archive(pi, team);
+		await told();
+		await archive(pi, team, false);
+		await told();
+		failing = false;
+		await settled();
+		assert.deepEqual(
+			changes,
+			[
+				{ change: "archived", top: team, workspaces: [area(team)] },
+				{ change: "restored", top: team, workspaces: [area(team)] },
+				{ change: "removed", top: cut, workspaces: [leaf(s1)] },
+				{ change: "removed", top: cut, workspaces: [area(cut)] },
+			],
+			"a workspace gone at the cut told only as removed",
+		);
+	});
+
 	it("tells every contributed handler", async () => {
-		const told = await recording();
+		const changes = await recording();
 		const other: WorkspaceChange[] = [];
 		await w.reload(
 			OTHER,
@@ -161,27 +203,27 @@ describe("what a handler is told", () => {
 		await archive(pi, s1);
 		await settled();
 		const archived: WorkspaceChange = { change: "archived", top: s1, workspaces: [leaf(s1)] };
-		assert.deepEqual(told, [archived]);
+		assert.deepEqual(changes, [archived]);
 		assert.deepEqual(other, [archived]);
 	});
 
-	it("an archive larger than one change comes in several, every workspace once", async () => {
-		const told = await recording();
+	it("an archive larger than one change comes in several, in order, every workspace once", async () => {
+		const changes = await recording();
 		const team = await space(pi, "Team");
 		const made = [area(team)];
 		for (let i = 0; i < 500; i++) made.push(leaf(await space(team, `s${i}`, TestLeaf.name)));
 		await archive(pi, team);
 		await settled();
 		assert.deepEqual(
-			told.map(({ change, top, workspaces }) => ({ change, top, count: workspaces.length })),
+			changes.map(({ change, top, workspaces }) => ({ change, top, count: workspaces.length })),
 			[
 				{ change: "archived", top: team, count: 500 },
 				{ change: "archived", top: team, count: 1 },
 			],
 		);
 		assert.deepEqual(
-			sorted({ change: "archived", top: team, workspaces: told.flatMap((c) => c.workspaces) }),
-			sorted({ change: "archived", top: team, workspaces: made }),
+			changes.flatMap((change) => change.workspaces),
+			made,
 		);
 	});
 });
@@ -190,44 +232,59 @@ describe("how a handler is told", () => {
 	it("one change at a time, in commit order", async () => {
 		const entered = Promise.withResolvers<void>();
 		const release = Promise.withResolvers<void>();
-		const told: string[] = [];
+		const changes: string[] = [];
 		let out = 0;
 		let most = 0;
 		await w.reload(
 			PLUGIN,
 			context,
-			handler(async ({ change }) => {
+			handler(async ({ change, top }) => {
 				most = Math.max(most, ++out);
 				entered.resolve();
 				await release.promise;
-				told.push(change);
+				changes.push(`${change} ${top}`);
 				out--;
 			}),
 		);
-		const s1 = await space(pi, "s1", TestLeaf.name);
+		const [s1, s2, s3, s4] = [
+			await space(pi, "s1", TestLeaf.name),
+			await space(pi, "s2", TestLeaf.name),
+			await space(pi, "s3", TestLeaf.name),
+			await space(pi, "s4", TestLeaf.name),
+		];
 		await archive(pi, s1);
 		await entered.promise;
+		await archive(pi, s2);
 		await archive(pi, s1, false);
-		await archive(pi, s1);
-		await store.removeWorkspace({ workspace: s1 }, context);
+		await store.removeWorkspace({ workspace: s3 }, context);
+		// Its sweep commits the removal's change in the background.
+		await eventually(
+			() => w.runs("pi.things.remove"),
+			(count) => count === 0,
+		);
+		await archive(pi, s4);
 		// The first is still out: nothing else was told.
-		assert.deepEqual(told, []);
+		assert.deepEqual(changes, []);
 		release.resolve();
 		await settled();
-		assert.deepEqual(told, ["archived", "restored", "archived", "removed"], "every change told in commit order");
+		assert.deepEqual(
+			changes,
+			[`archived ${s1}`, `archived ${s2}`, `restored ${s1}`, `removed ${s3}`, `archived ${s4}`],
+			"every change told in commit order",
+		);
 		assert.equal(most, 1, "one change at a time");
 	});
 
 	it("a handler that throws gets the same change again until it answers, also after the store restarts", async (t) => {
 		const reported = t.mock.method(console, "error", () => {});
 		let failing = true;
-		const told: WorkspaceChange[] = [];
+		const changes: WorkspaceChange[] = [];
 		await w.reload(
 			PLUGIN,
 			context,
 			handler(async (change) => {
 				if (failing) throw new Error("the profile folder is busy");
-				told.push(change);
+				changes.push(change);
 			}),
 		);
 		const s1 = await space(pi, "s1", TestLeaf.name);
@@ -240,8 +297,33 @@ describe("how a handler is told", () => {
 		assert.equal(w.runs(JOB), 1, "still queued after the restart");
 		failing = false;
 		await settled();
-		assert.deepEqual(told, [{ change: "archived", top: s1, workspaces: [leaf(s1)] }], "told once it answers");
+		assert.deepEqual(changes, [{ change: "archived", top: s1, workspaces: [leaf(s1)] }], "told once it answers");
 		assert.deepEqual(w.rows("workspace-change-queue"), []);
+	});
+
+	it("each call runs in a scope of its own, ended once it answered", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const scopes: Ctx<PiRoamPrincipal>[] = [];
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet((_host, self) =>
+				self.contribute(WorkspaceChanges, {
+					owner: OWNER,
+					changed: async (_change, ctx) => {
+						scopes.push(ctx);
+						await ctx.get(ThingsStore, {});
+						if (scopes.length < 2) throw new Error("once more");
+					},
+				}),
+			),
+		);
+		const s1 = await space(pi, "s1", TestLeaf.name);
+		await archive(pi, s1);
+		await settled();
+		assert.equal(scopes.length, 2);
+		assert.notEqual(scopes[0], scopes[1], "a scope per call");
+		for (const scope of scopes) await assert.rejects(scope.get(ThingsStore, {}), "the call's scope ended with it");
 	});
 
 	it("changes queued for a handler that went wait until it is back; a plugin without one at the commit gets nothing", async (t) => {
@@ -263,14 +345,43 @@ describe("how a handler is told", () => {
 			defineFacet(() => {}),
 		);
 		await archive(pi, s2);
-		const told: WorkspaceChange[] = [];
+		const changes: WorkspaceChange[] = [];
 		await w.reload(
 			PLUGIN,
 			context,
-			handler(async (change) => void told.push(change)),
+			handler(async (change) => void changes.push(change)),
 		);
 		await settled();
-		assert.deepEqual(told, [{ change: "archived", top: s1, workspaces: [leaf(s1)] }]);
+		assert.deepEqual(changes, [{ change: "archived", top: s1, workspaces: [leaf(s1)] }]);
+	});
+
+	it("a queued change its workspace left while the handler was away is not told", async (t) => {
+		t.mock.method(console, "error", () => {});
+		const s1 = await space(pi, "s1", TestLeaf.name);
+		await w.reload(
+			PLUGIN,
+			context,
+			handler(async () => {
+				throw new Error("not now");
+			}),
+		);
+		await archive(pi, s1);
+		await w.reload(
+			PLUGIN,
+			context,
+			defineFacet(() => {}),
+		);
+		// Restored while the plugin is away: nothing queued for it, and its archive no longer holds.
+		await archive(pi, s1, false);
+		const changes: WorkspaceChange[] = [];
+		await w.reload(
+			PLUGIN,
+			context,
+			handler(async (change) => void changes.push(change)),
+		);
+		await settled();
+		assert.deepEqual(changes, [], "a live session is not told archived");
+		assert.deepEqual(w.rows("workspace-change-queue"), []);
 	});
 
 	it("queues nothing while no handler is contributed", async () => {

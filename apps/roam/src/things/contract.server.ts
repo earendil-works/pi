@@ -1602,10 +1602,11 @@ export const ChangedWorkspace = obj({ workspace: WorkspaceId, kind: KindName });
 export type ChangedWorkspace = Static<typeof ChangedWorkspace>;
 
 /**
- * What one commit did to workspaces, told to the plugins (`WorkspaceChanges`): `archived` (an archive took them: every
- * workspace live in its subtree, `top` first), `restored` (a restore brought them back: what that archive took and the
- * archived workspaces between, `top` among them) or `removed` (a removal's sweep cleared one, deepest first, the removed
- * `top` last, archived ones too: one per change). `top` is the workspace the archive, restore or removal named; a large
+ * What one commit did to workspaces, told to the plugins (`WorkspaceChanges`): `archived` (an archive took them: the
+ * workspaces live in its subtree, `top` first, each after its parent), `restored` (a restore brought them back: what that
+ * archive took, `top` first, then the archived workspaces between) or `removed` (a removal's sweep cleared one, deepest
+ * first, the removed `top` last, archived ones too: one per change). A line below one a removal cut, waiting for its
+ * sweep, is gone already: told only as removed. `top` is the workspace the archive, restore or removal named; a large
  * archive or restore comes in several changes of the same `top`, up to `WORKSPACE_CHANGE_MAX` workspaces each.
  */
 export const WorkspaceChange = obj({
@@ -1626,14 +1627,18 @@ export const WORKSPACE_CHANGE_MAX = 500;
 
 /**
  * A plugin's handler of workspace changes (target §8, "Telling plugins"): it clears or stops what it keeps per
- * workspace (the browser plugin a session's browser profile). Each commit archiving, restoring or removing workspaces
+ * workspace (a session's browser profile, a cache folder). Each commit archiving, restoring or removing workspaces
  * queues its change for every handler contributed at that moment, by `owner` (the plugin's declared name); the things
- * store tells each handler its changes one at a time, in commit order, as the server, after the commit. A handler that
- * throws is called again with the same change, with backoff, until it answers; changes queued for an owner whose
- * handler is gone (its plugin off, reloading, the server down) wait until it is back. So each change reaches it at
- * least once (again after a crash before its answer): safe to repeat. A plugin off at the commit gets nothing for it: at
- * its start it reads what it keeps with `Things.archivedOf` (ids left out are removed). Contributor: a plugin keeping
- * something per workspace or session outside the things store; consumer: the things store.
+ * store tells each handler its changes one at a time, in commit order, as the server, after the commit, each call in a
+ * scoped root of its own (`context`: its holds released at the call's end). A change is told only for the workspaces it
+ * still holds for then (an archive's those not live again, a restore's those live; a removal's always), so one queued
+ * while the handler was away tells no state its workspace left since. A handler that throws is called again with the
+ * same change, with backoff, until it answers; changes queued for an owner whose handler is gone (its plugin off,
+ * reloading, the server down) wait until it is back. So each change reaches it at least once (again after a crash
+ * before its answer, or a stop or reload of the things store aborting its context, which it heeds): safe to repeat. A
+ * plugin off at the commit gets nothing for it: at its start it reads what it keeps with `Things.archivedOf` (ids left
+ * out are removed). Contributor: a plugin keeping something per workspace or session outside the things store (none
+ * built in yet); consumer: the things store.
  */
 export type WorkspaceChangeHandler = {
 	readonly owner: PluginName;

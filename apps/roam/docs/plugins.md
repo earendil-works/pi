@@ -668,8 +668,9 @@ contribute(host, notesPlugin.id("forget"), (self) => {
 **What a plugin keeps outside the stores per workspace or session** (a folder, a browser profile, a process) goes in its
 handler of workspace changes (`WorkspaceChanges`, `/v1/server`): every archive, restore and removal of workspaces, a
 session's and a project's subtree included, is queued for it in its commit and told after it, each workspace with its
-kind, in commit order, again until the handler answers, also across restarts and while its plugin is off. What went
-before the plugin contributed its handler (off, not installed) it reads at its start with `Things.archivedOf`. Recipe:
+kind, in commit order, again until the handler answers. A change queued waits across restarts and while its plugin is
+off; one made while the plugin is off (or before it contributed its handler) is not queued: the plugin reads what it
+keeps at its start with `Things.archivedOf`. Recipe:
 "I want to clean up when a workspace goes away" ([recipes.md](recipes.md)); target-api §8, "Telling plugins".
 
 **Lists**
