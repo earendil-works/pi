@@ -178,6 +178,34 @@ describe("inbox", () => {
 		await harness.close(context);
 	});
 
+	it("answers late steers before earlier follow-ups even when both queue modes are all", async () => {
+		const setup = chatSetup();
+		setup.settings.steeringMode = "all";
+		setup.settings.followUpMode = "all";
+		const first = gated(answer("first"));
+		setup.faux.setResponses([first.step, answer("steers"), answer("follow-ups")]);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		await root.submit({ type: "input", content: "a" }, context);
+		await first.reached;
+		await root.submit({ type: "input", content: "f1" }, context);
+		await root.submit({ type: "input", content: "s1", whenBusy: "steer" }, context);
+		const f2 = await root.submit({ type: "input", content: "f2" }, context);
+		await root.submit({ type: "input", content: "s2", whenBusy: "steer" }, context);
+		first.release();
+		await f2.wait(context);
+		expect(transcript(await allEntries(root))).toEqual([
+			"pi.user:a",
+			"pi.assistant:first",
+			"pi.user:s1",
+			"pi.user:s2",
+			"pi.assistant:steers",
+			"pi.user:f1",
+			"pi.user:f2",
+			"pi.assistant:follow-ups",
+		]);
+		await harness.close(context);
+	});
+
 	it("reads queue modes when the final boundary's commit runs on the Session line", async () => {
 		const setup = chatSetup();
 		const first = gated(answer("first"));
@@ -749,10 +777,10 @@ describe("inbox", () => {
 		await harness.close(context);
 	});
 
-	it("queues an idle steer behind waiting items and places it with the first follow-up in ID order", async () => {
+	it("answers an idle steer before a follow-up left queued by a failed run", async () => {
 		const setup = chatSetup();
 		const failing = gated(fauxAssistantMessage([], { stopReason: "error", errorMessage: "invalid request" }));
-		setup.faux.setResponses([failing.step, answer("both")]);
+		setup.faux.setResponses([failing.step, answer("for s"), answer("for f")]);
 		const { harness, root } = await openChat(new MemoryStorage(), setup);
 		const input = await root.submit({ type: "input", content: "a" }, context);
 		await failing.reached;
@@ -761,9 +789,11 @@ describe("inbox", () => {
 		await input.wait(context);
 		await harness.waitForIdle(context);
 		const steer = await root.submit({ type: "input", content: "s", whenBusy: "steer" }, context);
-		const settled = await steer.wait(context);
-		expect(await status(f)).toMatchObject({ status: "done", answer: settled.status === "done" && settled.answer });
-		expect(transcript(await allEntries(root)).slice(-3)).toEqual(["pi.user:f", "pi.user:s", "pi.assistant:both"]);
+		await f.wait(context);
+		const entries = (await allEntries(root)).slice(-4);
+		expect(transcript(entries)).toEqual(["pi.user:s", "pi.assistant:for s", "pi.user:f", "pi.assistant:for f"]);
+		expect(await status(steer)).toMatchObject({ status: "done", answer: entries[1]!.id });
+		expect(await status(f)).toMatchObject({ status: "done", answer: entries[3]!.id });
 		await harness.close(context);
 	});
 

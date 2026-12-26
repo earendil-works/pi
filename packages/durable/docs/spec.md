@@ -3196,9 +3196,9 @@ writes no record and reports `ConversationBusy`. An idle input with
 the inbox holds queued items, so the input never starts a run of its own: with
 `whenBusy: "steer"` it steers the current run or is refused, except as below. Idle means
 `run === undefined`, the inverse of `busy` above. A run that answered and waits
-for its after-run tasks is busy, so such an input queues there; it starts the
-next run when that run ends, as every item queued behind a final answer does. An idle input queues with
-mode `steer` when `whenBusy` is `steer` and `followUp` otherwise.
+for its after-run tasks is busy, so such an input queues for the final boundary.
+An idle input queues with mode `steer` when `whenBusy` is `steer` and `followUp`
+otherwise.
 
 `Conversation.admit(tx, draft)` runs the same admission inside the caller's
 commit instead of one of its own and returns the submission's ID; a task or tool
@@ -3250,8 +3250,9 @@ run too, so the queue drains one failed run per input.
 An idle conversation with a non-empty inbox, for example after a failed run,
 queues every new input and every write that is not display-only behind the
 waiting items and runs a final boundary in the same commit. A display-only write
-is appended without one, so a chat message never restarts failed work. Order is preserved: a follow-up queued before the failure is
-selected before the new input.
+is appended without one, so a chat message never restarts failed work. A follow-up
+queued before the failure keeps its place ahead of new follow-ups, but a new
+steer takes precedence.
 
 A `Submission` waits until `done` or `unanswered`; abort withdraws only a still-
 queued submission, reports `already_placed` for a placed input, and reports
@@ -3273,7 +3274,11 @@ item of that mode.
 | boundary | write | steer | follow-up |
 |---|---|---|---|
 | `postTools` | all | first/all by mode | none |
-| `final` | all | first/all by mode | first/all by mode |
+| `final` | all | first/all by mode | first/all by mode only if no steers are queued |
+
+A steer that arrives too late to join the current run starts a run before
+any follow-up, even one submitted earlier. A steady stream of steers can
+delay follow-ups indefinitely.
 
 A boundary places its selected writes first, in ID order, and then its selected
 user items, in ID order. A user item queued before a reset or compaction summary
@@ -3300,8 +3305,9 @@ compaction summarizes is lost, and an application head can be undone (section
 12).
 
 A `postTools` boundary that selects a `head: "self"` write (a reset) behaves as
-`final`: it also selects follow-ups, and the current run ends with its inputs
-`unanswered` with reason `reset`, because its context was cut before an answer.
+`final`: it selects follow-ups only if no steers are queued. The current run ends
+with its inputs `unanswered` with reason `reset`, because its context was cut
+before an answer.
 A reset placed at a `final` boundary follows the answer, so the inputs are
 already `done`.
 
@@ -7550,8 +7556,8 @@ These are contracts, not invitations to add defensive machinery:
   the next input or queued write's boundary places them or the host withdraws
   them; a display-only write runs no boundary. A
   compaction summary is such a submission: when a manual or background
-  compaction finishes in that idle conversation, its final boundary places the
-  waiting follow-ups and starts a run.
+  compaction finishes in that idle conversation, its final boundary starts a run
+  with waiting steers or, if there are none, waiting follow-ups.
 - **Compaction spend:** every manual and background compaction pays for one
   summarization request per attempt, also when its summary ends stale because a
   later compaction cut further.
