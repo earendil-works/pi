@@ -1,6 +1,6 @@
 // Spanish catalog for pi.html-widgets.
 
-import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
+import { formatBytes, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -24,6 +24,10 @@ export const catalog = {
 		tooLarge: "El widget superaría los 2 MiB.",
 		stateRefused: "El cambio que el widget hace en su estado no es válido.",
 		stateTooLarge: "El estado del widget superaría 1 MiB.",
+		downloadTitle: "¿Guardar este archivo?",
+		downloadText: "El widget quiere guardar un archivo en tu dispositivo.",
+		downloadSize: (bytes: number) => formatBytes(bytes),
+		downloadAct: "Guardar",
 		toolsTitle: "Herramientas de widgets",
 		toolsNote: "Los agentes crean widgets para las personas: gráficos, formularios, pequeñas herramientas.",
 		toolsHidden:

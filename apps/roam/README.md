@@ -204,7 +204,8 @@ first apply; a release records none, its code changes by an upgrade).
   makes);
   `html-widgets` (HTML widgets the agent writes, every version kept, each shown in a sandboxed frame of its own origin
   through the widget route, the HTML itself the agents' only; the agents' `frames` (who has a widget open) and `run`
-  (code in an open frame); a widget's `pi.send` to the session's agent, drawn in the transcript; errors an open widget
+  (code in an open frame); a widget's `pi.send` to the session's agent, drawn in the transcript; its
+  `pi.download`, a file saved once the person said so in Pi's question; errors an open widget
   hits reach the agents' next request, with who reported them);
   `terminals` (a session's terminals, kept by the machine's pi-env daemon so programs outlive the page, an apply and a
   restart: `Terminals` and the attach socket on the server, the agents' `terminal__*` tools, the Terminals pane below

@@ -12,6 +12,7 @@
 // it twice (an append, a splice): a value waits only for the frame's changes sent before it came, and once their
 // answers came the frame hears their `changed` first, then that value (the newest so released). Changes sent later
 // don't hold it, so a frame changing all the time still sees others' values about one round trip late.
+// A file the widget asks to save (`pi.download`) is the person's to allow (`download.tsx`).
 
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { reportError } from "@earendil-works/pi-roam/v1";
@@ -26,9 +27,10 @@ import {
 	type WidgetKind,
 	type WidgetState,
 } from "./contract.ts";
+import { useDownloads } from "./download.tsx";
 import { messages } from "./messages.ts";
 import { useOpenFrame } from "./open-frame.ts";
-import { BRIDGE_CHANNEL, type PresentPerson, type ViewMessage } from "./own.ts";
+import { BRIDGE_CHANNEL, type DownloadAnswer, type PresentPerson, type ViewMessage } from "./own.ts";
 import { STATE_SCRIPT } from "./state-bridge.generated.ts";
 import styles from "./widgets.module.css";
 
@@ -187,6 +189,19 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 		frame.current?.contentWindow?.postMessage(message, "*");
 	}, [ready, present, own]);
 	const presentValue = useEffectEvent((json: string) => opened.present(json));
+	const downloads = useDownloads();
+	// A file the frame asks to save: asked of the person while they see the widget (a pane behind another, kept loaded,
+	// would ask over what they look at now); the bridge hears what became of it.
+	const download = useEffectEvent((id: string, file: Blob, name: string, from: MessageEventSource) => {
+		const reply = replyTo(from);
+		const answer = (outcome: DownloadAnswer) =>
+			reply({ channel: BRIDGE_CHANNEL, kind: "downloaded", id, ...outcome });
+		if (frame.current?.checkVisibility() !== true) {
+			answer({ ok: false, error: "pi.download: the widget is behind another pane" });
+			return;
+		}
+		downloads.ask({ file, name, answer });
+	});
 	// A change of the frame's goes to the widget; the bridge that made it hears the revision that holds it, or why not,
 	// then the latest value if one waited for the answer.
 	const change = useEffectEvent((id: string, ops: unknown[], from: MessageEventSource) => {
@@ -246,6 +261,9 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 				case "presence-set":
 					presentValue(message.json);
 					return;
+				case "download":
+					download(message.id, message.file, message.name, event.source);
+					return;
 				case "error":
 					if (sent.has(message.report.text) || sent.size >= ERRORS_MAX) return;
 					sent.add(message.report.text);
@@ -283,17 +301,20 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 			</div>
 		);
 	return (
-		<iframe
-			className={`${styles.frame} ${className ?? ""}`}
-			data-html-widgets-frame={version}
-			key={answer.url}
-			onLoad={framed}
-			ref={frame}
-			referrerPolicy="no-referrer"
-			// The route's CSP sandboxes it too; the attribute keeps it sandboxed should a proxy drop the header.
-			sandbox="allow-scripts allow-modals"
-			src={answer.url}
-			title={t("frameTitle")}
-		/>
+		<>
+			<iframe
+				className={`${styles.frame} ${className ?? ""}`}
+				data-html-widgets-frame={version}
+				key={answer.url}
+				onLoad={framed}
+				ref={frame}
+				referrerPolicy="no-referrer"
+				// The route's CSP sandboxes it too; the attribute keeps it sandboxed should a proxy drop the header.
+				sandbox="allow-scripts allow-modals"
+				src={answer.url}
+				title={t("frameTitle")}
+			/>
+			{downloads.question}
+		</>
 	);
 }

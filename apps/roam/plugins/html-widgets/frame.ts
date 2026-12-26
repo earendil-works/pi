@@ -2,7 +2,8 @@
 // The sandbox gives it an origin of its own, so it reaches none of the Pi's sign-in, storage or objects; no forms,
 // popups or top navigation. It may load https resources (a chart library from a CDN, a font). The bridge posts to the
 // view and takes from it, from its parent window only, code to run (`run`), the answers to the widget's sends
-// (`pi.send`) and the widget's state (`pi.state`). `pi.state`'s module (`state-bridge.ts`, 40 KB with Chord Delta) is
+// (`pi.send`), what became of a file it asked to save (`pi.download`: the sandbox lets it save none itself) and the
+// widget's state (`pi.state`). `pi.state`'s module (`state-bridge.ts`, 40 KB with Chord Delta) is
 // no part of the page: it is in the plugin's web bundle, which the browser caches, and the view posts its code into the
 // frame once the bridge listens (a script from the Pi's route would be another site's request from the frame's opaque
 // origin, and Chord serves no bytes to one). Until it runs, `pi.state` queues what the widget asks of it.
@@ -17,7 +18,9 @@ const PRESENCE_MS = 100;
  * The bridge, run before the widget's own scripts: errors go to the parent (`own.ts`, `BridgeMessage`), each text cut to
  * 2,000 characters, then `ready` once it listens. It runs the code the parent sends (the body of an async function) and
  * posts its answer as JSON text; `pi.send(value)` posts `value` as JSON text (a value past `SEND_MAX` is refused at
- * once) and settles when the parent says it was delivered. `pi.state` is `state-bridge.ts`'s, once the parent posted
+ * once) and settles when the parent says it was delivered. `pi.download(file, name)` hands the parent a Blob as it is (no
+ * bytes copied) and settles once the person answered: `true` as the download started, `false` when they cancelled;
+ * rejected when they weren't asked. `pi.state` is `state-bridge.ts`'s, once the parent posted
  * its module's code (run here: it leaves its factory on the global, given this channel); until then it queues watches,
  * reads and changes, and hands them over then. `pi.presence` lists who has the widget open (`people`, each with
  * `me` for this frame and the live value they set last; `watch` calls its watcher at once only once the parent posted
@@ -50,7 +53,9 @@ const BRIDGE_SCRIPT = `(() => {
 		}
 	};
 	const sending = new Map();
+	const downloading = new Map();
 	let sends = 0;
+	const nextId = () => { sends += 1; return sends + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2); };
 	const stateHeard = [];
 	let stateImpl;
 	const early = { watches: [], gets: [], changes: [] };
@@ -119,18 +124,29 @@ const BRIDGE_SCRIPT = `(() => {
 			sending.delete(message.id);
 			if (message.ok) resolve(); else reject(new Error(String(message.error)));
 		}
+		if (message.kind === "downloaded" && downloading.has(message.id)) {
+			const { resolve, reject } = downloading.get(message.id);
+			downloading.delete(message.id);
+			if (message.ok) resolve(message.saved === true); else reject(new Error(String(message.error)));
+		}
 	});
 	const send = (value) => new Promise((resolve, reject) => {
 		let json;
 		try { json = JSON.stringify(value); } catch (error) { reject(error); return; }
 		if (json === undefined) { reject(new Error("pi.send: the value is not JSON")); return; }
 		if (json.length > ${SEND_MAX}) { reject(new Error("pi.send: the value is " + json.length + " characters of JSON; at most ${SEND_MAX}")); return; }
-		sends += 1;
-		const id = sends + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+		const id = nextId();
 		sending.set(id, { resolve, reject });
 		post({ kind: "send", id, json });
 	});
-	Object.defineProperty(globalThis, "pi", { value: Object.freeze({ send, state, presence }), enumerable: false });
+	const download = (file, name) => new Promise((resolve, reject) => {
+		if (!(file instanceof Blob)) { reject(new Error("pi.download: the file is not a Blob")); return; }
+		if (typeof name !== "string") { reject(new Error("pi.download: the name is not a string")); return; }
+		const id = nextId();
+		downloading.set(id, { resolve, reject });
+		post({ kind: "download", id, file, name });
+	});
+	Object.defineProperty(globalThis, "pi", { value: Object.freeze({ send, download, state, presence }), enumerable: false });
 	post({ kind: "ready" });
 })();`;
 

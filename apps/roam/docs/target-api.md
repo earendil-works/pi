@@ -6727,6 +6727,21 @@ data, files or machines, or more than one JSON object, are a plugin's kind with 
   `<widget-send widget="…" name="…" version="…">` with the value; the transcript draws it as their message: the
   widget's chip (`MessageMention`), its version, the value as JSON laid out. The promise settles when it was delivered;
   a Stop keeps it queued (`onAbort: "keep"`: a widget's send has no words to take back), so the next run reads it.
+- **`pi.download(blob, name)`** in a widget's script saves a file to the person's device; the frame's sandbox stays
+  without `allow-downloads`, so nothing else in a widget can. The bridge posts the Blob to the view (a handle: no bytes
+  copied, none to the server); the view takes it from its own frame's window only, checks that it is a Blob and the name
+  a string, and cleans the name (`download-name.ts`: no path separators, control, bidi or other invisible characters,
+  one space for any run, at most 200 bytes, its extension kept, never empty). Then it asks the person in Pi's own
+  question (`ConfirmSheet`: the final name and the size, Cancel, Save), one at a time per frame: an ask while one is
+  open, or from a widget behind another pane, is refused. Only Save starts the download, from the Pi's page through a
+  download link, as `application/octet-stream` and never opened, so the file's content can't run on the Pi's origin. The
+  promise answers `true` once the download started (whether the browser finished it is not known), `false` when the
+  person cancelled, and rejects when they weren't asked. The question goes with its frame: closed, reloaded, or another
+  version shown.
+
+  ```js
+  const saved = await pi.download(new Blob([csv]), "table.csv");
+  ```
 - **The view** keeps its frame mounted while another pane shows (`keepMounted`, section 21); moving its pane to another
   group reloads the frame (an iframe moved in the document reloads), a known limit.
 - **Errors** an open frame hits (its console's errors, uncaught ones, blocked resources) are kept for the newest version,

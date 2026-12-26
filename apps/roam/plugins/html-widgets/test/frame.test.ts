@@ -6,6 +6,7 @@
 // framed only by the Pi's page, and by the Radius shell around it when a relay names one), once per address, 403 for a
 // person without Read and 400 for a malformed address. The bridge says when it listens, runs the code its parent
 // sends (from its parent only) and posts the answer as JSON; `pi.send` posts a value and settles as its parent says;
+// `pi.download` posts a file as it is and answers what its parent says of it;
 // `pi.presence` hands its watchers who has the widget open (once its parent posted it) and sends this frame's value at most every 100 ms, the latest
 // winning, refusing one past 4 KiB of JSON; `pi.state` queues what the widget asks until its module comes, then hands
 // it over. Only the route needs a server. Those cases share one: each makes its own widget and people and changes
@@ -118,6 +119,7 @@ function bridgeIn() {
 		ResizeObserver: class {},
 		Date: { now: () => now },
 		setTimeout: (run: () => void, ms: number) => timers.push({ at: now + ms, run }),
+		Blob,
 	});
 	runInContext(script, widget);
 	return {
@@ -177,6 +179,49 @@ describe("the bridge's calls", () => {
 		const long = runInContext(`pi.send("x".repeat(${SEND_MAX}))`, bridge.widget) as Promise<void>;
 		await assert.rejects(long, /at most/);
 		assert.equal(bridge.posted.filter(({ kind }) => kind === "send").length, sends);
+	});
+});
+
+describe("pi.download", () => {
+	it("posts the file itself with its name, and answers whether the person saved it, or rejects with why not asked", async () => {
+		const bridge = bridgeIn();
+		const downloads = () => bridge.posted.filter(({ kind }) => kind === "download");
+		runInContext(
+			'globalThis.file = new Blob(["a,b"]); globalThis.ask = () => pi.download(file, "t.csv")',
+			bridge.widget,
+		);
+		const ask = () => runInContext("ask()", bridge.widget) as Promise<boolean>;
+		const answered = (outcome: object, source?: object) =>
+			bridge.post(
+				{ channel: "pi.html-widgets", kind: "downloaded", id: downloads().at(-1)?.id, ...outcome },
+				source,
+			);
+		const first = ask();
+		assert.equal(downloads()[0]?.name, "t.csv");
+		assert.equal(downloads()[0]?.file, runInContext("file", bridge.widget), "the Blob, not a copy of its bytes");
+		// Another window's answer settles nothing.
+		answered({ ok: true, saved: false }, {});
+		answered({ ok: true, saved: true });
+		assert.equal(await first, true);
+		const second = ask();
+		answered({ ok: true, saved: false });
+		assert.equal(await second, false, "cancelled");
+		const third = ask();
+		answered({ ok: false, error: "another file waits" });
+		await assert.rejects(third, /another file waits/);
+	});
+
+	it("rejects anything but a Blob and a string at once, posting nothing", async () => {
+		const bridge = bridgeIn();
+		await assert.rejects(
+			runInContext('pi.download("text", "t.txt")', bridge.widget) as Promise<boolean>,
+			/not a Blob/,
+		);
+		await assert.rejects(
+			runInContext("pi.download(new Blob([]))", bridge.widget) as Promise<boolean>,
+			/not a string/,
+		);
+		assert.equal(bridge.posted.filter(({ kind }) => kind === "download").length, 0);
 	});
 });
 

@@ -1,5 +1,6 @@
 // The mutation check (testing.md rule 12; `test/mutate.ts`) for the html-widgets plugin's rules: a frame that loads before
-// the view's effects ran is still heard, and its load counted; the frame fills its pane.
+// the view's effects ran is still heard, and its load counted; the frame fills its pane; a file a widget asks to save is
+// asked about one at a time, only while the widget shows, and saved as bytes of no type.
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/html-widgets/test/mutations.ts
 
@@ -7,6 +8,8 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const FRAME = "plugins/html-widgets/widget-frame.tsx";
 const VIEW = ["plugins/html-widgets/test/widget-view.component.test.tsx"];
+const DOWNLOAD = "plugins/html-widgets/download.tsx";
+const DOWNLOADS = ["plugins/html-widgets/test/download.test.tsx"];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -33,6 +36,30 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "	useEffect(() => {\n		if (url !== undefined) loads.current = 0;",
 		tests: VIEW,
 		fails: "a new address for the load again",
+	},
+	{
+		rule: "a frame's files are asked about one at a time",
+		file: DOWNLOAD,
+		find: "if (open.current !== undefined) {",
+		replace: "if (false) {",
+		tests: DOWNLOADS,
+		fails: "two.txt: pi.download: another file waits for the person's answer",
+	},
+	{
+		rule: "a widget behind another pane asks nothing",
+		file: FRAME,
+		find: "if (frame.current?.checkVisibility() !== true) {",
+		replace: "if (false) {",
+		tests: DOWNLOADS,
+		fails: "hidden.txt: pi.download: the widget is behind another pane",
+	},
+	{
+		rule: "a widget's file is saved as bytes of no type",
+		file: DOWNLOAD,
+		find: 'file.slice(0, file.size, "application/octet-stream")',
+		replace: "file",
+		tests: DOWNLOADS,
+		fails: "application/octet-stream",
 	},
 ];
 

@@ -2,6 +2,7 @@
 // checked. Values past their bounds are no message, or an answer that says so, so that no call waits on them.
 
 import { type AskId, ERROR_MAX, PRESENCE_MAX, RUN_VALUE_MAX, SEND_MAX, STATE_OPS_MAX } from "./contract.ts";
+import { downloadName } from "./download-name.ts";
 import { BRIDGE_CHANNEL, type BridgeMessage } from "./own.ts";
 
 /** A message from a framed widget as the bridge sends it, or `undefined` for anything else. */
@@ -35,6 +36,9 @@ export function bridgeMessage(data: unknown): BridgeMessage | undefined {
 			if (typeof message.json !== "string" || message.json === "" || message.json.length > PRESENCE_MAX)
 				return undefined;
 			return { kind: "presence-set", json: message.json };
+		case "download":
+			if (!isId(message.id) || !(message.file instanceof Blob) || typeof message.name !== "string") return undefined;
+			return { kind: "download", id: message.id, file: message.file, name: downloadName(message.name) };
 		default:
 			return undefined;
 	}
@@ -55,7 +59,7 @@ function answerOf(id: AskId, message: Record<string, unknown>): BridgeMessage | 
 	return { kind: "answer", answer: { id, ok: true, json: message.json } };
 }
 
-/** The longest id an ask or a send has: an ask's is the server's (`AskId`), a send's the bridge's. */
+/** The longest id an ask, a send or a download has: an ask's is the server's (`AskId`), the others' the bridge's. */
 const ID_MAX = 64;
 
 /** Whether `value` is an id as the bridge and the server make them. */

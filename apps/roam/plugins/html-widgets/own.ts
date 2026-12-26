@@ -28,7 +28,8 @@ export const BRIDGE_CHANNEL = "pi.html-widgets";
  * What a framed widget posts (`frame.ts`'s script): an error it hit (`source`: its console's errors, an uncaught error
  * or rejection, a CSP violation), that it listens (`ready`), its answer to code it ran (what it returned as JSON text,
  * or what it threw), a value it sends to the agent, or a change of its state (Chord Delta's ops, checked by the
- * store), or its live value for the others (`pi.presence.set`, JSON text). Untrusted: the view checks each field.
+ * store), its live value for the others (`pi.presence.set`, JSON text), or a file it asks to save (`pi.download`, its
+ * name already a plain file name). Untrusted: the view checks each field.
  */
 export type BridgeMessage =
 	| { readonly kind: "error"; readonly report: ErrorReport }
@@ -36,7 +37,13 @@ export type BridgeMessage =
 	| { readonly kind: "answer"; readonly answer: FrameAnswer }
 	| { readonly kind: "send"; readonly id: string; readonly json: string }
 	| { readonly kind: "change"; readonly id: string; readonly ops: unknown[] }
-	| { readonly kind: "presence-set"; readonly json: string };
+	| { readonly kind: "presence-set"; readonly json: string }
+	| { readonly kind: "download"; readonly id: string; readonly file: Blob; readonly name: string };
+
+/** What became of a file a frame asked to save: whether the person saved it, or why they weren't asked. */
+export type DownloadAnswer =
+	| { readonly ok: true; readonly saved: boolean }
+	| { readonly ok: false; readonly error: string };
 
 /**
  * One open frame as a framed widget sees it (`pi.presence`): who, whether it is this frame, whether it is in front, its
@@ -55,8 +62,8 @@ export type PresentPerson = {
 /**
  * What the view posts to its framed widget: code to run, whether one of its sends was delivered, `pi.state`'s module
  * (once the bridge listens, before the state), the widget's state (each time it changes, and once the bridge listens),
- * who has it open with their live values (likewise), and whether one of its changes was applied (the revision that
- * holds it) or refused.
+ * who has it open with their live values (likewise), whether one of its changes was applied (the revision that
+ * holds it) or refused, and what became of a file it asked to save.
  */
 export type ViewMessage =
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "run"; readonly id: string; readonly code: string }
@@ -77,6 +84,7 @@ export type ViewMessage =
 			readonly ok: false;
 			readonly error: string;
 	  }
+	| ({ readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "downloaded"; readonly id: string } & DownloadAnswer)
 	| { readonly channel: typeof BRIDGE_CHANNEL; readonly kind: "sent"; readonly id: string; readonly ok: true }
 	| {
 			readonly channel: typeof BRIDGE_CHANNEL;
