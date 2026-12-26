@@ -64,7 +64,7 @@ npm run check
 ./test.sh
 ```
 
-Both must pass.
+Both must pass. How to run a single test file or Pi Roam's tests: [Running tests](README.md#running-tests).
 
 Do not edit `CHANGELOG.md`. Changelog entries are added by maintainers.
 
