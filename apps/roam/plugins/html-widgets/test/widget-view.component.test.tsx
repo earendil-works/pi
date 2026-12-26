@@ -1,7 +1,8 @@
 // The widget view (`widget-view.tsx`, `widget-frame.tsx`) and the make form (`widget-make.tsx`) in a page, over a real widget
-// of two versions in Team: a version whose frame address is refused shows the refusal's words in the frame's place, at
-// once and after a version that loaded (never the loading placeholder for good, nor the version before under this
-// version's label); a return to a version shown before waits for its own new one-time address, never the one already
+// of two versions: its frame fills a session's pane to the edges, and an older version, opened by its address,
+// the same. In Team: a version whose frame address is refused shows the refusal's words in the frame's place, at
+// once and after a version that loaded (never the loading placeholder for good, nor the version before in this
+// version's place); a return to a version shown before waits for its own new one-time address, never the one already
 // used; a value holding one of the frame's changes, come before the change's answer, reaches the frame after `changed`,
 // and another person's value waits only for the changes sent before it came (a frame changing all the time still sees
 // it), never for a frame loaded before; a live value set before the frame's report succeeded goes once it did, and never
@@ -10,10 +11,12 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
+import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
+import { at, codingPage } from "../../../test/coding-page.tsx";
 import { ownerCalls } from "../../../test/owner-calls.node.ts";
 import { present, worldPage } from "../../../test/world-page.tsx";
 import { WidgetFrame, type WidgetId, WidgetKind } from "../contract.ts";
@@ -97,10 +100,10 @@ function View({
 /** Resolves once the view took the state of `revision`: a change its frame sends from then on comes after it. */
 const took = (revision: number) => waitFor(() => assert.equal(taken, revision));
 
-/** What the frame's place shows: the version in the bar, the frame's version, a loading placeholder, an error line. */
+/** What the view shows: its version, the frame's version, a loading placeholder, an error line. */
 function frameState() {
 	return {
-		label: document.querySelector("[data-html-widgets-version]")?.getAttribute("data-html-widgets-version"),
+		shown: document.querySelector("[data-html-widgets-view]")?.getAttribute("data-html-widgets-view"),
 		frame: document.querySelector("[data-html-widgets-frame]")?.getAttribute("data-html-widgets-frame") ?? null,
 		src: document.querySelector("[data-html-widgets-frame]")?.getAttribute("src") ?? null,
 		loading: document.querySelector("[data-html-widgets-loading]") !== null,
@@ -198,8 +201,37 @@ async function theirs(page: ComponentPage, widget: WidgetId, value: number): Pro
 	return revision;
 }
 
+/** The box of the one element matching `selector`: its left, top, width and height. */
+function box(selector: string) {
+	const { x, y, width, height } = document.querySelector(selector)!.getBoundingClientRect();
+	return { x, y, width, height };
+}
+
+describe("the widget view in a session's pane", () => {
+	for (const viewport of [DESKTOP, PHONE])
+		it(`fills it with the frame alone, an older version's address too (${viewport.phone ? "phone" : "desktop"})`, async () => {
+			const { page } = await codingPage(
+				{ viewport, builtIns: ["html-widgets"] },
+				async ({ pi, p3, deployFix, thing }) => {
+					const widget = (await thing(WidgetKind, "Chart", deployFix, { html: HTML })) as WidgetId;
+					await ownerCalls(WidgetKind.name, { workspace: deployFix, thing: widget }, "writeVersion", {
+						html: HTML,
+					});
+					return { address: at([pi, p3, deployFix]).replace("?", `/-/~thing/${widget}/1?`) };
+				},
+			);
+			await present('[data-html-widgets-frame="1"]');
+			await page.loaded();
+			const pane = viewport.phone
+				? "[data-coding-strip-body^='thing:']"
+				: "[data-pane-body]:has([data-html-widgets-view])";
+			assert.deepEqual(box("[data-html-widgets-frame]"), box(pane), "the frame is its pane's box");
+			assert.equal(document.querySelector("[data-html-widgets-view]")!.children.length, 1, "nothing but the frame");
+		});
+});
+
 describe("the widget view's frame", () => {
-	// Astra, final round: a refused address left the placeholder for good, or the version before under this label.
+	// Astra, final round: a refused address left the placeholder for good, or the version before in its place.
 	it("shows a refused first address's words in the frame's place", async () => {
 		const { page, widget } = await opened();
 		// Asked twice at the mount: StrictMode's replay.
@@ -207,7 +239,7 @@ describe("the widget view's frame", () => {
 		show(page, widget, "newest");
 		await waitFor(() => assert.match(frameState().error ?? "", /version 2 refused/, "the refusal's words"));
 		const state = frameState();
-		assert.equal(state.label, "2");
+		assert.equal(state.shown, "2");
 		assert.equal(state.frame, null, "no frame");
 		assert.equal(state.loading, false, "not loading for good");
 	});
@@ -219,13 +251,13 @@ describe("the widget view's frame", () => {
 		const two = page.calls.hold(WidgetKind, "frame");
 		show(page, widget, "newest");
 		// While version 2's address is out: its placeholder, version 1's frame gone.
-		await waitFor(() => assert.equal(frameState().frame, null, "no frame of version 1 under version 2's label"));
+		await waitFor(() => assert.equal(frameState().frame, null, "no frame of version 1 in version 2's place"));
 		assert.equal(frameState().loading, true, "version 2's placeholder while its address is out");
 		two.refuse(new Error("version 2 refused"));
 		await waitFor(() => assert.match(frameState().error ?? "", /version 2 refused/, "the refusal's words"));
 		const state = frameState();
-		assert.equal(state.label, "2");
-		assert.equal(state.frame, null, "no frame of version 1 under version 2's label");
+		assert.equal(state.shown, "2");
+		assert.equal(state.frame, null, "no frame of version 1 in version 2's place");
 	});
 
 	// Astra, final round's recheck: back to version 1 while version 2's address was out drew version 1's first address

@@ -1,6 +1,6 @@
 // Japanese catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -14,9 +14,6 @@ export const catalog = {
 		tickSource: "ソースの読み取り",
 		frameTitle: "ウィジェット",
 		version: (version: number) => `バージョン${version}`,
-		newest: "最新",
-		goToNewest: "最新に移動",
-		errors: (count: number) => `${formatNumber(count)}件のエラー`,
 		makeHtml: "HTML",
 		makeMissing: "ウィジェットのHTMLを貼り付けてください。",
 		noVersion: "このバージョンのウィジェットはありません。",

@@ -1,6 +1,6 @@
 // Simplified Chinese catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -14,9 +14,6 @@ export const catalog = {
 		tickSource: "读取源码",
 		frameTitle: "小组件",
 		version: (version: number) => `版本 ${version}`,
-		newest: "最新",
-		goToNewest: "转到最新版本",
-		errors: (count: number) => `${formatNumber(count)} 个错误`,
 		makeHtml: "HTML",
 		makeMissing: "请粘贴小组件的 HTML。",
 		noVersion: "该版本的小组件不存在。",

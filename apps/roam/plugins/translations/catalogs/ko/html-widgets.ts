@@ -1,6 +1,6 @@
 // Korean catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -14,9 +14,6 @@ export const catalog = {
 		tickSource: "소스 읽기",
 		frameTitle: "위젯",
 		version: (version: number) => `버전 ${version}`,
-		newest: "최신",
-		goToNewest: "최신 버전으로 이동",
-		errors: (count: number) => `오류 ${formatNumber(count)}개`,
 		makeHtml: "HTML",
 		makeMissing: "위젯의 HTML을 붙여넣으세요.",
 		noVersion: "이 버전의 위젯이 여기에 없습니다.",

@@ -2860,8 +2860,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1789: an HTML page's refused frame address shows its words in the frame's place",
 		file: "plugins/html-widgets/widget-frame.tsx",
-		find: 'if (answer.kind === "failed") return <ErrorLine text={answer.error} />;',
-		replace: 'if (answer.kind === "failed") return null;',
+		find: "<ErrorLine text={answer.error} />",
+		replace: "{null}",
 		tests: ["plugins/html-widgets/test/widget-view.component.test.tsx"],
 		fails: "the refusal's words",
 	},

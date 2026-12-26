@@ -1,6 +1,6 @@
 // Spanish catalog for pi.html-widgets.
 
-import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/html-widgets";
 
 export const catalog = {
@@ -14,9 +14,6 @@ export const catalog = {
 		tickSource: "Leer el código fuente",
 		frameTitle: "El widget",
 		version: (version: number) => `Versión ${version}`,
-		newest: "Más reciente",
-		goToNewest: "Ir a la más reciente",
-		errors: (count: number) => (count === 1 ? "1 error" : `${formatNumber(count)} errores`),
 		makeHtml: "HTML",
 		makeMissing: "Pega el HTML del widget.",
 		noVersion: "Esta versión del widget no está aquí.",

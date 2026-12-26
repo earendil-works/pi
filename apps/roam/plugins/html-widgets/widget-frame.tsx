@@ -75,7 +75,7 @@ type Loaded = {
 
 /**
  * Version `version` of a widget in its sandboxed frame: nothing while its address is asked, its words where the address
- * was refused (never another version's frame under this version's label).
+ * was refused (never another version's frame in this version's place).
  */
 export function FramedWidget({ workspace, widget, read, state, present, version, className }: FramedWidgetProps) {
 	const { t } = useMessages(messages);
@@ -276,7 +276,12 @@ export function FramedWidget({ workspace, widget, read, state, present, version,
 	};
 	if (answer === undefined)
 		return <div className={`${styles.frame} ${className ?? ""}`} data-html-widgets-loading="" />;
-	if (answer.kind === "failed") return <ErrorLine text={answer.error} />;
+	if (answer.kind === "failed")
+		return (
+			<div className={styles.refused}>
+				<ErrorLine text={answer.error} />
+			</div>
+		);
 	return (
 		<iframe
 			className={`${styles.frame} ${className ?? ""}`}

@@ -789,7 +789,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   Both drawers and their backdrops start below the host's top inset. A view whose foot keeps its own room to the
   window's bottom edge marks that element `data-main-foot`, and the chrome's main area leaves out its bottom
   padding while it holds one, so the two never add up (`plugins/chrome/frame.module.css`; the transcript's
-  `TranscriptDock`).
+  `TranscriptDock`). In a session's pane such a view gets no inset at all: it fills the pane to its edges (an HTML
+  widget's frame, `plugins/html-widgets/widget-view.tsx`).
 
   **The row an app shares** is as tall as a large control in a browser (40 px by default). In the Radius shell it
   uses the reported desktop titlebar height, or the bar's usual height if the shell reports zero. What is taken in

@@ -1,5 +1,5 @@
-// The widget view's piece of the address: no segment for the newest version, or one version's number, so stepping
-// through versions is a history step and Back goes back to the version shown before.
+// The widget view's piece of the address: no segment for the newest version, or one version's number: a link to
+// an older version.
 
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
 

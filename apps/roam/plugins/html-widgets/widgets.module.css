@@ -1,67 +1,15 @@
 /*
- * The HTML widgets plugin's parts: the view (a bar of versions over the widget's frame, which fills the area), the make
- * form, and a send in the transcript (the widget's chip and version over its value). Elanor's tokens only. The frame
- * has no background of its own: a widget that sets none is drawn on the browser's default for its colour scheme, as it
- * would be on its own.
+ * The HTML widgets plugin's parts: the view (the widget's frame, which fills the pane), the make form, and a send in the
+ * transcript (the widget's chip and version over its value). Elanor's tokens only. The frame has no background of its
+ * own: a widget that sets none is drawn on the browser's default for its colour scheme, as it would be on its own.
  */
 
 .view {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
 	min-block-size: 0;
 	min-inline-size: 0;
-}
-
-.bar {
-	container-type: inline-size;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
-}
-
-.newest {
-	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
-	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
-	min-block-size: var(--semantic-dimension-size-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.short {
-	display: none;
-}
-
-@container (inline-size < 17rem) {
-	.full {
-		display: none;
-	}
-
-	.short {
-		display: inline;
-	}
-}
-
-@media (hover: hover) {
-	.newest:hover {
-		color: var(--semantic-color-text-primary);
-	}
-}
-
-@media (width < 48rem) {
-	.newest {
-		min-block-size: var(--semantic-dimension-size-large);
-		min-inline-size: var(--semantic-dimension-size-x-large);
-	}
-}
-
-.errors {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	color: var(--semantic-color-text-negative);
 }
 
 .frame {
@@ -74,6 +22,11 @@
 	flex: 1;
 	block-size: 100%;
 	min-block-size: 0;
+}
+
+/* A refused version's words: the view has no inset of its own around them. */
+.refused {
+	padding: var(--semantic-dimension-space-padding-small);
 }
 
 .make {
