@@ -34,6 +34,7 @@ import {
 	WorkspaceId,
 	WorkspacePath,
 } from "@earendil-works/pi-roam/v1";
+import type { WorkspaceChange } from "./contract.server.ts";
 import { Item, type OpensWith, Party, Source as SourceSchema, TickFor } from "./contract.ts";
 import type { RetireArgs } from "./lifecycle.ts";
 import type { PeopleTables } from "./people.ts";
@@ -475,6 +476,8 @@ export type Changes = {
 	 */
 	readonly archivedRemoved: Set<WorkspaceId>;
 	readonly retiring: Retiring;
+	/** What the write did to workspaces (archived, restored, cleared): queued for the plugins' handlers in its commit. */
+	readonly workspaceChanges: WorkspaceChange[];
 };
 
 /**

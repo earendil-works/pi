@@ -73,11 +73,14 @@ export type RemovalStore = {
 	 */
 	below(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId | undefined>;
 	/**
-	 * Clears workspace `workspace` in one write: everything written there and its line (if still there); its kind's
-	 * delete hook and its telling started. `kind` is its workspace kind when its line was cut (else read from its line).
-	 * Answers whether the line was an archived one.
+	 * Clears workspace `workspace`, at or below the removed `top`, in one write: everything written there and its line
+	 * (if still there); its kind's delete hook, its telling and the plugins' (`WorkspaceChanges`) started. `kind` is its
+	 * workspace kind when its line was cut (else read from its line). Answers whether the line was an archived one.
 	 */
-	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<PiRoamPrincipal>): Promise<boolean>;
+	clear(
+		clearing: { readonly workspace: WorkspaceId; readonly top: WorkspaceId; readonly kind?: KindName },
+		ctx: Ctx<PiRoamPrincipal>,
+	): Promise<boolean>;
 	/**
 	 * A removal's sweep cleared archived workspaces below the removed one (the caches told nothing of them): told once,
 	 * at its end, to what reads them (a move's report, `pulses.ts`).
@@ -126,9 +129,9 @@ export function serveRemoval(self: StoreSelf<PiRoamPrincipal>, store: RemovalSto
 					for (;;) {
 						const below = await store.below(workspace, once);
 						if (below === undefined) break;
-						if (await store.clear(below, undefined, once)) archived = true;
+						if (await store.clear({ workspace: below, top: workspace }, once)) archived = true;
 					}
-					await store.clear(workspace, kind, once);
+					await store.clear({ workspace, top: workspace, kind }, once);
 				},
 				ctx,
 			);

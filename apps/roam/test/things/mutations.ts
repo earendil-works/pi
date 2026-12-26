@@ -20,6 +20,9 @@ const POLICY_LOCKS = "test/things/policy-locks.test.ts";
 /** The children, inert ancestors and paths to presence held through `Workspace` (ERNDL-1410). */
 const WORKSPACE_OBJECT = "test/things/workspace-object.test.ts";
 
+/** The plugins' handlers of archived, restored and removed workspaces (`workspace-changes.ts`). */
+const WORKSPACE_CHANGES = "test/things/workspace-changes.test.ts";
+
 /** A restore under way: the things layer takes no change (`restores.ts`, page audit Q6). */
 const RESTORES = "test/things/restores.test.ts";
 
@@ -7060,8 +7063,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target §8: an archive takes the workspace's whole live subtree",
 		file: "src/things/archive.ts",
-		find: 'for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);',
-		replace: "workspaces.push(line.workspace);",
+		find: 'for (const { workspace, kind } of c.workspaces.index("under").get(line.pathText).values())\n\t\t\tlines.push({ workspace, kind });',
+		replace: "lines.push({ workspace: line.workspace, kind: line.kind });",
 		tests: ["test/things/archive.test.ts"],
 	},
 	{
@@ -7081,7 +7084,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "target \u00a78: a restore inside an archived workspace brings each one between back with what is at it",
 		file: "src/things/archive.ts",
-		find: "\t\tfor (const { workspace } of found.between) coming.push(workspace);\n",
+		find: "\t\tfor (const { workspace, kind } of found.between) lines.push({ workspace, kind });\n",
 		replace: "",
 		tests: ["test/things/archive.test.ts"],
 	},
@@ -10069,7 +10072,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1551: the agents are told when their elevation's place is removed",
 		file: "src/things/store.ts",
-		find: "await tellEnded(tx, await elevationWrites.at(tx, workspace), REMOVED);",
+		find: "await tellEnded(tx, await elevationWrites.at(tx, clearing.workspace), REMOVED);",
 		replace: "",
 		tests: ["test/things/request-elevation.test.ts"],
 		fails: "told of a removal below, by name",
@@ -10380,6 +10383,47 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\tconst named = best.row.elevation === null ? best.named : [...best.named, best.row.partyKey];\n",
 		replace: "\tconst named = best.named;\n",
 		tests: ["test/things/session-elevations.test.ts"],
+	},
+	{
+		rule: "target §8 Telling plugins: an archive tells the plugins what it took",
+		file: "src/things/archive.ts",
+		find: '\t\tchanges.workspaceChanges.push({ change: "archived", top: args.workspace, workspaces: found.lines });\n',
+		replace: "",
+		tests: [WORKSPACE_CHANGES],
+		fails: "each archive's live subtree told, then what the restore brought back",
+	},
+	{
+		rule: "target §8 Telling plugins: a restore tells the plugins what it brought back",
+		file: "src/things/archive.ts",
+		find: '\t\tchanges.workspaceChanges.push({ change: "restored", top: args.workspace, workspaces: plan.lines });\n',
+		replace: "",
+		tests: [WORKSPACE_CHANGES],
+		fails: "each archive's live subtree told, then what the restore brought back",
+	},
+	{
+		rule: "target §8 Telling plugins: each workspace a removal clears is told",
+		file: "src/things/tree.ts",
+		find: '\t\t\tchanges.workspaceChanges.push({ change: "removed", top, workspaces: [{ workspace, kind: ofKind }] });\n',
+		replace: "",
+		tests: [WORKSPACE_CHANGES],
+		fails: "each cleared workspace told as a removal of the top",
+	},
+	{
+		rule: "target §8 Telling plugins: one run per owner, so its changes go one at a time in commit order",
+		file: "src/things/workspace-changes.ts",
+		find: "\t\t\t\ttx.start(job, { owner }, { key: owner });\n\t\t\t}\n\t\t},\n\t};",
+		replace: "\t\t\t\ttx.start(job, { owner }, {});\n\t\t\t}\n\t\t},\n\t};",
+		tests: [WORKSPACE_CHANGES],
+		fails: "every change told in commit order",
+	},
+	{
+		rule: "target §8 Telling plugins: a queued change goes only once its handler answered",
+		file: "src/things/workspace-changes.ts",
+		find: "\t\t\t\tconst { change } = next;\n",
+		replace:
+			"\t\t\t\tconst { change } = next;\n\t\t\t\tawait self.tx((tx) => tx.delete(queue, { owner, seq: next.seq }), ctx);\n",
+		tests: [WORKSPACE_CHANGES],
+		fails: "told once it answers",
 	},
 ];
 

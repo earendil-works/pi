@@ -15,6 +15,7 @@ import {
 	ThingInterfaces,
 	ThingKinds,
 	ThingMarks,
+	WorkspaceChanges,
 	WorkspaceKinds,
 } from "./contract.server.ts";
 import { managedByKey, pluginPathOf } from "./contract.ts";
@@ -95,6 +96,9 @@ export default defineFacet((host, self) => {
 	});
 	host.serve(ThingCleanups, {
 		compose: (table, { report }) => keyedEntries(table, (cleanup) => ({ [cleanup.owner]: cleanup }), report),
+	});
+	host.serve(WorkspaceChanges, {
+		compose: (table, { report }) => keyedEntries(table, (handler) => ({ [handler.owner]: handler }), report),
 	});
 	host.serve(ThingValueWriters, {
 		compose: (table, { report }) => keyedEntries(table, (writer) => ({ [writer.name]: writer }), report),

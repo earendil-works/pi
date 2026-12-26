@@ -2,20 +2,20 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is nine small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is ten small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
 Read on a machine reach), `rc-runs` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
-server), `rc-dice` (tools for the agents, a switch per tool) and `rc-approvals` (a gate a person answers: bash rules
-and approvals). Every block below is an excerpt from those checked files,
+server), `rc-dice` (tools for the agents, a switch per tool), `rc-approvals` (a gate a person answers: bash rules
+and approvals) and `rc-scratch` (a folder per session, removed when the session is archived or removed). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
-`acme.ops`, `acme.dice`, `acme.approvals`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
+`acme.ops`, `acme.dice`, `acme.approvals`, `acme.scratch`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`, `scratchPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -2227,8 +2227,84 @@ import { Things } from "@earendil-works/pi-roam/v1/server";
   page: every archived workspace below that a restore brings back, newest first, each with its `parent`).
 - No confirm: Restore undoes it. `removeWorkspace({ workspace })` removes it for good, and that is the one to confirm.
 - An archive is refused while a make in the subtree hasn't run its `made` ("still being set up").
+- A plugin keeping something per workspace or session learns of archives, restores and removals through
+  `WorkspaceChanges`: "I want to clean up when a workspace goes away", below.
 
 See: target [§8 "Archived workspaces"](target-api.md#archived-workspaces).
+
+### I want to clean up when a workspace goes away
+
+A plugin keeping something per workspace or session outside the things store (a session's browser profile, a cache
+folder, a process) contributes a handler to `WorkspaceChanges`: every commit that archives, restores or removes
+workspaces queues its change for the handler, told after the commit with each workspace's kind (a session's subtree
+too). What went while the plugin was off it reads at its start with `Things.archivedOf`. A kind's own rows need none of
+this: they go in its `deleted` and `workspaceGone` hooks, a session's rows in `SessionRemoved` ("Rows of a session or a
+person go with it", [plugins.md](plugins.md) §7).
+
+```ts
+// rc-scratch/server.ts
+import { mkdir, readdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { type Ctx, contribute, defineFacet, type PiRoamPrincipal, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime, Things, WorkspaceChanges } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { scratchPlugin } from "./plugin.ts";
+
+	contribute(host, scratchPlugin.id("cleanup"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const remove = (workspace: WorkspaceId) =>
+			rm(join(rootOf(runtime.value.cacheDir), workspace), { recursive: true, force: true });
+		// Contributed before the pass reads: a session going meanwhile is the handler's.
+		self.contribute(WorkspaceChanges, {
+			owner: scratchPlugin.name,
+			changed: async ({ change, workspaces }) => {
+				// Archived can come back: only what is made again goes. A restored session makes its folder at its next use.
+				if (change === "restored") return;
+				for (const { workspace, kind } of workspaces) if (kind === SessionWorkspace.name) await remove(workspace);
+			},
+		});
+		// Once at each start; a pass that throws runs again after the backoff.
+		self.onLive((ctx) => removeGone(rootOf(runtime.value.cacheDir), remove, ctx));
+	});
+
+/**
+ * Removes the folders in `root` of sessions archived or removed while the plugin was off: one read of all of them
+ * (`archivedOf` leaves out an id of no workspace, a removed one).
+ */
+async function removeGone(
+	root: string,
+	remove: (workspace: WorkspaceId) => Promise<void>,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
+	await mkdir(root, { recursive: true });
+	// The folders this plugin named by their sessions' ids.
+	const workspaces = (await readdir(root)) as WorkspaceId[];
+	if (workspaces.length === 0) return;
+	const standing = await (await ctx.get(Things, {})).archivedOf({ workspaces }, ctx);
+	const live = new Set(standing.filter(({ archived }) => !archived).map(({ workspace }) => workspace));
+	for (const workspace of workspaces) if (!live.has(workspace)) await remove(workspace);
+}
+```
+
+- **What it is told:** `{ change, top, workspaces }`: `change` is `"archived"`, `"restored"` or `"removed"`, `top` the
+  workspace the call named, `workspaces` each changed one with its `kind` (`SessionWorkspace.name` for a session). An
+  archive of a project names it and every live session in it; a removal tells each workspace as its sweep clears it,
+  deepest first; more than 500 come in several changes.
+- **In order, at least once, safe to repeat:** a handler gets its changes one at a time in commit order, after the
+  commit, as the server. One that throws gets the same change again with backoff; changes queued while its plugin is
+  off or the server down wait for it. A crash right after it answered tells it again.
+- **`owner` is your plugin's declared name** (`<plugin>Plugin.name`): the queue is kept under it across restarts, so
+  it must not change.
+- **Off at the commit, nothing queued:** read what you keep with `Things.archivedOf` at your start (`onLive`), after
+  contributing the handler. An id left out is removed.
+- **Archived is not removed:** a restore brings the session back as it was. Clear at `"archived"` only what can be
+  made again; keep what a person would lose.
+- **Its test**, on a `testServer` with your plugin: make the thing a session keeps, archive and remove the session
+  (as server code, on the parent's `Workspace`: `archiveWorkspace`, `removeWorkspace`) and wait until it is gone; for
+  the catch-up, make one for a session archived and one removed already, `t.restart`, and wait until both are gone
+  while a live session's stays (`rc-scratch/test/server.test.ts`).
+
+See: target [§8 "Telling plugins"](target-api.md#telling-plugins), [§19](target-api.md#19-registries-and-extension-points-per-host).
 
 ---
 

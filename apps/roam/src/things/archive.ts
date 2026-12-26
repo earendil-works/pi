@@ -27,6 +27,7 @@ import {
 	gt,
 	inArray,
 	invalid,
+	type KindName,
 	NO_TIME,
 	not,
 	type PartyKey,
@@ -42,6 +43,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { Caches, Reads } from "./caches.ts";
 import { type CheckIn, notWorkspaceBelow, type Permission } from "./checks.ts";
+import type { ChangedWorkspace } from "./contract.server.ts";
 import { AGENT_KEY_PREFIX, asThing, asWorkspace, partyKey, sessionOf } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { type Changes, Elevations, NOT_ARCHIVED, Places, pathOf, Roles, type Tables, Workspaces } from "./tables.ts";
@@ -66,6 +68,8 @@ type Archiving =
 	| {
 			readonly kind: "archive";
 			readonly workspaces: readonly WorkspaceId[];
+			/** The same workspaces, each with its workspace kind (what the plugins are told). */
+			readonly lines: readonly ChangedWorkspace[];
 			readonly things: readonly ThingId[];
 			/** Whether a make in the subtree has not run its `made` yet. */
 			readonly making: boolean;
@@ -84,7 +88,7 @@ type Restore = {
 	readonly kind: "restore";
 	readonly pathText: WorkspacePath;
 	readonly value: EpochMs;
-	readonly between: readonly { readonly workspace: WorkspaceId; readonly value: EpochMs }[];
+	readonly between: readonly { readonly workspace: WorkspaceId; readonly kind: KindName; readonly value: EpochMs }[];
 };
 
 /**
@@ -98,6 +102,8 @@ type RestorePlan = {
 	readonly values: readonly EpochMs[];
 	/** The subtree its target's archive took (index `archived_under`), and the workspaces between. */
 	readonly coming: readonly WorkspaceId[];
+	/** The same workspaces, each with its workspace kind (what the plugins are told). */
+	readonly lines: readonly ChangedWorkspace[];
 	/** The places whose rows come back: the workspaces coming back and the things living there. */
 	readonly places: readonly ThingOrWorkspaceId[];
 	readonly things: readonly ThingId[];
@@ -148,9 +154,10 @@ export class ArchiveWrites {
 	/**
 	 * Archives workspace `workspace`, right below `parent`, with everything live in its subtree, under `permission`
 	 * (none: server code): one value for every row it takes. One archived already changes nothing. Its lines leave the
-	 * caches in its commit, which asks the archive lists at, above and below them (`list-watches.ts`). `kept` throws,
-	 * in the check, when its subtree may not be archived (a thing a locked switch keeps lives there: `store.ts`).
-	 * Returns the workspace lines that leave, for request cleanup in the same write.
+	 * caches in its commit, which asks the archive lists at, above and below them (`list-watches.ts`), and tells the
+	 * plugins (`changes.workspaceChanges`). `kept` throws, in the check, when its subtree may not be archived (a thing a
+	 * locked switch keeps lives there: `store.ts`). Returns the workspace lines that leave, for request cleanup in the
+	 * same write.
 	 */
 	async archive(
 		tx: Tx,
@@ -158,6 +165,7 @@ export class ArchiveWrites {
 		permission: Permission | undefined,
 		check: CheckIn,
 		kept: () => void,
+		changes: Pick<Changes, "workspaceChanges">,
 	): Promise<Archived> {
 		const found = await this.#archiving(tx, args.workspace);
 		check({
@@ -173,6 +181,7 @@ export class ArchiveWrites {
 		const set = { archivedAt: value };
 		const { workspaces, things } = found;
 		this.#take(tx, workspaces, things, value);
+		changes.workspaceChanges.push({ change: "archived", top: args.workspace, workspaces: found.lines });
 		tx.updateWhere(t.things, (r) => and(inArray(r.thing, things), eq(r.archivedAt, NOT_ARCHIVED)), set);
 		const rows = [...workspaces, ...things];
 		tx.updateWhere(t.marks, (m) => and(inArray(m.row, rows), eq(m.archivedAt, NOT_ARCHIVED)), set);
@@ -183,14 +192,15 @@ export class ArchiveWrites {
 	 * Restores workspace `workspace`, archived below `parent` (the nearest live workspace above it), under `permission`
 	 * (none: server code): what its archive took, and each archived workspace between with every row at it. One live
 	 * changes nothing. One computation (`#restorePlan`): every read first, then the writes, each naming the rows it
-	 * moves by the workspaces and parties the reads matched them by.
+	 * moves by the workspaces and parties the reads matched them by. The workspaces coming back are told to the plugins
+	 * (`changes.workspaceChanges`).
 	 */
 	async restore(
 		tx: Tx,
 		args: ArchiveArgs,
 		permission: Permission | undefined,
 		check: CheckIn,
-		changes: Pick<Changes, "archivedUnder">,
+		changes: Pick<Changes, "archivedUnder" | "workspaceChanges">,
 		ended: EpochMs,
 	): Promise<Restored> {
 		const found = await this.#restoring(tx, args);
@@ -201,6 +211,7 @@ export class ArchiveWrites {
 		changes.archivedUnder.add(args.parent);
 		const plan = await this.#restorePlan(tx, found, ended);
 		this.#writeRestore(tx, plan);
+		changes.workspaceChanges.push({ change: "restored", top: args.workspace, workspaces: plan.lines });
 		return { after: LIVE, things: plan.things };
 	}
 
@@ -241,12 +252,13 @@ export class ArchiveWrites {
 	async #restorePlan(tx: Tx, found: Restore, ended: EpochMs): Promise<RestorePlan> {
 		const t = this.#t;
 		const values = [...new Set([found.value, ...found.between.map(({ value }) => value)])];
-		const coming: WorkspaceId[] = [];
+		const lines: ChangedWorkspace[] = [];
 		const taken = query(Workspaces)
 			.where((w) => and(eq(w.archivedAt, found.value), prefix(w.pathText, found.pathText)))
 			.orderBy((w) => w.pathText, "asc");
-		for await (const line of tx.rows(t.workspaces, taken)) coming.push(line.workspace);
-		for (const { workspace } of found.between) coming.push(workspace);
+		for await (const { workspace, kind } of tx.rows(t.workspaces, taken)) lines.push({ workspace, kind });
+		for (const { workspace, kind } of found.between) lines.push({ workspace, kind });
+		const coming = lines.map(({ workspace }) => workspace);
 		const back = new Set(coming);
 		const liveAfter = (workspace: WorkspaceId) =>
 			back.has(workspace) || this.#c.workspaces.get({ workspace }) !== undefined;
@@ -271,7 +283,7 @@ export class ArchiveWrites {
 			agentElevationsIn(tx, t, values, coming, ended),
 			elevationsNaming(tx, t, values, agents, ended),
 		]);
-		return { values, coming, places, things: [...things], roles, elevations, closing: [...closing] };
+		return { values, coming, lines, places, things: [...things], roles, elevations, closing: [...closing] };
 	}
 
 	/**
@@ -321,12 +333,14 @@ export class ArchiveWrites {
 		if (line.archivedAt !== NOT_ARCHIVED) return { kind: "archived", parent: line.parent };
 		// What it takes is live: the caches' rows (the body holds the store's line, so they are as of its turn).
 		const c = this.#c;
-		const workspaces: WorkspaceId[] = [];
-		for (const row of c.workspaces.index("under").get(line.pathText).values()) workspaces.push(row.workspace);
+		const lines: ChangedWorkspace[] = [];
+		for (const { workspace, kind } of c.workspaces.index("under").get(line.pathText).values())
+			lines.push({ workspace, kind });
+		const workspaces = lines.map(({ workspace }) => workspace);
 		const inside = new Set(workspaces);
 		const things: ThingId[] = [];
 		for (const at of workspaces) for (const { thing } of c.places.index("here").get(at).values()) things.push(thing);
-		return { kind: "archive", workspaces, things, making: this.#making(inside, new Set(things)) };
+		return { kind: "archive", workspaces, lines, things, making: this.#making(inside, new Set(things)) };
 	}
 
 	/**
@@ -342,11 +356,11 @@ export class ArchiveWrites {
 		if (line.archivedAt === NOT_ARCHIVED) return { kind: "live", path };
 		const at = path.indexOf(parent);
 		if (at === -1 || at === path.length - 1) return NONE;
-		const between: { workspace: WorkspaceId; value: EpochMs }[] = [];
+		const between: { workspace: WorkspaceId; kind: KindName; value: EpochMs }[] = [];
 		for (const workspace of path.slice(at + 1, -1)) {
 			const above = await tx.get(t.workspaces, { workspace });
 			if (above === undefined) return NONE;
-			between.push({ workspace, value: above.archivedAt });
+			between.push({ workspace, kind: above.kind, value: above.archivedAt });
 		}
 		return { kind: "restore", pathText: line.pathText, value: line.archivedAt, between };
 	}

@@ -5,7 +5,8 @@
 // admission derives from), the registry the store hands its World to admissions through (`AccessHandles`, decision 84),
 // the kinds' and workspace kinds' data and their hooks (`ThingKinds`, `WorkspaceKinds`, `KindHooks`), the interfaces'
 // owner registrations (`ThingInterfaces`), the records plugins bind to things (`ThingRecords`) and their owners' steps
-// for a deleted thing (`ThingCleanups`), the plugins' steps for removed persons (`PersonsRemoved`), whether a caller is
+// for a deleted thing (`ThingCleanups`), the plugins' steps for removed persons (`PersonsRemoved`), their handlers of
+// archived, restored and removed workspaces (`WorkspaceChanges`), whether a caller is
 // an owner (`OwnerAccess`, behind `admitOwner`), and for kinds whose calls or streams name another thing what a
 // workspace gives a caller (`givesTo`) and a stream's hold on it (`abortWhen`, `abortWhenLost`).
 
@@ -1593,6 +1594,57 @@ export const PersonsRemoved = thingsPlugin.registry<
 	PersonsRemovedStep,
 	ReadonlyMap<string, TableItem<PersonsRemovedStep>>
 >("persons-removed", { version: 1 });
+
+/** A workspace an archive, a restore or a removal changed, with its workspace kind (a session's: `pi.sessions.session`). */
+export const ChangedWorkspace = obj({ workspace: WorkspaceId, kind: KindName });
+
+/** What `ChangedWorkspace` holds. */
+export type ChangedWorkspace = Static<typeof ChangedWorkspace>;
+
+/**
+ * What one commit did to workspaces, told to the plugins (`WorkspaceChanges`): `archived` (an archive took them: every
+ * workspace live in its subtree, `top` first), `restored` (a restore brought them back: what that archive took and the
+ * archived workspaces between, `top` among them) or `removed` (a removal's sweep cleared one, deepest first, the removed
+ * `top` last, archived ones too: one per change). `top` is the workspace the archive, restore or removal named; a large
+ * archive or restore comes in several changes of the same `top`, up to `WORKSPACE_CHANGE_MAX` workspaces each.
+ */
+export const WorkspaceChange = obj({
+	change: oneOf("archived", "restored", "removed"),
+	top: WorkspaceId,
+	workspaces: arr(ChangedWorkspace),
+});
+
+/** What `WorkspaceChange` holds. */
+export type WorkspaceChange = {
+	readonly change: "archived" | "restored" | "removed";
+	readonly top: WorkspaceId;
+	readonly workspaces: readonly ChangedWorkspace[];
+};
+
+/** The most workspaces one `WorkspaceChange` names: a larger archive or restore is told in several, in order. */
+export const WORKSPACE_CHANGE_MAX = 500;
+
+/**
+ * A plugin's handler of workspace changes (target §8, "Telling plugins"): it clears or stops what it keeps per
+ * workspace (the browser plugin a session's browser profile). Each commit archiving, restoring or removing workspaces
+ * queues its change for every handler contributed at that moment, by `owner` (the plugin's declared name); the things
+ * store tells each handler its changes one at a time, in commit order, as the server, after the commit. A handler that
+ * throws is called again with the same change, with backoff, until it answers; changes queued for an owner whose
+ * handler is gone (its plugin off, reloading, the server down) wait until it is back. So each change reaches it at
+ * least once (again after a crash before its answer): safe to repeat. A plugin off at the commit gets nothing for it: at
+ * its start it reads what it keeps with `Things.archivedOf` (ids left out are removed). Contributor: a plugin keeping
+ * something per workspace or session outside the things store; consumer: the things store.
+ */
+export type WorkspaceChangeHandler = {
+	readonly owner: PluginName;
+	changed(change: WorkspaceChange, context: Ctx<PiRoamPrincipal>): Promise<void>;
+};
+
+/** Every owner's `WorkspaceChangeHandler`, by owner (the first by plugin name; a second for one owner is reported). */
+export const WorkspaceChanges = thingsPlugin.registry<
+	WorkspaceChangeHandler,
+	ReadonlyMap<string, TableItem<WorkspaceChangeHandler>>
+>("workspace-changes", { version: 1 });
 
 /** Sends a request delivery to the worker owning the asking conversation. */
 type SessionDelivery = {

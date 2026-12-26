@@ -382,7 +382,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 	const archives = new ArchiveWrites(tables, caches, () => false);
 	/** Archives (`archived`) or restores `workspace` through `parent` as the store does, in one commit. */
 	const archive = async (parent: WorkspaceId, workspace: WorkspaceId, archived: boolean) => {
-		const changes = { archivedUnder: new Set<WorkspaceId>() };
+		const changes = { archivedUnder: new Set<WorkspaceId>(), workspaceChanges: [] };
 		const after = await self.tx(
 			(tx) =>
 				archived
@@ -393,6 +393,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 								undefined,
 								() => {},
 								() => {},
+								changes,
 							)
 							.then(({ after }) => after)
 					: archives

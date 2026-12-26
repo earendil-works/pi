@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.scratch",
+	"version": "1.0.0",
+	"title": "Scratch",
+	"description": "A scratch folder per session on the server's disk, removed once the session is archived or removed.",
+	"icon": "folder_delete"
+}

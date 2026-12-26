@@ -103,6 +103,9 @@ again. Archiving runs none of these steps. Plugins absent when cleanup runs do n
 
 A plugin that keeps rows by a session contributes such a step (`SessionRemoved`, `/v1/server/sessions`;
 [plugins.md](plugins.md) §7, "Rows of a session or a person go with it"): search, agent-to-agent and version control do.
+A plugin that keeps something outside the stores per session (a folder, a browser profile) learns of its archive,
+restore and removal through `WorkspaceChanges` (`/v1/server`; target-api §8, "Telling plugins"), told for every session
+in an archived or removed project too.
 
 ### Models and locations
 

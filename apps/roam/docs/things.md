@@ -39,7 +39,10 @@ move: ({ caller, ...args }, ctx) =>
    from `thingServer` that retires them after its own, `thing-value.ts`),
    `pi.things.remove` per cut workspace (`removal.ts`, which starts `pi.things.gone` per
    cleared one: `workspaceGone` hooks), the plugins' steps for removed persons (`persons-removed.ts`, the job
-   `pi.things.sign-out` running every `PersonsRemoved` step: the sign-in plugin ends their sign-ins).
+   `pi.things.sign-out` running every `PersonsRemoved` step: the sign-in plugin ends their sign-ins), and what an archive,
+   a restore or a clear did to workspaces (`changes.workspaceChanges`), queued per `WorkspaceChanges` handler's owner in
+   the table `workspace-change-queue` and drained by `pi.things.workspace-changes`, keyed by the owner
+   (`workspace-changes.ts`: one change at a time in commit order, deleted only once the handler answered).
 
 **Records bound to things** (`thing-records.ts`, `ThingRecords` in `/v1/server`): a plugin reserves a row naming
 itself (`owner`), a token and a thing on the store's transaction line, so it is atomic with the thing's make, then
@@ -209,6 +212,7 @@ of the kind's plugin). `thing-server.ts` serves a kind's object with it and its 
 | A `made` hook never ran or keeps failing | `pending-makes.ts`; `Things.madePending` |
 | A keyed make hangs, or a keyed thing's id changed | `keyed-make.ts` (the wait: `keyed-waits`, the id's runs in `running`); the thing made without `key` |
 | A kept thing can't be deleted, or comes back | `kept.ts` (`keptStays`: only server code removes it), `tree.ts` `removeRefusal`; its keeper's loop over the file (`keep-from-file.ts`: the verdict per key, its record in the keeper's report, `pi-roam config check`) |
+| A plugin not told of an archive, a restore or a removal (`WorkspaceChanges`) | `workspace-changes.ts` (the queue's rows by owner, `w.rows("workspace-change-queue")`; a run waiting for its owner's handler); where each change is pushed: `archive.ts` (`archive`, `restore`), `tree.ts` (`clear`); `test/things/workspace-changes.test.ts` |
 | A `deleted` or `workspaceGone` hook | `lifecycle.ts`, `removal.ts`, `jobs.ts`; a kind's thing values (their owners, `ThingValueWriters`, their retirement after `deleted`): `thing-value.ts` |
 | An archived workspace, the archive list | `archive.ts`, `archived-lists.ts`; what asks the list again: `list-watches.ts` |
 | Inert crumbs or children | `presence-paths.ts`, `world-view.ts` |
@@ -241,8 +245,9 @@ the rest are [testing.md](testing.md)'s.
 - **A write's frames are published before its answer.** When a write resolves, every hold and list it changed has
   been told on this server; another client receives the frames over its own link, later.
 - **Unchanged keeps its identity:** a value that didn't change sends no frame and keeps its object.
-- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` survive a crash and
-  are retried with backoff (so they must be safe to repeat: [plugins.md](plugins.md) §3).
+- **Effects after a commit are persisted jobs started in it:** `made`, `deleted`, `workspaceGone` and the plugins'
+  handlers of workspace changes survive a crash and are retried with backoff (so they must be safe to repeat:
+  [plugins.md](plugins.md) §3).
 - **Archived is unreadable until restored;** removed is gone at the cut, its cleanup in the background.
 - **Hidden names:** a row says where it comes from by a workspace id on the reader's own path; an agent is named only
   for people present in its session.

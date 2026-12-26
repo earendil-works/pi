@@ -96,6 +96,7 @@ import {
 	ThingKinds,
 	ThingMarks,
 	ThingsStore,
+	WorkspaceChanges,
 	WorkspaceKinds,
 	type WorldFacts,
 } from "./contract.server.ts";
@@ -233,6 +234,7 @@ import {
 	usesCount,
 } from "./tree.ts";
 import { WORKSPACE_ITEM, type WorkspaceKindInfo } from "./workspace.ts";
+import { serveWorkspaceChanges } from "./workspace-changes.ts";
 import { type PolicyChange, World } from "./world.ts";
 
 const EXPIRED: ElevationEnding = { kind: "expired" };
@@ -284,6 +286,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const workspaceKinds = self.registry(WorkspaceKinds);
 		const interfaces = self.registry(ThingInterfaces);
 		const personsRemovedSteps = self.registry(PersonsRemoved);
+		const workspaceChangeHandlers = self.registry(WorkspaceChanges);
 		const groupSources = self.registry(PluginGroupSources);
 		const verifiedGroupSource = (key: ManagedByKey) => groupSources.value.get(key)?.value.kind === "verified";
 		/** Who may write a role row for `party` at `target` (`setRole`, `setRung`, `setRoleExtra`): Share there, a party offered. */
@@ -785,6 +788,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					archivedUnder,
 					archivedRemoved,
 					retiring,
+					workspaceChanges: [],
 				};
 				const result = await fn(tx, changes);
 				// The cleanup's last step, once all the write retires is known: the persons its sources made.
@@ -801,7 +805,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					await requests.departing(tx, departing, removedPersons);
 				}
 				// What runs after the commit, started with it: the removed things' delete hooks, the removals of cut
-				// workspaces, the tellings of cleared ones, the plugins' steps for the removed persons.
+				// workspaces, the tellings of cleared ones, the plugins' steps for the removed persons, and their handlers
+				// of what the write archived, restored or cleared.
 				for (const row of retired) lifecycle.retireIn(tx, row);
 				for (const line of changes.cut) {
 					// The agents elevated at the root told now, by its name, which its line's cut leaves nowhere else: their
@@ -814,6 +819,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				for (const workspace of changes.cleared) removal.goneIn(tx, workspace);
 				if (removedPersons.length > 0) personsRemoved.removedIn(tx, removedPersons);
+				await workspaceTellings.queueIn(tx, changes.workspaceChanges);
 				return result;
 			}, ctx);
 			if (cut.size > 0 || removedPersons.length > 0) requestWritten();
@@ -842,17 +848,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}
 			},
 			// The cleanup of a removal committed before any restore began: a restore never holds it up.
-			clear: async (workspace, kind, ctx) => {
+			clear: async (clearing, ctx) => {
 				let requestsGone = false;
 				const archived = await writeIn(
 					self.tx.bind(self),
 					async (tx, changes) => {
 						// The agents elevated at it told, read before the clear deletes them (a cut root's were told at its
 						// cut; its own agents' elevations elsewhere go with their session: nobody to tell).
-						await tellEnded(tx, await elevationWrites.at(tx, workspace), REMOVED);
+						await tellEnded(tx, await elevationWrites.at(tx, clearing.workspace), REMOVED);
 						// Its requests, and what it renewed if it is a session (`ElevationApprovals`).
-						requestsGone = await requests.clearWorkspace(tx, workspace);
-						return tree.clear(tx, changes, workspace, kind);
+						requestsGone = await requests.clearWorkspace(tx, clearing.workspace);
+						return tree.clear(tx, changes, clearing);
 					},
 					ctx,
 				);
@@ -953,6 +959,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			},
 		});
 		const personsRemoved = servePersonsRemoved(self, { steps: personsRemovedSteps, incarnation });
+		const workspaceTellings = serveWorkspaceChanges(self, { handlers: workspaceChangeHandlers, incarnation });
 		const deliveries = serveRequestDeliveries(self, {
 			incarnation,
 			available: ({ delivery }, ctx) =>
@@ -1314,9 +1321,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				// (target §4, "Policy").
 				if (archived)
 					return afterRequestWrite(
-						keptWrite(async (tx) => {
+						keptWrite(async (tx, changes) => {
 							const kept = permission === undefined ? NOTHING_KEPT : await keptInside(tx, args.workspace);
-							const { after, workspaces } = await archive.archive(tx, args, permission, check(tx), kept);
+							const { after, workspaces } = await archive.archive(
+								tx,
+								args,
+								permission,
+								check(tx),
+								kept,
+								changes,
+							);
 							if (workspaces.length > 0) await requests.departing(tx, new Set(workspaces), []);
 							return after;
 						}, ctx),

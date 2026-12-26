@@ -193,7 +193,7 @@ describe("a workspace's removal", () => {
 			TreeWrites.prototype,
 			"clear",
 			function recorded(this: TreeWrites, ...args: Parameters<typeof clear>) {
-				cleared.push(args[2]);
+				cleared.push(args[2].workspace);
 				return clear.apply(this, args);
 			},
 		);

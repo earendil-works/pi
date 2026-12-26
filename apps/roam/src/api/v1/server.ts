@@ -247,6 +247,7 @@ export type { Block } from "../../things/block.ts";
 export { callerOf, callerOfPrincipal } from "../../things/callers.ts";
 export {
 	abortWhenLost,
+	type ChangedWorkspace,
 	Gives,
 	givesTo,
 	HasWorkspaceOfKind,
@@ -282,6 +283,9 @@ export {
 	ThingRecordRow,
 	ThingRecords,
 	Things,
+	type WorkspaceChange,
+	type WorkspaceChangeHandler,
+	WorkspaceChanges,
 	WorkspaceKindOf,
 } from "../../things/contract.server.ts";
 // `KeptFrom`, `KeptClaim`, `KeptRemoval`: `/v1`'s, here too (who keeps a thing from which config file, a kept make's
