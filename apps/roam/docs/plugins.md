@@ -699,8 +699,8 @@ shared code, is read too). What else protects you: the brand (only `placedFolder
 pattern of every answer and stored location, and the rule above (no `FolderPath` in a request's schema), which no guard
 sees.
 
-**Reload:** what survives is in tables and documents; writables start over. Reload every facet you touch while in
-use (a list open, a worker running), in a test.
+**Reload** (what an apply does to a running facet; nobody reloads the page): what survives is in tables and documents;
+writables start over. In a test, reload every facet you touch while in use (a list open, a worker running).
 
 **An apply leaves nothing of the old code.** An apply replaces a plugin's facets while the page, the server and the
 workers run on; the old generation is collected once nothing reaches any of it, and one closure of it kept anywhere

@@ -146,9 +146,9 @@ function applyTool(session: SessionId) {
 		name: APPLY_TOOL,
 		description:
 			"Builds the plugins whose files changed and loads them on the server and in every session's worker (this " +
-			"one too), as `pi-roam apply` does; the pages get the new web scripts published and load them after this call " +
-			"answers, so a web facet that builds but fails to load in a page shows in the next apply's web step (and on " +
-			"the Plugins page and in the server log); errors a page hits later while it runs (a view throwing, a " +
+			"one too), as `pi-roam apply` does; open pages load the new web scripts by themselves after this call " +
+			"answers (never ask anyone to reload), so a web facet that builds but fails to load in a page shows in the " +
+			"next apply's web step (and on the Plugins page and in the server log); errors a page hits later while it runs (a view throwing, a " +
 			`handler, a promise) are not in this answer: read them with ${ERRORS_TOOL} after a change to page code. ` +
 			"While a file of the page's base code changed the web step " +
 			"publishes nothing and fails `base code changed: restart first` with those files: restart " +

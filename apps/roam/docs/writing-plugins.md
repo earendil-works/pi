@@ -60,8 +60,29 @@ breaks the rules of steps 1 and 8, each finding with its fix.
 ## 3. Change it
 
 Edit, then apply: `pi__control__plugins__apply({})`, or **Apply** on the Plugins page. A folder source is watched; an
-edit is pending until applied. Its dependencies are yours to install: Pi Roam never runs npm in your folder. After a
-change to `package.json` the row says to run `npm install` there, then Apply: Apply takes your install as done once
+edit is pending until applied.
+
+**Nobody reloads the page.** An apply loads the new code into the server, the running sessions and every open page by
+itself. Where page code changed, each page draws itself anew: it keeps its address, scroll positions, open panes and
+what is in page slots (a message's draft), and loses what only a component held: a pane's own state, text typed into a
+field without a slot, an open menu or sheet, the focus (`pi:page`, "A plugin apply: the page mounted anew"). Only Pi's own
+code needs more: the apply names those files (`restartNeeded`), and `pi__control__plugins__restart({})` loads them; the
+pages come back by themselves then too.
+
+**While a person tries it,** keep each round short:
+
+1. The plugin is a folder source, as `new` makes it. Installed from GitHub or npm, remove that source first (its data
+   stays), then install your folder: a second source of the same name is refused.
+2. Make one small change. Run `npx tsc -p .` and the test of what changed (step 2's command with that one file), then
+   apply.
+3. Say what to try, and wait for their answer before the next change.
+
+Reviews, the whole test suite, docs, screenshots, the version and the push come once they are happy. One exception: a
+change of who may do what, or of stored data (step 7), is reviewed before other people get it, and an apply gives it to
+everyone on this Pi.
+
+A folder source's dependencies are yours to install: Pi Roam never runs npm in your folder. After a change to
+`package.json` the row says to run `npm install` there, then Apply: Apply takes your install as done once
 npm's lockfiles show it (an Apply before the install leaves it asked for, and says so) and builds the plugin with
 `node_modules` as it is (a package you didn't install fails the build, naming it); no restart. Only Apply does this, not
 turning a plugin on or off or Check again. With packages in `chord.external` (a native module) the install needs a
