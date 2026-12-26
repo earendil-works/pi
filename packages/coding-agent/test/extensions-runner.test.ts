@@ -705,6 +705,37 @@ describe("ExtensionRunner", () => {
 				result: { output: "handled", exitCode: 0, cancelled: false, truncated: false },
 			});
 		});
+
+		it("continues running later user_bash handlers after an operations override", async () => {
+			fs.writeFileSync(
+				path.join(extensionsDir, "01-operations.ts"),
+				`export default function(pi) {
+					pi.on("user_bash", async () => ({ operations: { exec: async () => ({ exitCode: 0 }) } }));
+				}`,
+			);
+			fs.writeFileSync(
+				path.join(extensionsDir, "02-block.ts"),
+				`export default function(pi) {
+					pi.on("user_bash", async (event) => {
+						if (event.command === "blocked") {
+							return { result: { output: "blocked", exitCode: 1, cancelled: true, truncated: false } };
+						}
+						return undefined;
+					});
+				}`,
+			);
+
+			const result = await discoverAndLoadExtensions([], tempDir, tempDir);
+			const runner = new ExtensionRunner(result.extensions, result.runtime, tempDir, sessionManager, modelRegistry);
+			const event = { type: "user_bash" as const, excludeFromContext: false, cwd: tempDir };
+
+			await expect(runner.emitUserBash({ ...event, command: "blocked" })).resolves.toEqual({
+				result: { output: "blocked", exitCode: 1, cancelled: true, truncated: false },
+			});
+			await expect(runner.emitUserBash({ ...event, command: "allowed" })).resolves.toEqual({
+				operations: { exec: expect.any(Function) },
+			});
+		});
 	});
 
 	describe("message and entry renderers", () => {

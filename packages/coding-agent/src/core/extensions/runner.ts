@@ -1281,6 +1281,7 @@ export class ExtensionRunner {
 
 	async emitUserBash(event: UserBashEvent): Promise<UserBashEventResult | undefined> {
 		const ctx = this.createContext();
+		let pendingOperations: UserBashEventResult | undefined;
 
 		for (const { ext, handlers } of snapshotEventHandlers(this.extensions, "user_bash")) {
 			for (const handler of handlers) {
@@ -1292,7 +1293,10 @@ export class ExtensionRunner {
 							"Invalid user_bash handler result: return undefined for local execution or exactly one valid { operations } or { result } object",
 						);
 					}
-					return handlerResult;
+					if ("result" in handlerResult && handlerResult.result !== undefined) {
+						return handlerResult;
+					}
+					pendingOperations ??= handlerResult;
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
 					const stack = err instanceof Error ? err.stack : undefined;
@@ -1307,7 +1311,7 @@ export class ExtensionRunner {
 			}
 		}
 
-		return undefined;
+		return pendingOperations;
 	}
 
 	/**
