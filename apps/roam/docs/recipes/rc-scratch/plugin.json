@@ -4,5 +4,5 @@
 	"version": "1.0.0",
 	"title": "Scratch",
 	"description": "A scratch folder per session on the server's disk, removed once the session is archived or removed.",
-	"icon": "folder_delete"
+	"icon": "folder"
 }
