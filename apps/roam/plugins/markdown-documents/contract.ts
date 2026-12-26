@@ -53,6 +53,19 @@ export const EDITS_MAX = 100;
 /** The replacements of one edit, applied in order: 1 to `EDITS_MAX`. */
 export const DocumentEdits = arr(DocumentEdit, { min: 1, max: EDITS_MAX });
 
+/** Read and edit the document's text without joining a live editing session. */
+export const DOCUMENT_TEXT_METHODS = {
+	/** The text now, whole. */
+	readText: method(obj({}), obj({ markdown: str() })),
+	/** Writes a whole new text, applied as the one stretch that differs, merged with whoever types. */
+	writeText: method(obj({ markdown: DocumentMarkdown }), nul()),
+	/**
+	 * Applies `edits` in order to the text now, each `old` occurring exactly once in the text it applies to, merged
+	 * with whoever types. Refused, writing nothing, when one doesn't apply.
+	 */
+	edit: method(obj({ edits: DocumentEdits }), nul()),
+} as const;
+
 /** The document's shared text: its members `text`, `textOpen`, `textEdit`, `textSelect`, `textCursors`. */
 export const DocumentText = markdownDocumentsPlugin.text("text");
 
@@ -135,17 +148,11 @@ export const DocumentKind = markdownDocumentsPlugin.thing("document", {
 	make: { atLeast: editor },
 	state: { ...DocumentText.state },
 	methods: {
-		/**
-		 * Applies `edits` in order to the text now, each `old` occurring exactly once in the text it applies to, merged
-		 * with whoever types. Refused, writing nothing, when one doesn't apply.
-		 */
-		edit: method(obj({ edits: DocumentEdits }), nul()),
+		edit: DOCUMENT_TEXT_METHODS.edit,
 		/** Delivers the calling person's comments to the main agent of the session the document lives in. */
 		send: method(SendArgs, nul()),
-		/** The text now, whole. */
-		readText: method(obj({}), obj({ markdown: str() })),
-		/** Writes a whole new text, applied as the one stretch that differs, merged with whoever types. */
-		writeText: method(obj({ markdown: DocumentMarkdown }), nul()),
+		readText: DOCUMENT_TEXT_METHODS.readText,
+		writeText: DOCUMENT_TEXT_METHODS.writeText,
 		...DocumentText.methods,
 	},
 	events: { ...DocumentText.events },

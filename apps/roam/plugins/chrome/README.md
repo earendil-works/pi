@@ -21,7 +21,8 @@ also gives the page its theme, language and text size.
   settings (on a phone, the apps sheet).
 - **Your settings** (the modal route `pi.chrome.me`, `?modal=pi.chrome.me/<section>`): drawn over whatever page shows,
   only for you. Sections: Profile; Preferences and the sections plugins add under "Your preferences" (Keyboard
-  shortcuts); Sign in another device and Sign-ins; and Sign out.
+  shortcuts); Sign in another device, Sign-ins and the sections plugins add under "Sign-ins and security"
+  (Connected apps when Roam MCP is on); and Sign out.
 - **The app tiles** (`AppTiles`): links to the other listed apps, each opening the shown place in that app. An app
   that can't show the place offers them as ways on.
 - **The Plugins app** (`pi.chrome.plugins`, `/?app=pi.chrome.plugins`, unlisted): the owner's Plugins page, a view per

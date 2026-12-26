@@ -229,7 +229,9 @@ first apply; a release records none, its code changes by an upgrade).
   or an address reached from there, its sign-in the MCP files thing's, made from the session's Settings, an MCP server
   added in Settings for the same server used instead), by two switches, one seeded in Pi; a session's Settings lists
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
-  listed as connecting, and a script's call to one waits for it); `radius`
+  listed as connecting, and a script's call to one waits for it);
+  `roam-mcp` (the other direction, off by default: [Roam MCP](plugins/roam-mcp/README.md) lets people connect MCP
+  clients to selected workspaces and registered things, with revocable grants in Connected apps); `radius`
   (the Pi's one sign-in to Radius by browser or device code, Global → Radius connection, `RadiusAccess`; separate switches
   for Radius's models, a model provider kind of the plugin's own listing the gateway's models for the organization
   (refreshed every four hours and by Refresh), and its MCP server, both using that sign-in;

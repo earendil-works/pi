@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi.roam-mcp",
+	"title": "Roam MCP",
+	"description": "Let people connect MCP clients to selected workspaces with limited, revocable access.",
+	"icon": "lan",
+	"default": "off"
+}
