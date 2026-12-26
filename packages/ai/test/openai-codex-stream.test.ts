@@ -3208,4 +3208,164 @@ describe("openai-codex streaming", () => {
 		expect(result.content.find((content) => content.type === "text")?.text).toBe("Hello");
 		expect(codexRequests).toBe(4);
 	});
+
+	// Regression test for #12153
+	it.each([400, 401, 403, 404])("does not retry terminal HTTP %i errors on the SSE transport", async (status) => {
+		vi.useFakeTimers();
+		const token = mockToken();
+		const fetchMock = vi.fn(
+			async () =>
+				new Response(JSON.stringify({ error: { code: "invalid_request_error", message: "bad request" } }), {
+					status,
+					headers: { "content-type": "application/json" },
+				}),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const resultPromise = streamOpenAICodexResponses(
+			buildCodexModel("gpt-5.1-codex"),
+			normalizeContext({
+				systemPrompt: "You are a helpful assistant.",
+				messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
+			}),
+			{
+				apiKey: token,
+				transport: "sse",
+				maxRetries: 3,
+			},
+		).result();
+		await vi.advanceTimersByTimeAsync(10_000);
+		const result = await resultPromise;
+
+		expect(result.stopReason).toBe("error");
+		expect(result.errorMessage).toBe("bad request");
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it("does not retry when the onResponse callback rejects", async () => {
+		vi.useFakeTimers();
+		const token = mockToken();
+		const encoder = new TextEncoder();
+		const onResponse = vi.fn(async () => {
+			throw new Error("usage limit reached");
+		});
+		const fetchMock = vi.fn(
+			async () =>
+				new Response(
+					new ReadableStream<Uint8Array>({
+						start(controller) {
+							controller.enqueue(encoder.encode(buildSSEPayload({ status: "completed" })));
+							controller.close();
+						},
+					}),
+					{ status: 200, headers: { "content-type": "text/event-stream" } },
+				),
+		);
+		vi.stubGlobal("fetch", fetchMock);
+
+		const resultPromise = streamOpenAICodexResponses(
+			buildCodexModel("gpt-5.1-codex"),
+			normalizeContext({
+				systemPrompt: "You are a helpful assistant.",
+				messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
+			}),
+			{
+				apiKey: token,
+				transport: "sse",
+				maxRetries: 3,
+				onResponse,
+			},
+		).result();
+		await vi.advanceTimersByTimeAsync(10_000);
+		const result = await resultPromise;
+
+		expect(result.stopReason).toBe("error");
+		expect(result.errorMessage).toBe("usage limit reached");
+		expect(onResponse).toHaveBeenCalledTimes(1);
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([408, 524])("retries transient HTTP %i errors on the SSE transport", async (status) => {
+		vi.useFakeTimers();
+		const token = mockToken();
+		const encoder = new TextEncoder();
+		const sse = buildSSEPayload({ status: "completed" });
+		let calls = 0;
+		const fetchMock = vi.fn(async () => {
+			calls++;
+			if (calls === 1) {
+				return new Response(status === 408 ? "Request Timeout" : "A timeout occurred", { status });
+			}
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(encoder.encode(sse));
+						controller.close();
+					},
+				}),
+				{ status: 200, headers: { "content-type": "text/event-stream" } },
+			);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const resultPromise = streamOpenAICodexResponses(
+			buildCodexModel("gpt-5.1-codex"),
+			normalizeContext({
+				systemPrompt: "You are a helpful assistant.",
+				messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
+			}),
+			{
+				apiKey: token,
+				transport: "sse",
+				maxRetries: 1,
+			},
+		).result();
+		await vi.advanceTimersByTimeAsync(1000);
+		const result = await resultPromise;
+
+		expect(result.stopReason).toBe("stop");
+		expect(result.content.find((content) => content.type === "text")?.text).toBe("Hello");
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
+
+	it("still retries transport failures on the SSE transport", async () => {
+		vi.useFakeTimers();
+		const token = mockToken();
+		const encoder = new TextEncoder();
+		let calls = 0;
+		const fetchMock = vi.fn(async () => {
+			calls++;
+			if (calls === 1) {
+				throw new TypeError("fetch failed");
+			}
+			return new Response(
+				new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(encoder.encode(buildSSEPayload({ status: "completed" })));
+						controller.close();
+					},
+				}),
+				{ status: 200, headers: { "content-type": "text/event-stream" } },
+			);
+		});
+		vi.stubGlobal("fetch", fetchMock);
+
+		const resultPromise = streamOpenAICodexResponses(
+			buildCodexModel("gpt-5.1-codex"),
+			normalizeContext({
+				systemPrompt: "You are a helpful assistant.",
+				messages: [{ role: "user", content: "Say hello", timestamp: Date.now() }],
+			}),
+			{
+				apiKey: token,
+				transport: "sse",
+				maxRetries: 1,
+			},
+		).result();
+		await vi.advanceTimersByTimeAsync(1000);
+		const result = await resultPromise;
+
+		expect(result.stopReason).toBe("stop");
+		expect(fetchMock).toHaveBeenCalledTimes(2);
+	});
 });
