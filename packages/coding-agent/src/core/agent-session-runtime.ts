@@ -453,11 +453,11 @@ export class AgentSessionRuntime {
 	 * have spent the old single-use refresh token, so exiting before the new one is saved would lose
 	 * the login (#11692).
 	 */
-	async dispose(): Promise<void> {
+	async dispose(reason: SessionShutdownEvent["reason"] = "quit"): Promise<void> {
 		await this.session.abort();
 		await emitSessionShutdownEvent(this.session.extensionRunner, {
 			type: "session_shutdown",
-			reason: "quit",
+			reason,
 		});
 		this.beforeSessionInvalidate?.();
 		this.session.dispose();

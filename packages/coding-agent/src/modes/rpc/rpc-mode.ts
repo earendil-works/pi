@@ -17,6 +17,7 @@ import type {
 	ExtensionUIContext,
 	ExtensionUIDialogOptions,
 	ExtensionWidgetOptions,
+	SessionShutdownEvent,
 	WorkingIndicatorOptions,
 } from "../../core/extensions/index.ts";
 import {
@@ -605,6 +606,23 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 			}
 
 			// =================================================================
+			// Lifecycle
+			// =================================================================
+
+			case "preserve_session": {
+				// The host asks the agent to exit on its own before hibernating the session. Start
+				// the shutdown synchronously, before any await: shutdown() marks itself as running
+				// first, so a stdin EOF or signal arriving while the response is still being written
+				// cannot start a second shutdown with the default reason "quit". shutdown() already
+				// awaits flushRawStdout() (backpressure wait plus a final empty chunk) before exit,
+				// so the success response is flushed. Returning undefined keeps handleInputLine
+				// from writing a second response.
+				output(success(id, "preserve_session"));
+				await shutdown(0, undefined, "reload");
+				return undefined;
+			}
+
+			// =================================================================
 			// Session
 			// =================================================================
 
@@ -729,12 +747,16 @@ export async function runRpcMode(runtimeHost: AgentSessionRuntime): Promise<neve
 	let detachInput = () => {};
 
 	/** Dispose the runtime and exit. Runs once; later calls (stdin EOF after a signal) do nothing. */
-	async function shutdown(exitCode = 0, signal?: NodeJS.Signals): Promise<void> {
+	async function shutdown(
+		exitCode = 0,
+		signal?: NodeJS.Signals,
+		reason: SessionShutdownEvent["reason"] = "quit",
+	): Promise<void> {
 		if (shuttingDown) return;
 		shuttingDown = true;
 		unsubscribe?.();
 		unsubscribeBackpressure?.();
-		await runtimeHost.dispose();
+		await runtimeHost.dispose(reason);
 		detachInput();
 		process.stdin.pause();
 		if (signal !== "SIGTERM") {

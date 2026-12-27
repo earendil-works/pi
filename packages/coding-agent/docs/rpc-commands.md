@@ -783,6 +783,23 @@ Response:
 
 The current session name is available via `get_state` in the `sessionName` field. To set the initial name when starting RPC mode, pass `--name <name>` or `-n <name>` to the `pi --mode rpc` process.
 
+## Lifecycle
+
+### preserve_session
+
+Ask the agent to exit on its own so the host can hibernate the session. The host relays this command on stdin and waits for the process to leave; the session file is not deleted, so a later run can resume it.
+
+```json
+{"type": "preserve_session"}
+```
+
+Response:
+```json
+{"type": "response", "command": "preserve_session", "success": true}
+```
+
+After answering, the agent emits `session_shutdown` with `reason: "reload"` and exits with code 0. Extensions can use the `reload` reason to keep state (such as a memory session) across the hibernation instead of treating it as a final quit.
+
 ## Discoverable commands
 
 ### get_commands

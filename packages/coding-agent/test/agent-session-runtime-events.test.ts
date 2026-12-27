@@ -206,6 +206,34 @@ describe("AgentSessionRuntime session lifecycle events", () => {
 		runtimeHost.setRebindSession(undefined);
 	});
 
+	it("emits session_shutdown with reason quit from dispose by default", async () => {
+		const events: RecordedSessionEvent[] = [];
+		const { runtimeHost } = await createRuntimeHost((pi) => {
+			pi.on("session_shutdown", (event) => {
+				events.push(event);
+			});
+		});
+		events.length = 0;
+
+		await runtimeHost.dispose();
+
+		expect(events).toEqual([{ type: "session_shutdown", reason: "quit" }]);
+	});
+
+	it("emits session_shutdown with the reason passed to dispose", async () => {
+		const events: RecordedSessionEvent[] = [];
+		const { runtimeHost } = await createRuntimeHost((pi) => {
+			pi.on("session_shutdown", (event) => {
+				events.push(event);
+			});
+		});
+		events.length = 0;
+
+		await runtimeHost.dispose("reload");
+
+		expect(events).toEqual([{ type: "session_shutdown", reason: "reload" }]);
+	});
+
 	it("emits session_start after reload when extensions were bound without bindings", async () => {
 		const events: RecordedSessionEvent[] = [];
 		const { runtimeHost } = await createRuntimeHost((pi) => {

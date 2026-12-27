@@ -169,6 +169,7 @@ The detailed references formerly on this page now have dedicated pages. These an
 <a id="abort_retry"></a>
 <a id="bash"></a>
 <a id="abort_bash"></a>
+<a id="preserve_session"></a>
 <a id="get_session_stats"></a>
 <a id="export_html"></a>
 <a id="switch_session"></a>
