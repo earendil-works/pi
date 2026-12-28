@@ -23,7 +23,7 @@ import { SettingsManager } from "./settings-manager.ts";
  * errors should abort startup.
  */
 export interface AgentSessionRuntimeDiagnostic {
-	type: "info" | "warning" | "error";
+	type: "info" | "warning" | "error" | "extensionLoadFailure";
 	message: string;
 }
 

@@ -878,8 +878,8 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 			...services.diagnostics,
 			...collectSettingsDiagnostics(settingsManager),
 			...resourceLoader.getExtensions().errors.map(({ path, error }) => ({
-				type: "error" as const,
 				message: `Failed to load extension "${path}": ${error}`,
+				type: "extensionLoadFailure" as const,
 			})),
 			...(resourceLoader.getExtensions().warnings ?? []).map(({ path, warning }) => ({
 				type: "warning" as const,
@@ -987,6 +987,10 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		...runtime.takeUnreportedDiagnostics(),
 	]);
 	const hasRuntimeErrors = runtime.diagnostics.some((diagnostic) => diagnostic.type === "error");
+	// An extension that fails to load is skipped and reported, not fatal: one broken optional extension must not make
+	// every invocation (interactive, -p, cron) unusable. --strict-extensions restores the exit-on-error behavior.
+	const extensionLoadFailures = runtime.diagnostics.filter((diagnostic) => diagnostic.type === "extensionLoadFailure");
+	const fatalExtensionFailures = parsed.strictExtensions && extensionLoadFailures.length > 0;
 
 	// Read piped stdin content (if any) - skip for RPC mode which uses stdin for JSON-RPC
 	let stdinContent: string | undefined;
@@ -1009,13 +1013,13 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	}
 
 	time("resolveModelScope");
-	if (appMode !== "interactive" || hasRuntimeErrors) {
+	if (appMode !== "interactive" || hasRuntimeErrors || extensionLoadFailures.length > 0) {
 		writeDiagnosticsToStderr(startupDiagnostics);
 	}
-	if (hasRuntimeErrors) {
-		if (runtime.diagnostics.some((diagnostic) => diagnostic.message.includes("Failed to load extension"))) {
-			console.error(chalk.yellow(EXTENSION_LOAD_FAILURE_HINT));
-		}
+	if (extensionLoadFailures.length > 0) {
+		console.error(chalk.yellow(EXTENSION_LOAD_FAILURE_HINT));
+	}
+	if (hasRuntimeErrors || fatalExtensionFailures) {
 		process.exit(1);
 	}
 	time("createAgentSession");
