@@ -10,7 +10,7 @@ export function kimiCodingProvider(): Provider<"openai-completions"> {
 		name: "Kimi For Coding",
 		baseUrl: "https://api.kimi.com/coding/v1",
 		auth: {
-			apiKey: envApiKeyAuth("Kimi API key", ["KIMI_API_KEY"]),
+			apiKey: envApiKeyAuth("Kimi API key", ["KIMI_API_KEY"], { isSubscription: true }),
 			oauth: lazyOAuth({
 				name: "Kimi Code (subscription)",
 				isSubscription: true,
