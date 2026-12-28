@@ -9,6 +9,8 @@ use std::io::{self, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
+#[cfg(windows)]
+use std::time::Instant;
 
 /// An origin: `http(s)://host[:port]`.
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +128,8 @@ pub fn connect_any(addresses: &[SocketAddr], timeout: Duration) -> io::Result<Tc
     for address in addresses {
         match TcpStream::connect_timeout(address, timeout) {
             Ok(tcp) => {
+                #[cfg(windows)]
+                settle(&tcp);
                 tcp.set_read_timeout(Some(timeout))?;
                 tcp.set_write_timeout(Some(timeout))?;
                 tcp.set_nodelay(true)?;
@@ -135,6 +139,23 @@ pub fn connect_any(addresses: &[SocketAddr], timeout: Duration) -> io::Result<Tc
         }
     }
     Err(last)
+}
+
+/// Wait until duplicates of `tcp` (`try_clone`), which has just connected, are connected too. Windows finishes a connect
+/// with a timeout a moment after it reports it; a duplicate made before that counts as not connected for good, so its
+/// `shutdown` fails and a cancel leaves the connection open. It took up to 21 ms on CI. A second at most, for a
+/// connection that ended meanwhile: the caller's next read or write reports that.
+#[cfg(windows)]
+fn settle(tcp: &TcpStream) {
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let stale = || {
+        tcp.try_clone()
+            .and_then(|duplicate| duplicate.peer_addr())
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotConnected)
+    };
+    while stale() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 /// TLS for `host` over `tcp`, through the handshake; the socket's timeouts bound it.
@@ -164,4 +185,35 @@ pub fn provider() -> Arc<CryptoProvider> {
         ],
         ..aws_lc_rs::default_provider()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Shutdown, TcpListener};
+    use std::thread;
+
+    // Cancels and ends of connections shut a duplicate down. On Windows one made right after the connect could count as
+    // not connected (3 to 5 of 100 on CI), hence the many connects; no more, as each holds a port for minutes there.
+    #[test]
+    fn a_duplicate_of_a_new_connection_shuts_it_down() {
+        let connects = || {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let address = listener.local_addr().unwrap();
+            for _ in 0..50 {
+                let tcp = connect_any(&[address], Duration::from_secs(5)).unwrap();
+                tcp.try_clone().unwrap().shutdown(Shutdown::Both).unwrap();
+                let (mut accepted, _) = listener.accept().unwrap();
+                accepted
+                    .set_read_timeout(Some(Duration::from_secs(5)))
+                    .unwrap();
+                assert_eq!(accepted.read(&mut [0u8]).unwrap(), 0);
+            }
+        };
+        thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(connects);
+            }
+        });
+    }
 }

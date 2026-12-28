@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows, a `pi-env http` request that was cancelled (also a response dropped unread) or ran out of `timeoutMs` could leave its connection open and keep its place among the 64 that run at once until the server sent more or closed it: closing failed for 3 to 5 of 100 new connections on CI. The agent's connections had the same fault.
+
 ## [1.12.0] - 2026-12-25
 
 ### Added
