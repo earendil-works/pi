@@ -106,6 +106,8 @@ See [Compaction Reference](compaction.md) for trigger, summarization, and valida
 | `outputPad` | `0 \| 1` | `1` | Horizontal transcript padding for messages, tool output, `!` command output, and summary blocks. |
 | `autocompleteMaxVisible` | number | `5` | Visible autocomplete entries, from 3 to 20. |
 | `showHardwareCursor` | boolean | `false` | Use the terminal cursor instead of Pi's drawn cursor. Pi still positions it for input methods. |
+| `cursorStyle` | string | `"block"` | Editor caret style: `"block"` draws the reverse-video block caret; `"hardware"` uses the terminal's native cursor as the caret (implies `showHardwareCursor`) |
+| `cursorColor` | string | - | Cursor color override for the hardware cursor, e.g. `"#00ff00"`. Accepts `#rgb` / `#rrggbb`, applied with OSC 12 while pi runs and restored on exit; unset keeps the terminal's own cursor color |
 | `terminal.showImages` | boolean | `true` | Display inline images when supported. |
 | `terminal.imageWidthCells` | number | `60` | Preferred inline image width in terminal cells. |
 | `terminal.clearOnShrink` | boolean | `false` | Clear empty rows when rendered content shrinks. When unset, `PI_CLEAR_ON_SHRINK=1` enables it. |

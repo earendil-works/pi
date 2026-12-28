@@ -414,6 +414,19 @@ export const SettingsSchema = Type.Object(
 		showHardwareCursor: Type.Optional(
 			Type.Boolean({ description: "Show the terminal cursor while still positioning it for IME." }),
 		),
+		cursorStyle: Type.Optional(
+			Type.Union([Type.Literal("block"), Type.Literal("hardware")], {
+				description:
+					'Editor caret style. "block" draws a reverse-video cell; "hardware" uses the terminal\'s native cursor.',
+				default: "block",
+			}),
+		),
+		cursorColor: Type.Optional(
+			Type.String({
+				description:
+					'Cursor color override for the hardware cursor, e.g. "#00ff00"; unset keeps the terminal color.',
+			}),
+		),
 		markdown: Type.Optional(MarkdownSettingsSchema),
 		warnings: Type.Optional(WarningSettingsSchema),
 		notices: Type.Optional(NoticeSettingsSchema),

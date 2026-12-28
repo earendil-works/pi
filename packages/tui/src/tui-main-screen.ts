@@ -746,8 +746,8 @@ export class TuiMainScreen extends TuiBase implements TUI {
 		}
 
 		this.hardwareCursorRow = targetRow;
-		if (this.getShowHardwareCursor()) {
-			this.terminal.showCursor();
+		if (this.shouldShowHardwareCursor()) {
+			this.showHardwareCursorWithColor();
 		} else {
 			this.terminal.hideCursor();
 		}

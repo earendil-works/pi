@@ -29,7 +29,9 @@ export async function selectConfig(options: ConfigSelectorOptions): Promise<void
 			new ProcessTerminal(),
 			options.settingsManager.getShowHardwareCursor(),
 			options.agentDir,
+			options.settingsManager.getCursorStyle(),
 		);
+		ui.setCursorColor(options.settingsManager.getCursorColor());
 		ui.setClearOnShrink(options.settingsManager.getClearOnShrink());
 		let resolved = false;
 		// The caller exits right after; flush the TUI's terminal mode resets first (#12133).

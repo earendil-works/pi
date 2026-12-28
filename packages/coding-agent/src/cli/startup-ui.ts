@@ -93,7 +93,13 @@ export async function createStartupTui(settingsManager: SettingsManager): Promis
 	markTerminalColorsPending();
 	initTheme(resolveThemeSetting(settingsManager.getThemeSetting(), getTerminalTheme()) ?? SYSTEM_THEME_NAME);
 	setKeybindings(KeybindingsManager.create());
-	const ui: TUI = new TuiMainScreen(new ProcessTerminal(), settingsManager.getShowHardwareCursor(), getAgentDir());
+	const ui: TUI = new TuiMainScreen(
+		new ProcessTerminal(),
+		settingsManager.getShowHardwareCursor(),
+		getAgentDir(),
+		settingsManager.getCursorStyle(),
+	);
+	ui.setCursorColor(settingsManager.getCursorColor());
 	ui.setClearOnShrink(settingsManager.getClearOnShrink());
 	return ui;
 }

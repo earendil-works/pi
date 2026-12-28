@@ -5,7 +5,9 @@
 import { performance } from "node:perf_hooks";
 import { isKeyRelease, matchesKey } from "./keys.ts";
 import type { Terminal } from "./terminal.ts";
+import { cursorColorSequence, RESET_CURSOR_COLOR_SEQUENCE } from "./terminal.ts";
 import {
+	normalizeCursorColor,
 	parseOscColorResponse,
 	parseTerminalColorSchemeReport,
 	type RgbColor,
@@ -788,6 +790,9 @@ export interface TuiStopOptions {
 	preserveScreen?: boolean;
 }
 
+/** Editor caret style. "block" draws a reverse-video cell; "hardware" uses the terminal's native cursor. */
+export type CursorStyle = "block" | "hardware";
+
 export interface TUI extends Component {
 	readonly mode: TuiMode;
 	children: Component[];
@@ -799,6 +804,10 @@ export interface TUI extends Component {
 	clear(): void;
 	getShowHardwareCursor(): boolean;
 	setShowHardwareCursor(enabled: boolean): void;
+	getCursorStyle(): CursorStyle;
+	setCursorStyle(style: CursorStyle): void;
+	getCursorColor(): string | undefined;
+	setCursorColor(color: string | undefined): void;
 	getClearOnShrink(): boolean;
 	setClearOnShrink(enabled: boolean): void;
 	setFocus(component: Component | null): void;
@@ -869,6 +878,9 @@ export abstract class TuiBase extends Container implements TUI {
 	/** A scroll, selection or other view change is waiting for a frame; it renders at the minimum interval. */
 	private viewChangeRequested = false;
 	private showHardwareCursor = false;
+	private cursorStyle: CursorStyle = "block";
+	private cursorColor: string | undefined;
+	private cursorColorApplied = false;
 	private clearOnShrink = false;
 	protected fullRedrawCount = 0;
 	protected stopped = false;
@@ -892,12 +904,15 @@ export abstract class TuiBase extends Container implements TUI {
 	}
 	private overlayFocusRestore: OverlayFocusRestoreState = { status: "inactive" };
 
-	constructor(terminal: Terminal, showHardwareCursor?: boolean, logDirectory?: string) {
+	constructor(terminal: Terminal, showHardwareCursor?: boolean, logDirectory?: string, cursorStyle?: CursorStyle) {
 		super();
 		this.terminal = terminal;
 		this.logDirectory = logDirectory;
 		if (showHardwareCursor !== undefined) {
 			this.showHardwareCursor = showHardwareCursor;
+		}
+		if (cursorStyle !== undefined) {
+			this.cursorStyle = cursorStyle;
 		}
 	}
 
@@ -951,6 +966,64 @@ export abstract class TuiBase extends Container implements TUI {
 			this.hideTerminalCursor();
 		}
 		this.requestRender();
+	}
+
+	getCursorStyle(): CursorStyle {
+		return this.cursorStyle;
+	}
+
+	setCursorStyle(style: CursorStyle): void {
+		if (this.cursorStyle === style) return;
+		this.cursorStyle = style;
+		this.requestRender();
+	}
+
+	/** Hardware cursor is shown when explicitly enabled or when cursorStyle delegates the caret to it. */
+	protected shouldShowHardwareCursor(): boolean {
+		return this.showHardwareCursor || this.cursorStyle === "hardware";
+	}
+
+	getCursorColor(): string | undefined {
+		return this.cursorColor;
+	}
+
+	/**
+	 * Override the terminal's cursor color (OSC 12) while this TUI runs; undefined restores the terminal default.
+	 * Only valid `#rgb` / `#rrggbb` values are applied, since the value is written straight into the terminal stream.
+	 */
+	setCursorColor(color: string | undefined): void {
+		const normalized = normalizeCursorColor(color);
+		if (normalized === this.cursorColor) return;
+		this.cursorColor = normalized;
+		if (this.stopped) return;
+		if (this.cursorColor === undefined) {
+			this.resetCursorColor();
+			return;
+		}
+		this.applyCursorColor();
+	}
+
+	/** Escape sequence that applies the configured cursor color; empty when no color is set. */
+	protected cursorColorPrefix(): string {
+		return this.cursorColor === undefined ? "" : cursorColorSequence(this.cursorColor);
+	}
+
+	private applyCursorColor(): void {
+		if (this.cursorColor === undefined) return;
+		this.terminal.write(cursorColorSequence(this.cursorColor));
+		this.cursorColorApplied = true;
+	}
+
+	private resetCursorColor(): void {
+		if (!this.cursorColorApplied) return;
+		this.terminal.write(RESET_CURSOR_COLOR_SEQUENCE);
+		this.cursorColorApplied = false;
+	}
+
+	/** Show the hardware cursor, applying its color first so a terminal-side reset cannot drop it. */
+	protected showHardwareCursorWithColor(): void {
+		this.applyCursorColor();
+		this.terminal.showCursor();
 	}
 
 	getClearOnShrink(): boolean {
@@ -1317,6 +1390,7 @@ export abstract class TuiBase extends Container implements TUI {
 		if (this.terminalColorSchemeNotificationsEnabled) {
 			this.terminal.write("\x1b[?2031h");
 		}
+		this.applyCursorColor();
 		this.queryCellSize();
 		this.requestRender();
 	}
@@ -1384,6 +1458,7 @@ export abstract class TuiBase extends Container implements TUI {
 			this.terminal.write("\x1b[?2031l");
 		}
 		this.beforeTerminalStop(options);
+		this.resetCursorColor();
 		this.terminal.showCursor();
 		this.terminal.stop();
 		this.afterTerminalStop(options);
