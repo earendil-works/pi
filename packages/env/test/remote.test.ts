@@ -138,8 +138,8 @@ describe("RemoteExecutionEnv", () => {
 		expect([listed.entries.length, listed.truncated]).toEqual([10_100, false]);
 		const bounded = getOrThrow(await env.listFiles(".", { maxEntries: 5000 }, context));
 		expect([bounded.entries.length, bounded.truncated]).toEqual([5000, true]);
-		// Creating 10,000 files takes several seconds on Windows CI.
-	}, 30_000);
+		// Creating 10,000 files takes 5 s on Windows CI, now and then over 30 s; the listings take under 0.2 s.
+	}, 120_000);
 
 	it("times out a command that produces no output", async () => {
 		const { env } = environment();
