@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed a cancelled `write` or `edit` leaving its file empty or cut short: `NodeExecutionEnv.writeFile` finishes a write it has started, and an abort before that leaves the file as it was ([#13228](https://github.com/earendil-works/pi/issues/13228))
+
 ## [1.12.0] - 2026-12-25
 
 ### Added

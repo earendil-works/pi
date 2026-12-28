@@ -1086,7 +1086,8 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			await mkdir(resolve(resolved, ".."), { recursive: true });
 			const afterMkdirAbort = abortResult<void>(signal, resolved);
 			if (afterMkdirAbort) return afterMkdirAbort;
-			await writeFile(resolved, content, { signal });
+			// Without the signal: the open empties the file, so an abort after it would leave the file empty or cut short.
+			await writeFile(resolved, content);
 			return ok(undefined);
 		} catch (error) {
 			return err(toFileError(error, resolved));
