@@ -405,6 +405,11 @@ const OpenAIResponsesCompatProperties = {
 			"Whether to emit OpenAI custom tools with Lark or regex grammar formats. When false, grammar-constrained tools fall back to normal function tools. The generated catalog enables this for capable models.",
 		default: false,
 	}),
+	moonshotFlavoredToolSchemas: optionalCompatBoolean({
+		description:
+			"Whether tool JSON schemas must carry an explicit type on enum properties (Moonshot flavored). When true, enum properties without a type are stamped as string/number/boolean before sending. Default: auto-detected.",
+		default: false,
+	}),
 	supportsAdditionalTools: opt(
 		bool({
 			description: "Whether the model supports message-anchored additional_tools input items.",

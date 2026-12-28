@@ -1417,6 +1417,39 @@ function resolveReasoningReplay(
 	return firstWithText?.kind === "field" ? firstWithText : undefined;
 }
 
+// Moonshot (including the Kimi For Coding endpoint) rejects tool JSON schemas whose enum
+// properties lack an explicit "type" ("moonshot flavored json schema"). pi-schema emits
+// enums as bare {enum, description}, so stamp the type before sending.
+function moonshotSchemaTypes(node: unknown): void {
+	if (Array.isArray(node)) {
+		for (const item of node) moonshotSchemaTypes(item);
+		return;
+	}
+	if (!node || typeof node !== "object") return;
+	const schema = node as Record<string, unknown>;
+	if (
+		Array.isArray(schema.enum) &&
+		schema.type === undefined &&
+		schema.anyOf === undefined &&
+		schema.oneOf === undefined &&
+		schema.allOf === undefined &&
+		schema.$ref === undefined &&
+		schema.const === undefined
+	) {
+		if (schema.enum.every((value) => typeof value === "number")) schema.type = "number";
+		else if (schema.enum.every((value) => typeof value === "boolean")) schema.type = "boolean";
+		else schema.type = "string";
+	}
+	for (const value of Object.values(schema)) moonshotSchemaTypes(value);
+}
+
+function toolParametersForCompat(tool: Tool, strict: boolean | undefined, moonshotFlavor: boolean): Tool["parameters"] {
+	if (!moonshotFlavor || strict === true) return getJsonSchemaToolParameters(tool, strict);
+	const cloned = structuredClone(getJsonSchemaToolParameters(tool, strict));
+	moonshotSchemaTypes(cloned);
+	return cloned as Tool["parameters"];
+}
+
 function convertTools(
 	tools: Tool[],
 	compat: ResolvedOpenAICompletionsCompat,
@@ -1446,7 +1479,7 @@ function convertTools(
 			function: {
 				name: tool.name,
 				description: tool.description,
-				parameters: getJsonSchemaToolParameters(tool, strict) as Record<string, unknown>,
+				parameters: toolParametersForCompat(tool, strict, compat.moonshotFlavoredToolSchemas) as Record<string, unknown>,
 				// Only include strict if provider supports it. Some reject unknown fields.
 				...(compat.supportsStrictMode !== false && { strict: strict ?? false }),
 			},
@@ -1545,7 +1578,12 @@ function detectCompat(model: Model<"openai-completions">): ResolvedOpenAIComplet
 		baseUrl.includes("open.bigmodel.cn");
 	const isTogether =
 		provider === "together" || baseUrl.includes("api.together.ai") || baseUrl.includes("api.together.xyz");
-	const isMoonshot = provider === "moonshotai" || provider === "moonshotai-cn" || baseUrl.includes("api.moonshot.");
+	const isMoonshot =
+		provider === "moonshotai" ||
+		provider === "moonshotai-cn" ||
+		provider === "kimi-coding" ||
+		baseUrl.includes("api.moonshot.") ||
+		baseUrl.includes("api.kimi.com");
 	const isOpenRouter = provider === "openrouter" || baseUrl.includes("openrouter.ai");
 	const isCloudflareWorkersAI = provider === "cloudflare-workers-ai" || baseUrl.includes("api.cloudflare.com");
 	const isCloudflareAiGateway = provider === "cloudflare-ai-gateway" || baseUrl.includes("gateway.ai.cloudflare.com");
@@ -1620,6 +1658,8 @@ function detectCompat(model: Model<"openai-completions">): ResolvedOpenAIComplet
 		// OpenAI compatibility alone does not imply strict JSON-schema tool support.
 		supportsStrictMode: false,
 		supportsOpenAIGrammarTools: false,
+		// Moonshot flavors tool JSON schemas: every enum property needs a concrete type.
+		moonshotFlavoredToolSchemas: isMoonshot,
 		supportsMidConvoSystemMessages: false,
 		supportsMidConvoToolAdditions: false,
 		cacheControlFormat,
@@ -1673,6 +1713,7 @@ function getCompat(model: Model<"openai-completions">): ResolvedOpenAICompletion
 		thinkingTokenBudgetField: model.compat.thinkingTokenBudgetField ?? detected.thinkingTokenBudgetField,
 		supportsStrictMode: model.compat.supportsStrictMode ?? detected.supportsStrictMode,
 		supportsOpenAIGrammarTools: model.compat.supportsOpenAIGrammarTools ?? detected.supportsOpenAIGrammarTools,
+		moonshotFlavoredToolSchemas: model.compat.moonshotFlavoredToolSchemas ?? detected.moonshotFlavoredToolSchemas,
 		supportsMidConvoSystemMessages:
 			model.compat.supportsMidConvoSystemMessages ?? detected.supportsMidConvoSystemMessages,
 		supportsMidConvoToolAdditions:
