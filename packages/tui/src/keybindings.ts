@@ -26,6 +26,7 @@ export interface Keybindings {
 	"tui.editor.deleteWordForward": true;
 	"tui.editor.deleteToLineStart": true;
 	"tui.editor.deleteToLineEnd": true;
+	"tui.editor.selectAll": true;
 	"tui.editor.yank": true;
 	"tui.editor.yankPop": true;
 	"tui.editor.undo": true;
@@ -102,6 +103,10 @@ export const TUI_KEYBINDINGS = {
 	"tui.editor.cursorLineEnd": {
 		defaultKeys: ["end", "ctrl+e"],
 		description: "Move to line end",
+	},
+	"tui.editor.selectAll": {
+		defaultKeys: ["super+a", "ctrl+shift+a"],
+		description: "Select all editor text",
 	},
 	"tui.editor.jumpForward": {
 		defaultKeys: "ctrl+]",
