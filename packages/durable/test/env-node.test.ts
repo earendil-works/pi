@@ -914,7 +914,8 @@ describe("NodeExecutionEnv shell", () => {
 			const result = await env.exec(`${ticker} & sleep 0.2; exit 3`, { timeout: 1 }, BACKGROUND_CONTEXT);
 			expect(result).toMatchObject({ ok: false, error: { code: "timeout", exited: { exitCode: 3 } } });
 			const afterMs = result.ok ? undefined : result.error.exited?.afterMs;
-			expect(afterMs).toBeGreaterThanOrEqual(200);
+			// Below the sleep: the shell already runs while spawn() returns, and the clock starts after that.
+			expect(afterMs).toBeGreaterThanOrEqual(100);
 			expect(afterMs).toBeLessThan(1000);
 		},
 	);

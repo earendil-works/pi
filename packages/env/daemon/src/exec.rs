@@ -709,7 +709,8 @@ mod tests {
         assert_eq!(failure["code"], "timeout");
         assert_eq!(failure["exitCode"], 3);
         let after = failure["exitedAfterMs"].as_u64().unwrap();
-        assert!((200..1000).contains(&after), "exited after {after} ms");
+        // From 100: the shell already runs while `spawn` returns, and the clock starts after that.
+        assert!((100..1000).contains(&after), "exited after {after} ms");
     }
 
     #[cfg(unix)]
