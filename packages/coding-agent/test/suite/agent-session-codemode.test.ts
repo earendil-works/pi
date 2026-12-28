@@ -202,6 +202,36 @@ describe("AgentSession codemode tool", () => {
 		expect(description("echo")).toBe("Echo text back.\n\nSecond paragraph.");
 	});
 
+	it("removes hidden tool declarations from earlier system prompt sections", async () => {
+		const harness = await setup();
+		harness.session.setActiveToolsByName(["read", "echo", "codemode"]);
+		const heads: Array<{ tools: string[]; toolsText: string; rulesText: string }> = [];
+		const record = (context: TranscriptContext) => {
+			const head = context.messages.find((message) => message.role === "system");
+			heads.push({
+				tools: (head?.toolsAdded ?? []).map((tool) => tool.name),
+				toolsText: head?.sections?.tools ?? "",
+				rulesText: head?.sections?.rules ?? "",
+			});
+			return fauxAssistantMessage("ok");
+		};
+		harness.setResponses([record]);
+		await harness.session.prompt("on");
+		expect(heads[0].tools).toContain("read");
+		expect(heads[0].toolsText).toContain("- read: ");
+
+		harness.settingsManager.applyOverrides({ codemode: { mode: "only" } });
+		harness.session.setActiveToolsByName(["read", "echo", "codemode"]);
+		harness.setResponses([record]);
+		await harness.session.prompt("only");
+
+		expect(heads[1].tools).not.toContain("read");
+		expect(heads[1].tools).not.toContain("echo");
+		expect(heads[1].toolsText).not.toContain("- read: ");
+		expect(heads[1].toolsText).not.toContain("- echo: ");
+		expect(heads[1].rulesText).not.toContain("Use read to examine files");
+	});
+
 	it("keeps a direct tool activated during a run declared in mode only until the codemode section lists it", async () => {
 		const harness = await setup([
 			(pi) => {

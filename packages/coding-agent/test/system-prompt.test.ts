@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Skill } from "../src/core/skills.ts";
 import { createSyntheticSourceInfo } from "../src/core/source-info.ts";
-import { buildSystemPrompt } from "../src/core/system-prompt.ts";
+import { buildSystemPrompt, buildSystemPromptSections, projectHiddenToolSections } from "../src/core/system-prompt.ts";
 
 const testSkill: Skill = {
 	name: "test-skill",
@@ -259,6 +259,60 @@ describe("buildSystemPrompt", () => {
 			expect(build(["read", "bash"])).toContain("\nLoad a skill's file when the task matches its description.");
 			expect(build(["read"])).toContain("Use bash to load a skill's file");
 			expect(build([])).toContain("Use the read tool to load a skill's file");
+		});
+
+		test("projects hidden tools out of sections recorded before the loadout hid them", () => {
+			const toolGuidelines = {
+				read: ["Use read for files."],
+				bash: ["Inspect PI_* environment variables."],
+				run: ["Prefer run."],
+			};
+			const sections = buildSystemPromptSections({
+				selectedTools: ["read", "bash", "run"],
+				toolSnippets: { read: "Read files", bash: "Run commands", run: "Run a task" },
+				toolGuidelines,
+				contextFiles: [],
+				skills: [testSkill],
+				cwd: process.cwd(),
+			});
+
+			const projected = projectHiddenToolSections(sections, {
+				hiddenTools: ["read", "bash"],
+				declaredTools: ["run"],
+				toolGuidelines,
+			});
+
+			expect(projected.tools).toContain("- run: Run a task");
+			expect(projected.tools).not.toContain("- read: ");
+			expect(projected.tools).not.toContain("- bash: ");
+			expect(projected.rules).toContain("- Prefer run.");
+			expect(projected.rules).not.toContain("Use read for files.");
+			expect(projected.rules).not.toContain("Inspect PI_* environment variables.");
+			expect(projected.rules).not.toContain("Use bash for file operations");
+			expect(projected.skills).toContain("\nLoad a skill's file when the task matches its description.");
+			expect(projected.skills).not.toContain("Use the read tool");
+		});
+
+		test("projects a hidden reader to the remaining reader and keeps shared rules", () => {
+			const toolGuidelines = { read: ["Shared rule."], run: ["Shared rule."] };
+			const sections = buildSystemPromptSections({
+				selectedTools: ["read", "bash", "run"],
+				toolSnippets: { read: "Read files", bash: "Run commands", run: "Run a task" },
+				toolGuidelines,
+				contextFiles: [],
+				skills: [testSkill],
+				cwd: process.cwd(),
+			});
+
+			const projected = projectHiddenToolSections(sections, {
+				hiddenTools: ["read"],
+				declaredTools: ["bash", "run"],
+				toolGuidelines,
+			});
+
+			expect(projected.rules).toContain("- Shared rule.");
+			expect(projected.rules).toContain("- Use bash for file operations like ls, rg, find");
+			expect(projected.skills).toContain("Use bash to load a skill's file");
 		});
 	});
 });

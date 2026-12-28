@@ -98,6 +98,11 @@ function renderProjectContext(contextFiles: Array<{ path: string; content: strin
 	].join("\n\n");
 }
 
+const BASH_FILE_OPERATION_RULE = "Use bash for file operations like ls, rg, find";
+const POWERSHELL_FILE_OPERATION_RULE = "Use PowerShell for file operations like listing, searching, and finding files";
+const BOTH_SHELLS_FILE_OPERATION_RULE =
+	"Use bash or PowerShell for file operations like listing, searching, and finding files";
+
 function buildRules(
 	selectedTools: string[],
 	toolGuidelines: Record<string, string[]>,
@@ -120,11 +125,11 @@ function buildRules(
 
 	if ((hasBash || hasPowerShell) && !hasGrep && !hasFind && !hasLs) {
 		if (hasBash && hasPowerShell) {
-			addRule("Use bash or PowerShell for file operations like listing, searching, and finding files");
+			addRule(BOTH_SHELLS_FILE_OPERATION_RULE);
 		} else if (hasPowerShell) {
-			addRule("Use PowerShell for file operations like listing, searching, and finding files");
+			addRule(POWERSHELL_FILE_OPERATION_RULE);
 		} else {
-			addRule("Use bash for file operations like ls, rg, find");
+			addRule(BASH_FILE_OPERATION_RULE);
 		}
 	}
 
@@ -210,6 +215,119 @@ export function buildSystemPromptSections(input: BuildSystemPromptOptions): Syst
 		if (name !== "preamble") sections[name] = `<${name}>\n${content}\n</${name}>`;
 	}
 	return sections;
+}
+
+export interface ProjectHiddenToolSectionsOptions {
+	/** Names of tools whose declarations requests leave out. */
+	hiddenTools: readonly string[];
+	/** Names of tools still declared to the model (hidden tools excluded). */
+	declaredTools: readonly string[];
+	/** Guideline bullets contributed by each tool, keyed by tool name. */
+	toolGuidelines?: Record<string, readonly string[]>;
+	/** Additional guideline bullets appended to the default system prompt rules. */
+	promptGuidelines?: readonly string[];
+}
+
+/**
+ * Remove hidden tool declarations from prompt sections recorded before the loadout hid them.
+ * The tool list drops their entries, rules drop their guideline bullets (unless a declared tool or
+ * prompt guideline carries the same bullet), and the skills hint names no hidden file reader.
+ */
+export function projectHiddenToolSections(
+	sections: Record<string, string | null>,
+	options: ProjectHiddenToolSectionsOptions,
+): Record<string, string | null> {
+	const hidden = new Set(options.hiddenTools);
+	if (hidden.size === 0) return sections;
+
+	const hiddenPrefixes = [...hidden].map((name) => `- ${name}:`);
+	const hiddenGuidelines = new Set<string>();
+	const visibleGuidelines = new Set<string>();
+	const addGuidelines = (target: Set<string>, names: Iterable<string>): void => {
+		for (const name of names) {
+			for (const guideline of options.toolGuidelines?.[name] ?? []) {
+				const trimmed = guideline.trim();
+				if (trimmed) target.add(trimmed);
+			}
+		}
+	};
+	addGuidelines(hiddenGuidelines, hidden);
+	addGuidelines(visibleGuidelines, options.declaredTools);
+	for (const guideline of options.promptGuidelines ?? []) {
+		const trimmed = guideline.trim();
+		if (trimmed) visibleGuidelines.add(trimmed);
+	}
+
+	const projectTools = (section: string): string =>
+		section
+			.split("\n")
+			.filter((line) => !hiddenPrefixes.some((prefix) => line.startsWith(prefix)))
+			.join("\n");
+
+	const projectRules = (section: string): string => {
+		const lines: string[] = [];
+		for (const line of section.split("\n")) {
+			if (!line.startsWith("- ")) {
+				lines.push(line);
+				continue;
+			}
+			const rule = line.slice(2).trim();
+			if (hiddenGuidelines.has(rule) && !visibleGuidelines.has(rule)) continue;
+			if (rule === BOTH_SHELLS_FILE_OPERATION_RULE) {
+				const hideBash = hidden.has("bash");
+				const hidePowerShell = hidden.has("powershell");
+				if (hideBash && hidePowerShell) continue;
+				if (hideBash) {
+					lines.push(`- ${POWERSHELL_FILE_OPERATION_RULE}`);
+					continue;
+				}
+				if (hidePowerShell) {
+					lines.push(`- ${BASH_FILE_OPERATION_RULE}`);
+					continue;
+				}
+			} else if (
+				(rule === BASH_FILE_OPERATION_RULE && hidden.has("bash")) ||
+				(rule === POWERSHELL_FILE_OPERATION_RULE && hidden.has("powershell"))
+			) {
+				continue;
+			}
+			lines.push(line);
+		}
+		return lines.join("\n");
+	};
+
+	const readHint = "Use the read tool to load a skill's file when the task matches its description.";
+	const bashHint = "Use bash to load a skill's file when the task matches its description.";
+	const genericHint = "Load a skill's file when the task matches its description.";
+	const projectSkills = (section: string): string => {
+		const declared = new Set(options.declaredTools);
+		return section
+			.split("\n")
+			.map((line) => {
+				if (line === readHint && hidden.has("read")) {
+					return declared.has("bash") ? bashHint : genericHint;
+				}
+				if (line === bashHint && hidden.has("bash")) {
+					return declared.has("read") ? readHint : genericHint;
+				}
+				return line;
+			})
+			.join("\n");
+	};
+
+	let changed = false;
+	const projected: Record<string, string | null> = {};
+	for (const [name, value] of Object.entries(sections)) {
+		let next = value;
+		if (value !== null) {
+			if (name === "tools") next = projectTools(value);
+			else if (name === "rules") next = projectRules(value);
+			else if (name === "skills") next = projectSkills(value);
+		}
+		if (next !== value) changed = true;
+		projected[name] = next;
+	}
+	return changed ? projected : sections;
 }
 
 /**

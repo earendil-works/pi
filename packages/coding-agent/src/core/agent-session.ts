@@ -146,6 +146,7 @@ import {
 	diffSystemPromptSections,
 	type NormalizedBuildSystemPromptOptions,
 	normalizeBuildSystemPromptOptions,
+	projectHiddenToolSections,
 	type SystemPromptModel,
 } from "./system-prompt.ts";
 import { type BashOperations, createLocalBashOperations } from "./tools/bash.ts";
@@ -1947,13 +1948,27 @@ export class AgentSession {
 			const transformed = previousTransformContext ? await previousTransformContext(messages, signal) : messages;
 			const hidden = this._hiddenDeclarations;
 			if (hidden.size === 0) return transformed;
+			const runOptions = this._runSystemPromptOptions;
+			const projection = {
+				hiddenTools: [...hidden],
+				declaredTools: this.getActiveToolNames().filter((name) => !hidden.has(name)),
+				toolGuidelines: { ...this._baseSystemPromptOptions.toolGuidelines, ...runOptions?.toolGuidelines },
+				promptGuidelines: [
+					...this._baseSystemPromptOptions.promptGuidelines,
+					...(runOptions?.promptGuidelines ?? []),
+				],
+			};
 			return transformed.map((message) => {
-				if (message.role !== "system" || (!message.toolsAdded && !message.toolsRemoved)) return message;
-				const { toolsAdded, toolsRemoved, ...rest } = message;
+				if (message.role !== "system") return message;
+				const { toolsAdded, toolsRemoved, sections, ...rest } = message;
+				if (!toolsAdded && !toolsRemoved && !sections) return message;
 				const added = toolsAdded?.filter((tool) => !hidden.has(tool.name)) ?? [];
 				const removed = toolsRemoved?.filter((tool) => !hidden.has(tool.name)) ?? [];
+				const projectedSections = sections ? projectHiddenToolSections(sections, projection) : undefined;
+				if (!toolsAdded && !toolsRemoved && projectedSections === sections) return message;
 				return {
 					...rest,
+					...(projectedSections !== undefined ? { sections: projectedSections } : {}),
 					...(added.length > 0 ? { toolsAdded: added } : {}),
 					...(removed.length > 0 ? { toolsRemoved: removed } : {}),
 				};
