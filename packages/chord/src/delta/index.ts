@@ -385,7 +385,10 @@ function applyOps<T>(target: T | undefined, ops: readonly Op[]): T {
 			const target_ = path.length === 0 ? root : resolve(root, path);
 			if (!Array.isArray(target_)) throw new PathError(path);
 			target_.splice(op[2], op[3]);
-			const chunkSize = 10_000;
+			// ~10k spread args sit right at the V8 call-stack limit on some platforms
+			// (macOS / Node 22: RangeError in the large-append delta test, see #2);
+			// 4k keeps headroom.
+			const chunkSize = 4_096;
 			for (let offset = 0; offset < op[4].length; offset += chunkSize) {
 				target_.splice(op[2] + offset, 0, ...op[4].slice(offset, offset + chunkSize));
 			}
