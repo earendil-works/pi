@@ -65,5 +65,13 @@ export const catalog = {
 		called: "Appel de sous-agent",
 		listed: "Sous-agents listés",
 		openAgent: (name: string) => `Ouvrir la transcription de ${name}`,
+		listNames: (names: readonly string[]) =>
+			new Intl.ListFormat("fr", { style: "long", type: "conjunction" }).format(names),
+		groupWorking: (names: string) => `${names} en cours`,
+		groupFinished: (names: string) => `${names} terminé`,
+		startedWorking: (name: string) => `${name} a commencé à travailler`,
+		finishedAgent: (name: string) => `${name} terminé`,
+		failedAgent: (name: string) => `${name} a échoué`,
+		agentStopped: (name: string) => `${name} arrêté`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

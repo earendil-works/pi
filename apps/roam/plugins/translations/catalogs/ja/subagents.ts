@@ -61,5 +61,13 @@ export const catalog = {
 		called: "サブエージェント呼び出し",
 		listed: "サブエージェントを一覧表示",
 		openAgent: (name: string) => `${name}のトランスクリプトを開く`,
+		listNames: (names: readonly string[]) =>
+			new Intl.ListFormat("ja", { style: "long", type: "conjunction" }).format(names),
+		groupWorking: (names: string) => `${names} が作業中`,
+		groupFinished: (names: string) => `${names} が完了`,
+		startedWorking: (name: string) => `${name} が作業を開始`,
+		finishedAgent: (name: string) => `${name} が完了`,
+		failedAgent: (name: string) => `${name} が失敗`,
+		agentStopped: (name: string) => `${name} が停止`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

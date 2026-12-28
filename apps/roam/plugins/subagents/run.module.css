@@ -1,0 +1,127 @@
+/* A grouped subagent run in the transcript (`run-line.tsx`): its header with the agents' icons and summary, a chevron
+ * that turns when the agent lines show, and the lines themselves (each started or done, failed or stopped) under a
+ * quiet rule. Elanor's tokens only. */
+
+.group {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	padding-block: var(--semantic-dimension-space-gap-small);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.header {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	max-inline-size: 100%;
+	margin: 0;
+	padding: 2px var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	transition: color var(--semantic-transition-feedback);
+}
+
+.header:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.header:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.icons {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+}
+
+.icons svg {
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.group[data-state="working"] .icons svg {
+	color: var(--semantic-color-icon-primary);
+}
+
+.summary {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.chevron {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	color: var(--semantic-color-icon-secondary);
+	transition: transform var(--semantic-transition-feedback);
+}
+
+.header[aria-expanded="true"] .chevron {
+	transform: rotate(90deg);
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0 0 0 var(--semantic-dimension-space-padding-small);
+	border-inline-start: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-edge);
+	list-style: none;
+}
+
+.event {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin: 0;
+	padding: 2px var(--semantic-dimension-space-padding-x-small);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+}
+
+button.event {
+	cursor: pointer;
+	transition: color var(--semantic-transition-feedback);
+}
+
+button.event:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+button.event:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: 0;
+}
+
+.event svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	color: var(--semantic-color-icon-secondary);
+}
+
+.event[data-event="failed"] {
+	color: var(--semantic-color-text-negative);
+}
+
+.event[data-event="failed"] svg {
+	color: var(--semantic-color-icon-negative);
+}

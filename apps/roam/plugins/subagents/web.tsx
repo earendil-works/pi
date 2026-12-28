@@ -3,13 +3,14 @@
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { Components, componentOf, SmartToyIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { SessionParts, sidePart, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
-import { spawnCard, subagentCard } from "./card.tsx";
+import { RunLine, SessionParts, sidePart, toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { subagentCard } from "./card.tsx";
 import { SubagentToolsKind } from "./contract.ts";
 import { ConversationCommands, SubagentPane, SubagentsBar } from "./contract.web.ts";
 import { ConversationCommandsView, conversationCommands } from "./conversation-commands.tsx";
 import { messages } from "./messages.ts";
 import { SUBAGENT_ACTIONS, subagentTool } from "./names.ts";
+import { SubagentRunLine } from "./run-line.tsx";
 import { SubagentPaneView, SubagentTabName, subagentRoute } from "./subagent-pane.tsx";
 import { SubagentsBarView } from "./subagents-bar.tsx";
 import { SubagentToolsMake, SubagentToolsSettings } from "./switch.tsx";
@@ -27,6 +28,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(Components, [
 		componentOf(SubagentsBar, SubagentsBarView),
 		componentOf(ConversationCommands, ConversationCommandsView),
+		componentOf(RunLine, SubagentRunLine, { replaces: true }),
 	]);
 	// A subagent's tab beside the conversation an area shows: opened by the summary's list, a call's chip, a report's
 	// sender line and the command menu (the host's `useOpenConversation`), never from the "+" menus; a tab per subagent.
@@ -43,7 +45,6 @@ export default defineFacet((_host, self) => {
 		}),
 	]);
 	conversationCommands(self);
-	for (const action of SUBAGENT_ACTIONS)
-		toolCard(self, subagentTool(action), action === "spawn" ? spawnCard : subagentCard);
+	for (const action of SUBAGENT_ACTIONS) toolCard(self, subagentTool(action), subagentCard);
 	self.contribute(Translations, messages.translations);
 });

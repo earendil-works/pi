@@ -124,16 +124,20 @@ describe("subagents on the page", () => {
 		await archive(first);
 		const second = await subagent("helper");
 		await call("spawn", { name: "helper", task: "Check the logs again" }, second);
-		// Each spawn is a row of its own, its card the subagent it started, opening the conversation the call resolved; the
-		// send names helper in the run's line alone.
-		const results = () => [...document.querySelectorAll<HTMLElement>(`${host.root} [data-subagent-card="helper"]`)];
-		await waitFor(() => assert.equal(results().length, 2, "each spawn's card names helper"));
+		// Each spawn is a grouped subagent block of its own, opening the conversation the call resolved; the send names
+		// helper in the run's line alone.
+		const results = () => [...document.querySelectorAll<HTMLElement>(`${host.root} [data-subagent-run]`)];
+		await waitFor(() => assert.equal(results().length, 2, "each spawn's block names helper"));
 		assert.deepEqual(
 			results().map((row) => row.textContent),
-			["helperStarted", "helperStarted"],
+			[
+				"helper finishedhelper started workinghelper finished",
+				"helper finishedhelper started workinghelper finished",
+			],
 			"each saying what happened",
 		);
-		// A chip opens its subagent as the summary's list does: in a tab beside the main transcript (the frame's area).
+		// Its agent lines open the subagent as the summary's list does: in a tab beside the main transcript (the frame's
+		// area).
 		for (const [at, conversation] of [first, second].entries()) {
 			await waitFor(() => assert.equal(results().length, 2, "back on the main conversation's transcript"));
 			const row = results()[at]!;
@@ -152,6 +156,33 @@ describe("subagents on the page", () => {
 
 describe("a script's subagent calls", () => {
 	// A settled script keeps none of its calls' details: their chips find the subagent by its name.
+	it("a script's spawn calls are one expandable group, each agent started then finished", async () => {
+		const host = HOSTS[1];
+		const { page, writes, deployFix } = await opened(host, DESKTOP);
+		const probe = await page.host.get(TranscriptProbe, { session: deployFix }, context);
+		await probe.script(
+			{
+				code: 'await Promise.all([tools.pi__subagents__tools__spawn({ name: "one", task: "t" }), tools.pi__subagents__tools__spawn({ name: "two", task: "t" })]);',
+				calls: [
+					{ name: subagentTool("spawn"), args: '{"name":"one","task":"t"}', status: "ok" },
+					{ name: subagentTool("spawn"), args: '{"name":"two","task":"t"}', status: "ok" },
+				],
+			},
+			context,
+		);
+		await writes.answer({ text: "Started one and two." }, context);
+		const group = await present(`${host.root} [data-subagent-run]`);
+		assert.equal(text(`${host.root} [data-subagent-run-summary]`), "one and two finished");
+		assert.deepEqual(
+			[...group.querySelectorAll("[data-subagent-run-agent]")].map((each) => each.textContent),
+			["one started working", "two started working", "one finished", "two finished"],
+		);
+		await page.user.click(await present(`${host.root} [data-subagent-run-header]`));
+		await waitFor(() =>
+			assert.ok(document.querySelector(`${host.root} [data-subagent-run-list]`) === null, "collapsed"),
+		);
+	});
+
 	it("a script's spawn chip opens the subagent that has its name, in a tab (the coding app's frame)", async () => {
 		const host = HOSTS[1];
 		const { page, writes, deployFix, subagent } = await opened(host, DESKTOP);

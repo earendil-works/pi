@@ -60,5 +60,13 @@ export const catalog = {
 		called: "子 Agent 调用",
 		listed: "已列出子 Agent",
 		openAgent: (name: string) => `打开${spaced(name)}的对话记录`,
+		listNames: (names: readonly string[]) =>
+			new Intl.ListFormat("zh-Hans", { style: "long", type: "conjunction" }).format(names),
+		groupWorking: (names: string) => `${names} 正在工作`,
+		groupFinished: (names: string) => `${names} 已完成`,
+		startedWorking: (name: string) => `${name} 开始工作`,
+		finishedAgent: (name: string) => `${name} 已完成`,
+		failedAgent: (name: string) => `${name} 失败`,
+		agentStopped: (name: string) => `${name} 已停止`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

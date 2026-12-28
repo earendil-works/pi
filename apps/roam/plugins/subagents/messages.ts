@@ -74,5 +74,14 @@ export const messages = subagentsPlugin.messages({
 		called: "Subagent call",
 		listed: "Listed subagents",
 		openAgent: (name: string) => `Open ${name}'s transcript`,
+		// A run's grouped subagent block (`run-line.tsx`): its summary and each agent's start and end.
+		listNames: (names: readonly string[]) =>
+			new Intl.ListFormat("en", { style: "long", type: "conjunction" }).format(names),
+		groupWorking: (names: string) => `${names} working`,
+		groupFinished: (names: string) => `${names} finished`,
+		startedWorking: (name: string) => `${name} started working`,
+		finishedAgent: (name: string) => `${name} finished`,
+		failedAgent: (name: string) => `${name} failed`,
+		agentStopped: (name: string) => `${name} stopped`,
 	},
 });
