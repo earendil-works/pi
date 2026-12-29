@@ -13,9 +13,9 @@ it("derives model API, ID, and provider literals from grouped model data", () =>
 	expectTypeOf(XAI_MODELS["grok-4.3"].api).toEqualTypeOf<"openai-responses">();
 });
 
-it("routes GitHub Copilot Grok 4.5 through the Responses API", () => {
-	expectTypeOf(GITHUB_COPILOT_MODELS["grok-4.5"].api).toEqualTypeOf<"openai-responses">();
-	expect(GITHUB_COPILOT_MODELS["grok-4.5"].api).toBe("openai-responses");
+it("routes GitHub Copilot Grok 4.7 through the Responses API", () => {
+	expectTypeOf(GITHUB_COPILOT_MODELS["grok-4.7"].api).toEqualTypeOf<"openai-responses">();
+	expect(GITHUB_COPILOT_MODELS["grok-4.7"].api).toBe("openai-responses");
 });
 
 // Regression test for https://github.com/earendil-works/pi/issues/9209
