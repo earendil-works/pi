@@ -688,6 +688,7 @@ function fixture(state: State): RailFixture {
 		// Pi opens with the coding app: the address names it with `?app=`.
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),
 		actions: state.actions ?? [],
+		rowExtensions: [],
 		apps: FIXTURE_APPS,
 		appTitle: (title) => title.key,
 		links: { href: fixtureHref, open: record("open"), replace: record("open") },

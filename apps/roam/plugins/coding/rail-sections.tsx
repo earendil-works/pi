@@ -53,7 +53,7 @@ import {
 	useMemo,
 	useState,
 } from "react";
-import { type RailRow, RailRowView } from "./contract.web.ts";
+import { type CodingRailRowExtension, type RailRow, RailRowView } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { APP_SCREEN, useRailPins } from "./rail-data.tsx";
@@ -390,7 +390,7 @@ const LevelView = memo(function LevelView({
 	readonly model: RailModel;
 }) {
 	const level = model.level(held);
-	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
+	const item = (row: RailRow) => <WorkspaceRow key={rowKey(row)} model={model} row={row} />;
 	const things = held.present && model.thingsShown !== "none";
 	return (
 		<SideNavigation.Root className={styles.level} data-coding-level={level.workspace}>
@@ -506,8 +506,69 @@ function rowKey(row: RailRow): string {
 }
 
 /**
- * A workspace's item: its row, and below it its level (a present place's while open, an inert place's always; a
- * session's own things while open with things on).
+ * A workspace row in a level: the rows the model's matching row extensions draw above it (at its own depth), then
+ * the row itself and the rows they draw below it (nested, in `WorkspaceItem`).
+ */
+function WorkspaceRow({ row, model }: { readonly row: RailRow; readonly model: RailModel }) {
+	const before = model.extensionsOf(row).filter((extension) => extension.before !== undefined);
+	return (
+		<>
+			{before.length === 0 ? null : <RowBeforeExtensions extensions={before} model={model} row={row} />}
+			<WorkspaceItem model={model} row={row} />
+		</>
+	);
+}
+
+/** The `before` components of `extensions`, with whether the row is the active one. */
+function RowBeforeExtensions({
+	row,
+	model,
+	extensions,
+}: {
+	readonly row: RailRow;
+	readonly model: RailModel;
+	readonly extensions: readonly CodingRailRowExtension[];
+}) {
+	const active = model.state.useSelected(row);
+	return (
+		<>
+			{extensions.map(({ id, before: Before }) =>
+				Before === undefined ? null : <Before active={active} key={id} model={model} row={row} />,
+			)}
+		</>
+	);
+}
+
+/**
+ * The `after` components of `extensions`, nested one level below the row (the row's children depth) in a list of
+ * their own, with whether the row is the active one.
+ */
+function RowAfterExtensions({
+	row,
+	model,
+	extensions,
+}: {
+	readonly row: RailRow;
+	readonly model: RailModel;
+	readonly extensions: readonly CodingRailRowExtension[];
+}) {
+	const active = model.state.useSelected(row);
+	return (
+		<Nested>
+			<SideNavigation.Root className={styles.level} data-coding-row-after={rowKey(row)}>
+				<SideNavigation.List>
+					{extensions.map(({ id, after: After }) =>
+						After === undefined ? null : <After active={active} key={id} model={model} row={row} />,
+					)}
+				</SideNavigation.List>
+			</SideNavigation.Root>
+		</Nested>
+	);
+}
+
+/**
+ * A workspace's item: its row, below it the extensions' rows nested (or its level: a present place's while open, an
+ * inert place's always; a session's own things while open with things on).
  */
 const WorkspaceItem = memo(function WorkspaceItem({
 	row,
@@ -517,9 +578,11 @@ const WorkspaceItem = memo(function WorkspaceItem({
 	readonly model: RailModel;
 }) {
 	const session = row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name;
+	const after = model.extensionsOf(row).filter((extension) => extension.after !== undefined);
 	return (
 		<SideNavigation.Item data-coding-item={rowKey(row)} data-coding-item-of={session ? "session" : "place"}>
 			<RailRowView model={model} row={row} />
+			{after.length === 0 ? null : <RowAfterExtensions extensions={after} model={model} row={row} />}
 			{row.kind === "workspace" ? <Below model={model} row={row} /> : null}
 		</SideNavigation.Item>
 	);

@@ -24,8 +24,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   Hide sidebar, Hide things, Show content, Show all things, Close side panel and Open row menu (Shift+F10 or the ContextMenu key on
   a focused rail row).
 - **Extension points** for other plugins' pages (`/v1/web/coding`; all of Pi Roam's: `pi:ui-extension-points`): rail
-  sections (use `slot: "header"` for a labelled action below New and `slot: "body"` for a group), row looks and menu items
-  (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
+  sections (use `slot: "header"` for a labelled action below New and `slot: "body"` for a group), row looks, menu items
+  and rows drawn around a matching workspace row in the tree (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`,
+  `CodingRailRowExtensions`), and the component tokens `RailView`, `RailRowView`,
   `RailFootView` (the rail's foot over its model), `SessionStripView` (a session's tabs on a phone, over
   `useSessionTabs()`, the area's tabs every part of it reads; `useDrawerSwipe` for a drawer of its own),
   `CodingScreenTitle` (the title bar's title while the rail is out of view), `RailOpenItem` (☰'s title bar item id),

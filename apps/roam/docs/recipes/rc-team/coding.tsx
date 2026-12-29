@@ -2,11 +2,15 @@
 // right below the rail's root (the root's level as the rail holds it, `model.source.useLevel`: one hold the tree shares,
 // kept while the rail stays mounted, also in a phone's closed drawer; refused it says so, failed its words; drawn through
 // `RailRowView`, so each row opens and has the row menu); team rows' look (a group icon, and a line from the row's own
-// facts, holding nothing); and a menu item on team rows opening the team's board.
-import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ErrorLine, GroupIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
+// facts, holding nothing); a menu item on team rows opening the team's board; and sub-teams nested under an active team
+// row (`CodingRailRowExtensions`).
+import { SideNavigation } from "@earendil-works/elanor-react";
+import type { ChildRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ErrorLine, GroupIcon, useMessages, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import {
 	type CodingRailRow,
+	type CodingRailRowExtension,
+	type CodingRailRowExtensionProps,
 	type CodingRailSection,
 	type RailAction,
 	type RailModel,
@@ -65,4 +69,47 @@ export const OPEN_BOARD: RailAction = {
 	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
 	run: async (row, _ctx, links) =>
 		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "view", view: BoardView }),
+};
+
+/** A team's children as rail rows: a child workspace's row shape, its path from the team. */
+function childTeamRow(parent: RailRow & { readonly kind: "workspace" }, child: ChildRow): RailRow {
+	return {
+		kind: "workspace",
+		workspace: child.workspace,
+		workspaceKind: child.kind,
+		name: child.name,
+		path: [...parent.path, child.workspace],
+		presence: child.presence,
+		access: child.presence.kind === "present" ? child.presence.access : undefined,
+	};
+}
+
+const CHILDREN = ["children"] as const;
+
+/**
+ * Sub-teams nested under the active team's row in the tree, through `RailRowView`, as `CodingRailRowExtensions` draws
+ * them: the row below is one level deeper than the row it belongs to, and the row's own menu, link and mark come from
+ * the rail's model.
+ */
+function SubTeamsBelow({ row, model, active }: CodingRailRowExtensionProps) {
+	const level = useWorkspace(active && row.kind === "workspace" ? row.workspace : undefined, CHILDREN);
+	if (!active || row.kind !== "workspace" || level.kind !== "ready") return null;
+	const children = level.held.data.children.rows.filter((child) => child.kind === Team.name);
+	return (
+		<>
+			{children.map((child) => (
+				<SideNavigation.Item key={child.workspace}>
+					<RailRowView model={model} row={childTeamRow(row, child)} />
+				</SideNavigation.Item>
+			))}
+		</>
+	);
+}
+
+/** Related team rows around a team's row in the tree; `before` would draw a parent row above it the same way. */
+export const TEAM_RELATIVES: CodingRailRowExtension = {
+	id: teamPlugin.id("related-teams"),
+	order: 10,
+	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
+	after: SubTeamsBelow,
 };

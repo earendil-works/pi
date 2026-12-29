@@ -36,7 +36,14 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
 import { codingRoute } from "./app-route.ts";
-import type { CodingRailRow, CodingRailSection, RailAction, RailRow, RowPresence } from "./contract.web.ts";
+import type {
+	CodingRailRow,
+	CodingRailRowExtension,
+	CodingRailSection,
+	RailAction,
+	RailRow,
+	RowPresence,
+} from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
@@ -189,6 +196,8 @@ export type RailInputs = {
 	readonly sections: readonly CodingRailSection[];
 	readonly rows: ReadonlyMap<KindName, CodingRailRow>;
 	readonly actions: readonly RailAction[];
+	/** The row extensions around workspace rows in the tree (`CodingRailRowExtensions`, composed by order). */
+	readonly rowExtensions: readonly CodingRailRowExtension[];
 	/** A kind's own icon (its `workspacePage` / `thingPage`). */
 	readonly iconOf: (kind: KindName) => ComponentType;
 	/** The registered apps (`Apps`); `undefined` while the registry loads. */
@@ -227,6 +236,8 @@ export type RailModel = {
 	/** Pi down to the root: the root level's path. */
 	readonly rootPath: readonly WorkspaceId[];
 	readonly sections: readonly CodingRailSection[];
+	/** The row extensions whose `appliesTo(row, model)` holds, in order (see `CodingRailRowExtensions`). */
+	extensionsOf(row: RailRow): readonly CodingRailRowExtension[];
 	/** Which things the rail shows (see `RailThings`). */
 	readonly thingsShown: RailThings;
 	showThings(things: RailThings): void;
@@ -477,12 +488,16 @@ export type RailDialog =
 
 /** The rail's model over `inputs` (see the file's head). */
 export function railModelOf(inputs: RailInputs): RailModel {
-	const { root, switches, act, source } = inputs;
+	const { root, switches, act, source, rowExtensions } = inputs;
 	const { things: shown } = switches;
-	return {
+	const model: RailModel = {
 		root,
 		rootPath: inputs.rootPath,
 		sections: inputs.sections,
+		extensionsOf: (row) =>
+			rowExtensions.length === 0
+				? NO_EXTENSIONS
+				: rowExtensions.filter((extension) => extension.appliesTo(row, model)),
 		thingsShown: shown,
 		showThings: (next) => act.setSwitches({ things: next }),
 		state: inputs.state,
@@ -516,7 +531,10 @@ export function railModelOf(inputs: RailInputs): RailModel {
 				? inputs.links.href(targetOf(row), SETTINGS_FACE)
 				: undefined,
 	};
+	return model;
 }
+
+const NO_EXTENSIONS: readonly CodingRailRowExtension[] = [];
 
 /** A Settings face as a link or a move names it: the drawing app's Settings piece (the coding app's `~settings`). */
 const SETTINGS_FACE: Destination = { kind: "settings" };

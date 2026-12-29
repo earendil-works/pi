@@ -1,15 +1,15 @@
 // How the coding app's registries compose (`registries.ts`): one array per facet, in Chord's plugin order; sections,
-// actions and settings sections by `order`, ties in plugin order, a section's part or an action's id contributed twice
-// reported and the first kept;
+// actions, row extensions and settings sections by `order`, ties in plugin order, a section's part, an action's or an
+// extension's id contributed twice reported and the first kept;
 // row looks a map by kind, the first in plugin order winning and a second reported.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { RegistryConflict } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import type { CodingRailRow, CodingRailSection, RailAction } from "../contract.web.ts";
+import type { CodingRailRow, CodingRailRowExtension, CodingRailSection, RailAction } from "../contract.web.ts";
 import { messages } from "../messages.ts";
-import { composeActions, composeRows, composeSections } from "../registries.ts";
+import { composeActions, composeRowExtensions, composeRows, composeSections } from "../registries.ts";
 
 /** A stand-in component. */
 const Stub = () => null;
@@ -59,6 +59,28 @@ describe("the coding app's registries", () => {
 			],
 		);
 		assert.deepEqual(reported, [{ message: '"x.one" is contributed twice', plugins: ["a", "b"] }]);
+	});
+
+	it("does the same for row extensions", () => {
+		const extension = (id: string, order: number): CodingRailRowExtension => ({
+			id,
+			order,
+			appliesTo: () => true,
+			before: Stub,
+		});
+		const { reported, context } = reporting();
+		const composed = composeRowExtensions(
+			table(["a", [extension("a.around", 20)]], ["b", [extension("b.around", 10), extension("a.around", 15)]]),
+			context,
+		);
+		assert.deepEqual(
+			composed.map((one) => [one.id, one.order]),
+			[
+				["b.around", 10],
+				["a.around", 20],
+			],
+		);
+		assert.deepEqual(reported, [{ message: '"a.around" is contributed twice', plugins: ["a", "b"] }]);
 	});
 
 	it("does the same for actions", () => {

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-coding-rail-around",
+	"version": "0.0.0",
+	"title": "Rail rows around",
+	"description": "A test plugin of Pi Roam's suite: related rows around the active session row in the coding rail."
+}

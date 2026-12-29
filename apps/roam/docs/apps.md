@@ -510,7 +510,8 @@ redesign changes views and CSS only, never the rules, the data or a plugin's con
   and the rows' looks. `linkOf` gives the link to the row's target by id (`useLinks().href`). Dragging the link
   carries the mention `mentionOf` returns, and as its text the full address `addressOf` makes of the link (at the
   Pi's public base once the page knows it, `usePublicHref`; the page's own meanwhile). The composed `MentionTypes` decide which (target §18, "Mentions on a drag").
-  `opensIn(row, facts)` names the app a place opens in. The model also supplies `settingsOf` and `model.menus`.
+  `opensIn(row, facts)` names the app a place opens in. `extensionsOf(row)` gives the `CodingRailRowExtensions` entries
+  whose `appliesTo(row, model)` holds, for the rows drawn around it. The model also supplies `settingsOf` and `model.menus`.
 
   For a menu, `levelsOf(row)` names the levels it holds while open. Those levels give the calls each tick grants.
   `menu(row, levels)` gives the items. A move to a target is a link item. The built-in `RailRowView` offers Pin or
@@ -670,6 +671,15 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   Pin or Unpin at 2 to Settings at 90. Slots 70-89 fall between Share and Settings. Archive and Delete… always
   end the menu, apart from the other items because neither can be undone.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
+- **Rows around a row in the tree:** contribute `{ id, order, appliesTo(row, model), before?, after? }` to
+  `CodingRailRowExtensions` (`/v1/web/coding`). `appliesTo(row, model)` runs for workspace rows in the tree (Places),
+  not for Pinned, Archive or the things view. For each matching entry, `before` renders its `SideNavigation.Item`s
+  immediately before the row in the row's level list, at the row's own depth, and `after` renders its
+  `SideNavigation.Item`s immediately below the row, nested one level deeper (the row's children's indent, in a list
+  core provides). Both components get `{ row, model, active }` (`active`: whether the main area shows this row). Draw
+  each row through `RailRowView` so it opens, shows its mark and time, and has its row menu. Entries are ordered by
+  `order`, ties in plugin order; an `id` contributed twice is reported and the first kept. Use this for related rows
+  around a row (a parent above, children nested below); a new group of rows stays a `CodingRailSections` group.
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions

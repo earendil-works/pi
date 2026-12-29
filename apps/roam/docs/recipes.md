@@ -1626,6 +1626,56 @@ export function Unavailable({ why }: { readonly why: string | undefined }) {
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "The rail"),
 [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
 
+### I want related rows around a workspace row in the coding rail
+
+Contribute entries to `CodingRailRowExtensions` (`/v1/web/coding`) to draw rows immediately around a matching workspace
+row in the rail's tree (`Places`), without replacing `RailView`. Each entry has an `id`, an `order`, an
+`appliesTo(row, model)` predicate and a `before` and/or `after` component. `appliesTo` runs for workspace rows in the
+tree (not Pinned, Archive or the things view). A matching entry's `before` component renders `SideNavigation.Item`s
+immediately before the row in its level list, at the row's own depth; its `after` component renders items immediately
+below the row, nested one level deeper (the row's children's indent). Both components get `{ row, model, active }`,
+`active` being whether the main area shows that row, and draw each row through `RailRowView`, so its link, selected
+state, status mark, time and row menu stay the rail's own. Entries order by `order`, ties in plugin order; an `id`
+contributed twice is reported and the first kept. Keep the predicate to rows the rows belong to, and draw nothing
+when there is nothing to show (a component returning null leaves no row).
+
+```tsx
+// rc-team/coding.tsx
+const CHILDREN = ["children"] as const;
+function SubTeamsBelow({ row, model, active }: CodingRailRowExtensionProps) {
+	const level = useWorkspace(active && row.kind === "workspace" ? row.workspace : undefined, CHILDREN);
+	if (!active || row.kind !== "workspace" || level.kind !== "ready") return null;
+	const children = level.held.data.children.rows.filter((child) => child.kind === Team.name);
+	return (
+		<>
+			{children.map((child) => (
+				<SideNavigation.Item key={child.workspace}>
+					<RailRowView model={model} row={childTeamRow(row, child)} />
+				</SideNavigation.Item>
+			))}
+		</>
+	);
+}
+export const TEAM_RELATIVES: CodingRailRowExtension = {
+	id: teamPlugin.id("related-teams"),
+	order: 10,
+	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Team.name,
+	after: SubTeamsBelow,
+};
+// rc-team/web.tsx
+	self.contribute(CodingRailRowExtensions, [TEAM_RELATIVES]);
+```
+
+- The component gets the rail's `model` and draws each related row through `RailRowView` (a row built with the related
+  workspace's id, kind, name, path and presence), so it opens the session or place and has the built-in mark, time and
+  menu.
+- The nested rows' own list and indent are the rail's: the component returns only `SideNavigation.Item`s. A `before`
+  component returns items in the same way and they appear above the row at its depth.
+- The related rows update when the selected row changes: `active` tells a component whether its row is the main area's.
+
+See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding app's own registries", "Row
+  extensions"), [apps.md "The rail's extension points"](apps.md#the-rails-extension-points).
+
 ---
 
 ## Making things

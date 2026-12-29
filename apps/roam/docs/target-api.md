@@ -7799,7 +7799,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   view (`useNarrowViewport()`). Named states of the models' inputs (`coding/fixtures/`) are the models' tests and render
   a view over one state at both widths with no Pi behind it (apps.md, "Built so the look can change").
 - **The coding app's own registries** (`coding/contract.web.ts`, `/v1/web/coding`, so any plugin contributes;
-  each facet one array, composed in plugin order; a section's part or an action's id two contributions name, or a
+  each facet one array, composed in plugin order; a section's part, an action's or extension's id contributed twice, or a
   second look of one kind, is reported and the first kept):
 
   ```ts
@@ -7822,8 +7822,14 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   type RailRow =
     | { kind: "workspace"; workspace; workspaceKind; name; path; presence: RowPresence; access: RowAccess | undefined }
     | { kind: "thing"; workspace; thing; thingKind; name; kindTitle?; from; letIn; fixed; hidden; path };
+  /** Rows around a matching workspace row in the tree: `appliesTo` picks rows; `before` renders items above the row at
+   * its depth, `after` renders them below it one level deeper; both get the row, the model and whether it is active. */
+  type CodingRailRowExtension = { id: string; order: number;
+    appliesTo: (row: RailRow, model: RailModel) => boolean;
+    before?: ComponentType<{ row: RailRow; model: RailModel; active: boolean }>;
+    after?: ComponentType<{ row: RailRow; model: RailModel; active: boolean }> };
   export const CodingRailSections = codingPlugin.registry<readonly CodingRailSection[], readonly CodingRailSection[]>(
-    "rail-sections", { version: 1 });                    // CodingRailRows, CodingRailActions alike
+    "rail-sections", { version: 1 });       // CodingRailRows, CodingRailActions, CodingRailRowExtensions alike
   ```
 
   Coding contributes Search (2) to the header, Pinned (10), Places (50) and Archive (90) to the body and
@@ -7832,6 +7838,16 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
   The `line` shows the session's last activity. A place's settings are no registry: they are its Settings face
   ("A place's Settings", below).
+
+  **Row extensions** (`CodingRailRowExtensions`) let a plugin draw related rows immediately around a workspace row in
+  the tree without replacing `RailView`: `RailModel.extensionsOf(row)` answers the entries whose `appliesTo(row, model)`
+  holds, by `order`, ties in plugin order. For each matching entry the tree renders the `before` component's
+  `SideNavigation.Item`s immediately before the row in its level list, at the row's depth, and the `after` component's
+  items immediately below the row nested one level deeper (the row's children's indent, in a list core provides). Both
+  components get `{ row, model, active }`, `active` being whether the main area shows this row; they draw rows through
+  `RailRowView`, so links, selection, status marks, times and the row menu stay the built-in ones. Extensions apply to
+  workspace rows in the tree only (not Pinned, Archive or the things view), and a row with no matching entry renders
+  as before.
 - **The rail** starts with "+ New" where the root's
   `makes` offers the reader anything (`rail-new.tsx`). A press opens the start screen at the root (the add sheet
   there where the root makes no session). Its ⋯ opens a menu on desktop and a row sheet on a phone.

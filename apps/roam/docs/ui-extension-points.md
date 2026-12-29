@@ -83,7 +83,7 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | --- | --- | --- |
 | `RailView { model }`, `RailRowView { row, model }` | the rail and one row over the rail's headless model | token |
 | `RailFootView { model }` | the rail's foot: `frame` (the sidebar, `collapsed`: Elanor's `Sidebar.Trigger` collapses it; or the drawer with `close`), `settings`, `things` | token |
-| `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a labelled action below New (`"header"`) or a group of rows (`"body"`), the appearance of a kind's rows, and a row menu's item | registry |
+| `CodingRailSections`, `CodingRailRows`, `CodingRailActions`, `CodingRailRowExtensions` | a labelled action below New (`"header"`) or a group of rows (`"body"`), the appearance of a kind's rows, a row menu's item, and rows drawn immediately before (`before`) or nested one level below (`after`) a matching workspace row in the tree | registry |
 | `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
 | `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
 | `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, make, area | hook |
@@ -96,6 +96,12 @@ self.contribute(CodingRailSections, [
 	{ slot: "body", part: "acme.boards.recent", title: messages.message("recent"), order: 30, component: Recent },
 ]);
 self.contribute(CodingRailActions, [{ id: "acme.boards.open", title: messages.message("open"), order: 75, run: openRow }]);
+self.contribute(CodingRailRowExtensions, [{
+	id: "acme.boards.around",
+	order: 10,
+	appliesTo: (row) => row.kind === "workspace" && row.workspaceKind === Board.name,
+	after: RelatedBoards,
+}]);
 ```
 
 Rules: [apps.md](apps.md) "Built so the look can change", "The rail's extension points", "The chrome around an app";

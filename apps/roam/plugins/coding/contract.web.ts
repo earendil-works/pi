@@ -180,6 +180,45 @@ export const CodingRailActions = codingPlugin.registry<readonly RailAction[], re
 	version: 1,
 });
 
+/** What a `CodingRailRowExtension` component gets: the row it stands around, the rail's model, and whether it is active. */
+export type CodingRailRowExtensionProps = {
+	readonly row: RailRow;
+	readonly model: RailModel;
+	/** Whether the main area shows this row (`RailState.useSelected`: the selected row). */
+	readonly active: boolean;
+};
+
+/**
+ * Rows a plugin draws immediately around a matching row in the rail's tree (`Places`). `appliesTo` decides which rows
+ * take the entry. `before` renders its `SideNavigation.Item`s above the row in its level list, at the row's own depth;
+ * `after` renders its `SideNavigation.Item`s below the row, nested one level deeper (as the row's children would be).
+ * Both components draw each row through `RailRowView` so it opens, shows its mark and time, and has its row menu; they
+ * get the row, the rail's model and `active` (they draw nothing for a row not their own). Entries come in `order`, ties
+ * in plugin order; an `id` contributed twice is reported and the first kept. The tree applies entries to workspace rows
+ * only, not to a Pinned section or the things view.
+ */
+export type CodingRailRowExtension = {
+	/** Its name: `<plugin>.<name>` (`acme.family.rail-row`). */
+	readonly id: string;
+	/** Within one row's extensions; ties in plugin order. */
+	readonly order: number;
+	/** Whether the entry wraps `row`. Called for workspace rows in the tree; `model` is the rail's current model. */
+	readonly appliesTo: (row: RailRow, model: RailModel) => boolean;
+	/** Rows drawn immediately above `row`, at its depth: return `SideNavigation.Item`s (or nothing). */
+	readonly before?: ComponentType<CodingRailRowExtensionProps>;
+	/** Rows drawn below `row`, nested one level deeper: return `SideNavigation.Item`s (or nothing). */
+	readonly after?: ComponentType<CodingRailRowExtensionProps>;
+};
+
+/**
+ * Every plugin's row extensions, by `order`, ties in plugin order; an `id` contributed twice is reported, the first
+ * kept.
+ */
+export const CodingRailRowExtensions = codingPlugin.registry<
+	readonly CodingRailRowExtension[],
+	readonly CodingRailRowExtension[]
+>("rail-row-extensions", { version: 1 });
+
 /** The coding app's web maker: its component tokens. */
 const codingWeb = plugin("pi.coding");
 

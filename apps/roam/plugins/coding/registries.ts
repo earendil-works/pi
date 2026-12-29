@@ -1,9 +1,9 @@
 // How the coding app's registries compose (target §19, §20); pure, so it is one test.
-// Sections and actions sort by `order`, ties in plugin order; a section's part, an action's id or a row look's kind two
-// contributions name is reported and the first in plugin order kept.
+// Sections, actions and row extensions sort by `order`, ties in plugin order; a section's part, an action's or
+// extension's id or a row look's kind two contributions name is reported and the first in plugin order kept.
 
 import type { ComposeContext, KindName, RegistryTable } from "@earendil-works/pi-roam/v1";
-import type { CodingRailRow, CodingRailSection, RailAction } from "./contract.web.ts";
+import type { CodingRailRow, CodingRailRowExtension, CodingRailSection, RailAction } from "./contract.web.ts";
 
 /** The rail's sections (see the file's head). */
 export function composeSections(
@@ -19,6 +19,14 @@ export function composeActions(
 	{ report }: ComposeContext,
 ): readonly RailAction[] {
 	return ordered(table, (action) => action.id, report);
+}
+
+/** The row extensions around matching workspace rows in the rail's tree (see the file's head). */
+export function composeRowExtensions(
+	table: RegistryTable<readonly CodingRailRowExtension[]>,
+	{ report }: ComposeContext,
+): readonly CodingRailRowExtension[] {
+	return ordered(table, (extension) => extension.id, report);
 }
 
 /** The row looks by kind (see the file's head). */

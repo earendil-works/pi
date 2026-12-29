@@ -12,11 +12,16 @@ import {
 	workspacePage,
 	workspaceView,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailActions, CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import {
+	CodingRailActions,
+	CodingRailRowExtensions,
+	CodingRailRows,
+	CodingRailSections,
+} from "@earendil-works/pi-roam/v1/web/coding";
 import { homePart } from "@earendil-works/pi-roam/v1/web/home";
 import { SessionParts } from "@earendil-works/pi-roam/v1/web/transcript";
 import { Badge } from "./badge.tsx";
-import { OPEN_BOARD, TEAM_ROWS, TEAMS_SECTION } from "./coding.tsx";
+import { OPEN_BOARD, TEAM_RELATIVES, TEAM_ROWS, TEAMS_SECTION } from "./coding.tsx";
 import {
 	BadgeView,
 	BoardView,
@@ -76,6 +81,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [TEAMS_SECTION]);
 	self.contribute(CodingRailRows, [TEAM_ROWS]);
 	self.contribute(CodingRailActions, [OPEN_BOARD]);
+	self.contribute(CodingRailRowExtensions, [TEAM_RELATIVES]);
 	moveOption(self, opensOnBoard);
 	thingPage(self, MotdKind, {
 		title: messages.message("motd"),

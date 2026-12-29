@@ -27,7 +27,7 @@ import {
 import { WorkspaceMention } from "@earendil-works/pi-roam/v1/mentions";
 import { SessionMention } from "@earendil-works/pi-roam/v1/sessions";
 import { collected } from "../../../test/until.ts";
-import type { RailRow } from "../contract.web.ts";
+import type { CodingRailRowExtension, RailRow } from "../contract.web.ts";
 import {
 	APPS,
 	BOARD_ROWS,
@@ -921,6 +921,49 @@ describe("the rail model's leaving session", () => {
 			{ act: "leave", arg: { session: RAIL.fixDeploy, place: RAIL.project } },
 			{ act: "archive", arg: { workspace: RAIL.fixDeploy, archived: true } },
 		]);
+	});
+});
+
+describe("the rail model's row extensions", () => {
+	it("answers the entries whose appliesTo holds, in order, with the row and the model", () => {
+		const seen: { readonly row: RailRow; readonly model: RailModel }[] = [];
+		const around = (id: string, kind?: KindName): CodingRailRowExtension => ({
+			id,
+			order: 10,
+			appliesTo: (row, model) => {
+				seen.push({ row, model });
+				return row.kind === "workspace" && (kind === undefined || row.workspaceKind === kind);
+			},
+			before: () => null,
+		});
+		const { fixture, model } = stateOf("tree", {
+			rowExtensions: [around("a.session", KINDS.session), around("a.all")],
+		});
+		const session = rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy);
+		const project = rowAt(model, fixture.levels, RAIL.pi, RAIL.project);
+		seen.length = 0;
+		assert.deepEqual(
+			model.extensionsOf(session).map((one) => one.id),
+			["a.session", "a.all"],
+		);
+		assert.ok(
+			seen.every(({ model: passed }) => passed === model),
+			"appliesTo gets the model itself",
+		);
+		assert.deepEqual(
+			seen.map(({ row }) => row),
+			[session, session],
+		);
+		seen.length = 0;
+		assert.deepEqual(
+			model.extensionsOf(project).map((one) => one.id),
+			["a.all"],
+		);
+		assert.deepEqual(
+			seen.map(({ row }) => row),
+			[project, project],
+		);
+		assert.deepEqual(modelOf("tree").extensionsOf(session), [], "no extensions: none");
 	});
 });
 

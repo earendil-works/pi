@@ -53,6 +53,7 @@ import {
 import {
 	CodingRailActions,
 	type CodingRailRow,
+	CodingRailRowExtensions,
 	CodingRailRows,
 	type CodingRailSection,
 	CodingRailSections,
@@ -227,6 +228,7 @@ export function useRailModel(
 	const sections = useRegistry(CodingRailSections) ?? NO_SECTIONS;
 	const rows = useRegistry(CodingRailRows) ?? NO_ROWS;
 	const actions = useRegistry(CodingRailActions) ?? NO_ACTIONS;
+	const rowExtensions = useRegistry(CodingRailRowExtensions) ?? NO_EXTENSIONS;
 	const apps = useRegistry(Apps);
 	const mentionTypes = useRegistry(MentionTypes);
 	const iconOf = useKindIcon();
@@ -271,6 +273,7 @@ export function useRailModel(
 				sections,
 				rows,
 				actions,
+				rowExtensions,
 				iconOf,
 				apps,
 				mentionTypes,
@@ -292,6 +295,7 @@ export function useRailModel(
 			sections,
 			rows,
 			actions,
+			rowExtensions,
 			iconOf,
 			apps,
 			mentionTypes,
@@ -376,6 +380,7 @@ function useSameIds(ids: readonly WorkspaceId[]): readonly WorkspaceId[] {
 const NO_SECTIONS: readonly CodingRailSection[] = [];
 const NO_ROWS: ReadonlyMap<KindName, CodingRailRow> = new Map();
 const NO_ACTIONS: readonly never[] = [];
+const NO_EXTENSIONS: readonly never[] = [];
 
 /** What an open level no row holds reads: its info (whether the reader is present there) and its children. */
 const INFO_CHILDREN = ["info", "children"] as const;
