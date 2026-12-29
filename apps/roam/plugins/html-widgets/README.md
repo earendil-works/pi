@@ -81,12 +81,17 @@ In the widget's script:
   the message of the person whose frame sent it: their sender block, then `<widget-send widget="…" name="…"
   version="…">` with the value. Treat it as that person's words. It rejects for a widget in no session and for a
   person who may not send to its agents.
+- Files of the person's computer: `<input type="file">` and a drop zone (`preventDefault()` in both `dragover` and `drop`,
+  then `event.dataTransfer.files`) give the script `File`s, however large; nothing is uploaded. Read a large one in parts
+  (`file.slice(from, to).arrayBuffer()`, `file.stream()`), show a picture or a video through `URL.createObjectURL(file)`
+  (`fetch` of such an address is blocked). A file is gone after a reload, and its contents don't belong in `pi.state`.
+  `showOpenFilePicker`, `localStorage`, IndexedDB and OPFS don't work in the frame.
 - `const saved = await pi.download(blob, name)` saves a file for the person (a `Blob` or `File` of any size, handed over
   as it is: its bytes go to no server): Pi asks them with the file's name and size, and only their **Save** starts the
   download. Answers `true` once it started, `false` when they cancelled. It rejects for anything but a Blob and a
   string, while another file of the widget waits for an answer, and while the widget is behind another pane. Call it
   from a button's press. `name` is cleaned (no path, control or bidi characters, at most 200 bytes, its extension
-  kept). `<a download>`, file pickers and the share sheet stay blocked by the sandbox.
+  kept). `<a download>`, `showSaveFilePicker` and the share sheet stay blocked by the sandbox.
 
   ```js
   save.onclick = async () => {
