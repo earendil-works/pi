@@ -50,5 +50,6 @@ export const catalog = {
 		copy: "Copier",
 		linkNoAddress:
 			"Un lien de connexion nécessite l’adresse propre de ce Pi, et cette page passe par un relais. Donnez une adresse publique au Pi, ou créez le lien là où Pi s’exécute.",
+		linkNotHere: "Vous ne pouvez pas créer de lien de connexion ici. Ouvrez Pi dans un navigateur et créez-le là.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

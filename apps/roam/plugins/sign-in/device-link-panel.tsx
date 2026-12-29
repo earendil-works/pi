@@ -3,10 +3,11 @@
 // opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy,
 // its QR code to scan with the other device, and until when it works; one on a loopback address says to open it in
 // another browser on this device, with no QR code. The button then makes a new one, which replaces it. Once it
-// expired, it goes and a line says so. A refusal (a page a relay serves, the Pi with no host name) shows under the
-// button. Without a host name (`PublicBase`'s `host`) no link reaches another device: the ways other plugins offer to
-// reach the Pi come first (`PublicAddressParts` at `device`: the relay's address to sign in at, an offer of a host
-// name), then the button making a link for another browser on this device, made only on a press.
+// expired, it goes and a line says so. A refusal (a page a relay serves, the Pi with no host name; a sign-in whose
+// provider makes no links) shows under the button. Without a host name (`PublicBase`'s `host`) no link reaches another
+// device: the ways other plugins offer to reach the Pi come first (`PublicAddressParts` at `device`: the relay's address
+// to sign in at, an offer of a host name), then the button making a link for another browser on this device, made only
+// on a press.
 
 import { Button, CopyButton, Input, Stack } from "@earendil-works/elanor-react";
 import { type EpochMs, isLoopback, PublicBase } from "@earendil-works/pi-roam/v1";

@@ -217,6 +217,7 @@ describe("a completion racing a removal (Astra's rule, main's link.test)", () =>
 						return { signIn: ISSUED, token: "journal" };
 					},
 					revoke: async ({ person, signIn }) => recorded.get(signIn) === person && recorded.delete(signIn),
+					providerOf: async () => null,
 					verify: async () => null,
 					revokeOf: async () => null,
 					named: async () => null,

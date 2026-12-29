@@ -46,5 +46,6 @@ export const messages = signInPlugin.messages({
 		copy: "Copy",
 		linkNoAddress:
 			"A sign-in link needs this Pi's own address, and this page comes through a relay. Give the Pi a public address, or make the link where Pi runs.",
+		linkNotHere: "You can't make a sign-in link here. Open Pi in a browser and make it there.",
 	},
 });

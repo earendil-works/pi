@@ -5012,7 +5012,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   owner's), `personOf` reads whom an identity is (`null`: unknown, or its person gone), `revokeIdentity` ends
   its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities, each with its person, live.
   `SignIns.rows.ofProvider({ provider })` lists one provider's sign-ins by subject. `SignInProviders` holds one value per provider (its name, title and
-  routes), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under the old
+  routes, and `linksDevices: false` when its sign-ins make no device links, below), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under the old
   `/_p4/sign-in/<name>/`, as every base route is: a page asked there names its addresses there), public. A URL token rides in `?pi-roam-token=`.
   `RelayedIdentities` (`/v1/server/sign-in`, one value per relay by its name,
   [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/radius-sharing.md)) says who stands
@@ -5043,7 +5043,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   (`Http`'s `hosts`), else the Pi's host name (`PublicAddresses`' `host` address: the public address's first, as
   https), else the page's loopback origin; never a relay's, also when it ranks first for invites. A page that came
   through a relay on a Pi with no host name is refused (`linkNoAddress`): a sign-in through a relay counts only as the
-  identity the relay names (Rule 2 above), which a link's isn't. Without a host name (`PublicBase`'s `host`) the
+  identity the relay names (Rule 2 above), which a link's isn't. The sign-ins of a provider that says
+  `linksDevices: false` make none (`linkNotHere`) while it is registered, so a sign-in a program keeps on a computer
+  makes no other that outlives it by a device link; nor does one that had already ended. Without a host name (`PublicBase`'s `host`) the
   panel says a link opens only on this device (on a loopback page) and draws the parts plugins add at `device`
   (`PublicAddressParts`, `/v1/web/things`): the Radius plugin's, for an owner, the Pi's page in Radius to sign in at
   there (or its offer of remote access), the public address's, for its editors, how to add a host name. The sign-in
@@ -7616,7 +7618,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | web | `PublicAddressParts` (`pi.things.public-address-parts`, `/v1/web/things`) | what plugins show where a link would work only on this device, a place registry's entries `{ slot, part, order, component }` by `order`: `invite`, under an invite link on a loopback page with no public address; `device`, in "Sign in another device" while the Pi has no host name (Radius 10: its address or its offer of remote access, for owners; Public address 20: adding a host name, for its editors); `PublicAddressPartsAt { slot }` draws a slot (new) | |
 | server | `PiRelays` (`pi.things.pi-relays`, `/v1/server`) | the relays Pis are reached through: each relay plugin's `PiRelay` (`{ lookUp(pi, context) }`, given the Pi's id alone, answering a `PiLookUp` but `notClaimed`, or `undefined` for an id it doesn't know; opening a Pi and listing its Pis join it later), its answer's `relay` the plugin's own declared name; every contribution kept, composed as Chord's `Authenticators` into one `lookUp(pi, route, context): Promise<PiLookUp>`: the first answer in plugin order (a relay that throws, also before it makes its promise, reported and skipped; none started once the context is aborted), `notClaimed` when none answers or the route is no page's (no relay asked then: its path segments decoded, a dot segment, one with `/`, `\` or NUL, one that doesn't decode, or a first one `_pi-roam` or `_p4`). `PiLookUp`: `notClaimed`, `pi`, `signedOut`, `unreachable`, their shapes in [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/radius-sharing.md), "Which Pi a link opens". Contributor: the Radius plugin (its server ids); consumer: the host bridge's command `pi-look-up`, which the desktop apps ask which Pi a deep link opens (new) | |
 | server | `RelayedIdentities` (`pi.sign-in.relayed-identities`, the sign-in plugin's, `/v1/server/sign-in`) | a relay's identities: who stands behind a request it verified, its sign-in route, where a page signed out leaves to, and `joined` (section 10) (new) | |
-| server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_pi-roam/sign-in/<name>/` (new) | |
+| server | `SignInProviders` (`pi.sign-in.providers`, the sign-in plugin's) | a sign-in provider: its name, title and routes under `/_pi-roam/sign-in/<name>/`, and whether its sign-ins make device links (`linksDevices`, section 10) (new) | |
 | server | `Authenticators` (`chord.http.authenticators`) | how a request is signed in; the sign-in plugin's reads its tokens | kept |
 | server | `pi.server-commands`, `pi.link-opened`, `pi.worker-runners`, `WorkerRunnerWraps` | CLI commands and sockets, links opened, worker runners and their wraps; `pi-roam apply` and the owner's `pi.control.plugins` (section 21) call the base's one apply path | kept |
 | server | `WorkerRefusals` (`pi.worker-refusals`) | the sessions whose workers can't run until something outside them changes, each with the message its page shows: a runner contributes a writable of its table, the route denies people's holds of those sessions with it (new) | |

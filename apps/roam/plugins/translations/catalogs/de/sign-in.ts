@@ -50,5 +50,6 @@ export const catalog = {
 		copy: "Kopieren",
 		linkNoAddress:
 			"Ein Anmeldelink braucht die eigene Adresse dieses Pi, aber diese Seite wird über ein Relay geladen. Gib dem Pi eine öffentliche Adresse oder erstelle den Link dort, wo Pi läuft.",
+		linkNotHere: "Hier kannst du keinen Anmeldelink erstellen. Öffne Pi in einem Browser und erstelle ihn dort.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

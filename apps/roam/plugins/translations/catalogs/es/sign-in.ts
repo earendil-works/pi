@@ -49,5 +49,6 @@ export const catalog = {
 		copy: "Copiar",
 		linkNoAddress:
 			"Un enlace de inicio de sesión necesita la dirección propia de este Pi, y esta página llega a través de un servidor intermediario. Dale al Pi una dirección pública o crea el enlace donde se ejecuta Pi.",
+		linkNotHere: "Aquí no puedes crear un enlace de inicio de sesión. Abre Pi en un navegador y créalo allí.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

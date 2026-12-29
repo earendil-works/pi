@@ -46,5 +46,6 @@ export const catalog = {
 		copy: "複製",
 		linkNoAddress:
 			"登入連結需要此 Pi 自己的網址，但此頁面是透過中繼連線的。請為 Pi 設定公開網址，或在 Pi 執行的地方建立連結。",
+		linkNotHere: "無法在此處建立登入連結。請在瀏覽器中開啟 Pi 並在那裡建立。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

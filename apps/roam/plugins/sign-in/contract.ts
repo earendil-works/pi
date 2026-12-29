@@ -62,7 +62,8 @@ export const MySignIns = signInPlugin.remote("mine", {
 		 * browser in as them once within 10 minutes (until `expiresAt`), replacing their previous unused one. At the
 		 * page's origin when it is one of the Pi's host names besides loopback (its public address), else at the first
 		 * of them, else at the page's loopback origin; refused (`linkNoAddress`) on a page a relay serves when the Pi
-		 * has no host name.
+		 * has no host name, and to a sign-in that ended or whose provider says its sign-ins make none
+		 * (`linkNotHere`).
 		 */
 		linkDevice: method(obj({ origin: str({ min: 1 }) }), obj({ url: str(), expiresAt: EpochMs })),
 	},

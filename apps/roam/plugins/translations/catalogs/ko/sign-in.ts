@@ -48,5 +48,6 @@ export const catalog = {
 		copy: "복사",
 		linkNoAddress:
 			"로그인 링크에는 이 Pi 자체의 주소가 필요한데, 이 페이지는 릴레이를 거쳐 열렸습니다. Pi에 공개 주소를 지정하거나 Pi가 실행되는 곳에서 링크를 만드세요.",
+		linkNotHere: "여기에서는 로그인 링크를 만들 수 없습니다. 브라우저에서 Pi를 열고 만드세요.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -184,6 +184,30 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/host-bridge/test/link-page-framed.test.ts"],
 		fails: "+   'frame ready'",
 	},
+	{
+		rule: "a sign-in whose provider makes no device links makes none",
+		file: `${S}/mine.ts`,
+		find: "if (signIn !== undefined) checkLinks(await signIns.providerOf(signIn, ctx), providers.value);",
+		replace: "",
+		tests: [`${S}/test/device-link.test.ts`],
+		fails: "Missing expected rejection",
+	},
+	{
+		rule: "a device link is judged by the calling sign-in, not by the one the person's object was made for",
+		file: `${S}/mine.ts`,
+		find: "const caller = ctx.principal;",
+		replace: "const caller: PiRoamPrincipal | undefined = principal;",
+		tests: [`${S}/test/device-link.test.ts`],
+		fails: "this sign-in makes no links for other devices",
+	},
+	{
+		rule: "a sign-in that ended makes no device link",
+		file: `${S}/mine.ts`,
+		find: "if (provider !== null && providers.get(provider)?.linksDevices !== false) return;",
+		replace: "if (provider === null || providers.get(provider)?.linksDevices !== false) return;",
+		tests: [`${S}/test/device-link.test.ts`],
+		fails: "Missing expected rejection",
+	},
 ];
 
 await mutate(MUTATIONS);

@@ -98,6 +98,8 @@ export const SignIns = signInPlugin.local("sign-ins", {
 			}),
 			obj({ signIn: SignInId, token: str() }),
 		),
+		/** The name of the provider sign-in `signIn` came from, registered now or not; `null` once it ended. */
+		providerOf: method(SignInId, union([str(), nul()])),
 		/** The principal `token` authenticates as, or `null` (unknown, revoked, expired, malformed). */
 		verify: method(str(), union([PiRoamPrincipal, nul()])),
 		/**
@@ -188,10 +190,17 @@ export const SignInFlow = signInPlugin.local("flow", {
  */
 export type SignInRoute = (request: HttpRequest, ctx: Ctx) => Promise<HttpResponse>;
 
-/** One sign-in provider: its name (its routes' prefix), its title as people see it, and its routes. */
+/**
+ * One sign-in provider: its name (its routes' prefix), its title as people see it, and its routes. `linksDevices: false`:
+ * while it is registered, its sign-ins make no link for another device (`MySignIns.linkDevice`), so no other sign-in
+ * outlives them that way (for sign-ins a program keeps on a computer, not a browser of the person's own); left out,
+ * they may. Contribute one that says so from the facet (`self.contribute` in `defineFacet`), not from an object, which
+ * may still be opening: until the registry has it, `linksDevices: false` isn't known and its sign-ins may make a link.
+ */
 export type SignInProvider = {
 	readonly name: string;
 	readonly title: MessageData;
+	readonly linksDevices?: false;
 	readonly routes: Readonly<Record<string, SignInRoute>>;
 };
 

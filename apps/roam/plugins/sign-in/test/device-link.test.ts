@@ -3,7 +3,8 @@
 // one browser in as that person (a token the page keeps, no cookie) once, the sign-in listed as theirs with the
 // provider's title; it is valid 10 minutes; a newer one replaces the person's previous one and leaves others' alone;
 // a token naming one person with another's secret signs in no one; a removed person's link signs in no one; a page a
-// relay serves gets none while the Pi has no host name, its previous link kept; a worker and the server are refused.
+// relay serves gets none while the Pi has no host name, its previous link kept; a worker and the server are refused, and
+// so is a sign-in whose provider makes no links (`linksDevices: false`) or that ended.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it, type TestContext } from "node:test";
@@ -20,7 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Http, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner, person, refused } from "@earendil-works/pi-roam/v1/testing";
-import { SignIns } from "../contract.server.ts";
+import { SignInProviders, SignIns } from "../contract.server.ts";
 import { MySignIns } from "../contract.ts";
 import { DeviceLinks, LINK_PATH } from "../device-link.ts";
 import { request, type SignInWorld, signInWorld } from "./support.ts";
@@ -239,6 +240,58 @@ describe("a device link's address", () => {
 });
 
 describe("making a device link", () => {
+	it("is refused to a sign-in whose provider says so, with the words why, and to an ended one; the person's others and an unregistered provider's may", async () => {
+		const kiosk = plugin("test.kiosk");
+		w = await signInWorld(context, [
+			{
+				name: "test-kiosk",
+				facet: defineFacet((host) =>
+					contribute(host, kiosk.id("provider"), (self) =>
+						self.contribute(SignInProviders, {
+							name: "kiosk",
+							title: { namespace: "test", key: "kiosk", params: [] },
+							linksDevices: false,
+							routes: {},
+						}),
+					),
+				),
+			},
+		]);
+		const ada = await someone(w, "Ada");
+		const { url } = await linkOf(w, ada);
+		const signIns = await w.host.get(SignIns, {}, context);
+		const as = async (provider: string): Promise<PiRoamPrincipal> => {
+			const { signIn } = await signIns.issue(
+				{ person: personOf(ada)!, name: "Ada", provider, subject: "s", label: "x", kind: "browser" },
+				context,
+			);
+			return { kind: "person", person: personOf(ada)!, name: "Ada", signIn };
+		};
+		const kioskSignIn = await as("kiosk");
+		await refused(linkOf(w, kioskSignIn), "invalid", "linkNotHere");
+		assert.equal(await signedInAs(w, await post(w, tokenOf(url))), personOf(ada), "the previous link stays");
+		// The object is one for all of a person's devices: each call is judged by its own sign-in, whichever had it made.
+		const browser = await as("owner");
+		for (const [first, second] of [
+			[kioskSignIn, browser],
+			[browser, kioskSignIn],
+		] as const) {
+			await w.host.root(
+				async (ctx) => {
+					await ctx.get(MySignIns, {});
+					if (second === browser) assert.ok((await linkOf(w!, second)).url, "the browser beside the kiosk");
+					else await refused(linkOf(w!, second), "invalid", "linkNotHere");
+				},
+				context,
+				{ principal: first },
+			);
+		}
+		assert.ok((await linkOf(w, await as("a-roster"))).url, "an unregistered provider's");
+		const ended = await as("kiosk");
+		if (ended.kind === "person") await signIns.revoke({ person: ended.person, signIn: ended.signIn! }, context);
+		await refused(linkOf(w, ended), "invalid", "linkNotHere");
+	});
+
 	it("is refused to a worker (a session's agents) and the server", async () => {
 		w = await signInWorld(context);
 		for (const principal of [{ kind: "worker", session: ids.session("s1") }, { kind: "server" }] as const) {

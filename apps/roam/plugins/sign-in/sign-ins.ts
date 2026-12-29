@@ -440,6 +440,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx);
 				return { signIn, token: `${signIn}.${secret}` };
 			},
+			providerOf: async (signIn, ctx) => (await rowOf(signIn, ctx))?.provider ?? null,
 			verify: async (token, ctx) => (await authenticate(token, ctx))?.principal ?? null,
 			revoke: async ({ person, signIn }, ctx) => {
 				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the

@@ -50,5 +50,6 @@ export const catalog = {
 		copy: "コピー",
 		linkNoAddress:
 			"サインインリンクにはこのPi自身のアドレスが必要ですが、このページはリレー経由で表示されています。Piに公開アドレスを設定するか、Piが動作している場所でリンクを作成してください。",
+		linkNotHere: "ここではサインインリンクを作成できません。ブラウザーでPiを開き、そこで作成してください。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
