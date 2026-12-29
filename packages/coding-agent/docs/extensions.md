@@ -1321,6 +1321,25 @@ pi.on("before_agent_start", (event, ctx) => {
 
 Command handlers receive `ExtensionCommandContext`, which extends `ExtensionContext` with session control methods. These are only available in commands because they can deadlock if called from event handlers.
 
+### ctx.source
+
+Where the input that invoked the command came from: `"interactive"` for a directly submitted prompt (the default, including TUI and print-mode prompts), `"rpc"` for an RPC `prompt` request, or `"extension"` for a command dispatched by `pi.sendUserMessage(..., { expandPromptTemplates: true })`.
+
+`ctx.mode` describes the host Pi is running in, not who triggered the command. In TUI mode, a command injected by another extension still has `ctx.source === "extension"`. Contexts passed to `withSession()` have `source: "extension"` because the replacement work runs from extension code.
+
+```typescript
+pi.registerCommand("secret", {
+  handler: async (_args, ctx) => {
+    if (ctx.source !== "interactive") {
+      ctx.ui.notify("Run /secret from the interactive prompt", "warning");
+      return;
+    }
+    const value = await ctx.ui.input("Secret");
+    // ...
+  },
+});
+```
+
 ### ctx.getSystemPromptOptions()
 
 Returns the base inputs Pi currently uses to build the system prompt.

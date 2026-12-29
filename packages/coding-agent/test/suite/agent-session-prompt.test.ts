@@ -340,6 +340,34 @@ describe("AgentSession prompt characterization", () => {
 		expect(harness.getPendingResponseCount()).toBe(1);
 	});
 
+	it("passes the prompt source to extension commands", async () => {
+		const sources: string[] = [];
+		let extensionApi: ExtensionAPI | undefined;
+		const harness = await createHarness({
+			extensionFactories: [
+				(pi) => {
+					extensionApi = pi;
+					pi.registerCommand("where", {
+						description: "Report the prompt source",
+						handler: async (_args, ctx) => {
+							sources.push(ctx.source);
+						},
+					});
+				},
+			],
+		});
+		harnesses.push(harness);
+		expect(extensionApi).toBeDefined();
+
+		await harness.session.prompt("/where");
+		await harness.session.prompt("/where", { source: "rpc" });
+		extensionApi?.sendUserMessage("/where", { expandPromptTemplates: true });
+		await vi.waitFor(() => expect(sources).toHaveLength(3));
+
+		expect(sources).toEqual(["interactive", "rpc", "extension"]);
+		expect(harness.session.messages).toEqual([]);
+	});
+
 	it("extension sendUserMessage can opt into extension command dispatch", async () => {
 		let extensionApi: ExtensionAPI | undefined;
 		let resolveCommandRun: (args: string) => void = () => {};

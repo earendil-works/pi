@@ -1271,6 +1271,8 @@ describe("ExtensionRunner", () => {
 			});
 
 			const commandContext = runner.createCommandContext();
+			expect(commandContext.source).toBe("interactive");
+			expect(runner.createCommandContext("rpc").source).toBe("rpc");
 			await commandContext.fork("entry-1");
 			expect(fork).toHaveBeenCalledWith("entry-1", undefined);
 

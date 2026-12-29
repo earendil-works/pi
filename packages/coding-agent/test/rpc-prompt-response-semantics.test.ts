@@ -250,6 +250,33 @@ describe("RPC prompt response semantics", () => {
 		}
 	});
 
+	it("passes the rpc source to extension command handlers", async () => {
+		let seenSource: string | undefined;
+		const { lineHandler, cleanup } = await startRpcMode({
+			withAuth: false,
+			responseDelayMs: 0,
+			extensionsResult: await createTestExtensionsResult([
+				(pi) => {
+					pi.registerCommand("where", {
+						handler: async (_args, ctx) => {
+							seenSource = ctx.source;
+						},
+					});
+				},
+			]),
+		});
+
+		try {
+			lineHandler(JSON.stringify({ id: "where", type: "prompt", message: "/where" }));
+			await vi.waitFor(() => {
+				expect(getPromptResponses(rpcIo.outputLines, "where")).toHaveLength(1);
+			});
+			expect(seenSource).toBe("rpc");
+		} finally {
+			await cleanup();
+		}
+	});
+
 	it("reports extension commands and intercepted input as handled without starting a run", async () => {
 		const { lineHandler, cleanup } = await startRpcMode({
 			withAuth: false,

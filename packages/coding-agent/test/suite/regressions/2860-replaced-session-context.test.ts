@@ -152,6 +152,7 @@ describe("regression #2860: replaced session callbacks", () => {
 		let staleCtxThrows = false;
 		let stalePiThrows = false;
 		let replacementSessionFile: string | undefined;
+		let replacementSource: string | undefined;
 		let instanceId = 0;
 		const { runtime } = await createRuntimeForTest(
 			(pi) => {
@@ -173,6 +174,7 @@ describe("regression #2860: replaced session callbacks", () => {
 							withSession: async (replacedCtx) => {
 								events.push(`with:${currentInstance}`);
 								replacementSessionFile = replacedCtx.sessionManager.getSessionFile();
+								replacementSource = replacedCtx.source;
 								try {
 									oldCtx?.sessionManager.getSessionFile();
 								} catch {
@@ -199,6 +201,7 @@ describe("regression #2860: replaced session callbacks", () => {
 		expect(events).toEqual(["start:1", "shutdown:1", "start:2", "with:1"]);
 		expect(replacementSessionFile).toBeDefined();
 		expect(replacementSessionFile).not.toBe(oldSessionFile);
+		expect(replacementSource).toBe("extension");
 		expect(staleCtxThrows).toBe(true);
 		expect(stalePiThrows).toBe(true);
 		expect(
