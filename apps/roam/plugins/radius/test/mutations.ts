@@ -703,8 +703,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "after another host replaced it, the link connects without replace=1",
 		file: `${R}/remote-link.ts`,
-		find: 'claim = ended.kind === "replaced" ? "wait" : "replace";',
-		replace: 'claim = "replace";',
+		find: 'else if (ended.kind === "replaced") claim = "wait";',
+		replace: 'else if (ended.kind === "replaced") claim = "replace";',
 		tests: LINK,
 		fails: "no replace=1 once replaced",
 	},

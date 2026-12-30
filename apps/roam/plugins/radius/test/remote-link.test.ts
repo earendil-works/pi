@@ -4,14 +4,16 @@
 // under the join prefix, every other refused with 1008 (another service account, a joiner or a join grant elsewhere)
 // (forwards' channels: `remote-forward.test.ts`); replaced by another host (1012) it connects without `replace=1`
 // (refused with 409) until it is the host again, then replaces again; a refused handshake says why (401, 403, 429
-// waiting out `Retry-After`); the heartbeat pings after 20 s of silence and gives up after 60 s.
+// waiting out `Retry-After`, a stalled body given up on); how long it waits before each connect; the heartbeat pings after 20 s of silence and
+// gives up after 60 s.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { INVITE_PATH } from "@earendil-works/pi-roam/v1";
 import { ORGANIZATION } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
-import { heartbeat } from "../remote-link.ts";
+import { messages } from "../messages.ts";
+import { Backoff, type Ended, heartbeat, retryAfterMs } from "../remote-link.ts";
 import { controlText } from "../remote-protocol.ts";
 import { OWNER } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
@@ -84,7 +86,7 @@ describe("whose channels", () => {
 describe("holding the server", () => {
 	eachCase();
 
-	// The link waits out RETRY_MIN_MS (1 s), twice that after the refusal, then 1 s after the drop.
+	// The link waits out RETRY_MIN_MS (1 s), then twice as long each time, no connection lasting STABLE_MS.
 	it("waits without replace=1 after another host replaced it, and replaces again once it is the host (slow)", async () => {
 		await w.online();
 		const from = w.relay.attempts.length;
@@ -123,6 +125,56 @@ describe("holding the server", () => {
 		// A lower bound only: the wait began once the refusal was read.
 		assert.ok(after.at - limited.at >= 4_900, `waited ${after.at - limited.at} ms`);
 		await w.statusUntil((now) => now.status === "online", "online");
+	});
+
+	// BODY_MS (5 s) for the body, then the 1 s retry.
+	it("gives up on a refusal whose body stalls, and tries again (slow)", async () => {
+		await w.setRemote(true);
+		w.relay.refusing = { status: 503, stalls: true };
+		const stalled = await w.relay.attempt(w.relay.attempts.length);
+		w.relay.refusing = undefined;
+		await w.relay.attempt(w.relay.attempts.indexOf(stalled) + 1);
+		await w.statusUntil((now) => now.status === "online", "online");
+	});
+});
+
+describe("a refusal's Retry-After", () => {
+	it("takes seconds as digits only, at most an hour, and else a minute for a 429 only", () => {
+		assert.equal(retryAfterMs(503, " 120 "), 120_000);
+		assert.equal(retryAfterMs(503, "9".repeat(310)), 3_600_000, "a number too long for a double");
+		assert.equal(retryAfterMs(429, "1e3"), 60_000);
+		assert.equal(retryAfterMs(429, undefined), 60_000);
+		assert.equal(retryAfterMs(503, "Wed, 21 Oct 2015 07:28:00 GMT"), 0);
+	});
+});
+
+describe("the wait before a connect", () => {
+	const problem = { message: messages.message("unreachable"), details: "ECONNREFUSED" };
+	const failed = (waitMs = 0): Ended => ({ kind: "failed", problem, waitMs });
+	const occupied = (waitMs = 0): Ended => ({ kind: "occupied", problem, waitMs });
+	const closed = (lastedMs: number): Ended => ({ kind: "closed", problem, lastedMs });
+	const waits = (ended: readonly Ended[], random = 0) => {
+		const backoff = new Backoff();
+		return ended.map((end) => backoff.after(end, random) / 1000);
+	};
+
+	it("doubles from 1 to 30 s, and to 5 min while another host holds the server", () => {
+		assert.deepEqual(waits(Array(7).fill(failed())), [1, 2, 4, 8, 16, 30, 30]);
+		assert.deepEqual(waits(Array(11).fill(occupied())), [1, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300]);
+		assert.equal(waits([...Array(11).fill(occupied()), failed()]).at(-1), 30, "another failure's own limit");
+	});
+
+	it("is at least what Radius asked for", () => {
+		assert.deepEqual(waits([failed(60_000), failed(3_000), failed()]), [60, 3, 4]);
+		assert.deepEqual(waits([occupied(60_000), occupied(600_000), occupied()]), [60, 600, 4], "while occupied");
+	});
+
+	it("starts over only after a connection that lasted a minute", () => {
+		assert.deepEqual(waits([failed(), failed(), closed(59_999), closed(60_000), failed()]), [1, 2, 4, 1, 2]);
+	});
+
+	it("is up to a quarter longer at random, never shorter", () => {
+		assert.deepEqual(waits([failed(60_000)], 1), [75]);
 	});
 });
 

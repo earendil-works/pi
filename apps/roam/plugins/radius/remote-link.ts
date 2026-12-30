@@ -6,6 +6,9 @@
 // once it held the server itself, so two Pis of one registration never take it from each other in turn, and the one
 // started last keeps it.
 //
+// It backs off from 1 to 30 s, and to 5 min while another host holds the server (`Backoff`): a copied installation may
+// wait for good.
+//
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
 // Channels: the owner's, a Radius user's and an admission's to Pi Roam's own page, an anonymous joiner's and a joining
@@ -87,12 +90,48 @@ const RETRY_MIN_MS = 1_000;
 
 const RETRY_MAX_MS = 30_000;
 
+/** The longest wait while another host holds the server. */
+const OCCUPIED_MAX_MS = 5 * 60_000;
+
+/** A connection that lasted this long starts the backoff over; a shorter one goes on with it. */
+const STABLE_MS = 60_000;
+
+/**
+ * How long the link waits before each connect: from `RETRY_MIN_MS`, doubling to the limit of how the last one ended,
+ * at least what Radius asked for, and up to a quarter longer at random (`random`, in 0..1), so Pis cut off together do
+ * not return together.
+ */
+export class Backoff {
+	#next = RETRY_MIN_MS;
+
+	after(ended: Ended, random: number): number {
+		let longest = RETRY_MAX_MS;
+		let least = 0;
+		switch (ended.kind) {
+			case "failed":
+				least = ended.waitMs;
+				break;
+			case "occupied":
+				longest = OCCUPIED_MAX_MS;
+				least = ended.waitMs;
+				break;
+			case "closed":
+			case "replaced":
+				if (ended.lastedMs >= STABLE_MS) this.#next = RETRY_MIN_MS;
+				break;
+		}
+		const wait = Math.max(Math.min(this.#next, longest), least);
+		this.#next = Math.min(this.#next * 2, longest);
+		return wait * (1 + random / 4);
+	}
+}
+
 const CONNECTING: RemoteStatus = { status: "connecting" };
 
 /** Keeps the host link up until `context` aborts (see the file's head); resolves then. */
 export async function keepLink(parts: LinkParts, context: Context): Promise<void> {
 	const signal = context.abortSignal ?? NEVER;
-	let backoff = RETRY_MIN_MS;
+	const backoff = new Backoff();
 	let claim: Claim = "replace";
 	// Whom the access is: the principal its sign-in verified, pinned for the sign-in's life (every bearer it answers
 	// is that principal's).
@@ -103,16 +142,12 @@ export async function keepLink(parts: LinkParts, context: Context): Promise<void
 			(error: unknown): Ended => ({ kind: "failed", problem: problemOf(error, FAILED), waitMs: 0 }),
 		);
 		if (signal.aborted) return;
-		if (ended.kind !== "failed") {
-			backoff = RETRY_MIN_MS;
-			// Once it held the server, a host left behind is its own; replaced, the server is the other's until it leaves.
-			claim = ended.kind === "replaced" ? "wait" : "replace";
-		}
+		// Once it held the server, a host left behind is its own; replaced, the server is the other's until it leaves.
+		if (ended.kind === "closed") claim = "replace";
+		else if (ended.kind === "replaced") claim = "wait";
 		parts.show({ status: "offline", problem: ended.problem });
-		const waitMs = ended.kind === "failed" ? Math.max(backoff, ended.waitMs) : backoff;
-		await sleep(waitMs, undefined, { signal }).catch(() => {});
+		await sleep(backoff.after(ended, Math.random()), undefined, { signal }).catch(() => {});
 		if (signal.aborted) return;
-		backoff = Math.min(backoff * 2, RETRY_MAX_MS);
 	}
 }
 
@@ -126,16 +161,20 @@ const FAILED = messages.message("remoteFailed");
 type Claim = "replace" | "wait";
 
 /**
- * How one connection ended: it never opened (how long Radius asked to wait first), it closed after it opened, or
- * another host replaced it; and why.
+ * How one connection ended: it never opened, for a failure or because another host holds the server (how long Radius
+ * asked to wait first), it closed after it opened, or another host replaced it (how long it was open); and why.
  */
-type Ended =
+export type Ended =
 	| { readonly kind: "failed"; readonly problem: Problem; readonly waitMs: number }
-	| { readonly kind: "closed"; readonly problem: Problem }
-	| { readonly kind: "replaced"; readonly problem: Problem };
+	| { readonly kind: "occupied"; readonly problem: Problem; readonly waitMs: number }
+	| { readonly kind: "closed"; readonly problem: Problem; readonly lastedMs: number }
+	| { readonly kind: "replaced"; readonly problem: Problem; readonly lastedMs: number };
 
 /** How long the relay's handshake may take. */
 const HANDSHAKE_MS = 30_000;
+
+/** How long a refusal's body may take after its head. */
+const BODY_MS = 5_000;
 
 /** A data frame's envelope, which the relay's limit on a message leaves room for. */
 const FRAME_HEADER_BYTES = 18;
@@ -199,10 +238,12 @@ class HostLink implements ChannelSink {
 	#dial: RelayDial | undefined;
 	#heard = Date.now();
 	#pinged = 0;
-	/** Why it ends, when known before the close: a refusal, a failure, a heartbeat lost. */
+	/** Why it ends, when known before the close: a failure, a heartbeat lost. */
 	#why: Problem | undefined;
-	#waitMs = 0;
-	#opened = false;
+	/** How the handshake ended when Radius refused it. */
+	#refused: Ended | undefined;
+	/** When it opened (`performance.now()`), `undefined` before. */
+	#opened: number | undefined;
 
 	constructor(socket: WebSocket, connected: Connected, parts: LinkParts, context: Context) {
 		this.#socket = socket;
@@ -219,7 +260,7 @@ class HostLink implements ChannelSink {
 			this.#dial?.close();
 			if (socket.readyState === WebSocket.OPEN) socket.close(1000);
 			else socket.terminate();
-			ended.resolve({ kind: "closed", problem: lost("ended") });
+			ended.resolve({ kind: "closed", problem: lost("ended"), lastedMs: 0 });
 		};
 		void this.#followForwards();
 		context.abortSignal?.addEventListener("abort", stop, { once: true });
@@ -229,27 +270,36 @@ class HostLink implements ChannelSink {
 			if (addresses !== null) parts.addresses(addresses);
 		});
 		socket.on("open", () => {
-			this.#opened = true;
+			this.#opened = performance.now();
 			this.#dial = new RelayDial(relayUrl(parts.access.gateway, "/"));
 			this.#heard = Date.now();
 			beat = setInterval(() => this.#beat(), BEAT_MS);
 			parts.show({ status: "online", url: this.#shellUrl() });
 			parts.connected(connected.server, connected.name);
 		});
-		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log.
+		// With this listener `ws` leaves a refused handshake open: its status says why, its body goes to the log. The
+		// handshake's timeout is over by then, so a body cut short or never ended gets BODY_MS.
 		socket.on("unexpected-response", (_request, response) => {
 			const status = response.statusCode ?? 0;
-			const retryAfter = response.headers["retry-after"];
+			const problem = refusal(status);
+			const waitMs = retryAfterMs(status, response.headers["retry-after"]);
+			// Radius answers 409 to a connect without replace=1 while another host holds the server.
+			this.#refused = status === 409 ? { kind: "occupied", problem, waitMs } : { kind: "failed", problem, waitMs };
 			let body = "";
+			let finished = false;
+			const finish = () => {
+				if (finished) return;
+				finished = true;
+				clearTimeout(cut);
+				console.warn(`radius: Radius refused this Pi's link (${status}): ${redacted(body, connected.bearer)}`);
+				socket.terminate();
+			};
+			const cut = setTimeout(finish, BODY_MS);
 			response.on("data", (chunk: Buffer) => {
 				if (body.length < 500) body += chunk.toString("utf8");
 			});
-			response.on("end", () => {
-				console.warn(`radius: Radius refused this Pi's link (${status}): ${redacted(body, connected.bearer)}`);
-				this.#why = refusal(status);
-				if (status === 429) this.#waitMs = retryAfterMs(retryAfter);
-				socket.terminate();
-			});
+			response.on("end", finish);
+			response.on("close", finish);
 		});
 		socket.on("error", (error: NodeJS.ErrnoException) => {
 			this.#why ??= { message: messages.message("unreachable"), details: error.code ?? error.message };
@@ -266,13 +316,18 @@ class HostLink implements ChannelSink {
 			context.abortSignal?.removeEventListener("abort", stop);
 			this.#closeAll();
 			const said = reason.toString("utf8");
-			if (!this.#opened) {
+			if (this.#opened === undefined) {
 				const problem = this.#why ?? lost(`the connection closed before it opened (${code})`);
-				ended.resolve({ kind: "failed", problem, waitMs: this.#waitMs });
-			} else if (code === REPLACED.code && said === REPLACED.reason) {
-				ended.resolve({ kind: "replaced", problem: { message: messages.message("remoteTaken"), details: said } });
+				ended.resolve(this.#refused ?? { kind: "failed", problem, waitMs: 0 });
+				return;
+			}
+			const lastedMs = performance.now() - this.#opened;
+			if (code === REPLACED.code && said === REPLACED.reason) {
+				const problem = { message: messages.message("remoteTaken"), details: said };
+				ended.resolve({ kind: "replaced", problem, lastedMs });
 			} else {
-				ended.resolve({ kind: "closed", problem: this.#why ?? lost(`closed (${code}${said ? ` ${said}` : ""})`) });
+				const problem = this.#why ?? lost(`closed (${code}${said ? ` ${said}` : ""})`);
+				ended.resolve({ kind: "closed", problem, lastedMs });
 			}
 		});
 	}
@@ -609,10 +664,15 @@ function refusal(status: number): Problem {
 	return { message: FAILED, details };
 }
 
-/** How long a 429 asks to wait: its `Retry-After` in seconds (a wire value, checked), else a minute, Radius's window. */
-function retryAfterMs(header: string | undefined): number {
-	const seconds = header === undefined ? Number.NaN : Number(header);
-	return Number.isFinite(seconds) && seconds >= 0 ? Math.min(seconds, 3600) * 1000 : 60_000;
+/**
+ * How long a refusal asks to wait: its `Retry-After` in seconds (a wire value, checked), at most an hour; without one a
+ * minute for a 429, Radius's window, and nothing for any other.
+ */
+export function retryAfterMs(status: number, header: string | undefined): number {
+	// Digits only: `Number` would take "1e3" or "0x10", and gives Infinity for a long one, which the cap takes.
+	const digits = header?.trim();
+	if (digits !== undefined && /^\d+$/.test(digits)) return Math.min(Number(digits), 3600) * 1000;
+	return status === 429 ? 60_000 : 0;
 }
 
 /** Whether `text` is exactly an origin, as Chord requires of a relay's origins. */
