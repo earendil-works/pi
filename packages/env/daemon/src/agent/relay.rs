@@ -12,7 +12,11 @@
 //! Heartbeat, replacement and backoff follow the brain: a ping after 20 s without a message from the relay, a lost
 //! connection after 60 s, `?replace=1` so a reconnect takes over at once from a host the relay still thinks alive,
 //! and a host replaced by another instance (1012 "Server host replaced") reconnects without `replace`, so it waits
-//! until the other is gone instead of taking the server back. Reconnects back off from 1 to 30 s.
+//! until the other is gone instead of taking the server back.
+//!
+//! Reconnects back off from 1 to 30 s, and to 5 min while another agent holds the server (`Backoff`): a machine image
+//! copied after its enrollment runs as many agents of one server ID as there are copies, and all but one wait for as
+//! long as they run.
 
 use super::forwards::{Admission, Forwards};
 use super::net::{self, Origin};
@@ -28,7 +32,7 @@ use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const HOST_SUBPROTOCOL: &str = "pi-server.host.v5";
 const CHANNEL_SUBPROTOCOL: &str = "pi-server.channel.v1";
@@ -45,6 +49,15 @@ const HEARTBEAT_TICK: Duration = Duration::from_secs(5);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const RETRY_INITIAL: Duration = Duration::from_secs(1);
 const RETRY_MAX: Duration = Duration::from_secs(30);
+/// The longest wait while another agent with this server ID is connected.
+const OCCUPIED_RETRY_MAX: Duration = Duration::from_secs(300);
+/// The longest wait a `Retry-After` gets.
+const RETRY_AFTER_MAX: Duration = Duration::from_secs(3600);
+/// A connection that lasted this long starts the backoff over; a shorter one goes on with it.
+const STABLE: Duration = Duration::from_secs(60);
+const OCCUPIED_TEXT: &str = "another agent with this server ID is connected; waiting for it to disconnect. If this \
+     machine was copied from an enrolled one, add it as a new machine with an ordinary code (Add machine, not \
+     Re-enroll, which would revoke the other): pi-env install --code CODE, with --state DIR if this agent runs with one";
 /// How often a machine whose grant was revoked tries again.
 const REVOKED_RETRY: Duration = Duration::from_secs(300);
 /// Access tokens are refreshed this long before they expire.
@@ -73,9 +86,65 @@ pub struct Agent {
     pub sessions: Mutex<Vec<exec::Groups>>,
 }
 
+/// How the last connect ended, for `Backoff`: it failed, the gateway refused it, or it opened and closed later.
+enum Ended {
+    Failed,
+    Refused {
+        status: u16,
+        retry_after: Option<Duration>,
+    },
+    Closed {
+        lasted: Duration,
+    },
+}
+
+/// How long to wait before the next connect: doubling from RETRY_INITIAL to the limit of how the last one ended, at
+/// least what the gateway asked for. Each wait is up to a quarter longer at random, so agents cut off together do not
+/// return together.
+struct Backoff {
+    next: Duration,
+}
+
+impl Backoff {
+    fn new() -> Backoff {
+        Backoff {
+            next: RETRY_INITIAL,
+        }
+    }
+
+    /// The wait after `ended`; `random` is in 0..=1.
+    fn after(&mut self, ended: &Ended, random: f64) -> Duration {
+        let (longest, least) = match ended {
+            Ended::Failed => (RETRY_MAX, Duration::ZERO),
+            // 409 is mostly another agent holding the server, which may last for good; Radius's other 409s (a server
+            // ID of another kind or user) do not pass by waiting either.
+            Ended::Refused {
+                status,
+                retry_after,
+            } => (
+                if *status == 409 {
+                    OCCUPIED_RETRY_MAX
+                } else {
+                    RETRY_MAX
+                },
+                retry_after.unwrap_or_default().min(RETRY_AFTER_MAX),
+            ),
+            Ended::Closed { lasted } => {
+                if *lasted >= super::scaled(STABLE) {
+                    self.next = RETRY_INITIAL;
+                }
+                (RETRY_MAX, Duration::ZERO)
+            }
+        };
+        let wait = self.next.min(longest).max(least);
+        self.next = (self.next * 2).min(longest);
+        wait.mul_f64(1.0 + random / 4.0)
+    }
+}
+
 /// Run the relay host until the process ends: connect, serve, reconnect.
 pub fn run(agent: Arc<Agent>) -> ! {
-    let mut retry = super::scaled(RETRY_INITIAL);
+    let mut backoff = Backoff::new();
     let mut replace = true;
     // A token the gateway answered 401 for, refreshed on the next attempt.
     let mut refused: Option<String> = None;
@@ -95,49 +164,71 @@ pub fn run(agent: Arc<Agent>) -> ! {
                 exit(&agent, "credentials.json changed: enrolled again", 0)
             }
             Err(TokenFailure::Failed(message)) => {
-                retry = wait(&agent, &message, retry);
+                wait(&agent, &message, backoff.after(&Ended::Failed, random()));
                 continue;
             }
         };
         let socket = match connect(&agent, &token, replace) {
             Ok(socket) => socket,
-            Err(ConnectError::Refused { status: 401, body }) => {
-                refused = Some(token);
-                retry = wait(&agent, &format!("401: {body}"), retry);
+            Err(ConnectError::Failed(message)) => {
+                wait(&agent, &message, backoff.after(&Ended::Failed, random()));
                 continue;
             }
-            Err(error) => {
-                retry = wait(&agent, &error.to_string(), retry);
+            Err(ConnectError::Refused {
+                status,
+                body,
+                retry_after,
+            }) => {
+                let message = if status == 409 {
+                    format!("{OCCUPIED_TEXT} (409: {body})")
+                } else {
+                    format!("{status}: {body}")
+                };
+                if status == 401 {
+                    refused = Some(token);
+                }
+                let ended = Ended::Refused {
+                    status,
+                    retry_after,
+                };
+                wait(&agent, &message, backoff.after(&ended, random()));
                 continue;
             }
         };
-        retry = super::scaled(RETRY_INITIAL);
+        let connected = Instant::now();
         replace = true;
         log::line("connected to the relay");
         report(&agent, json!({ "relay": "connected" }));
         let (code, reason) = serve(&agent, socket);
         let message = if code == REPLACED_CODE && reason == REPLACED_REASON {
             replace = false;
-            "another agent with this server ID took over; waiting for it to disconnect".to_string()
+            OCCUPIED_TEXT.to_string()
         } else {
             format!(
                 "relay closed ({code}{}{reason})",
                 if reason.is_empty() { "" } else { " " }
             )
         };
-        retry = wait(&agent, &message, retry);
+        let ended = Ended::Closed {
+            lasted: connected.elapsed(),
+        };
+        wait(&agent, &message, backoff.after(&ended, random()));
     }
 }
 
-/// Report `message`, wait `retry`, and return the next wait.
-fn wait(agent: &Agent, message: &str, retry: Duration) -> Duration {
+/// A random fraction in 0..=1.
+fn random() -> f64 {
+    f64::from(super::random_bytes(1)[0]) / 255.0
+}
+
+/// Report `message` and wait `pause`.
+fn wait(agent: &Agent, message: &str, pause: Duration) {
     log::line(&format!(
         "relay: {message}; retrying in {} s",
-        retry.as_secs()
+        pause.as_secs()
     ));
     report(agent, json!({ "relay": "retrying", "error": message }));
-    thread::sleep(retry);
-    (retry * 2).min(super::scaled(RETRY_MAX))
+    thread::sleep(super::scaled(pause));
 }
 
 /// Stop the agent: kill the commands of every session, log and report why, and exit with `code`. A service manager
@@ -720,5 +811,70 @@ mod tests {
         assert!(valid_connection_id(id));
         assert!(!valid_connection_id("0123ABCD-4567-4890-abcd-ef0123456789"));
         assert_eq!(format_uuid(&parse_uuid(id)), id);
+    }
+
+    fn refused(status: u16, retry_after: Option<u64>) -> Ended {
+        Ended::Refused {
+            status,
+            retry_after: retry_after.map(Duration::from_secs),
+        }
+    }
+
+    fn closed(lasted: u64) -> Ended {
+        Ended::Closed {
+            lasted: Duration::from_secs(lasted),
+        }
+    }
+
+    fn waits(ended: &[&Ended]) -> Vec<u64> {
+        let mut backoff = Backoff::new();
+        ended
+            .iter()
+            .map(|end| backoff.after(end, 0.0).as_secs())
+            .collect()
+    }
+
+    #[test]
+    fn backs_off_to_30_s_and_to_5_min_while_another_agent_holds_the_server() {
+        assert_eq!(waits(&[&Ended::Failed; 7]), [1, 2, 4, 8, 16, 30, 30]);
+        let occupied = refused(409, None);
+        assert_eq!(
+            waits(&[&occupied; 11]),
+            [1, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300]
+        );
+        // The other agent left, and something else fails: back to that failure's limit.
+        let mut then = vec![&occupied; 11];
+        then.push(&Ended::Failed);
+        assert_eq!(waits(&then).last(), Some(&30));
+    }
+
+    #[test]
+    fn waits_at_least_as_long_as_the_gateway_asks_up_to_an_hour() {
+        assert_eq!(waits(&[&refused(429, Some(60)); 3]), [60, 60, 60]);
+        assert_eq!(waits(&[&refused(503, Some(2)); 3]), [2, 2, 4]);
+        assert_eq!(waits(&[&refused(503, Some(u64::MAX))]), [3600]);
+        // Also while another agent holds the server, beside that wait's own limit.
+        assert_eq!(
+            waits(&[&refused(409, Some(60)); 10]),
+            [60, 60, 60, 60, 60, 60, 64, 128, 256, 300]
+        );
+        assert_eq!(waits(&[&refused(409, Some(600))]), [600]);
+    }
+
+    #[test]
+    fn starts_over_only_after_a_connection_that_lasted_a_minute() {
+        let failed = &Ended::Failed;
+        assert_eq!(
+            waits(&[failed, failed, &closed(59), &closed(60), failed]),
+            [1, 2, 4, 1, 2]
+        );
+    }
+
+    #[test]
+    fn spreads_waits_over_a_quarter_more_and_never_less() {
+        let wait = |random| Backoff::new().after(&refused(429, Some(60)), random);
+        assert_eq!(wait(0.0), Duration::from_secs(60));
+        assert_eq!(wait(1.0), Duration::from_secs(75));
+        assert!(wait(0.5) > wait(0.4));
     }
 }

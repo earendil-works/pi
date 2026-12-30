@@ -148,10 +148,19 @@ Radius (`packages/gateway/src/servers/protocol.ts`).
 - It connects `wss://<gateway>/v1/servers/<serverId>/connect?replace=1&name=<name>` with `Authorization: Bearer
   <access token>`, offering only `pi-server.host.v5`. The name is the configured one, else the host name.
 - Heartbeat: a `ping` after 20 s without any message from the relay, the connection counts as lost after 60 s
-  (wall-clock time, so a sleep is noticed at once). Reconnects back off from 1 s, doubling, to 30 s.
+  (wall-clock time, so a sleep is noticed at once).
+- Reconnects back off from 1 s, doubling, to 30 s, and to 5 min while they are refused with 409; at least as long as
+  a refusal's `Retry-After` (seconds, at most an hour) asks, each up to a quarter longer at random. A connection that
+  lasted a minute starts the backoff over; a shorter one does not.
 - Replacement: a host closed with 1012 "Server host replaced" was replaced by another agent with the same server ID;
   it reconnects without `replace`, so the relay answers 409 until the other one is gone, and replaces again once it
   is connected.
+- Copied machines: an image or a container made of an enrolled machine carries its `agent.json` and
+  `credentials.json`, so every copy is the same machine to Radius. One is connected, the others wait with 409 for as
+  long as they run and their credentials hold, and their `status` and log say so (with Radius's answer). Leave the
+  data directory out of images and enroll each machine at its first start (`pi-env install --code-stdin`); a copy that
+  runs already becomes a machine of its own with `pi-env install --code CODE` (and its `--state DIR`, if any) and an
+  ordinary code from Add machine. A re-enroll code would keep the copied server ID and revoke the other copies.
 - Tokens: the access token is refreshed (`grant_type=refresh_token`) when it expires within 5 minutes, and after the
   gateway answered 401 for it; a returned refresh token replaces the stored one. A refresh refused with 400 or 401
   means the machine was removed (after Remove, the host connect answers 401 `invalid_token` and the refresh

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `pi-env agent` waits up to 5 minutes between connects while another agent with its server ID is connected, as every copy of an enrolled machine's image does, and its status and log then say to add the copy as a new machine. It also waits as long as a refusal's `Retry-After` asks (at most an hour), spreads its reconnects at random, and starts its backoff over only after a connection that lasted a minute (`docs/agent.md`, "Relay host").
+
 ### Fixed
 
 - On Windows, a `pi-env http` request that was cancelled (also a response dropped unread) or ran out of `timeoutMs` could leave its connection open and keep its place among the 64 that run at once until the server sent more or closed it: closing failed for 3 to 5 of 100 new connections on CI. The agent's connections had the same fault.

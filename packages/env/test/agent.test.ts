@@ -853,6 +853,13 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			// Refused with 409 while the other instance holds the server; then it connects without replace.
 			await new Promise((resume) => setTimeout(resume, 1500));
 			expect(relay.host).toBeUndefined();
+			// A copied machine waits like this for good: its status says what to do about it.
+			await until(async () => {
+				const relayed = lastJson((await cli(["status", "--state", state])).stdout).relay as {
+					error?: string;
+				} | null;
+				return relayed?.error?.includes("Add machine");
+			}, "the copy's cure");
 			const connected = relay.waitForHost();
 			relay.otherHost = false;
 			await connected;

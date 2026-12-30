@@ -37,6 +37,8 @@ pub enum ConnectError {
     Refused {
         status: u16,
         body: String,
+        /// How long the server asked to wait before the next try (`Retry-After` in seconds).
+        retry_after: Option<Duration>,
     },
     Failed(String),
 }
@@ -44,7 +46,7 @@ pub enum ConnectError {
 impl std::fmt::Display for ConnectError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ConnectError::Refused { status, body } => write!(formatter, "{status}: {body}"),
+            ConnectError::Refused { status, body, .. } => write!(formatter, "{status}: {body}"),
             ConnectError::Failed(message) => formatter.write_str(message),
         }
     }
@@ -85,9 +87,15 @@ pub fn connect(
                     .as_deref()
                     .map(|body| String::from_utf8_lossy(&body[..body.len().min(200)]).into_owned())
                     .unwrap_or_default();
+                let retry_after = response
+                    .headers()
+                    .get("retry-after")
+                    .and_then(|value| value.to_str().ok())
+                    .and_then(retry_after);
                 return Err(ConnectError::Refused {
                     status: response.status().as_u16(),
                     body,
+                    retry_after,
                 });
             }
             Err(HandshakeError::Failure(error)) => {
@@ -112,6 +120,15 @@ pub fn connect(
         },
         protocol,
     ))
+}
+
+/// A `Retry-After` in seconds (a wire value), saturating at `u64::MAX` seconds; `None` for anything else, also a date.
+fn retry_after(value: &str) -> Option<Duration> {
+    let digits = value.trim();
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(Duration::from_secs(digits.parse().unwrap_or(u64::MAX)))
 }
 
 impl Socket {
@@ -199,5 +216,22 @@ pub fn close_of(frame: &Option<CloseFrame>) -> (u16, String) {
     match frame {
         Some(frame) => (frame.code.into(), frame.reason.to_string()),
         None => (1005, String::new()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_retry_after_saturating_at_any_length() {
+        assert_eq!(retry_after(" 120 "), Some(Duration::from_secs(120)));
+        assert_eq!(
+            retry_after("18446744073709551616"),
+            Some(Duration::from_secs(u64::MAX))
+        );
+        assert_eq!(retry_after("Wed, 21 Oct 2015 07:28:00 GMT"), None);
+        assert_eq!(retry_after("-1"), None);
+        assert_eq!(retry_after(""), None);
     }
 }
