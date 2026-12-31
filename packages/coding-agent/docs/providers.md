@@ -139,6 +139,14 @@ Regional endpoints filter models to their region. To use one, set the base URL i
 
 If the base URL rejects the key at `/models/user` or does not have that endpoint, for example a proxy configured as the OpenRouter base URL, Pi lists every OpenRouter model.
 
+### xAI
+
+Authenticate with `/login xai` or `XAI_API_KEY`.
+
+Grok 5 Beta (`xai/grok-5-beta`) requires access granted to your enterprise team by xAI. General API access or a Grok/X subscription does not establish beta access. Grok 4.7 remains Pi's default xAI model.
+
+The beta uses the Responses API at `https://api.grok.com/v1`, accepts text and images, and has a 576,000-token context window. Its 128,000-token default output budget includes reasoning and tool calls. Supported thinking levels are `low`, `medium`, `high`, and `max`; reasoning cannot be disabled. Catalog prices include the beta's temporary 50% discount, with higher rates for requests at or above 256,000 prompt tokens. See the [Grok 5 Beta guide](https://docs.grok.com/developers/grok-5-beta).
+
 ### Azure OpenAI
 
 The provider ID is `azure` (formerly `azure-openai-responses`). Use it as the key in `auth.json`, `models.json`, and `settings.json`, and in model references such as `--model azure/gpt-5.4`.

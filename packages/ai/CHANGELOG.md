@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added Grok 5 Beta (`grok-5-beta`) to the `xai` provider through the Responses API, with text and image input, a 576K context window, reasoning levels `low`, `medium`, `high`, and `max`, and promotional long-context pricing. Requires enterprise beta access; Grok 4.7 remains the default xAI model.
+
 ## [1.12.0] - 2026-12-25
 
 ### Added
