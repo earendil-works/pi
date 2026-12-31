@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Fixed the global Moonshot provider's default referring to the delisted `kimi-k2.7-code`; it now uses `kimi-k3.1-pro`. Moonshot China keeps its existing default.
+
 ## [1.12.0] - 2026-12-25
 
 ### Changed

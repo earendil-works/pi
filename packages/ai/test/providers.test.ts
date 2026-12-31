@@ -174,9 +174,6 @@ describe("builtin providers", () => {
 	it("enables mid-conversation system messages only for verified models", () => {
 		const models = builtinModels();
 		const supported = [
-			["moonshotai", "kimi-k2.6"],
-			["moonshotai", "kimi-k2.7-code"],
-			["moonshotai", "kimi-k2.7-code-highspeed"],
 			["moonshotai", "kimi-k3"],
 			["moonshotai-cn", "kimi-k2.6"],
 			["moonshotai-cn", "kimi-k2.7-code"],
@@ -265,12 +262,11 @@ describe("builtin providers", () => {
 				supportsMidConvoToolAdditions: true,
 			});
 		}
-		for (const provider of ["moonshotai", "moonshotai-cn"] as const) {
-			for (const modelId of ["kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed"] as const) {
-				expect(models.getModel(provider, modelId)?.compat, `${provider}/${modelId}`).not.toHaveProperty(
-					"supportsMidConvoToolAdditions",
-				);
-			}
+		// K2.6 and K2.7 remain listed only on Moonshot China.
+		for (const modelId of ["kimi-k2.6", "kimi-k2.7-code", "kimi-k2.7-code-highspeed"] as const) {
+			expect(models.getModel("moonshotai-cn", modelId)?.compat, `moonshotai-cn/${modelId}`).not.toHaveProperty(
+				"supportsMidConvoToolAdditions",
+			);
 		}
 		expect(models.getModel("openrouter", "openai/gpt-5.6-terra")?.compat).not.toHaveProperty(
 			"supportsMidConvoToolAdditions",
