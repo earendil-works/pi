@@ -3,14 +3,13 @@
 // (`archiveWorkspace`): their role decides (the Move tick there, as a person's Archive and Restore). Archiving never
 // takes the agents' own session or a place on its path (their own work would end in the call); the refusal of their own
 // session names the sessions plugin's `archive`, which archives it once their run ends. An archived workspace is no
-// place anyone can read, so a restore finds its parent by its id alone (`ArchivedPlace`): only where an archive list
-// would show it to the agents, one refusal for every other case. Each name is read before the write, for its card.
-// `archived` lists what a restore brings back: the archived places below a place whose parent is live, as its archive
-// list shows them to the agents, the newest first, a page at a time.
+// place anyone can read, so a restore finds its parent by its id alone (`archivedParentWithMove`): only where an archive
+// list would show it to the agents, one refusal for every other case. Each name is read before the write, for its card.
+// `archived` lists what a restore brings back and the `remove` tool deletes for good: the archived places below a place
+// whose parent is live, as its archive list shows them to the agents, the newest first, a page at a time.
 
 import {
 	ArchivedList,
-	ArchivedPlace,
 	agentKind,
 	agentTool,
 	arr,
@@ -36,8 +35,9 @@ import { ARCHIVE_TOOL, type ArchivedDetails, RESTORE_TOOL } from "./archive-card
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { pageOf } from "./list-reads.ts";
-import { moveAt, offOwnPath, parentWithMove } from "./parent-move.ts";
+import { archivedParentWithMove, offOwnPath, parentWithMove } from "./parent-move.ts";
 import { presentPlace } from "./place-with.ts";
+import { REMOVE_TOOL } from "./remove-card.ts";
 
 /** The tool archiving the agents' own session once their run ends, as the descriptions name it (the sessions plugin's). */
 const SESSION_ARCHIVE = "pi__sessions__session__archive";
@@ -84,7 +84,7 @@ const ARCHIVED_PAGE = 50;
 const Archived = obj({
 	rows: arr(
 		obj({
-			workspace: described(WorkspaceId, "The archived place's id: what `restore` takes."),
+			workspace: described(WorkspaceId, "The archived place's id: what `restore` and `remove` take."),
 			kind: described(str(), "Its workspace kind, as code-mode names write it."),
 			name: described(str(), "Its name."),
 			parent: described(WorkspaceId, "The live place right above it, where `restore` puts it back."),
@@ -94,14 +94,14 @@ const Archived = obj({
 	next: opt(described(int(), "Where the next page starts: pass it as `after`.")),
 });
 
-/** `archived`: the archived places below a place that a restore brings back, a page at a time. */
+/** `archived`: the archived places below a place that a restore brings back or a remove deletes, a page at a time. */
 export function archivedTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "archived"),
 		description:
 			`Archived places anywhere below a place (\`workspace\`: a \`${agentTool(Workspace.name, "workspaces")}\` row's) ` +
-			"that `restore` brings back (those inside an " +
-			`archived one come back with it), the newest first, ${ARCHIVED_PAGE} at a time: pass \`next\` as \`after\` ` +
+			`that \`restore\` brings back and \`${REMOVE_TOOL}\` deletes for good (those inside an archived one go with ` +
+			`it either way), the newest first, ${ARCHIVED_PAGE} at a time: pass \`next\` as \`after\` ` +
 			"for more. Answers `{ rows, next? }`.",
 		parameters: obj({
 			workspace: described(WorkspaceId, "The place to look below: one holding places (a session holds none)."),
@@ -139,14 +139,12 @@ async function archive(
 	return { name };
 }
 
-/** Restores archived workspace `workspace` through the parent `ArchivedPlace` names, as the agents; its name. */
+/** Restores archived workspace `workspace` through its parent, as the agents; its name. */
 async function restore(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<ArchivedDetails> {
-	const place = await unlessNotGiven(ctx.get(ArchivedPlace, { workspace }));
-	if (place === undefined) throw notArchived(workspace);
-	const name = place.name.value;
-	const move = await moveAt(place.parent.value, workspace, "restore", ctx);
-	await move.archiveWorkspace({ workspace, archived: false }, ctx);
-	return { name };
+	const parent = await archivedParentWithMove(workspace, "restore", ctx);
+	if (parent === undefined) throw notArchived(workspace);
+	await parent.move.archiveWorkspace({ workspace, archived: false }, ctx);
+	return { name: parent.name };
 }
 
 /** The refusal of a restore the agents can't find: one for every case (gone, live, never theirs). */

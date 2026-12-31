@@ -3,8 +3,10 @@
 // and a place (the places test plugin's workspace) the agents made where they are Editors, each answering
 // `{ removed: true }`; its details carry the name read before the remove. Refused: their own session and a place above
 // it (Pi), a thing where their role gives no Move (Viewer), a thing they can't reach there or one coming down from
-// above, and a workspace they have no role in (each one refusal, existing or not), and a call naming nothing. Mutation
-// rules: `test/mutations.ts` (`REMOVE`).
+// above, and a workspace they have no role in (each one refusal, existing or not), and a call naming nothing. An
+// archived session is deleted by its `archived` row's id and leaves that list; an archived workspace is refused without
+// Move in its parent, inside an archived one, where they have no role and once gone. Mutation rules:
+// `test/things/mutations.ts` (`REMOVE`) and this folder's `mutations.ts`.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -12,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type AnyKind,
 	BACKGROUND_CONTEXT as context,
+	type KindName,
 	sessionOf,
 	type ThingId,
 	type WorkspaceId,
@@ -21,6 +24,7 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { AgentsFilesKind, InstructionsKind, SkillsKind, TemplatesKind } from "@earendil-works/pi-roam/v1/prompt";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
 import {
 	ids,
@@ -37,6 +41,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { fauxAssistantMessage, fauxText, fauxToolCall, withChordHost } from "@earendil-works/pi-roam/v1/worker";
+import { eventually } from "../../../test/until.ts";
 import { REMOVE_TOOL } from "../remove-card.ts";
 import { thingsExtension } from "./world.ts";
 
@@ -108,6 +113,23 @@ async function script(code: string): Promise<Record<string, unknown>> {
 		.at(-1)!;
 	assert.equal(isError, false, text);
 	return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
+}
+
+/** Calls `remove` itself with `args`, as the agents: its answer and the details it wrote. */
+async function direct(args: { readonly thing: ThingId } | { readonly workspace: WorkspaceId }) {
+	const extension = await thingsExtension(h.host, context);
+	const tool = extension.tools!.find(({ name }) => name === REMOVE_TOOL)!;
+	const written: unknown[] = [];
+	// The one part of a tool call's api `remove` uses: its details.
+	const api = {
+		details: async (value: unknown) => {
+			written.push(value);
+		},
+	};
+	const answer = (await tool.execute(args as never, api as never, withChordHost(h.host, context))) as {
+		structuredOutput: unknown;
+	};
+	return { answer: answer.structuredOutput, written };
 }
 
 describe("remove from a script", () => {
@@ -197,19 +219,10 @@ describe("remove from a script", () => {
 
 	it("writes the removed thing's name, read before, as its details", async () => {
 		const plan = await ownersDocument(h.workspace, "Plan");
-		const extension = await thingsExtension(h.host, context);
-		const tool = extension.tools!.find(({ name }) => name === REMOVE_TOOL)!;
-		const written: unknown[] = [];
-		// The one part of a tool call's api `remove` uses: its details.
-		const api = {
-			details: async (value: unknown) => {
-				written.push(value);
-			},
-		};
-		const answer = (await tool.execute({ thing: plan } as never, api as never, withChordHost(h.host, context))) as {
-			structuredOutput: unknown;
-		};
-		assert.deepEqual([answer.structuredOutput, written], [{ removed: true }, [{ name: "Plan", removed: "thing" }]]);
+		assert.deepEqual(await direct({ thing: plan }), {
+			answer: { removed: true },
+			written: [{ name: "Plan", removed: "thing" }],
+		});
 	});
 
 	it("refuses its own session, a place above, no Move, what it can't reach, and nothing named", async () => {
@@ -253,5 +266,116 @@ describe("remove from a script", () => {
 		assert.equal(why.placeGone, String(why.placeAway).replace(unseen, "w_nothing"));
 		assert.match(String(why.nothing), /give `thing`/);
 		assert.deepEqual([await lives(there), await lives(elsewhere), await lives(above)], [true, true, true]);
+	});
+});
+
+describe("remove of an archived workspace from a script", () => {
+	/** A place right below Pi where the session's agents have role `role`. */
+	async function placeWithAgents(name: string, role: "editor" | "viewer"): Promise<WorkspaceId> {
+		const made = await place(name);
+		await store.setRole({ workspace: made, party: agents(), role, source: by(), by: by() }, context);
+		return made;
+	}
+
+	/** A workspace of kind `kind` right below `parent`, made by the owner. */
+	const below = (parent: WorkspaceId, name: string, kind: KindName = Place.name) =>
+		store.makeWorkspace({ workspace: parent, kind, name, input: {}, by: by() }, context);
+
+	/** Archives `workspace`, right below `parent`, as server code, once its make is through (refused before). */
+	const archive = (parent: WorkspaceId, workspace: WorkspaceId) =>
+		eventually(
+			() =>
+				store.setArchived({ parent, workspace, archived: true }, context).then(
+					() => true,
+					(error: Error) => {
+						if (error.message.endsWith("is still being made")) return false;
+						throw error;
+					},
+				),
+			(archived) => archived,
+		);
+
+	/** Which of `workspaces` are archived now; one that is gone for good is no longer among them. */
+	const archivedOf = async (workspaces: readonly WorkspaceId[]) =>
+		(
+			await t.host.root(
+				async (ctx) => (await ctx.get(Things, {})).archivedOf({ workspaces: [...workspaces] }, ctx),
+				context,
+			)
+		)
+			.filter(({ archived }) => archived)
+			.map(({ workspace }) => workspace)
+			.sort();
+
+	it("deletes an archived session by its row's id: it leaves the archived list, the others stay", async () => {
+		const team = await placeWithAgents("Shelf", "editor");
+		const old = await below(team, "Old", SessionWorkspace.name);
+		const kept = await below(team, "Kept", SessionWorkspace.name);
+		await archive(team, old);
+		await archive(team, kept);
+		const said = await script(`
+			const list = async () =>
+				(await tools.pi__things__workspace__archived({ workspace: "${team}" })).rows.map((row) => row.workspace);
+			const before = await list();
+			const removed = await tools.pi__things__workspace__remove({ workspace: "${old}" }).catch((e) => e.message);
+			return { before, removed, after: await list() };
+		`);
+		assert.deepEqual(
+			said,
+			{ before: [kept, old], removed: { removed: true }, after: [kept] },
+			"an archived session is deleted",
+		);
+		assert.deepEqual(await archivedOf([old, kept]), [kept], "gone for good, the other still archived");
+	});
+
+	it("writes the archived workspace's name as its details", async () => {
+		const team = await placeWithAgents("Attic", "editor");
+		const plan = await below(team, "Plan");
+		await archive(team, plan);
+		assert.deepEqual(await direct({ workspace: plan }), {
+			answer: { removed: true },
+			written: [{ name: "Plan", removed: "workspace" }],
+		});
+	});
+
+	it("refuses one without Move in its parent, inside an archived one, where it has no role, and once gone", async () => {
+		const viewed = await placeWithAgents("Glass", "viewer");
+		const shelved = await below(viewed, "Shelved");
+		await archive(viewed, shelved);
+		const team = await placeWithAgents("Loft", "editor");
+		const old = await below(team, "Old");
+		const inside = await below(old, "Inside");
+		await archive(old, inside);
+		await archive(team, old);
+		const gone = await below(team, "Gone");
+		await archive(team, gone);
+		const unseen = await place("Dark");
+		const away = await below(unseen, "Away");
+		await archive(unseen, away);
+		const why = await script(`
+			const why = (workspace) =>
+				tools.pi__things__workspace__remove({ workspace }).then(() => "removed", (e) => e.message);
+			return {
+				noMove: await why("${shelved}"),
+				inside: await why("${inside}"),
+				away: await why("${away}"),
+				first: await why("${gone}"),
+				gone: await why("${gone}"),
+			};
+		`);
+		assert.match(
+			String(why.noMove),
+			new RegExp(`^you may not remove ${shelved}: your role where it lives gives no Move`),
+			"no Move in its parent refused",
+		);
+		const none = (workspace: WorkspaceId) =>
+			`${workspace} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`;
+		assert.deepEqual(
+			[why.inside, why.away, why.first, why.gone],
+			[none(inside), none(away), "removed", none(gone)],
+			"one refusal for every one it can't find",
+		);
+		const all = [shelved, old, inside, away];
+		assert.deepEqual(await archivedOf(all), [...all].sort(), "the refused ones still archived");
 	});
 });

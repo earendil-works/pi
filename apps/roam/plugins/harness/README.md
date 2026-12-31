@@ -80,9 +80,10 @@ the target is decides (each tool is refused, saying why, where it gives no right
   model.
 - `archive({ workspace })` and `restore({ workspace })`: archive a place with everything in it, or bring an archived
   one back (Move in its parent). Never your own session or a place above it. `archived({ workspace, after? })` lists
-  what a restore brings back below a place, the newest first, 50 at a time (`next`).
+  what `restore` brings back and `remove` deletes below a place, the newest first, 50 at a time (`next`).
 - `remove({ thing?, workspace? })`: deletes for good a thing (where it lives, the session by default) or a place with
-  everything in it (Move; a tool set or a setting: Admin). Never your own session or a place above it.
+  everything in it, also an archived one, by an `archived` row's id, without restoring it (Move; a tool set or a
+  setting: Admin). Never your own session or a place above it.
 - `hide({ thing, shown, workspace? })` and `show_things({ shown, workspace? })`: hide a thing coming down from above
   at a place (there and below) or show it again, and whether things from above show there at all (a quiet place); Hide,
   which agents have at Admin. People read these as Disable here and Inherit things.

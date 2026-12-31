@@ -3,9 +3,11 @@
 // take the agents' own session or a place on its path (`offOwnPath` first: their work would end); a move may (the
 // subtree keeps its ids and the rows written in it, so their work goes on). A workspace they aren't present at is no
 // place for them (one refusal, existing or not), Pi has no parent, and the parent's Move is theirs or the act is
-// refused, naming the fix.
+// refused, naming the fix. An archived workspace is no place anyone can read: its parent is found by its id alone
+// (`archivedParentWithMove`), for a restore and a remove.
 
 import {
+	ArchivedPlace,
 	type Ctx,
 	forbidden,
 	type KindName,
@@ -62,6 +64,24 @@ export async function parentWithMove(
 	const parent = answer.path.at(-2)?.workspace;
 	if (parent === undefined) throw topless(act);
 	return { move: await moveAt(parent, workspace, act, ctx), parent, name: answer.row.name };
+}
+
+/**
+ * Archived workspace `workspace`'s parent with Move, as the agents, to `act` on it (`ArchivedPlace`): only where an
+ * archive list would show it to them; `undefined` for every other case (live, inside an archived one, gone, never
+ * theirs), the caller's to refuse.
+ */
+export async function archivedParentWithMove(
+	workspace: WorkspaceId,
+	act: ParentAct,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<ParentMove | undefined> {
+	const place = await unlessNotGiven(ctx.get(ArchivedPlace, { workspace }));
+	if (place === undefined) return undefined;
+	// Read together, while admitted: a restore meanwhile empties both.
+	const parent = place.parent.value;
+	const name = place.name.value;
+	return { move: await moveAt(parent, workspace, act, ctx), parent, name };
 }
 
 /** Workspace `parent`'s `Workspace` with Move, as the agents, to `act` on `target` there; else the refusal. */

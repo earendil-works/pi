@@ -192,8 +192,8 @@ function edit() {
   provider row has `toolsIn: "pi__providers__model_provider"`).
 - **No rename, remove, archive, move, hide or share tool per kind:** the harness's things tools' `pi__things__workspace__rename({
   name, workspace?, thing? })` and `__remove({ thing?, workspace? })` rename and delete the session (rename only), a
-  place, or a thing living at a place, for every kind, `__archive({ workspace })` and `__restore({ workspace })` archive
-  a place and bring it back by its id alone, and `__move({ to, workspace?, thing? })` moves a place (the session or one
+  place (`__remove` an archived one too, by its id), or a thing living at a place, for every kind,
+  `__archive({ workspace })` and `__restore({ workspace })` archive a place and bring it back by its id alone, and `__move({ to, workspace?, thing? })` moves a place (the session or one
   above it too) or a thing living at a place into `to`, its report read first with `__preview_move({ workspace, to })`
   (target §6); `__hide` and `__show_things` hide what comes down to a place; Share is theirs too (`__roles`,
   `__candidates`, `__set_role`, `__set_role_extra`, `__unset_role`, `__set_private`, invite links and groups: target

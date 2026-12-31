@@ -3940,6 +3940,14 @@ const REMOVE: readonly Mutation[] = [
 		replace: "",
 		tests: ["plugins/harness/test/remove-tool.test.ts"],
 	},
+	{
+		rule: "remove finds an archived workspace by its id alone",
+		file: "plugins/harness/remove-tool.ts",
+		find: '(await archivedParentWithMove(workspace, "remove", ctx)) ?? ',
+		replace: "",
+		tests: ["plugins/harness/test/remove-tool.test.ts"],
+		fails: "an archived session is deleted",
+	},
 ];
 
 /** The agents' Share, invite, group, hide and archived-list tools (`share-tools.ts`, `place-with.ts`, `list-reads.ts`). */

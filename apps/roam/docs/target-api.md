@@ -1728,13 +1728,15 @@ switch:
   transcript's normal one: "Renamed to “Release plan”".
 - **`pi__things__workspace__remove({ thing?, workspace? })`**: deletes for good, as the agents (`archive` keeps a
   workspace to restore): a thing living at a place (`thing`; `workspace` where it lives, the session by default) through that
-  place's `Workspace.removeThing`, or a workspace with everything in it (`workspace` alone) through its parent's
-  `Workspace.removeWorkspace`. Their role decides (the Move tick, as a person's Delete), so a thing a person made goes
-  where their role allows it. A tool set or a setting asks Admin of them there (`placeAtLeast`: what making it asks). Never the agents'
+  place's `Workspace.removeThing`, or a workspace with everything in it (`workspace` alone), live or archived, through
+  its parent's `Workspace.removeWorkspace`. An archived one is deleted as it is, never restored on the way: its parent is
+  found by its id alone, as `__restore` finds it (below), so only where an archive list would show it to the agents; one
+  inside an archived workspace goes only with that one. Their role decides (the Move tick, as a person's Delete), so a
+  thing a person made goes where their role allows it. A tool set or a setting asks Admin of them there (`placeAtLeast`: what making it asks). Never the agents'
   own session or a place on its path ("you can't remove your own
   session or a place above it"); a thing not living at the place or not reachable there (one coming down from above
-  included) is one refusal, a workspace they aren't present at another, each naming no place beyond the id given; a
-  place where their role gives no Move is refused as such; a call naming nothing is invalid. Answers
+  included) is one refusal, a workspace they aren't present at (and can't find archived) another, each naming no place
+  beyond the id given; a place where their role gives no Move is refused as such; a call naming nothing is invalid. Answers
   `{ removed: true }`; the name, read before the remove, is the call's details (`{ name, removed: "thing" |
   "workspace" }`). Its card is the transcript's normal one: "Deleted a thing" or "Deleted a place".
 - **`pi__things__workspace__archive({ workspace })`** and **`__restore({ workspace })`**: archive a workspace with
@@ -1769,8 +1771,8 @@ switch:
   anything, tell the person and ask before moving. The kinds' move options (`moveOption`, the dialog's) are not run: a
   moved session keeps its location and model. The name, read before the move, is the call's details (`{ name, moved:
   "thing" | "workspace" }`). Its card is the transcript's normal one: "Moved a thing" or "Moved a place".
-- **`pi__things__workspace__archived({ workspace, after? })`**: what a restore brings back below a place where the
-  agents are present (one on the way to theirs, which the list admits, is refused as every things tool refuses a place
+- **`pi__things__workspace__archived({ workspace, after? })`**: what `__restore` brings back and `__remove` deletes for
+  good below a place where the agents are present (one on the way to theirs, which the list admits, is refused as every things tool refuses a place
   they have no role in): `ArchivedList`'s rows (section 14) as the agents see them, `{ workspace, kind (its agent
   form), name, parent, archivedAt }`, the newest first, 50 a page, the list's window grown with its `more` (a screen of
   the call's own) until it holds the page; `next` while more follow, to pass as `after`.
@@ -5584,7 +5586,7 @@ code asks only the few questions it has (a caller's things of a kind or interfac
 | where one target sits, by id (a deep link) | | `useLocate(target)` (a `Target`) | |
 | where one thing lives, for a caller let in on it there | `ThingPlace { thing }` | | `getThing`'s second step (section 6) |
 | what placing a thing of a kind at a workspace asks of the caller (a move's destination) | `PlaceNeeds { workspace, kind }` | | |
-| where one archived workspace would come back, for a caller an archive list shows it to | `ArchivedPlace { workspace }` | | `pi__things__workspace__restore` (section 6) |
+| where one archived workspace would come back, for a caller an archive list shows it to | `ArchivedPlace { workspace }` | | `pi__things__workspace__restore` and `__remove` (section 6) |
 | the workspaces where the caller has a role, each with its role and path | `RolePlaces { under, kind, containers, makes, activity }` | `useRolePlaces(under, { containers?, makes? })` | `pi__things__workspace__workspaces` (section 6) |
 | the workspaces and things of ids a page keeps in its own rows, named (a backup's sessions, a sidebar's places) | | `useTargetNames({ workspaces?, things?, at? })` (`TargetNames`, a chunk of up to 50 ids each, stable membership) | |
 | the nearest of a kind at or above, the one here | `ThingsList`'s last row not hidden (below) | `useThings(workspace, { kind })`'s last row not hidden (below) | the held list, nearest last |
@@ -5607,8 +5609,8 @@ other page hooks above are `/v1/web`'s.
 - **`PlaceNeeds { workspace, kind }`** answers the rung the caller lacks at `workspace` to hide or show, move or
   remove a thing of `kind` there (its `placeAtLeast`, section 3, by the commit's rule), `null` when none, for a caller
   present there, live: keyed by the kind, it reads no thing. The move dialog asks it of the destination chosen.
-- **`ArchivedPlace { workspace }`** answers an archived workspace's `parent` (where `archiveWorkspace` restores it) and
-  `name`, for a caller an archive list at or above that parent would show it to (the archive list's rule below, over
+- **`ArchivedPlace { workspace }`** answers an archived workspace's `parent` (where `archiveWorkspace` restores it and
+  `removeWorkspace` deletes it) and `name`, for a caller an archive list at or above that parent would show it to (the archive list's rule below, over
   its one line read by key): one live answer, read from the store as the archive list is, one denial for every other
   case (gone, live, inside an archived workspace, no role once restored), so no existence oracle; a restore denies its
   holders. The frame that denies carries `parent: ""` and `name: ""` (never passed on). A session's agents hold it as a
