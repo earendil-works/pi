@@ -240,8 +240,12 @@ describe("getSupportedThinkingLevels", () => {
 		expect(getSupportedThinkingLevels(model!)).toEqual(["low", "high", "max"]);
 	});
 
-	it("excludes thinking off for Moonshot Kimi K2.7 Code models", () => {
-		const cases = [getModel("moonshotai", "kimi-k2.7-code"), getModel("moonshotai-cn", "kimi-k2.7-code")];
+	it("excludes thinking off for Moonshot China Kimi K2.7 Code models", () => {
+		// K2.7 Code is no longer listed on the global Moonshot provider.
+		const cases = [
+			getModel("moonshotai-cn", "kimi-k2.7-code"),
+			getModel("moonshotai-cn", "kimi-k2.7-code-highspeed"),
+		];
 
 		for (const model of cases) {
 			expect(model).toBeDefined();
