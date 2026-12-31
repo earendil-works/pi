@@ -6,7 +6,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { daemon } from "./daemon.ts";
 import { FakeRelay } from "./fixtures/agent-relay.ts";
 
@@ -62,6 +62,22 @@ function addApp(): string {
 	return executable;
 }
 
+/** The domain the test's job is loaded in: the GUI one, else the user's (over SSH), as `install` picks it. */
+function domain(): string {
+	try {
+		execFileSync("launchctl", ["print", `gui/${uid}/${label}`], { stdio: "ignore" });
+		return `gui/${uid}`;
+	} catch {
+		return `user/${uid}`;
+	}
+}
+
+/** What launchd runs the test's job as: `daemon` without a ProcessType, `interactive` with the agent's. */
+function spawnType(): string | undefined {
+	const job = execFileSync("launchctl", ["print", `${domain()}/${label}`], { encoding: "utf8" });
+	return /spawn type = (\w+)/.exec(job)?.[1];
+}
+
 describe.runIf(process.platform === "darwin" && process.env.PI_ENV_TEST_LAUNCHD === "1")(
 	"pi-env install (launchd)",
 	() => {
@@ -86,6 +102,46 @@ describe.runIf(process.platform === "darwin" && process.env.PI_ENV_TEST_LAUNCHD 
 				expect(existsSync(plist)).toBe(false);
 				expect(existsSync(state)).toBe(false);
 				expect(() => execFileSync("launchctl", ["print", `gui/${uid}/${label}`], { stdio: "ignore" })).toThrow();
+			} finally {
+				relay.close();
+			}
+		}, 60_000);
+
+		it("an update rewrites a LaunchAgent from before ProcessType, and launchd runs the new one", async () => {
+			const relay = await new FakeRelay().start();
+			try {
+				const connected = relay.waitForHost();
+				const installed = await cli(
+					["install", "--gateway", relay.url, "--code-stdin", "--state", state, "--service-name", label],
+					relay.code(),
+				);
+				expect(installed.code, installed.stderr).toBe(0);
+				const old = await connected;
+				// As an older pi-env left it: the job loaded without the key, its version in agent.json.
+				const plist = join(home, "Library", "LaunchAgents", `${label}.plist`);
+				const wanted = readFileSync(plist, "utf8");
+				const reconnected = relay.waitForHost();
+				const loaded = domain();
+				execFileSync("launchctl", ["bootout", `${loaded}/${label}`]);
+				await old.closed;
+				execFileSync("plutil", ["-remove", "ProcessType", plist]);
+				await vi.waitFor(() => execFileSync("launchctl", ["bootstrap", loaded, plist], { stdio: "ignore" }), {
+					timeout: 10_000,
+					interval: 250,
+				});
+				await reconnected;
+				expect(spawnType()).toBe("daemon");
+				const config = join(state, "agent.json");
+				writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), version: "0.0.1" }));
+
+				const updated = relay.waitForHost();
+				const again = await cli(["install", "--state", state, "--service-name", label]);
+				expect(again.code, again.stderr).toBe(0);
+				expect(lastJson(again.stdout)).toMatchObject({ changed: true, binary: "replaced" });
+				await updated;
+				expect(readFileSync(plist, "utf8")).toBe(wanted);
+				expect(spawnType()).toBe("interactive");
+				expect((await cli(["uninstall", "--state", state])).code).toBe(0);
 			} finally {
 				relay.close();
 			}

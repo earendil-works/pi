@@ -252,9 +252,15 @@ the socket's lock.
 | system | service | validated |
 |---|---|---|
 | Linux | systemd user unit `~/.config/systemd/user/<name>.service` running `<data>/bin/pi-env agent` (`Restart=always`, `RestartSec=2`), `daemon-reload`, `enable`, `restart`; then `loginctl enable-linger $USER`, with a warning when that fails. Without a user systemd (`systemctl --user show-environment` fails): `none`, with `nohup` and crontab `@reboot` instructions | compiles (clippy for aarch64 and x86_64 musl); not run |
-| macOS | LaunchAgent `~/Library/LaunchAgents/<label>.plist` (`RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5), `launchctl bootout` then `bootstrap` in `gui/$UID`, else `user/$UID` (no GUI session, as over SSH) | yes: `test/agent-launchd.test.ts` |
-| Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
+| macOS | LaunchAgent `~/Library/LaunchAgents/<label>.plist` (`RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5, `ProcessType` `Interactive`), `launchctl bootout` then `bootstrap` in `gui/$UID`, else `user/$UID` (no GUI session, as over SSH) | yes: `test/agent-launchd.test.ts` |
+| Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, `Priority` 4, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
 | Android (Termux) | `~/.termux/boot/<name>` (needs the Termux:Boot app) and a start now, detached; no restart after a crash | **unvalidated**: compiles (clippy for aarch64-linux-android) |
+
+Priority: what the agent runs is work a person waits for, and it inherits the service's priority, so the service has the
+normal one. launchd throttles the CPU and I/O of a job without `ProcessType` (its threads stay at priority 20, whatever
+QoS they ask for); `Interactive` gives it an app's limits, none. A scheduled task without `Priority` runs at 7: below
+normal, with low I/O priority. systemd's defaults are already normal. `install` writes the definition anew and restarts
+the service whenever it replaces the binary, so an installed agent gets a changed definition with its next update.
 
 The Mac app's permissions (macOS): the privacy system counts a launchd job as the program launchd started, also after an
 exec. So when the Pi Roam app is installed, `install` makes the LaunchAgent start the app's executable, which execs

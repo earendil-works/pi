@@ -9,6 +9,7 @@
 ### Fixed
 
 - On Windows, a `pi-env http` request that was cancelled (also a response dropped unread) or ran out of `timeoutMs` could leave its connection open and keep its place among the 64 that run at once until the server sent more or closed it: closing failed for 3 to 5 of 100 new connections on CI. The agent's connections had the same fault.
+- What `pi-env agent` runs on macOS and Windows no longer runs at background priority: launchd capped every command, build and server at priority 20 (a CPU job took over three times as long), Windows ran them below normal. The LaunchAgent is now `Interactive` and the scheduled task has normal priority; an installed agent gets this with its next update, which rewrites its service (`docs/agent.md`, "Services").
 
 ## [1.12.0] - 2026-12-25
 
