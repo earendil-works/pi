@@ -7,6 +7,8 @@ import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { ModelChoiceOrNull } from "@earendil-works/pi-roam/v1/sessions";
 import { codingPlugin } from "./plugin.ts";
 
+// The hidden-sessions mark, public so a plugin can keep its own session out of the sidebar (`hidden.ts`).
+export { Hidden } from "./hidden.ts";
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 /** The coding app's and the project view's tokens (made in `plugin.ts`, beside the maker). */

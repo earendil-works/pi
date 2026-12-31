@@ -60,7 +60,7 @@ import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { CodingApp, codingPlugin } from "./plugin.ts";
 import { pinChange, useCanPin, useRailRoot } from "./rail-data.tsx";
-import { isPinned } from "./rail-model.ts";
+import { isHidden, isPinned } from "./rail-model.ts";
 import { useNewSession } from "./start.tsx";
 
 /** New session: the app's start screen at the place shown. */
@@ -230,7 +230,8 @@ export function SessionPinCommands({ session }: { readonly session: SessionId })
 	const hold = useHeld(MyMarks, canPin ? {} : undefined, NO_READ);
 	const marks = hold.kind === "ready" ? hold.held.plain : undefined;
 	const action = useAction(marks);
-	const pinned = row?.presence.kind === "present" ? isPinned(row) : undefined;
+	// Neither for a hidden session: Pinned leaves it out until it is unhidden.
+	const pinned = row?.presence.kind === "present" && !isHidden(row) ? isPinned(row) : undefined;
 	const toggle =
 		marks === undefined || pinned === undefined || action.pending
 			? undefined

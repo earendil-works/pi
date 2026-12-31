@@ -12,9 +12,9 @@ import { slotOf, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import type { Opening } from "./rail-model.ts";
 import { codingWeb } from "./web-plugin.ts";
 
-/** A fold of the rail other than a level's: the root's Archive, a level's things from above or disabled, a group. */
+/** A fold of the rail other than a level's: the root's Archive or hidden sessions, a level's things from above or disabled, a group. */
 export type RailFold =
-	| { readonly kind: "archive" }
+	| { readonly kind: "archive" | "hidden-sessions" }
 	| { readonly kind: "above" | "hidden"; readonly level: WorkspaceId }
 	| {
 			readonly kind: "group";
@@ -103,7 +103,8 @@ function levelKey(root: WorkspaceId, workspace: WorkspaceId): string {
 function foldKey(root: WorkspaceId, fold: RailFold): string {
 	switch (fold.kind) {
 		case "archive":
-			return `${root}:archive`;
+		case "hidden-sessions":
+			return `${root}:${fold.kind}`;
 		case "above":
 		case "hidden":
 			return `${root}:${fold.level}:${fold.kind}`;

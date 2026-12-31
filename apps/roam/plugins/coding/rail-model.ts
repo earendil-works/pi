@@ -32,11 +32,14 @@ import {
 	preHoldLocate,
 	type RegisteredApps,
 	type Target,
+	VisibilityIcon,
+	VisibilityOffIcon,
 	type WholeHold,
 } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
 import { codingRoute } from "./app-route.ts";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow, RowPresence } from "./contract.web.ts";
+import { Hidden } from "./hidden.ts";
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
@@ -340,8 +343,11 @@ export type MenuLevels = {
 /** The built-in row's call on the reader's own marks. */
 export type PinCall = (session: WorkspaceId, pinned: boolean, ctx: Context) => Promise<void>;
 
-// Only the built-in row supplies this extra input. RailMenus.menu and MenuLevels stay the same for replacements.
-type BuiltInMenuLevels = MenuLevels & { readonly pin?: PinCall };
+/** The built-in row's call on the reader's own Hidden mark (keep a session out of the sidebar, or bring it back). */
+export type HideCall = (session: WorkspaceId, hidden: boolean, ctx: Context) => Promise<void>;
+
+// Only the built-in row supplies these extra inputs. RailMenus.menu and MenuLevels stay the same for replacements.
+type BuiltInMenuLevels = MenuLevels & { readonly pin?: PinCall; readonly hide?: HideCall };
 
 /** Check the built-in row's inputs here; menuOf orders its Pin alongside every other item. */
 export function builtInMenu(menus: RailMenus, row: RailRow, levels: BuiltInMenuLevels): RowMenu {
@@ -597,6 +603,11 @@ export function isPinned(row: { readonly presence: RowPresence }): boolean {
 	return row.presence.kind === "present" && row.presence.marks[Pinned.name] === true;
 }
 
+/** Whether the reader's own mark hides this session from the sidebar. */
+export function isHidden(row: { readonly presence: RowPresence }): boolean {
+	return row.presence.kind === "present" && row.presence.marks[Hidden.name] === true;
+}
+
 /** A child's row below the level at `path`, the same object while the list keeps the child's (and the path). */
 function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 	const kept = childRows.get(child);
@@ -833,7 +844,7 @@ function appOf(app: ViewId, inputs: Pick<RailInputs, "apps">): OpensInApp | unde
  * `row`'s menu (target §20's table), loading until the levels it reads are in; unavailable or failed as its own level
  * is, and failed as a parent that failed (a parent refused gives no Move).
  */
-function menuOf(row: RailRow, { own, parent, pin }: BuiltInMenuLevels, inputs: MenuInputs): RowMenu {
+function menuOf(row: RailRow, { own, parent, pin, hide }: BuiltInMenuLevels, inputs: MenuInputs): RowMenu {
 	// An inert row is a way through to the reader's places: named, nothing to do on it.
 	if (row.kind === "workspace" && row.presence.kind === "inert") return NO_ITEMS;
 	// The parent counts for a workspace row below the root (its Move); a thing row reads its level alone.
@@ -848,6 +859,7 @@ function menuOf(row: RailRow, { own, parent, pin }: BuiltInMenuLevels, inputs: M
 					row,
 					{ own: own.value, parent: withParent && parent.kind === "ready" ? parent.value : undefined },
 					pin,
+					hide,
 					inputs,
 				)
 			: thingItems(row, own.value, inputs);
@@ -891,6 +903,7 @@ type BaseItems = { readonly items: readonly Slotted[]; readonly end: readonly Me
  */
 const SLOT = {
 	pin: 2,
+	hideSession: 3,
 	openIn: 10,
 	new: 20,
 	rename: 30,
@@ -905,6 +918,7 @@ function workspaceItems(
 	row: RailRow & { readonly kind: "workspace" },
 	{ own, parent }: { readonly own: LevelFacts; readonly parent: LevelFacts | undefined },
 	pin: PinCall | undefined,
+	hide: HideCall | undefined,
 	inputs: MenuInputs,
 ): BaseItems {
 	const { act, root } = inputs;
@@ -912,7 +926,11 @@ function workspaceItems(
 	const target = targetOf(row);
 	const items: Slotted[] = [];
 	// Pin or Unpin, first: a session's, by the reader's own mark (an inert row has no menu, an archived one its own).
-	if (row.workspaceKind === SessionWorkspace.name && pin !== undefined) items.push(pinItem(row, pin));
+	// A hidden session offers no Pin: Pinned leaves it out until it is unhidden.
+	if (row.workspaceKind === SessionWorkspace.name && pin !== undefined && !isHidden(row))
+		items.push(pinItem(row, pin));
+	// Hide or Unhide a session, by the reader's own mark: keep it out of the sidebar without archiving it.
+	if (row.workspaceKind === SessionWorkspace.name && hide !== undefined) items.push(hideItem(row, hide));
 	// "Open in Coding": the row in the app drawing the rail, where its tap leaves it (a place's own Opens with).
 	const away = row.workspaceKind === SessionWorkspace.name ? undefined : ownApp(own.opensWith, inputs);
 	const shown = away === undefined ? undefined : appOf(CodingApp, inputs);
@@ -1070,6 +1088,22 @@ function pinItem(row: RailRow & { readonly kind: "workspace" }, pin: PinCall): S
 			danger: false,
 			kind: "run",
 			run: (ctx) => pin(row.workspace, !pinned, ctx),
+		},
+	};
+}
+
+/** Hide, or Unhide where the reader's own mark has `row` hidden, ending with `hide`. */
+function hideItem(row: RailRow & { readonly kind: "workspace" }, hide: HideCall): Slotted {
+	const hidden = isHidden(row);
+	return {
+		order: SLOT.hideSession,
+		item: {
+			id: hidden ? "pi.coding.unhide" : "pi.coding.hide",
+			title: messages.message(hidden ? "unhideSession" : "hideSession"),
+			icon: hidden ? VisibilityIcon : VisibilityOffIcon,
+			danger: false,
+			kind: "run",
+			run: (ctx) => hide(row.workspace, !hidden, ctx),
 		},
 	};
 }

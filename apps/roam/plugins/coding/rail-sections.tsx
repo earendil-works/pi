@@ -71,6 +71,7 @@ import type {
 	ThingGroup,
 	ThingRow,
 } from "./rail-model.ts";
+import { isHidden } from "./rail-model.ts";
 
 /** The tree from the rail's root. */
 export function PlacesSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
@@ -359,9 +360,12 @@ function LevelOf({ answer, model }: { readonly answer: LevelAnswer<HeldLevel>; r
 function TreeLevel({ level, model }: { readonly level: HeldLevel; readonly model: RailModel }) {
 	const pins = useRailPins();
 	const { children: all, path, present } = level;
+	// Hidden sessions never show in the tree (the Hidden section lists them); count them apart from the pinned ones.
+	const listed = useMemo(() => all?.filter((row) => row.kind !== SessionWorkspace.name || !isHidden(row)), [all]);
 	const visible = useMemo(
-		() => (pins?.size ? all?.filter((row) => row.kind !== SessionWorkspace.name || !pins.has(row.workspace)) : all),
-		[all, pins],
+		() =>
+			pins?.size ? listed?.filter((row) => row.kind !== SessionWorkspace.name || !pins.has(row.workspace)) : listed,
+		[listed, pins],
 	);
 	const [kept, setKept] = useState<readonly ChildRow[] | undefined>(visible);
 	const same =
@@ -370,7 +374,7 @@ function TreeLevel({ level, model }: { readonly level: HeldLevel; readonly model
 	if (!same) setKept(visible);
 	const children = same ? kept : visible;
 	const held = useMemo(() => ({ path, present, children }), [path, present, children]);
-	const inPinned = (all?.length ?? 0) - (children?.length ?? 0);
+	const inPinned = (listed?.length ?? 0) - (children?.length ?? 0);
 	return <LevelView held={held} inPinned={inPinned} model={model} />;
 }
 
@@ -591,7 +595,7 @@ function useNested(): { readonly depth: number; readonly style: CSSProperties } 
 }
 
 /** What opens below a row, one level in (see `useNested`). */
-function Nested({ children }: { readonly children: ReactNode }) {
+export function Nested({ children }: { readonly children: ReactNode }) {
 	const { depth, style } = useNested();
 	return (
 		<div style={style}>
@@ -767,7 +771,7 @@ const FOLDS = {
  * A line that folds rows below it, on the rows' grid: its icon and title, its count (if any) and a caret (› folded, ⌄
  * open) at its end. The whole line is one button: it opens nowhere. `data` marks the button, `nameData` its title.
  */
-function FoldLine({
+export function FoldLine({
 	title,
 	Icon,
 	count,

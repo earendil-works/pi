@@ -62,6 +62,7 @@ import { RailDialogView } from "./rail-dialogs.tsx";
 import { OpenRowMenu } from "./rail-keys.ts";
 import {
 	builtInMenu,
+	type HideCall,
 	type MenuIconName,
 	type MenuItem,
 	type MenuLevels,
@@ -144,8 +145,15 @@ export function RowActions({
 					return marks.value.pin(session, pinned, ctx);
 				}
 			: undefined;
+	const hide: HideCall | undefined =
+		marks.kind === "ready"
+			? (session, hidden, ctx) => {
+					move.current = hidden ? { kind: "hide" } : { kind: "unhide", path: row.path };
+					return marks.value.hide(session, hidden, ctx);
+				}
+			: undefined;
 	// Read while a dialog is open too, so a dialog whose item went closes with it.
-	const items = state.held || checking ? builtInMenu(menus, row, { own, parent, sessions, pin }) : LOADING;
+	const items = state.held || checking ? builtInMenu(menus, row, { own, parent, sessions, pin, hide }) : LOADING;
 	// A dialog whose item went while it is open (a demotion took its Remove or Move): it closes with it. An effect, not a
 	// value derived in render: the items come from the row's levels' facts (its own, its parent's, the sessions'), each
 	// its own hold answering in its own time, and the dialog is state of this row's menu that outlives their answers.
@@ -215,8 +223,8 @@ export function RowActions({
 /** A pin hold failure is a notice inside the menu, not a refusal of the row's other actions. */
 type LineMenu = RowMenu & { readonly pinNotice?: ReactNode };
 
-/** Where a pin action sends its session; Unpin can return it behind a fold. */
-type PinMove = { kind: "pin" } | { kind: "unpin"; path: readonly WorkspaceId[] };
+/** Where a pin or hide action sends its session; Unpin and Unhide can return it behind a fold. */
+type PinMove = { kind: "pin" | "hide" } | { kind: "unpin" | "unhide"; path: readonly WorkspaceId[] };
 
 /** A moved or archived row loses its trigger. Hand focus on after both sections have committed the move. */
 function useRowFocus(
@@ -243,7 +251,7 @@ function useRowFocus(
 			// may repeat the same session, so only look for links in the destination section.
 			const rail = anchor.closest("[data-coding-rail-scroll]");
 			if (!rail) return;
-			const section = anchor.closest("[data-coding-pinned], [data-coding-places]");
+			const section = anchor.closest("[data-coding-pinned], [data-coding-hidden], [data-coding-places]");
 			const rows = [...(section?.querySelectorAll<HTMLElement>("[data-coding-row]") ?? [])];
 			const at = rows.indexOf(anchor);
 			queueMicrotask(() => {
@@ -259,11 +267,15 @@ function useRowFocus(
 						target = find(pinned, row.workspace);
 						break;
 					case "unpin":
-						// Unpin never opens a fold. Focus the nearest visible place if the row is hidden.
+					case "unhide":
+						// An unhidden session can go back to Pinned.
+						if (destination.kind === "unhide") target = find(pinned, row.workspace);
+						// Neither opens a fold. Focus the nearest visible place if the row is behind one.
 						for (let i = destination.path.length - 1; i >= 0 && !target; --i) {
 							target = find(places, destination.path[i]);
 						}
 						break;
+					case "hide":
 					case undefined:
 						target = find(places, neighbour.current) ?? find(pinned, neighbour.current);
 						break;

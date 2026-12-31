@@ -58,11 +58,13 @@ import {
 	CodingRailSections,
 	type RailRow,
 } from "./contract.web.ts";
+import { Hidden, HiddenSessions } from "./hidden.ts";
 import { Pinned, PinnedSessions } from "./pins.ts";
 import { CodingApp, codingPlugin } from "./plugin.ts";
 import { foldLevel, reachLevels, useOpening } from "./rail-folds.ts";
 import {
 	type HeldLevel,
+	type HideCall,
 	isPinned,
 	isSelected,
 	type LevelAnswer,
@@ -120,8 +122,10 @@ export type PinnedRow = Pick<
 /** The built-in sections' own reads on the level source, not part of a plugin's LevelSource. */
 export type PinSource = {
 	usePinned(root: WorkspaceId): PagedHold<PinnedRow>;
+	useHidden(root: WorkspaceId): PagedHold<PinnedRow>;
 	usePin(row: RailRow | undefined): LevelAnswer<{
 		readonly pin: PinCall;
+		readonly hide: HideCall;
 		readonly path: readonly WorkspaceId[];
 	}>;
 };
@@ -186,6 +190,11 @@ export function useCanPin(applies: boolean): boolean {
 /** The reader's mark on the session itself, set by either menu through `MyMarks`. */
 export function pinChange(session: WorkspaceId, value: boolean) {
 	return { workspace: session, row: session, mark: Pinned.name, value };
+}
+
+/** The reader's Hidden mark on the session itself, set by the row's menu through `MyMarks`. */
+export function hiddenChange(session: WorkspaceId, value: boolean) {
+	return { workspace: session, row: session, mark: Hidden.name, value };
 }
 
 /** The sessions to leave out of the tree: exactly the ones Pinned draws, never the mark alone. */
@@ -395,6 +404,7 @@ const NO_READ = [] as const;
 /** The frame's level source (see the file's head): every rail component holds what it draws through it. */
 export const FRAME_LEVELS: LevelSource & PinSource = {
 	usePinned: (root) => useSelectionList(PinnedSessions, { workspace: root, ...APP_SCREEN }),
+	useHidden: (root) => useSelectionList(HiddenSessions, { workspace: root, ...APP_SCREEN }),
 	usePin: (row) => {
 		const marks = useHeld(MyMarks, row === undefined ? undefined : {}, NO_READ);
 		// Locate only improves focus behind a fold. Unpin never waits for it or fails with it.
@@ -406,7 +416,10 @@ export const FRAME_LEVELS: LevelSource & PinSource = {
 				await marks.held.plain.set(pinChange(session, pinned), ctx);
 			};
 			const path = located.kind === "ready" ? located.path.map((part) => part.workspace) : row.path;
-			return { pin, path };
+			const hide: HideCall = async (session, hidden, ctx) => {
+				await marks.held.plain.set(hiddenChange(session, hidden), ctx);
+			};
+			return { pin, hide, path };
 		}, [row, marks, located]);
 		return useAnswer(marks, value);
 	},

@@ -128,6 +128,8 @@ export const messages = codingPlugin.messages({
 		showAllThings: "Show all things",
 		// The rail's Pinned section: its label, More for its next page.
 		pinned: "Pinned",
+		// The rail's Hidden section: its label (its More shares `more`).
+		hidden: "Hidden",
 		more: "Load more",
 		nothingArchived: "Nothing archived.",
 		// An open place with nothing to show, where its rows would start.
@@ -165,6 +167,9 @@ export const messages = codingPlugin.messages({
 		// The row menu.
 		pin: "Pin",
 		unpin: "Unpin",
+		// The row menu's Hide/Unhide session: keep a session out of the sidebar without archiving it, and bring it back.
+		hideSession: "Hide",
+		unhideSession: "Unhide",
 		open: "Open",
 		rename: "Rename",
 		newThing: "New…",

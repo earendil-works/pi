@@ -19,6 +19,9 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
 - **Project view** (`pi.coding.project`): a project's own view, the start composer at the project.
 - **Pinned** (mark `pi.coding.pinned`, a person's own value on a session) and the Selection of a person's pinned
   sessions (`pi.coding.pinned-sessions`), which the rail's Pinned section lists.
+- **Hidden** (mark `pi.coding.hidden`, a person's own value on a session; `Hidden` in `/v1/coding`, for a plugin that
+  keeps a session it made out of the way) and the Selection of a person's hidden sessions
+  (`pi.coding.hidden-sessions`), which the rail's Hidden fold lists.
 - **Commands** in Cmd+K include New session, New project…, New thing…, Open settings, Open Inbox,
   Pin session, Unpin session, Rename project…, Archive project, Delete project…, Restore project…, Show sidebar,
   Hide sidebar, Hide things, Show content, Show all things, Close side panel and Open row menu (Shift+F10 or the ContextMenu key on
@@ -60,12 +63,13 @@ return workspace;
   **Inbox** is a button in the rail's foot, left of Things; a blue dot on it means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
   **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
-  place's sessions newest first, then its places by name. Below it, the root's **Archive** lists archived places and
+  place's sessions newest first, then its places by name. Below it, **Hidden**
+  (only while you hid a session, folded until you open it) lists your hidden sessions, and the root's **Archive** lists archived places and
   sessions with Restore and Delete.
 - **Content first**: a place's things with a view of their own (a document, a board, a widget) show at its top,
   above the sessions, unless the things switch shows none; configuration (instructions, session defaults) only with
   all things shown.
-- **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
+- **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Hide or Unhide (a session), Open in <app>, New in <place>…, Rename, Move…,
   Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
 - **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
@@ -122,6 +126,7 @@ return workspace;
   never moves sessions already made.
 - A Private project is Private from its make on: no role from above ever sees it.
 - Pins are each person's own; a pinned session leaves the tree while Pinned shows it.
+- So is Hide: a hidden session leaves the tree and Pinned but keeps working, and Switch session… and @ still find it.
 - Archive takes a place or session out of the rail at once; it comes back by Restore in the rail's Archive (a project
   also by Cmd+K's Restore project…). Delete… takes a place with everything in it, places, sessions and things, also
   ones you can't see, and can't be undone.

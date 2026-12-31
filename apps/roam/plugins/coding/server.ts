@@ -6,6 +6,7 @@ import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { serveMarks, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { PROJECT_SWITCHES, ProjectToolsKind } from "./contract.ts";
+import { Hidden, HiddenSessions } from "./hidden.ts";
 import { Pinned, PinnedSessions } from "./pins.ts";
 import { codingPlugin } from "./plugin.ts";
 import { serveProject } from "./project.ts";
@@ -21,7 +22,7 @@ const ProjectToolSwitches = codingPlugin.thingValue(
 export default defineFacet((host) => {
 	serveToolSwitches(host, ProjectToolsKind, PROJECT_SWITCHES, ProjectToolSwitches);
 	serveProject(host);
-	serveMarks(host, [Pinned]);
-	serveSelections(host, [PinnedSessions]);
+	serveMarks(host, [Pinned, Hidden]);
+	serveSelections(host, [PinnedSessions, HiddenSessions]);
 	serveStarter(host);
 });

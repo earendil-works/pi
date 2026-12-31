@@ -1,5 +1,5 @@
 // The coding plugin's web facet (target §5, §20): the project kind's look and the coding app, a global app, with its
-// rail's own sections (Search, Pinned, Places, Archive). Pi opens with the app from the plugin's starter pass.
+// rail's own sections (Search, Pinned, Places, Hidden, Archive). Pi opens with the app from the plugin's starter pass.
 
 import { defineFacet, Pi, Translations } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
@@ -44,6 +44,7 @@ import { codingPlugin } from "./plugin.ts";
 import { ProjectMake } from "./project-make.tsx";
 import { ProjectScreen } from "./project-screen.tsx";
 import { RailFootViewImpl } from "./rail-foot-view.tsx";
+import { HiddenSection } from "./rail-hidden.tsx";
 import { inboxCommand } from "./rail-inbox.tsx";
 import { railKeys } from "./rail-keys.ts";
 import { PinnedSection } from "./rail-pinned.tsx";
@@ -84,6 +85,7 @@ export default defineFacet((host, self) => {
 		{ slot: "header", part: codingPlugin.id("search"), order: 2, component: SearchSection },
 		{ slot: "body", part: codingPlugin.id("pinned-section"), order: 10, component: PinnedSection },
 		{ slot: "body", part: codingPlugin.id("places"), order: 50, component: PlacesSection },
+		{ slot: "body", part: codingPlugin.id("hidden-section"), order: 85, component: HiddenSection },
 		{ slot: "body", part: codingPlugin.id("archive-section"), order: 90, component: ArchiveSection },
 	]);
 	self.contribute(CodingRailRows, [

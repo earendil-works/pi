@@ -623,6 +623,9 @@ function fixture(state: State): RailFixture {
 	const pin = async (session: WorkspaceId, pinned: boolean) => {
 		calls.push({ act: "pin", arg: { session, pinned } });
 	};
+	const hide = async (session: WorkspaceId, hidden: boolean) => {
+		calls.push({ act: "hide", arg: { session, hidden } });
+	};
 	const pinnedIds = state.pinned;
 	for (const held of state.levels) {
 		const parent = held.path.at(-1)!;
@@ -634,7 +637,7 @@ function fixture(state: State): RailFixture {
 						if (kind !== KINDS.session || presence.kind !== "present") return child;
 						const path = [...held.path, workspace];
 						levels.set(workspace, level(workspace, path, { name, kind, makes: [], may: recorded(ALL) }));
-						menuPins.set(workspace, { kind: "ready", value: { path, pin } });
+						menuPins.set(workspace, { kind: "ready", value: { path, pin, hide } });
 						if (!pinnedIds.includes(workspace)) return child;
 						const marks = { [Pinned.name]: true };
 						const { touchedAt, attention, summary } = presence;
@@ -674,6 +677,8 @@ function fixture(state: State): RailFixture {
 	} as const;
 	const source: LevelSource & PinSource = {
 		usePinned: () => pinned,
+		// No state of the fixture hides a session.
+		useHidden: () => ({ ...pinned, rows: [] }),
 		usePin: (row) => (row ? (menuPins.get(row.workspace) ?? ON_ITS_WAY) : ON_ITS_WAY),
 		useLevel: answerOf,
 		useRowLevel: answerOf,
