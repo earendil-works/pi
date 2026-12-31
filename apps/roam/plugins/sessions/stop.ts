@@ -11,7 +11,7 @@
 // a peer's message is dropped (its sender can send again: a person's Stop ends a loop of agents writing to each other).
 // It answers what it withdrew once the run stopped, and each person's are then recorded in the conversation's
 // `ReturnsDoc` until a composer of theirs takes them back into the draft (`AgentConversation.returned`, `take`), on any
-// device. The abort empties the queue in its first commit, so from there the record must be written whatever the caller
+// device; a take returns all of the caller's rows at once, so two open composers cannot split them. The abort empties the queue in its first commit, so from there the record must be written whatever the caller
 // does: the stop runs in a context of its own, which neither the caller's cancellation nor a deadline reaches (an abort
 // answers once the run is idle, which a slow hook can delay for long), until it is done or the harness closes.
 

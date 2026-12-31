@@ -40,6 +40,8 @@ export type TranscriptShared = {
 	readonly pickModel: (() => void) | undefined;
 	/** Takes back the reader's own queued message `item` (the feed's `withdraw`); none without Send. */
 	readonly withdraw: ((item: number, context: Context) => Promise<"withdrawn" | "gone">) | undefined;
+	/** Sends the reader's own queued steer `item` now (the feed's `sendNow`); none without Send. */
+	readonly sendNow: ((item: number, context: Context) => Promise<null>) | undefined;
 	/** Opens the transcript's picture viewer: a press on a picture of its rows. */
 	readonly pictures: ImageViewerHandle<PictureItem>;
 	/** The transcript's pictures' bytes, held by its grids and its viewer. */

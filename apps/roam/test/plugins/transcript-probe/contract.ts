@@ -150,8 +150,14 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 * block first, as the harness places one), else Durable's own `pi.user`.
 		 */
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
-		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). Returns its item id. */
-		queue: method(obj({ text: str(), from: InputAuthor }), int<SubmissionId>({ min: 1 })),
+		/**
+		 * Submits `text` by `from` through Durable: queued while a run goes on (`busy`) as a steer or a follow-up (default).
+		 * Returns its item id.
+		 */
+		queue: method(
+			obj({ text: str(), from: InputAuthor, whenBusy: opt(oneOf("steer", "followUp")) }),
+			int<SubmissionId>({ min: 1 }),
+		),
 		/**
 		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
 		 * message, or `queued` as a follow-up input placed as that kind.

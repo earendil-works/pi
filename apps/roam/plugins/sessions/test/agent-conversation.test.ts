@@ -163,6 +163,7 @@ describe("admission by the agent thing's ticks", () => {
 			"read",
 			"returned",
 			"send",
+			"sendNow",
 			"stop",
 			"submit",
 			"take",
@@ -779,15 +780,22 @@ describe("a Stop", () => {
 					["Bob's"],
 					"Bob's are his",
 				);
-				assert.equal(await bobs.take({ item: mine[0]!.item }, bobCtx), false, "never another's");
+				const taken = await bobs.take({}, bobCtx);
+				assert.deepEqual(
+					taken.map(({ said }) => said),
+					["Bob's"],
+					"never another's",
+				);
+				await until(bobs.returned, (rows) => rows.length === 0, within("Bob's taken", bobCtx));
 			});
-			// One take wins: a second composer or device gets nothing.
-			assert.equal(await feed.take({ item: mine[0]!.item }, ctx), true);
-			assert.equal(await feed.take({ item: mine[0]!.item }, ctx), false);
+			// One take gets all of the caller's rows at once: a second composer or device gets nothing.
 			assert.deepEqual(
-				(await until(feed.returned, (rows) => rows.length === 1, within("one taken", ctx))).map(({ said }) => said),
-				["and test"],
+				(await feed.take({}, ctx)).map(({ said }) => said),
+				["use pnpm", "and test"],
+				"Ann's, in queue order, in one take",
 			);
+			assert.deepEqual(await feed.take({}, ctx), [], "a second take gets nothing");
+			assert.deepEqual(await until(feed.returned, (rows) => rows.length === 0, within("Ann's taken", ctx)), []);
 			// The next input places the kept news before it, and its run answers both.
 			await feed.submit({ parts: ["again"], whenBusy: "steer", requestId: "r5" }, ctx);
 			await harness.durable.waitForIdle(ctx);
@@ -1067,6 +1075,53 @@ describe("cancelling a running compaction", () => {
 			assert.deepEqual(answerTexts(await viewWith(feed, 1, ctx)), ["one"], "the run answered");
 		});
 		run.resolve();
+	});
+});
+
+describe("Send now", () => {
+	it("interrupts the active run and places the queued inputs now, with no returns to composers", async () => {
+		const ann = await s.n.person("Ann");
+		const harness = await w.harness(context);
+		FAUX.setResponses([
+			async (_context, options) => {
+				await new Promise<void>((resolve) =>
+					options?.signal?.addEventListener("abort", () => resolve(), { once: true }),
+				);
+				return fauxAssistantMessage("interrupted");
+			},
+			fauxAssistantMessage("answered"),
+		]);
+		await feeding(ann, async (feed, ctx) => {
+			await feed.submit({ parts: ["first"], whenBusy: "steer", requestId: "r1" }, ctx);
+			// The first request is in flight (the model waits for its aborted signal).
+			await until(
+				feed.view,
+				(value) =>
+					(
+						(value as ConversationView | null)?.docs["pi.live"] as
+							| { generation?: { attempt?: number } }
+							| undefined
+					)?.generation?.attempt === 1,
+				within("the request in flight", ctx),
+			);
+			await feed.submit({ parts: ["use pnpm"], whenBusy: "steer", requestId: "r2" }, ctx);
+			await feed.submit({ parts: ["later"], whenBusy: "followUp", requestId: "r3" }, ctx);
+			const view = (await until(
+				feed.view,
+				(value) => queuedIds(value as ConversationView | null).length === 2,
+				within("two queued", ctx),
+			)) as ConversationView;
+			const [steer] = queuedIds(view);
+			await feed.sendNow({ item: steer! }, ctx);
+			await harness.durable.waitForIdle(ctx);
+			const after = await viewWith(feed, 1, ctx);
+			const inputs = after.entries
+				.filter(({ kind }) => kind === INPUT_ENTRY)
+				.map((entry) => (entry.model?.[0]?.content as { text: string }[])[1]!.text);
+			assert.deepEqual(inputs, ["first", "use pnpm", "later"], "the queued inputs placed now, in order");
+			assert.equal(answerTexts(after).at(-1), "answered", "the new run answered");
+			assert.deepEqual(await until(feed.returned, () => true, ctx), [], "nothing returned to a draft");
+		});
 	});
 });
 

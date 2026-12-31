@@ -314,8 +314,11 @@ references, mentions' expansions emptied, system messages without their text, wh
 `steer`, at its next step, or `followUp`, once the run ended; `to`, chat mode's `people` or the default `agent`:
 "Chat mode" below), `withdraw({ item })` (takes back a queued input, by its item id in
 `pi.inbox`, through Durable's abort of a queued submission: `withdrawn`, or `gone` when the run already took it from the
-queue), `returned` (followed state: the caller's queued messages Stops withdrew, live, from the conversation's
-`ReturnsDoc`) and `take({ item })` (each taken back once), `abort()` (Stop), `compact({ instructions? })` (Configure:
+queue), `sendNow({ item })` (Send: a queued steer taken now: only its sender, by person; it interrupts the active run's
+step, keeping any partial answer as an answer rather than a Stop, marks the queued inputs to survive the abort and starts
+the next run with them at once, writing no `ReturnsDoc` rows), `returned` (followed state: the caller's queued messages
+Stops withdrew, live, from the conversation's `ReturnsDoc`) and `take({})` (all taken back in one commit), `abort()`
+(Stop), `compact({ instructions? })` (Configure:
 Durable's manual compaction, started once the harness is ready and answered once it ended, as pi's `/compact`: refused
 "Nothing to compact yet" when there was nothing to cut, and with the error when its summary failed (else the
 transcript's marker would just go); one asked by hand at a time per conversation (a second meanwhile refused "A

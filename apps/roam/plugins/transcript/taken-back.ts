@@ -1,16 +1,16 @@
 // The reader's own queued messages a Stop withdrew, back into their draft (target §9, "Who sent an input"). A Stop
 // records each person's withdrawn messages on the worker (the sessions plugin's `ReturnsDoc`), which the feed's
-// `returned` follows for its reader, live; the composer takes each one as it arrives (`take`: one take wins, so of two
-// composers or two devices one puts it back), its words and mentions back into the draft, in the order queued: one
-// drain per draft takes them one at a time, so one arriving while a take waits goes after it. Nothing is asked or
-// polled: a record written after the run ended arrives as any change of the feed does.
+// `returned` follows for its reader, live; the composer takes them all at once (`take`: one commit takes every row the
+// caller has returned, so two composers or two devices never split them between drafts), its words and mentions back
+// into the draft, in the order queued. Nothing is asked or polled: a record written after the run ended arrives as any
+// change of the feed does.
 
 import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, type Returned } from "@earendil-works/pi-roam/v1/sessions";
 import { type Access, useAction, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent } from "react";
-import { type Message, saidValue } from "./chips.tsx";
+import { saidValue } from "./chips.tsx";
 import { type DraftStore, useDraftStore } from "./draft.ts";
 
 /** What the hook reads of the feed: the reader's withdrawn messages. */
@@ -33,55 +33,48 @@ export function useTakenBack(
 	const action = useAction(send);
 	const call = useEffectEvent(action.overlap);
 	useEffect(() => {
-		if (returned === undefined || store === undefined) return;
-		drained(store, returned, ({ item, said, mentions }) => ({
-			item,
-			message: saidValue(said, mentions),
-			take: async () => {
-				const taken = await call((ctx) => send.take({ item }, ctx));
-				return taken.kind === "done" && taken.value;
-			},
-		}));
+		if (returned === undefined || store === undefined || returned.length === 0) return;
+		drained(store, async () => {
+			const taken = await call((ctx) => send.take({}, ctx));
+			return taken.kind === "done" ? taken.value : [];
+		});
 	}, [returned, send, store]);
 }
 
-/** A message to take back into a draft: its item, its words and mentions, and its take (true: this one won it). */
-type Taking = { readonly item: number; readonly message: Message; readonly take: () => Promise<boolean> };
+/** One draft's drain: whether a take is out, and whether another take was asked for while it ran. */
+type Drain = { running: boolean; again: boolean };
 
-/**
- * One draft's drain: the items queued or being taken (each taken once, however often the value changes meanwhile; a
- * take answered is gone from `returned` by then, as the worker's change reaches the page before the call's answer), the
- * ones waiting, in the order they came, and whether it runs.
- */
-type Drain = { readonly queued: Set<number>; readonly waiting: Taking[]; running: boolean };
-
-/** Each draft's one drain, by its store: two composers of one draft take into it in one order. */
+/** Each draft's one drain, by its store: two composers of one draft share it. */
 const drains = new WeakMap<DraftStore, Drain>();
 
 /**
- * Queues on `store`'s drain the rows of `returned` not queued yet (each made a `Taking` by `takingOf` only then: its
- * message and its take once), after what waits there, and runs the drain if it isn't running.
+ * Takes the caller's returned messages into `store`'s draft, one take at a time: `take` gets all of the caller's rows
+ * in one commit and their messages go into the draft in the order taken. A take asked for while one is out runs once
+ * after it, so rows added meanwhile are not lost.
  */
-function drained(store: DraftStore, returned: readonly Returned[], takingOf: (row: Returned) => Taking): void {
+function drained(store: DraftStore, take: () => Promise<readonly Returned[]>): void {
 	let drain = drains.get(store);
 	if (drain === undefined) {
-		drain = { queued: new Set(), waiting: [], running: false };
+		drain = { running: false, again: false };
 		drains.set(store, drain);
 	}
-	for (const row of returned) {
-		if (drain.queued.has(row.item)) continue;
-		drain.queued.add(row.item);
-		drain.waiting.push(takingOf(row));
+	if (drain.running) {
+		drain.again = true;
+		return;
 	}
-	if (!drain.running) void takeAll(store, drain);
+	void takeAll(store, drain, take);
 }
 
-/** Takes what waits on `drain` one at a time, in order, each one won into `store`'s draft, until none waits. */
-async function takeAll(store: DraftStore, drain: Drain): Promise<void> {
+/** Runs `take` until no take was asked for while one ran, putting each message taken back into `store`'s draft. */
+async function takeAll(store: DraftStore, drain: Drain, take: () => Promise<readonly Returned[]>): Promise<void> {
 	drain.running = true;
-	for (let next = drain.waiting.shift(); next !== undefined; next = drain.waiting.shift()) {
-		if (await next.take()) store.takenBack(next.message);
-		drain.queued.delete(next.item);
+	try {
+		do {
+			drain.again = false;
+			const rows = await take();
+			for (const { said, mentions } of rows) store.takenBack(saidValue(said, mentions));
+		} while (drain.again);
+	} finally {
+		drain.running = false;
 	}
-	drain.running = false;
 }

@@ -4,6 +4,7 @@ import { Notice } from "@earendil-works/elanor-react";
 import type { PersonId } from "@earendil-works/pi-roam/v1";
 import { drawnInput, inputAuthor, type SentMention } from "@earendil-works/pi-roam/v1/harness";
 import {
+	ArrowUpwardIcon,
 	type AssistantMessage,
 	CloseIcon,
 	EditIcon,
@@ -35,7 +36,7 @@ import { type MessageAction, UserMessage } from "./user-row.tsx";
 export function QueuedRow({ item }: { readonly item: number }) {
 	const labels = useMessageLabels();
 	const senders = use(SendersContext);
-	const { withdraw } = useTranscript();
+	const { withdraw, sendNow } = useTranscript();
 	const me = useMe();
 	const renderers = useRegistry(EntryRenderers);
 	// Its own input and whether it shares the next one's note, each selected: another input queued or taken back
@@ -68,7 +69,17 @@ export function QueuedRow({ item }: { readonly item: number }) {
 		return <UserMessage {...message} />;
 	// A drawn input holds no words of the reader's to edit: Cancel alone.
 	const takeBack = drawn === undefined ? "edit-cancel" : "cancel";
-	return <OwnQueued item={item} message={message} person={me.person} takeBack={takeBack} withdraw={withdraw} />;
+	return (
+		<OwnQueued
+			item={item}
+			message={message}
+			person={me.person}
+			steer={queued.mode === "steer"}
+			takeBack={takeBack}
+			withdraw={withdraw}
+			sendNow={sendNow}
+		/>
+	);
 }
 
 /** A queued input as the transcript shows it: a steer or a follow-up (a write is drawn once committed). */
@@ -104,14 +115,17 @@ function OwnQueued(props: {
 	readonly item: number;
 	readonly person: PersonId;
 	readonly withdraw: NonNullable<TranscriptShared["withdraw"]>;
+	/** Whether it is a steer (queued to join the run) rather than a follow-up. */
+	readonly steer: boolean;
 	/** What the reader may do: take it back to edit it or cancel it, or (a drawn input) only cancel it. */
 	readonly takeBack: "edit-cancel" | "cancel";
+	readonly sendNow: TranscriptShared["sendNow"];
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction();
 	const { session, conversation } = useTranscript();
 	const draft = useDraftStore(props.person, conversationDraft(session, conversation));
-	const { message, item, withdraw } = props;
+	const { message, item, withdraw, sendNow, steer } = props;
 	const takeBack = async () => {
 		const result = await action.run((ctx) => withdraw(item, ctx));
 		// Busy: the take-back pressed before is still out (its buttons show it), and its outcome is what counts.
@@ -131,7 +145,25 @@ function OwnQueued(props: {
 			onPress: () => void takeBack(),
 		},
 	];
+	const sendFirst = async () => {
+		if (sendNow === undefined) return;
+		const result = await action.run((ctx) => sendNow(item, ctx));
+		// Busy: the take-back pressed before is still out (its buttons show it), and its outcome is what counts.
+		if (result.kind === "busy") return;
+		if (result.kind === "failed") draft.failed(result.error);
+	};
 	const actions: readonly MessageAction[] = [
+		...(steer && sendNow !== undefined
+			? [
+					{
+						key: "send-now",
+						label: t("sendNowQueued"),
+						icon: <ArrowUpwardIcon />,
+						disabled: taking,
+						onPress: () => void sendFirst(),
+					},
+				]
+			: []),
 		...(props.takeBack === "edit-cancel" ? edit : []),
 		{
 			key: "cancel",

@@ -678,17 +678,19 @@ export const COMPACT_COMMAND = "compact";
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
  * conversation of the session) with images as references and system messages without their text, earlier pages and an
  * image's bytes (Read), `submit` (Send: every message, a turn, a steering message, a queued follow-up, a chat message
- * to the people: `to`), `withdraw` (Send: a queued message taken back, only by its sender), `returned` and `take`
- * (Send: the caller's queued messages Stops withdrew, live, each taken back into a draft once, on any device), `abort`
- * (Stop), `compact` (Configure: the earlier context summarized now, the summary placed at once when idle, else at the
- * run's next step) and `cancelCompaction` (Stop: one running compaction stopped by its task, `compaction-cancel.ts`).
+ * to the people: `to`), `withdraw` (Send: a queued message taken back, only by its sender), `sendNow` (Send: a queued
+ * steer taken now: its run interrupted and all queued items placed in the next turn), `returned` and `take` (Send:
+ * the caller's queued messages Stops withdrew, live, all of them taken back into one draft at once, on any device),
+ * `abort` (Stop), `compact` (Configure: the earlier context summarized now, the summary placed at once when idle, else
+ * at the run's next step) and `cancelCompaction` (Stop: one running compaction stopped by its task,
+ * `compaction-cancel.ts`).
  * Its ticks are named like the agent thing's, so `admitBySessionAccess` grants each one the caller's answer on A
  * carries (Send, Stop and Configure include Read). Images travel as references (`ImageReference`), never as bytes: a
  * window of screenshots would weigh megabytes. The transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	// An older holder waits `contract_mismatch` (a page from before reloads).
-	version: 1,
+	version: 2,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -698,7 +700,10 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 		image: method(ImageRef, bytes()),
 		submit: method(Send),
 		withdraw: method(Withdraw, Withdrawal),
-		take: method(obj({ item: int({ min: 1 }) }), bool()),
+		// A queued steer taken now: interrupts the active run's step and places the queued items in the next run now.
+		sendNow: method(Withdraw, nul()),
+		// All the caller's returned messages, taken in one commit so two composers or devices never split them.
+		take: method(obj({}), arr(Returned)),
 		abort: method(),
 		compact: method(Compact),
 		// A running compaction's task id, as the view's `pi.live` lists it.
@@ -706,7 +711,7 @@ export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
 	},
 	ticks: {
 		read: { gives: ["view", "entries", "image"] },
-		send: { gives: ["submit", "withdraw", "returned", "take"] },
+		send: { gives: ["submit", "withdraw", "sendNow", "returned", "take"] },
 		stop: { gives: ["abort", "cancelCompaction"] },
 		configure: { gives: ["compact"] },
 	},

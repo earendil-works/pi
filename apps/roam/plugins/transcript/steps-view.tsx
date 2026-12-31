@@ -165,6 +165,7 @@ function Run(props: {
 			quote: undefined,
 			pickModel: undefined,
 			withdraw: undefined,
+			sendNow: undefined,
 			pictures,
 			pictureUrls,
 		}),

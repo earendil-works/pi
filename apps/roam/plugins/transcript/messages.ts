@@ -339,6 +339,7 @@ export const messages = transcriptPlugin.messages({
 		queuedFollowUp: "Queued (follow-up)",
 		/** The reader's own queued message: back into the composer, or dropped; and when it was no longer queued. */
 		editQueued: "Edit",
+		sendNowQueued: "Send now",
 		cancelQueued: "Cancel",
 		queuedGone: "That message was no longer queued.",
 		/** The figures below the composer: how full the context is, its size after the tokens used ("9.3K/128K"). */

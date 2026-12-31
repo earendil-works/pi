@@ -3,10 +3,11 @@
 // across the harnesses the worker opens (a reload of the harness plugin replaces the harness and the view continues),
 // and maps it once to images as references. A send's author is the call's caller. A queued send is taken back only by
 // its sender, never by a Stop holder: a Stop withdraws every person's typed message at once, each kept for its sender
-// (`returned`, `take`), this one message alone is its sender's. A compaction asked by hand is `hand-compaction.ts`'s,
+// (`returned`, `take`), this one message alone is its sender's; `take` takes all of the caller's rows at once. A compaction asked by hand is `hand-compaction.ts`'s,
 // a running one's cancel `compaction-cancel.ts`'s. A send to the people (chat mode) and the chat the agent hears with
 // the next input are `chat.ts`'s.
 
+import type { AssistantMessage } from "@earendil-works/pi-ai";
 import type { InboxItem, InboxState } from "@earendil-works/pi-durable";
 import {
 	type Context,
@@ -14,6 +15,7 @@ import {
 	type FacetHost,
 	forbidden,
 	invalid,
+	type JsonValue,
 	type PiRoamPrincipal,
 	unknown,
 	until,
@@ -27,7 +29,14 @@ import {
 	type PlacedMention,
 } from "@earendil-works/pi-roam/v1/harness";
 import { MENTIONS_MAX, type MentionPart } from "@earendil-works/pi-roam/v1/mentions";
-import { admitBySessionAccess, type Conversation, type ConversationView } from "@earendil-works/pi-roam/v1/worker";
+import {
+	AssistantEntry,
+	admitBySessionAccess,
+	type Conversation,
+	type ConversationView,
+	InboxDoc,
+	LiveDoc,
+} from "@earendil-works/pi-roam/v1/worker";
 import { type OpenHarness, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Expansion } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { chatDigest, chatMentions, markHeard, mentionsOwnAgent, writeChat } from "./chat.ts";
@@ -179,17 +188,83 @@ export function serveAgentConversation(host: FacetHost<PiRoamPrincipal>): void {
 					const result = await found.durable.abortSubmission(queued.id, ctx, id);
 					return result === "aborted" ? "withdrawn" : "gone";
 				},
-				// Takes one back for the caller: true for the one take that removed it (two composers, two devices: one gets
-				// it), false when it is gone already or another person's.
-				take: async ({ item }, ctx) => {
+				// A queued steer taken now: its own item, by its sender. Interrupts the active run's step (any partial
+				// answer committed as an answer, not a Stop) and places all queued items in the next run at once, leaving
+				// no ReturnsDoc rows for composers to restore.
+				sendNow: async ({ item }, ctx) => {
+					const caller = authorOf(ctx.principal);
+					const { harness: found, conversation: opened } = await open(ctx);
+					const inbox = await found.durable.snapshot(InboxDoc, id, ctx);
+					const target = inbox?.items.find((each) => each.id === item);
+					if (target === undefined || target.mode !== "steer") return null;
+					const author = inputAuthor(target.entry);
+					if (author?.kind !== "person" || author.person !== caller.person)
+						throw forbidden("sessions: only its sender sends a queued message now");
+					const queued = inbox?.items.filter((each) => each.mode !== "write") ?? [];
+					if (queued.length === 0) return null;
+					const live = await found.durable.snapshot(LiveDoc, id, ctx);
+					if (live?.run === undefined) {
+						// Already idle with queued inputs: place and run them now.
+						await opened.submit({ type: "continue" }, ctx);
+						return null;
+					}
+					// Mark the queued inputs to survive the abort, so the continue below places them in one new run.
+					const kept = new Set<number>();
+					await found.durable.commit(async (tx) => {
+						const doc = await tx.doc(InboxDoc, id);
+						for (const each of doc.items) {
+							if (each.mode === "write" || each.onAbort === "keep") continue;
+							each.onAbort = "keep";
+							kept.add(each.id);
+						}
+						// A partial answer is kept as the answer it was writing, not a Stopped mark: an interrupt sends the
+						// steer now; it does not stop the run.
+						const liveDoc = await tx.doc(LiveDoc, id);
+						const partial = liveDoc.generation?.message;
+						if (partial !== undefined) {
+							const message = plainJson(partial) as unknown as AssistantMessage;
+							const content = Array.isArray(message.content) ? message.content : [];
+							const said = content.some(
+								(part) =>
+									(part.type === "text" && part.text.trim() !== "") ||
+									(part.type === "thinking" && part.thinking.trim() !== ""),
+							);
+							if (said && !content.some((part) => part.type === "toolCall"))
+								await tx.appendEntry(AssistantEntry, id, {
+									model: [{ ...message, stopReason: "stop" as const }],
+								});
+							delete liveDoc.generation?.message;
+						}
+					}, ctx);
+					try {
+						await opened.abort(ctx);
+						await opened.submit({ type: "continue" }, ctx);
+					} catch (error) {
+						// A concurrent input may have placed the kept queue itself: then nothing is left to restore.
+						const after = await found.durable.snapshot(InboxDoc, id, ctx);
+						const remaining = after?.items.filter((each) => kept.has(each.id)) ?? [];
+						if (remaining.length === 0) return null;
+						await found.durable.commit(async (tx) => {
+							const doc = await tx.doc(InboxDoc, id);
+							for (const each of doc.items) if (each.mode !== "write" && kept.has(each.id)) delete each.onAbort;
+						}, ctx);
+						throw error;
+					}
+					return null;
+				},
+				// Takes all of the caller's returned messages in one commit: two composers or devices never split a Stop's
+				// messages between their drafts (the first take gets them all, the other gets an empty list).
+				take: async (_args, ctx) => {
 					const caller = authorOf(ctx.principal);
 					const { harness: found } = await open(ctx);
 					return found.durable.commit(async (tx) => {
-						const kept = (await tx.doc(ReturnsDoc, id)).items;
-						const at = kept.findIndex((each) => each.item === item && each.person === caller.person);
-						if (at < 0) return false;
-						kept.splice(at, 1);
-						return true;
+						const doc = await tx.doc(ReturnsDoc, id);
+						const mine = doc.items.filter((each) => each.person === caller.person);
+						if (mine.length === 0) return [];
+						doc.items = doc.items.filter((each) => each.person !== caller.person);
+						// Copy out of the draft before the commit settles its overlay.
+						// Cast: each row is the `Returned` shape the contract's schema checks.
+						return plainJson(mine.map(({ item, said, mentions }) => ({ item, said, mentions }))) as Returned[];
 					}, ctx);
 				},
 				// A person's Stop, counted: its subagents' reporters report each stop once.
@@ -278,4 +353,15 @@ function queuedItem(view: unknown, item: number): InboxItem | undefined {
 	// Cast: `view` is Durable's view, `unknown` on the local contract; its `pi.inbox` is Durable's inbox document.
 	const inbox = (view as ConversationView | null)?.docs["pi.inbox"] as InboxState | undefined;
 	return inbox?.items.find((queued) => queued.id === item);
+}
+
+/** A plain JSON copy of `value`, outside a transaction's drafts (their overlays settle with the commit). */
+function plainJson<T extends JsonValue>(value: T): T {
+	if (Array.isArray(value)) return value.map((each) => plainJson(each)) as T;
+	if (value !== null && typeof value === "object") {
+		const copy: Record<string, JsonValue> = {};
+		for (const [key, each] of Object.entries(value)) copy[key] = plainJson(each);
+		return copy as T;
+	}
+	return value;
 }

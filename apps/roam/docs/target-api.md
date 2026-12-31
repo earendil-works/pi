@@ -2152,8 +2152,10 @@ inputDraft({ kind: "person", person: "p1", name: "Anna" }, "check the build", []
   store) until a composer of theirs takes it back. The stop runs to its end in a context of its own once it started (no
   deadline: until done or the harness closes; the caller's context bounds only its wait): the abort empties the queue in
   its first commit, so a Stop call cancelled meanwhile still has its record written. `AgentConversation.returned` (followed state, under Send) is the caller's, in queue order, live, and
-  `take({ item })` takes one (one take wins, so of two composers or two devices one puts it back); the composer takes
-  each as it arrives and puts it into the draft, several in queue order, on any device, after any reload. Edit and Cancel take a message back
+  `take({})` takes all the caller's returned rows in one commit (one take wins, so two composers or two devices never
+  split them between drafts); the composer puts them into the draft in queue order, on any device, after any reload.
+  `sendNow({ item })` takes a queued steer now: its sender interrupts the active run's step (a partial answer stays an
+  answer) and places the queued inputs in the next run at once, with no `ReturnsDoc` rows. Edit and Cancel take a message back
   themselves and never reach the list. Everything else (a subagent's report, a message between this session's agents,
   a plugin's news, a widget's send) the harness submits with Durable's `onAbort: "keep"` (`inputDraft`): nobody could send it again, so
   it stays queued and the next input places it before itself. A subagent archived has its queue emptied, kept inputs

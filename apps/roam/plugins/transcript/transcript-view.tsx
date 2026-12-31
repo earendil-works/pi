@@ -220,9 +220,11 @@ function HeldConversation(props: HeldProps) {
 		});
 		return () => abort.abort();
 	}, [model, request, state, answer]);
-	// Send's `withdraw`: the reference's own method, one function while Send stays.
+	// Send's `withdraw` and `sendNow`: the reference's own methods, one function each while Send stays.
 	const taker = props.feed.can.send?.withdraw;
 	const withdraw = useMemo(() => taker && ((item: number, ctx: Context) => taker({ item }, ctx)), [taker]);
+	const sender = props.feed.can.send?.sendNow;
+	const sendNow = useMemo(() => sender && ((item: number, ctx: Context) => sender({ item }, ctx)), [sender]);
 	switch (state) {
 		case "waiting":
 			return props.handed.length === 0 ? <Loading /> : <HandedWhileLoading handed={props.handed} />;
@@ -250,6 +252,7 @@ function HeldConversation(props: HeldProps) {
 					request={request}
 					pending={pending}
 					withdraw={withdraw}
+					sendNow={sendNow}
 				/>
 			);
 	}
@@ -351,16 +354,17 @@ function handedRow(shown: HandedShown): TailRow {
 	return { kind: "handed", key: `h:${shown.id}`, id: shown.id };
 }
 
-/** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
+/** A held conversation's rows in the list, with the feed's `withdraw` and `sendNow` (with Send). */
 function Conversation(
 	props: HeldProps & {
 		readonly withdraw: TranscriptShared["withdraw"];
+		readonly sendNow: TranscriptShared["sendNow"];
 		readonly request: MessageRequest | undefined;
 		readonly pending: boolean;
 	},
 ) {
 	const { t } = useMessages(messages);
-	const { model, parts, session, conversation, withdraw } = props;
+	const { model, parts, session, conversation, withdraw, sendNow } = props;
 	const { request, pending } = props;
 	const revealEntry = pending ? undefined : request?.entry;
 	// The outgoing frame can remain drawn after the exact route has left it. Placing or dropping an address
@@ -459,6 +463,7 @@ function Conversation(
 			quote,
 			pickModel,
 			withdraw,
+			sendNow,
 			pictures,
 			pictureUrls,
 		}),
@@ -475,6 +480,7 @@ function Conversation(
 			quote,
 			pickModel,
 			withdraw,
+			sendNow,
 			pictures,
 			pictureUrls,
 		],

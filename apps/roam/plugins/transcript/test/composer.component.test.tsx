@@ -421,47 +421,40 @@ describe("the composer", () => {
 		const feed = await w.feed();
 		await probe.busy({ on: true }, context);
 		await present("[data-composer-stop]");
-		const first = await probe.queue({ from: w.reader, text: "use pnpm" }, context);
+		await probe.queue({ from: w.reader, text: "use pnpm" }, context);
 		await probe.queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
-		const last = await probe.queue({ from: w.reader, text: "and run the tests" }, context);
+		await probe.queue({ from: w.reader, text: "and run the tests" }, context);
 		await probe.busy({ on: false }, context);
 		await gone("[data-composer-stop]");
 		// Only now does Stop withdraw the queue and put the messages into the sender's returns.
 		await feed.abort(context);
 		await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
 		assert.ok(!field().includes("Leo's"), "never another's");
-		assert.deepEqual(
-			w.calls("take").map((args) => (args as { item: number }).item),
-			[first, last],
-			"one take each",
-		);
+		assert.equal(w.calls("take").length, 1, "one take takes all of the reader's returned messages");
 	});
 
-	// Astra, review round 3 recheck: takes were ordered within one change of the returns, not across them.
-	it("takes a message a later Stop withdrew after the ones before it, also while their take waits", async () => {
+	// Astra, review round 3 recheck: a take takes all the caller's rows in one commit, including one a later Stop
+	// withdrew while that take waits.
+	it("takes a message a later Stop withdrew with the ones before it, in queue order, also while the take waits", async () => {
 		const w = await opened("");
 		await present("[data-composer] [data-message]");
 		const probe = await w.probe();
 		const feed = await w.feed();
 		const held = w.page.calls.hold(AgentConversation, "take");
 		await probe.busy({ on: true }, context);
-		const first = await probe.queue({ from: w.reader, text: "first" }, context);
-		const second = await probe.queue({ from: w.reader, text: "second" }, context);
+		await probe.queue({ from: w.reader, text: "first" }, context);
+		await probe.queue({ from: w.reader, text: "second" }, context);
 		await feed.abort(context);
 		await held.made;
 		assert.equal(w.calls("take").length, 1, "the first take out");
 		await probe.busy({ on: true }, context);
-		const third = await probe.queue({ from: w.reader, text: "third" }, context);
+		await probe.queue({ from: w.reader, text: "third" }, context);
 		await feed.abort(context);
 		await until(feed.returned, (items) => items.length === 3, context);
 		await new Promise((frame) => requestAnimationFrame(frame));
 		assert.equal(w.calls("take").length, 1, "nothing taken past the first while its take waits");
 		held.release();
 		await waitFor(() => assert.match(field(), /first[\s\S]*second[\s\S]*third/, "in the order queued"));
-		assert.deepEqual(
-			w.calls("take").map((args) => (args as { item: number }).item),
-			[first, second, third],
-		);
 	});
 
 	// The full app's run keeps an input method's Escape and the run the abort stops.
@@ -488,12 +481,13 @@ describe("the composer", () => {
 
 	// Mario (p4.mariozechner.at): a queued follow-up could not be taken back. The phone's run, and the queue running on
 	// after it, stay in the full app.
-	it("the reader's own queued messages: Cancel and Edit each put one back in the composer; none for another's", async () => {
+	it("the reader's own queued messages: Cancel and Edit each put one back in the composer; Send now only for a steer; none for another's", async () => {
 		const w = await opened("");
 		await present("[data-composer] [data-message]");
 		const probe = await w.probe();
 		await probe.busy({ on: true }, context);
 		for (const text of ["drop me", "edit me"]) await probe.queue({ from: w.reader, text }, context);
+		await probe.queue({ from: w.reader, text: "send now me", whenBusy: "steer" }, context);
 		await probe.queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
 		const queued = (text: string) =>
 			[...document.querySelectorAll<HTMLElement>("[data-transcript-user][data-pending]")].find((row) =>
@@ -502,6 +496,11 @@ describe("the composer", () => {
 		await waitFor(() => assert.ok(queued("Leo's") !== undefined, "Leo's queued"));
 		assert.ok(queued("Leo's")?.querySelector("[data-transcript-action]") === null, "no Edit or Cancel for another's");
 		await waitFor(() => assert.ok(queued("drop me")?.querySelector('[data-transcript-action="cancel"]'), "Cancel"));
+		assert.ok(
+			queued("drop me")?.querySelector('[data-transcript-action="send-now"]') === null,
+			"no Send now for a follow-up",
+		);
+		assert.ok(queued("send now me")?.querySelector('[data-transcript-action="send-now"]'), "Send now for a steer");
 		await w.page.user.click(queued("drop me")!.querySelector<HTMLElement>('[data-transcript-action="cancel"]')!);
 		await waitFor(() => assert.equal(w.calls("withdraw").length, 1, "Cancel takes it back"));
 		await waitFor(() => assert.ok(field().includes("drop me"), "Cancel puts it back in the composer"));
