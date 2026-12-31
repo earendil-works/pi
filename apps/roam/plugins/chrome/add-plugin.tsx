@@ -1,10 +1,12 @@
 // The Plugins page's Add plugin (target §21, "Plugin sources"): a row opening a sheet with one field for a source
 // (`npm:…`, `git:…`, a git URL, or a folder on the server's machine as a full path or `~/…`), Look up (an inert
 // preview: nothing of the package runs and no dependency is fetched before the owner says Install), then the preview
-// with Install, or the refusal's words. Install turns on, with the source, the plugins it requires that are off (each
-// a checkbox, on by default); an install that went through closes the sheet, one with trouble (refused, failed, not
-// rolled out everywhere, its switch not done) says so in it. A preview shows only while the field still says what it
-// looked up: an edit asks for a new lookup.
+// with Install, or the refusal's words. What comes with the source (the plugins it requires that say where they come
+// from, installed where they aren't here, updated where they are too old) is listed under it, and Install installs all
+// of it or nothing. Install turns on, with the source, the plugins it requires that are off (each a checkbox, on by
+// default); an install that went through closes the sheet, one with trouble (refused, failed, not rolled out
+// everywhere, its switch not done) says so in it. A preview shows only while the field still says what it looked up:
+// an edit asks for a new lookup.
 
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, shownVersion } from "@earendil-works/pi-roam/v1";
@@ -13,6 +15,7 @@ import {
 	type InstallAnswer,
 	outcomeUnsettled,
 	type PreviewPlugin,
+	type PreviewWith,
 	recordFailed,
 	type SourcePreview,
 } from "@earendil-works/pi-roam/v1/control";
@@ -218,7 +221,10 @@ function Looked({
 /** A lookup's preview (see `SourcePreview`'s `ready`). */
 type Ready = Extract<SourcePreview, { kind: "ready" }>;
 
-/** The preview: what the source resolved to, its plugins, the switches it may turn on, its warnings; Install. */
+/**
+ * The preview: what the source resolved to, its plugins, what comes with it, the switches it may turn on, its warnings;
+ * Install.
+ */
 function Preview({
 	preview,
 	plugins,
@@ -235,7 +241,6 @@ function Preview({
 	// The offered plugins left off: the rest of `offered` turns on with the install.
 	const [leftOff, setLeftOff] = useState<ReadonlySet<string>>(() => new Set());
 	const [trouble, setTrouble] = useState<string | undefined>(undefined);
-	const version = shownVersion(preview.artifact);
 	const go = () =>
 		void install.run(async (ctx: Context) => {
 			const turnOn = preview.offered.filter((name) => !leftOff.has(name));
@@ -248,12 +253,15 @@ function Preview({
 		});
 	return (
 		<Stack data-chrome-add-plugin-preview={preview.source} gap="small">
-			<Text className={styles.from}>
-				{version === "" ? preview.label : t("previewFrom", preview.label, version)}
-				{preview.pinned ? ` · ${t("sourcePinned")}` : ""}
-			</Text>
-			{preview.plugins.map((plugin) => (
-				<PreviewedPlugin key={plugin.name} plugin={plugin} />
+			<PreviewedSource source={preview} updates={null} />
+			{preview.with.length === 0 ? null : <RowHeading>{t("previewWith")}</RowHeading>}
+			{preview.with.map((source) => (
+				<Stack className={styles.with} data-chrome-add-plugin-with={source.source} gap="small" key={source.source}>
+					<PreviewedSource source={source} updates={source.replaces} />
+					{source.warnings.map((warning) => (
+						<RowNote key={warning}>{warning}</RowNote>
+					))}
+				</Stack>
 			))}
 			{preview.offered.length === 0 ? null : (
 				<RowList>
@@ -278,7 +286,7 @@ function Preview({
 			{preview.warnings.map((warning) => (
 				<RowNote key={warning}>{warning}</RowNote>
 			))}
-			<Text className={styles.trust}>{t("previewRuns")}</Text>
+			<Text className={styles.trust}>{t(preview.with.length === 0 ? "previewRuns" : "previewRunsAll")}</Text>
 			<div className={styles.buttons}>
 				<Button data-chrome-add-plugin-install="" disabled={install.pending} onClick={go}>
 					{install.pending ? t("installing") : t("install")}
@@ -286,6 +294,35 @@ function Preview({
 				<ErrorLine text={install.error ?? trouble} />
 			</div>
 		</Stack>
+	);
+}
+
+/** One source of a preview: what it resolved to (`updates`: from the version it runs now), and its plugins. */
+function PreviewedSource({
+	source: { label, artifact, pinned, plugins },
+	updates,
+}: {
+	readonly source: Pick<PreviewWith, "label" | "artifact" | "pinned" | "plugins">;
+	readonly updates: PreviewWith["replaces"];
+}) {
+	const { t } = useMessages(messages);
+	const version = shownVersion(artifact);
+	const from =
+		updates !== null
+			? t("previewUpdates", label, shownVersion(updates), version)
+			: version === ""
+				? label
+				: t("previewFrom", label, version);
+	return (
+		<>
+			<Text className={styles.from}>
+				{from}
+				{pinned ? ` · ${t("sourcePinned")}` : ""}
+			</Text>
+			{plugins.map((plugin) => (
+				<PreviewedPlugin key={plugin.name} plugin={plugin} />
+			))}
+		</>
 	);
 }
 
@@ -298,16 +335,21 @@ function PreviewedPlugin({ plugin }: { readonly plugin: PreviewPlugin }) {
 			<Text className={styles.description}>{plugin.description}</Text>
 			{plugin.requires.map(({ name, state }) => (
 				<Text className={styles.requires} data-state={state} key={name}>
-					{state === "on"
-						? t("requiresOn", name)
-						: state === "off"
-							? t("requiresOff", name)
-							: t("requiresMissing", name)}
+					{t(REQUIRES[state], name)}
 				</Text>
 			))}
 		</Stack>
 	);
 }
+
+/** How a requirement stands, by its state. */
+const REQUIRES = {
+	on: "requiresOn",
+	off: "requiresOff",
+	missing: "requiresMissing",
+	added: "requiresAdded",
+	updated: "requiresUpdated",
+} as const;
 
 /** What went wrong with an install, in the page's words; `undefined` when it went through and rolled out. */
 export function installTrouble(answer: InstallAnswer, t: ChromeWords): string | undefined {
@@ -318,8 +360,8 @@ export function installTrouble(answer: InstallAnswer, t: ChromeWords): string | 
 		case "failed":
 			return answer.why;
 		case "installed": {
-			const { outcome, rollout, switched } = answer;
-			if (outcomeUnsettled(outcome)) return outcome.why;
+			const { rollout, switched } = answer;
+			for (const { outcome } of [answer, ...answer.with]) if (outcomeUnsettled(outcome)) return outcome.why;
 			if (rollout.kind === "owed") return t("rolloutOwed", rollout.why);
 			if (rollout.kind === "applied" && rollout.record !== null && recordFailed(rollout.record))
 				return t("rolloutFailed");

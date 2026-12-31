@@ -33,6 +33,8 @@ function installed(outcome: Installed["outcome"], rollout: Installed["rollout"])
 		label: "~/code/polls",
 		outcome,
 		plugins: ["acme.polls" as never],
+		with: [],
+		notes: [],
 		rollout,
 		switched: null,
 		restartNeeded: false,

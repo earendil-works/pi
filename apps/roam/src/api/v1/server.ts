@@ -35,6 +35,7 @@ import type {
 	ChangeAnswer,
 	HostFailures,
 	PluginMarks,
+	PluginOnOff,
 	PluginRow,
 	PluginRowKey,
 	PluginSourceKey,
@@ -230,6 +231,7 @@ export {
 // The base's plugin sources as the control plugin uses them (`ServerRuntime.plugins.sources`, target §21 "Plugin
 // sources").
 export type { SourceCase } from "../../plugin-sources/effective.ts";
+export type { RequiredSource, StagedInstall, StagedInstallResult } from "../../plugin-sources/install.ts";
 export type { ListedSource, ListedState, SourcesListing } from "../../plugin-sources/listing.ts";
 export type { PluginSources, RequestRead, Submitted } from "../../plugin-sources/plugin-sources.ts";
 export type { SourceChange } from "../../plugin-sources/publication.ts";
@@ -466,7 +468,8 @@ export type ServerRuntime = {
 		recheck(key: PluginRowKey, context: Context): Promise<RecheckAnswer>;
 		/**
 		 * The plugin sources (target §21, "Plugin sources"): the effective list followed, a request read from text, the
-		 * inert preview, and every change of a source after the start through `submit`, at its turn of `change`.
+		 * inert preview (of an install, with all it brings along), and every change of a source after the start through
+		 * `submit` or, all of an install or nothing, `install`, at its turn of `change`.
 		 */
 		readonly sources: PluginSources;
 	};
@@ -626,6 +629,8 @@ export type SourcePublished = {
 	readonly published: readonly string[];
 	// A plain array: answered as it is in the change's answer, never copied.
 	readonly outcomes: SourceOutcomeEntry[];
+	/** The switches committed with it (an install turns on what it brings), for the discovery its rollout makes. */
+	readonly switched?: readonly PluginOnOff[];
 };
 
 /**

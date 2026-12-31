@@ -3,8 +3,10 @@
 // files' bytes come from the shared reader (`plugin-files.ts`), bounded there; this module judges their text.
 
 import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/pi-roam/v1";
-import { arr, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
+import { arr, map, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
+import semver from "semver";
 import { kebabPart, pluginNameProblem } from "./api/v1/shared/plugin.ts";
+import { parseSource, requestOf } from "./plugin-sources/source.ts";
 
 /** A manifest's text as read: its manifest with warnings, or why it is refused and the name it says, if any. */
 export type ManifestRead =
@@ -56,6 +58,7 @@ const KNOWN_FIELDS: ReadonlySet<string> = new Set([
 	"description",
 	"icon",
 	"requires",
+	"requiresFrom",
 	"default",
 ]);
 
@@ -91,6 +94,8 @@ function readFields(
 	if (icon.kind === "refused") return icon;
 	const requires = requiresOf(fields.requires);
 	if (requires.kind === "refused") return requires;
+	const requiresFrom = requiresFromOf(fields.requiresFrom, requires.value, warnings);
+	if (requiresFrom.kind === "refused") return requiresFrom;
 	const fallback = defaultOf(fields.default);
 	if (fallback.kind === "refused") return fallback;
 	return {
@@ -101,6 +106,7 @@ function readFields(
 			description: description.value,
 			icon: icon.value,
 			requires: requires.value,
+			...(requiresFrom.value.length === 0 ? {} : { requiresFrom: requiresFrom.value }),
 			default: fallback.value,
 		},
 	};
@@ -164,6 +170,54 @@ function requiresOf(value: unknown): Field<PluginName[]> {
 	}
 	// Each was checked above to be a plugin name.
 	return { kind: "value", value: [...names] as PluginName[] };
+}
+
+/** Where a required plugin comes from, as the manifest says it. */
+type RequirementSource = NonNullable<PluginManifest["requiresFrom"]>[number];
+
+/**
+ * Where the plugins of `requires` come from: an object of `{ source, atLeast? }` by plugin name, each name one of
+ * `requires`, each source an npm package or a git repository (a folder is the author's own machine's), kept as its
+ * lossless request; an entry's unknown field warns. A source's text is never quoted: it may hold a credential.
+ */
+function requiresFromOf(
+	value: unknown,
+	requires: readonly PluginName[],
+	warnings: string[],
+): Field<RequirementSource[]> {
+	if (value === undefined) return { kind: "value", value: [] };
+	const refused = (why: string) => ({ kind: "refused", error: `requiresFrom: ${why}` }) as const;
+	if (typeof value !== "object" || value === null || Array.isArray(value))
+		return refused("not an object of sources by plugin name");
+	const sources: RequirementSource[] = [];
+	for (const [name, entry] of Object.entries(value) as [string, unknown][]) {
+		const plugin = requires.find((each) => each === name);
+		if (plugin === undefined) return refused(`${quoted(name)}: not in requires`);
+		if (typeof entry !== "object" || entry === null || Array.isArray(entry))
+			return refused(`${quoted(name)}: not { "source": …, "atLeast": … }`);
+		const { source, atLeast, ...others } = entry as Readonly<Record<string, unknown>>;
+		const spec = typeof source === "string" ? parseSource(source, undefined) : undefined;
+		if (spec === undefined || spec.kind === "refused" || spec.kind === "dir")
+			return refused(`${quoted(name)}: source: write npm:<package>, git:<host>/<path> or a git URL`);
+		if (atLeast !== undefined && (typeof atLeast !== "string" || semver.valid(atLeast) !== atLeast))
+			return refused(`${quoted(name)}: atLeast: not a version (1.2.0)`);
+		for (const key of Object.keys(others))
+			warnings.push(`requiresFrom: ${quoted(name)}: unknown field ${quoted(key)}`);
+		sources.push({ plugin, source: requestOf(spec), ...(atLeast === undefined ? {} : { atLeast }) });
+	}
+	return { kind: "value", value: sources };
+}
+
+/** Whether two manifests say the same of where their required plugins come from, in the same order. */
+export function sameRequiresFrom(a: PluginManifest, b: PluginManifest): boolean {
+	const [x, y] = [a.requiresFrom ?? [], b.requiresFrom ?? []];
+	return (
+		x.length === y.length &&
+		x.every(({ plugin, source, atLeast }, at) => {
+			const other = y[at];
+			return other?.plugin === plugin && other.source === source && other.atLeast === atLeast;
+		})
+	);
 }
 
 /** Whether the plugin is on unless switched: `"on"` (the default) or `"off"`. */
@@ -408,12 +462,18 @@ function textField(max: number, description: string): Schema<string> {
 	return str({ minLength: 1, maxLength: max, pattern: "\\S", description });
 }
 
+/** A git or npm source as an install takes one, by how it starts: an editor's check, the reader parses the whole. */
+const REMOTE_SOURCE_PATTERN = "^(npm:|git:|https://|ssh://|[^/\\\\@:\\s]+@[^/\\\\@:\\s]+:)";
+
+/** A version as `atLeast` takes one: semver's three numbers and its prerelease, without build metadata. */
+const VERSION_PATTERN = "^(0|[1-9]\\d*)(\\.(0|[1-9]\\d*)){2}(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$";
+
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
  * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what Pi Roam refuses or warns on.
  * What it can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins
  * and left out in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound
- * the file's bytes (`MANIFEST_BOUNDS.file`).
+ * the file's bytes (`MANIFEST_BOUNDS.file`), hold `requiresFrom`'s names to those of `requires`, or parse a source.
  */
 export const PluginManifestFile = obj({
 	name: str({
@@ -436,5 +496,24 @@ export const PluginManifestFile = obj({
 			description: "The plugins it can't work without.",
 		}),
 	),
+	requiresFrom: opt({
+		...map(
+			obj({
+				source: str({
+					pattern: REMOTE_SOURCE_PATTERN,
+					description:
+						"Its npm package or git repository, as `pi-roam plugin install` takes it (npm:@acme/votes, git:github.com/acme/votes@v2).",
+				}),
+				atLeast: opt(
+					str({ pattern: VERSION_PATTERN, description: "The lowest version of it that will do (1.2.0)." }),
+				),
+			}),
+			{
+				description:
+					"Where plugins of `requires` come from, by name: an install brings one that isn't there, and updates one older than `atLeast`.",
+			},
+		),
+		propertyNames: { maxLength: MANIFEST_BOUNDS.name, pattern: NAME_PATTERN },
+	}),
 	default: opt(oneOf(["on", "off"], { description: "Whether it is on until switched (on unless said)." })),
 });

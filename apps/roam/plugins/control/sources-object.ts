@@ -1,20 +1,22 @@
 // `pi.control.sources` on the server (target §21, "Plugin sources"): the plugin sources as the owner, the command and
-// the agents use them, over the base's `ServerRuntime.plugins.sources`. Its rows are the base's list with each source's
-// plugins, its step under way and its last update check (only while that judged what is listed now). Two lanes, each a
-// queue of its own: a network lane (lookups and the stagings of updates and retries: one fetch at a time) and a mutation
-// lane (submissions: dependencies, then the change queue's turn), so a submission never waits behind a fetch; update
-// checks run beside both, one run at a time. A lookup's staged copy waits for the install as a ticket (an hour), owned
-// by one install from the moment it takes it. The live reconcile follows the list once it is ready: a file or app source
-// whose case needs work gets one stage and one `follow` (never again for the same inputs: the base remembers a
-// failure); the device policy's are the start's. The schedule checks for updates at the start of a server (once, not
-// at a reload of this plugin), then a day after the last run, and on a press. A reload ends the object: its stagings'
-// commands killed, the tickets' copies deleted; nothing committed is touched.
+// the agents use them, over the base's `ServerRuntime.plugins.sources`. Its rows are the base's list with each
+// source's plugins, its step under way and its last update check (only while that judged what is listed now). Two
+// lanes, each a queue of its own: a network lane (lookups and the stagings of updates and retries: one fetch at a
+// time) and a mutation lane (submissions: dependencies, then the change queue's turn), so a submission never waits
+// behind a fetch; update checks run beside both, one run at a time. A lookup's staged copies (the source's and those
+// of what its plugins say they need) wait for the install as one ticket (an hour), owned by one install from the
+// moment it takes it. The live reconcile follows the list once it is ready: a file or app source whose case needs work
+// gets one stage and one `follow` (never again for the same inputs: the base remembers a failure); the device policy's
+// are the start's. The schedule checks for updates at the start of a server (once, not at a reload of this plugin),
+// then a day after the last run, and on a press. A reload ends the object: its stagings' commands killed, the tickets'
+// copies deleted; nothing committed is touched.
 
 import {
 	type Artifact,
 	arr,
 	awaitWithContext,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	type EpochMs,
 	epochNow,
@@ -33,7 +35,6 @@ import {
 	type PluginSourceKey,
 	sleep,
 	sortedSplices,
-	switchedOff,
 	uuidv7,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
@@ -42,6 +43,8 @@ import {
 	ServerRuntime,
 	type SourcesListing,
 	type Staged,
+	type StagedInstall,
+	type StagedInstallResult,
 	type StageResult,
 	type Submitted,
 } from "@earendil-works/pi-roam/v1/server";
@@ -63,7 +66,7 @@ import { checkSources } from "./update-checks.ts";
 
 /** The plugin sources' object: the rows, the checks' schedule, and every source method (with `add`: look up and install). */
 export const SourcesObject = controlPlugin.local("sources", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		rows: SourceRowOrder,
@@ -73,9 +76,12 @@ export const SourcesObject = controlPlugin.local("sources", {
 		/** The rows now, whole: what the command and the agents list. */
 		list: method(obj({}), arr(SourceRow)),
 		...SOURCE_METHODS,
-		/** Looks a source up and installs it in one call, without a confirm: the agents', `install --yes`. */
+		/**
+		 * Looks a source up and installs it in one call, without a confirm: the agents', `install --yes`. `alone`:
+		 * refused when it would bring other sources along (a caller whose answer couldn't say so).
+		 */
 		add: method(
-			obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT), turnOn: arr(PluginNameSchema) }),
+			obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT), turnOn: arr(PluginNameSchema), alone: opt(bool()) }),
 			SOURCE_METHODS.install.result,
 		),
 	},
@@ -93,6 +99,11 @@ const STARTED = epochOf(performance.timeOrigin);
 /** How long after the last run the checks run again. */
 const DAY = 24 * 60 * 60_000;
 
+/** What a lookup is refused with while the server still runs the code from before this plugin's. */
+const RESTART_FIRST =
+	"Pi Roam's own code was updated and this Pi still runs the old one: restart it (Restart on the Plugins page, or " +
+	"pi-roam restart), then look again";
+
 /** What a source text naming nothing listed is refused with. */
 const NOT_LISTED = "control: no such plugin source is listed";
 
@@ -109,7 +120,7 @@ export function serveSourcesObject(host: FacetHost<PiRoamPrincipal>): void {
 		const checking = self.writable(false);
 		const network = new Lane();
 		const mutation = new Lane();
-		const tickets = new Map<string, { readonly staged: Staged; readonly timer: NodeJS.Timeout }>();
+		const tickets = new Map<string, { readonly install: StagedInstall; readonly timer: NodeJS.Timeout }>();
 		const inFlight = new Set<PluginSourceKey>();
 		// Sources the list changed for while their follow was in flight: looked at again once it settles.
 		const missed = new Set<PluginSourceKey>();
@@ -146,90 +157,130 @@ export function serveSourcesObject(host: FacetHost<PiRoamPrincipal>): void {
 				: [],
 		);
 
-		/** Takes `staged` as a ticket (a newer lookup of its source replaces an older one); answers the preview. */
-		const ticketOf = (staged: Staged): SourcePreview => {
+		/** Discards copies nobody submitted: a declined or replaced preview's, a change's whose caller left while it waited. */
+		const unsubmitted = async (staged: readonly Staged[], ctx: Context = own) => {
+			for (const each of staged) await sources().discard(each, ctx);
+		};
+
+		/** Takes `install` as a ticket (a newer lookup of its source replaces an older one); answers the preview. */
+		const ticketOf = (install: StagedInstall): SourcePreview => {
 			for (const [id, entry] of tickets) {
-				if (entry.staged.source !== staged.source) continue;
+				if (entry.install.asked.source !== install.asked.source) continue;
 				tickets.delete(id);
 				clearTimeout(entry.timer);
-				void sources().discard(entry.staged, own);
+				void unsubmitted(entry.install.sources);
 			}
 			const id = uuidv7();
 			const timer = setTimeout(() => {
-				if (tickets.get(id)?.staged !== staged) return;
+				if (tickets.get(id)?.install !== install) return;
 				tickets.delete(id);
-				void sources().discard(staged, own);
+				void unsubmitted(install.sources);
 			}, TICKET_MS);
 			timer.unref();
-			tickets.set(id, { staged, timer });
-			return previewOf(id, staged, discovery.value.plugins);
+			tickets.set(id, { install, timer });
+			return previewOf(id, install, discovery.value.plugins);
 		};
 
-		/** Installs `staged` (owned by this call from now on): its copy discarded if anything stops it before the commit. */
+		/**
+		 * Installs `install` with all it brings along (owned by this call from now on): its copies discarded if anything
+		 * stops it before the commit.
+		 */
 		const installStaged = async (
-			staged: Staged,
+			install: StagedInstall,
 			turnOn: readonly PluginName[],
 			ctx: Context,
 		): Promise<InstallAnswer> => {
-			const unoffered = turnOn.filter((name) => !staged.offered.includes(name));
+			const staged = install.sources;
+			const unoffered = turnOn.filter((name) => !install.offered.includes(name));
 			if (unoffered.length > 0) {
-				await sources().discard(staged, own);
+				await unsubmitted(staged);
 				return { kind: "refused", why: `${unoffered.join(", ")} can't be turned on with this install` };
 			}
 			let started = false;
 			try {
 				return await mutation.run(async () => {
 					started = true;
-					setStep(staged.source, "installing");
+					for (const { source } of staged) setStep(source, "installing");
 					let submitted: Submitted;
 					try {
-						submitted = await sources().submit([{ kind: "add", staged, turnOn }], own);
+						submitted = await sources().install(install, turnOn, own);
 					} finally {
-						setStep(staged.source, undefined);
+						for (const { source } of staged) setStep(source, undefined);
 					}
-					const answer = installAnswer(staged, submitted);
-					// The requirements asked on, after the install's rollout: 1666's switch, its answer carried whole.
+					const answer = installAnswer(install, submitted);
+					// The requirements asked on, after the install's rollout: a switch, its answer carried whole. (What the
+					// install brought is on with it: its commit's.)
 					if (answer.kind !== "installed" || turnOn.length === 0) return answer;
 					const request = { plugins: [...turnOn], on: true };
 					return { ...answer, switched: await runtime.value.plugins.change({ kind: "switch", request }, own) };
 				}, ctx);
 			} catch (error) {
-				if (!started) await sources().discard(staged, own);
+				if (!started) await unsubmitted(staged);
 				throw error;
 			}
 		};
 
 		/**
-		 * Stages `request` (exactly `target` when given) in the network lane for the caller `ctx`, then `then` with what it
-		 * staged; a copy staged for a caller that left meanwhile is discarded there, never left to the next start.
+		 * Runs `stage` in the network lane for the caller `ctx`, then `then` with what it answered; the copies (`copies`)
+		 * staged for a caller that left meanwhile are discarded there, never left to the next start.
 		 */
-		const staging = <T>(
-			request: string,
-			target: Artifact | undefined,
-			then: (result: StageResult) => T,
+		const staging = <R, T>(
+			stage: () => Promise<R>,
+			copies: (result: R) => readonly Staged[],
+			then: (result: R) => T,
 			ctx: Context,
 		): Promise<T> =>
 			network.run(async () => {
-				const result = await sources().stage(request, target, own);
-				if (result.kind !== "staged" || ctx.abortSignal?.aborted !== true) return then(result);
-				await sources().discard(result, own);
+				const result = await stage();
+				const staged = copies(result);
+				if (staged.length === 0 || ctx.abortSignal?.aborted !== true) return then(result);
+				await unsubmitted(staged);
 				// Nobody waits for it: the caller's own abort.
 				throw ctx.abortSignal.reason;
 			}, ctx);
+
+		/**
+		 * Stages `request` with all it brings along, for a lookup or an `add` of the caller `ctx`: a caller that leaves
+		 * ends the fetch under way and those after it. Refused on a base from before installs brought anything along (this
+		 * plugin applied, the server not restarted since).
+		 */
+		const stagingInstall = async <T>(
+			request: string,
+			then: (result: StagedInstallResult) => T,
+			ctx: Context,
+		): Promise<T> => {
+			if (!("stageInstall" in sources())) return then({ kind: "refused", why: RESTART_FIRST });
+			return staging(
+				async () => {
+					const lookup = withCancel(own);
+					const leave = () => lookup.cancel(ctx.abortSignal?.reason);
+					ctx.abortSignal?.addEventListener("abort", leave);
+					try {
+						ctx.abortSignal?.throwIfAborted();
+						return await sources().stageInstall(request, lookup.context);
+					} finally {
+						ctx.abortSignal?.removeEventListener("abort", leave);
+					}
+				},
+				(result) => (result.kind === "install" ? result.sources : []),
+				then,
+				ctx,
+			);
+		};
 
 		/** Stages `source` again (its request, exactly `target` when given) in the network lane, for the caller `ctx`. */
 		const stageAgain = async (source: ListedSource, target: Artifact | undefined, ctx: Context) => {
 			setStep(source.source, "fetching");
 			try {
-				return await staging(source.request, target, (result) => result, ctx);
+				return await staging<StageResult, StageResult>(
+					() => sources().stage(source.request, target, own),
+					(result) => (result.kind === "staged" ? [result] : []),
+					(result) => result,
+					ctx,
+				);
 			} finally {
 				setStep(source.source, undefined);
 			}
-		};
-
-		/** Discards copies staged for a change whose submission never started (its caller left while it waited). */
-		const unsubmitted = async (staged: readonly Staged[]) => {
-			for (const each of staged) await sources().discard(each, own);
 		};
 
 		/**
@@ -314,9 +365,9 @@ export function serveSourcesObject(host: FacetHost<PiRoamPrincipal>): void {
 			reconcile(listing.value);
 			// The object ends: the tickets' copies go (their stagings' commands already end with this context).
 			ctx.abortSignal?.addEventListener("abort", () => {
-				for (const { staged, timer } of tickets.values()) {
+				for (const { install, timer } of tickets.values()) {
 					clearTimeout(timer);
-					void sources().discard(staged, BACKGROUND_CONTEXT);
+					void unsubmitted(install.sources, BACKGROUND_CONTEXT);
 				}
 				tickets.clear();
 			});
@@ -408,10 +459,9 @@ export function serveSourcesObject(host: FacetHost<PiRoamPrincipal>): void {
 				if (read.kind === "refused") return read;
 				if (listed().some((each) => each.source === read.source)) return { kind: "listed", source: read.source };
 				// Its ticket taken in the lane: a preview its caller no longer waits for still has an owner.
-				return await staging(
+				return await stagingInstall(
 					read.request,
-					undefined,
-					(result) => (result.kind === "staged" ? ticketOf(result) : result),
+					(result) => (result.kind === "install" ? ticketOf(result) : result),
 					ctx,
 				);
 			},
@@ -420,25 +470,28 @@ export function serveSourcesObject(host: FacetHost<PiRoamPrincipal>): void {
 				if (entry === undefined) return {};
 				tickets.delete(ticket);
 				clearTimeout(entry.timer);
-				await sources().discard(entry.staged, own);
+				await unsubmitted(entry.install.sources);
 				return {};
 			},
 			install: async ({ ticket, turnOn }, ctx) => {
 				const entry = tickets.get(ticket);
 				if (entry === undefined)
 					return { kind: "refused", why: "the lookup is gone (an hour, or a newer one): look it up again" };
-				// Taken before the first await: from now on only this install may discard the copy.
+				// Taken before the first await: from now on only this install may discard the copies.
 				tickets.delete(ticket);
 				clearTimeout(entry.timer);
-				return installStaged(entry.staged, turnOn, ctx);
+				return installStaged(entry.install, turnOn, ctx);
 			},
-			add: async ({ source, base, turnOn }, ctx) => {
+			add: async ({ source, base, turnOn, alone }, ctx) => {
 				const read = sources().request(source, base);
 				if (read.kind === "refused") return read;
 				if (listed().some((each) => each.source === read.source)) return { kind: "listed", source: read.source };
 				// Staged in the lane for this caller: a copy its caller no longer waits for is discarded there.
-				const result = await staging(read.request, undefined, (staged) => staged, ctx);
-				return result.kind === "staged" ? installStaged(result, turnOn, ctx) : result;
+				const result = await stagingInstall(read.request, (staged) => staged, ctx);
+				if (result.kind !== "install") return result;
+				if (alone !== true || result.required.length === 0) return installStaged(result, turnOn, ctx);
+				await unsubmitted(result.sources);
+				return { kind: "refused", why: notAlone(result) };
 			},
 			removeSource: async ({ source }, ctx) => {
 				const found = listedOf(source);
@@ -680,20 +733,35 @@ function sameRef(a: Extract<Artifact, { kind: "git" }>["ref"], b: Extract<Artifa
 	return b.kind === a.kind;
 }
 
-/** The preview of `staged`, its ticket `ticket`: each plugin's requirements as on, off or missing now. */
-function previewOf(ticket: string, staged: Staged, plugins: readonly PluginRow[]): SourcePreview {
+/** Why `install` is refused to a caller that can't be told what it brings along: what to install or update first. */
+function notAlone({ asked, required }: StagedInstall): string {
+	const first = required.map(
+		({ kind, staged: { label, plugins } }) =>
+			`${kind === "add" ? "install" : "update"} ${label} (${plugins.map(({ manifest }) => manifest.name).join(", ")})`,
+	);
+	return `${asked.label} needs other plugins that this session's older tool can't say it installs: first ${first.join(", ")}, then this one`;
+}
+
+/**
+ * The preview of `install`, its ticket `ticket`: what was asked for and what comes with it, each plugin's requirements
+ * as they stand now or as the install makes them.
+ */
+function previewOf(ticket: string, install: StagedInstall, plugins: readonly PluginRow[]): SourcePreview {
 	const chosen = new Map(
 		plugins.flatMap((row) =>
 			row.verdict.kind === "chosen" && row.manifest !== null ? [[row.manifest.name, row] as const] : [],
 		),
 	);
-	const requirement = (name: PluginName): PreviewPlugin["requires"][number] => {
+	const given = new Set(install.sources.flatMap((staged) => staged.plugins.map(({ manifest }) => manifest.name)));
+	const updated = new Set(install.required.flatMap((each) => (each.kind === "update" ? [each.staged.link] : [])));
+	const stateOf = (name: PluginName): PreviewPlugin["requires"][number]["state"] => {
 		const row = chosen.get(name);
-		return { name, state: row === undefined ? "missing" : switchedOff(row.switch) ? "off" : "on" };
+		if (given.has(name)) return row === undefined ? "added" : "updated";
+		// Gone with the update of its source, which no longer holds it.
+		if (row === undefined || updated.has(row.plugin.split("/")[0] ?? "")) return "missing";
+		return install.offered.includes(name) ? "off" : "on";
 	};
-	return {
-		kind: "ready",
-		ticket,
+	const shown = (staged: Staged) => ({
 		source: staged.source,
 		label: staged.label,
 		artifact: staged.artifact,
@@ -703,26 +771,41 @@ function previewOf(ticket: string, staged: Staged, plugins: readonly PluginRow[]
 			title: manifest.title,
 			description: manifest.description,
 			version: manifest.version,
-			requires: requires.map(requirement),
+			requires: requires.map((name) => ({ name, state: stateOf(name) })),
 		})),
-		offered: [...staged.offered],
 		warnings: [...staged.warnings],
+	});
+	const asked = shown(install.asked);
+	return {
+		kind: "ready",
+		ticket,
+		...asked,
+		warnings: [...asked.warnings, ...install.notes],
+		with: install.required.map((each) => ({
+			...shown(each.staged),
+			replaces: each.kind === "update" ? each.from : null,
+		})),
+		offered: [...install.offered],
 	};
 }
 
-/** An install's answer from its submission. */
-function installAnswer(staged: Staged, submitted: Submitted): InstallAnswer {
-	const change = submitted.changes[0];
-	if (change === undefined) return { kind: "failed", why: `${staged.label}: nothing was submitted` };
-	if (change.outcome.kind === "refused" || change.outcome.kind === "failed") {
-		return { kind: change.outcome.kind, why: change.outcome.why };
+/** An install's answer from its submission: refused or failed as a whole, or what became of each source. */
+function installAnswer(install: StagedInstall, submitted: Submitted): InstallAnswer {
+	const outcomes = new Map(submitted.changes.map(({ source, outcome }) => [source, outcome]));
+	const installed = [];
+	for (const { source, label, plugins } of install.sources) {
+		const outcome = outcomes.get(source);
+		if (outcome === undefined) return { kind: "failed", why: `${label}: nothing was submitted` };
+		if (outcome.kind === "refused" || outcome.kind === "failed") return { kind: outcome.kind, why: outcome.why };
+		installed.push({ source, label, outcome, plugins: plugins.map(({ manifest }) => manifest.name) });
 	}
+	const [asked, ...brought] = installed;
 	return {
 		kind: "installed",
-		source: staged.source,
-		label: staged.label,
-		outcome: change.outcome,
-		plugins: staged.plugins.map(({ manifest }) => manifest.name),
+		// The source asked for is always the first.
+		...asked!,
+		with: brought,
+		notes: [...install.notes],
 		rollout: submitted.rollout,
 		switched: null,
 		restartNeeded: submitted.restartNeeded,

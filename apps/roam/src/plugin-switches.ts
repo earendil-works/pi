@@ -108,8 +108,12 @@ export function selected(current: PluginSwitch | null): boolean {
 	return current !== null && !switchedOff(current);
 }
 
-/** One plugin's switch: the first source in the rule's order that names it. */
-function switchOf(name: PluginName, manifest: PluginManifest, inputs: SwitchInputs): PluginSwitch {
+/** One plugin's switch, listed or not here yet: the first source in the rule's order that names it. */
+export function switchOf(
+	name: PluginName,
+	manifest: Pick<PluginManifest, "default">,
+	inputs: SwitchInputs,
+): PluginSwitch {
 	const required = inputs.required.get(name);
 	if (required !== undefined) return { kind: "required", why: required };
 	const lock = lockOf(name, inputs);

@@ -196,6 +196,34 @@ describe("publishSources: one publication, both tables, one transaction", () => 
 	});
 });
 
+describe("publishSources: the switches of what it brings", () => {
+	it("are written and removed with the sources, in one call", async () => {
+		await inStore(async (file) => {
+			const none = { app: [], appRemoved: [], records: [], recordsRemoved: [] };
+			const switched = [
+				{ plugin: ids.plugin("acme.a"), on: true },
+				{ plugin: ids.plugin("acme.b"), on: false },
+			];
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				await store.publishSources({ ...none, app: [POLLS], switched }, context);
+			});
+			assert.deepEqual(
+				[...readSelectionStore(file).switches],
+				[
+					["acme.a", true],
+					["acme.b", false],
+				],
+			);
+			await on(file, storeFacet, async (host) => {
+				const store = await host.get(PluginStateStore, {}, context);
+				await store.publishSources({ ...none, unswitched: [ids.plugin("acme.a")] }, context);
+			});
+			assert.deepEqual([...readSelectionStore(file).switches], [["acme.b", false]]);
+		});
+	});
+});
+
 describe("publishSources: a revision is never given twice", () => {
 	it("a removed record's revision is never given again: a new install of its source is above it", async () => {
 		await inStore(async (file) => {

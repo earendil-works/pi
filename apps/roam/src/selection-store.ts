@@ -160,7 +160,8 @@ const { revision: _revision, ...recordWriteColumns } = recordColumns;
 
 /**
  * One publication of plugin sources (target §21, "Plugin sources"): the app's rows written and removed, the records
- * written (whole, their revisions raised) and removed, in one transaction: the durable point. `generation`: the
+ * written (whole, their revisions raised) and removed, and the switches written and removed with them (an install turns
+ * on what it brings), in one transaction: the durable point. `generation`: the
  * `pi.json` generation it was judged against, which must still be the newest when it commits.
  */
 const PublishSources = obj({
@@ -168,6 +169,8 @@ const PublishSources = obj({
 	appRemoved: arr(PluginSourceKey),
 	records: arr(obj({ ...recordWriteColumns, boundary: opt(Boundary) })),
 	recordsRemoved: arr(PluginSourceKey),
+	switched: opt(arr(PluginOnOff)),
+	unswitched: opt(arr(PluginName)),
 	generation: opt(int()),
 });
 
@@ -179,7 +182,7 @@ const PublishedSources = obj({ records: arr(SourceRecordValue) });
 
 /** The plugins' state the base keeps; each write one transaction. */
 export const PluginStateStore = pluginState.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		/** Writes each switch's row whole, stamped now. */
@@ -241,6 +244,9 @@ export function servePluginStateStore(host: FacetHost<PiRoamPrincipal>, config: 
 						committed.push(record);
 					}
 					if (kept?.last !== last) tx.put(revisions, { at: LAST, last });
+					const switchedAt = epochNow();
+					for (const { plugin, on } of publication.switched ?? []) tx.put(switches, { plugin, on, switchedAt });
+					for (const plugin of publication.unswitched ?? []) tx.delete(switches, { plugin });
 					return { records: committed };
 				}, ctx),
 			switch: ({ switches: rows }, ctx) =>

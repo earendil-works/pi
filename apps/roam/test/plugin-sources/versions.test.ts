@@ -1,5 +1,5 @@
 // Versions in the base (`src/plugin-sources/versions.ts`): the `@earendil-works/pi-roam` peer range a package declares
-// and whether it admits the running Pi Roam, what `npm view` answered checked at its boundary, and the one update a
+// and whether it admits the running Pi Roam, whether a plugin's version is new enough, what `npm view` answered checked at its boundary, and the one update a
 // source's offers make.
 
 import assert from "node:assert/strict";
@@ -11,7 +11,17 @@ import {
 	npmUpdate,
 	peerRangeFits,
 	piRoamPeerRange,
+	versionAtLeast,
 } from "../../src/plugin-sources/versions.ts";
+
+describe("versionAtLeast", () => {
+	it("holds from the version asked for on, a prerelease before its release; a version that is none never does", () => {
+		for (const version of ["1.2.0", "1.10.0", "2.0.0-rc.1", "v1.2.0", "1.2"])
+			assert.ok(versionAtLeast(version, "1.2.0"));
+		for (const version of ["1.1.9", "1.2.0-rc.1", "1", "next", ""])
+			assert.equal(versionAtLeast(version, "1.2.0"), false, version);
+	});
+});
 
 describe("peerRangeFits", () => {
 	it("^1.12.0 admits 1.12.5, 1.13.0 and its prerelease; refuses 1.11.9 and 2.0.0", () => {

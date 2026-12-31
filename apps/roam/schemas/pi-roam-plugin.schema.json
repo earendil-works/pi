@@ -145,6 +145,33 @@
       "uniqueItems": true,
       "description": "The plugins it can't work without."
     },
+    "requiresFrom": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "pattern": "^(npm:|git:|https://|ssh://|[^/\\\\@:\\s]+@[^/\\\\@:\\s]+:)",
+            "description": "Its npm package or git repository, as `pi-roam plugin install` takes it (npm:@acme/votes, git:github.com/acme/votes@v2)."
+          },
+          "atLeast": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d*)(\\.(0|[1-9]\\d*)){2}(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
+            "description": "The lowest version of it that will do (1.2.0)."
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Where plugins of `requires` come from, by name: an install brings one that isn't there, and updates one older than `atLeast`.",
+      "propertyNames": {
+        "maxLength": 128,
+        "pattern": "^(?!pi$)(?!mcp(\\.|$))[a-z][a-z0-9]*(-[a-z0-9]+)*(\\.[a-z][a-z0-9]*(-[a-z0-9]+)*)*$"
+      }
+    },
     "default": {
       "enum": [
         "on",

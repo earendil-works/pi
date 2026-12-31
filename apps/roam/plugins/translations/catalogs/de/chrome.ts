@@ -206,9 +206,16 @@ export const catalog = {
 		previewFrom: (label: string, version: string) => `${label}, Version ${version}`,
 		previewPlugin: (title: string, version: string) => `${title} ${version}`,
 		previewRuns: "Sein Servercode läuft auf dem Rechner des Servers, mit Zugriff auf alle Daten dieses Pi.",
+		previewRunsAll:
+			"Der Servercode all dieser Plugins läuft auf dem Rechner des Servers, mit Zugriff auf alle Daten dieses Pi.",
+		previewWith: "Kommt mit dazu",
+		previewUpdates: (label: string, from: string, to: string) =>
+			`${label}, wird von Version ${from} auf ${to} aktualisiert`,
 		requiresOn: (name: string) => `Braucht ${name} (an)`,
 		requiresOff: (name: string) => `Braucht ${name} (aus)`,
 		requiresMissing: (name: string) => `Braucht ${name} (nicht installiert)`,
+		requiresAdded: (name: string) => `Braucht ${name} (wird mitinstalliert)`,
+		requiresUpdated: (name: string) => `Braucht ${name} (wird mitaktualisiert)`,
 		turnOnWith: (name: string) => `${name} mit einschalten`,
 		install: "Installieren",
 		installing: "Wird installiert…",

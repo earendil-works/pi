@@ -32,6 +32,7 @@ import {
 	type SwitchProjection,
 	statPluginFile,
 } from "@earendil-works/pi-roam/v1/server";
+import { installAnswerV1, previewV1 } from "./answers-v1.ts";
 import {
 	ControlPlugins,
 	FailingOrder,
@@ -166,7 +167,10 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 				setAutomatic: (args, ctx) => sources.setAutomatic(args, ctx),
 			};
 		},
-		{ admit: admitOwner },
+		{
+			admit: admitOwner,
+			accepts: { 1: { methods: { lookUp: { result: previewV1 }, install: { result: installAnswerV1 } } } },
+		},
 	);
 }
 

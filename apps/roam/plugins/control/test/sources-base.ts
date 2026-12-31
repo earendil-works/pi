@@ -1,12 +1,14 @@
 // The base's plugin sources (`ServerRuntime.plugins.sources`) as a control plugin test drives them: the list it sets,
-// stagings answered from a table it fills, every submission, discard and check recorded, each submission answered by
-// the case (applied with no record by default); the switches asked of the change queue recorded, each delivered.
+// stagings answered from a table it fills (with what an install of a request brings along), every submission, discard
+// and check recorded, each submission answered by the case (applied with no record by default); the switches asked of
+// the change queue recorded, each delivered.
 
 import type { Artifact, ChangeAnswer, PluginName, PluginSourceKey, UpdateCheck } from "@earendil-works/pi-roam/v1";
 import type {
 	ListedSource,
 	PluginChange,
 	PluginSources,
+	RequiredSource,
 	SourceChange,
 	SourcesListing,
 	Staged,
@@ -109,6 +111,10 @@ export class SourcesBase {
 	readonly listing = new FollowedValue<SourcesListing>({ kind: "ready", sources: [], updateChecks: null });
 	/** What a staging of a request (with its exact target, if given) answers: by the request. */
 	readonly stagings = new Map<string, StageResult>();
+	/** What an install of a request brings along: by the request (nothing where none is set). */
+	readonly brings = new Map<string, readonly RequiredSource[]>();
+	/** What an install notes of what comes with it. */
+	notes: readonly string[] = [];
 	/** What a check of a source answers: by the source. */
 	readonly checks = new Map<string, UpdateCheck>();
 	readonly asked: {
@@ -144,6 +150,23 @@ export class SourcesBase {
 		stage: async (request, target) => {
 			this.asked.stages.push({ request, target });
 			return this.stagings.get(request) ?? { kind: "failed", why: `${request}: not staged in this test` };
+		},
+		stageInstall: async (request, ctx) => {
+			const asked = await this.sources.stage(request, undefined, ctx);
+			if (asked.kind !== "staged") return asked;
+			const required = this.brings.get(request) ?? [];
+			const sources = [asked, ...required.map(({ staged }) => staged)];
+			return { kind: "install", asked, required, sources, offered: asked.offered, switches: [], notes: this.notes };
+		},
+		install: async ({ asked, required }, turnOn) => {
+			const changes: readonly SourceChange[] = [
+				{ kind: "add", staged: asked, turnOn },
+				...required.map(({ kind, staged }) =>
+					kind === "add" ? { kind, staged, turnOn: [] } : ({ kind, staged } as const),
+				),
+			];
+			this.asked.submits.push(changes);
+			return this.answer(changes);
 		},
 		submit: async (changes) => {
 			this.asked.submits.push(changes);

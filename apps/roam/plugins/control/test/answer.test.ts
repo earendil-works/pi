@@ -177,6 +177,8 @@ describe("a plugin source answer", () => {
 			label: "npm:@acme/polls",
 			outcome: { kind: "installed", artifact: v12 },
 			plugins: [ids.plugin("acme.polls")],
+			with: [],
+			notes: [],
 			rollout: { kind: "applied", record },
 			switched: null,
 			restartNeeded: false,
@@ -184,6 +186,38 @@ describe("a plugin source answer", () => {
 		assert.deepEqual(sourceAnswer(answer, "pi-roam restart"), {
 			lines: ["installed npm:@acme/polls 1.2.0", "server  server  reloaded"],
 			failed: false,
+		});
+	});
+
+	it("says what an install brought along after the source asked for and what it notes, and fails when one of them isn't settled", () => {
+		const v10 = { ...v12, name: "@acme/votes", version: "1.0.0" } as const;
+		const answer = (outcome: SourceOutcome): InstallAnswer => ({
+			kind: "installed",
+			source,
+			label: "npm:@acme/polls",
+			outcome: { kind: "installed", artifact: v12 },
+			plugins: [ids.plugin("acme.polls")],
+			with: [
+				{
+					source: "npm:@acme/votes" as PluginSourceKey,
+					label: "npm:@acme/votes",
+					outcome,
+					plugins: [ids.plugin("acme.votes")],
+				},
+			],
+			notes: ["npm:@acme/suite no longer holds acme.old: removed with its update"],
+			rollout: { kind: "applied", record: null },
+			switched: null,
+			restartNeeded: false,
+		});
+		const gone = "npm:@acme/suite no longer holds acme.old: removed with its update";
+		assert.deepEqual(sourceAnswer(answer({ kind: "installed", artifact: v10 }), "pi-roam restart"), {
+			lines: ["installed npm:@acme/polls 1.2.0", "installed npm:@acme/votes 1.0.0", gone],
+			failed: false,
+		});
+		assert.deepEqual(sourceAnswer(answer({ kind: "pending", why: "restart" }), "pi-roam restart"), {
+			lines: ["installed npm:@acme/polls 1.2.0", "pending npm:@acme/votes: restart", gone],
+			failed: true,
 		});
 	});
 
@@ -244,6 +278,8 @@ describe("a plugin source answer", () => {
 					label: "npm:@acme/polls",
 					outcome: { kind: "installed", artifact: v12 },
 					plugins: [ids.plugin("acme.polls")],
+					with: [],
+					notes: [],
 					rollout: { kind: "applied", record: null },
 					switched,
 					restartNeeded: false,

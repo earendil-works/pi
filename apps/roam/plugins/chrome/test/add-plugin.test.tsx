@@ -1,9 +1,9 @@
-// Add plugin on the Plugins page (`add-plugin.tsx`) in a page of its own on the real server, the sources git repositories
-// and folders of the case's (`plugins-case.node.ts`): a lookup shows the preview (its plugins, what they require and how it stands, the trust
-// line) and Install installs its ticket, turning on the offered plugins left checked; an install that went through
-// closes the sheet, one that wasn't rolled out says why in it; a refusal and a source added already say so and offer no
-// Install; an edit of the field takes the preview away; Back closes the sheet; a preview replaced or left in a closed
-// sheet has its ticket dropped.
+// Add plugin on the Plugins page (`add-plugin.tsx`) in a page of its own on the real server, the sources git
+// repositories and folders of the case's (`plugins-case.node.ts`): a lookup shows the preview (its plugins, what they
+// require and how it stands, the trust line), what comes with it under it, and Install installs its ticket, turning on
+// the offered plugins left checked; an install that went through closes the sheet, one that wasn't rolled out says why
+// in it; a refusal and a source added already say so and offer no Install; an edit of the field takes the preview
+// away; Back closes the sheet; a preview replaced or left in a closed sheet has its ticket dropped.
 // roam-test: server plugins/chrome/test/plugins-root.ts
 
 import assert from "node:assert/strict";
@@ -13,7 +13,14 @@ import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component
 import { waitFor } from "@testing-library/dom";
 import { back, gone, present } from "../../../test/world-page.tsx";
 import { callsOf, pluginsApp } from "./plugins-app.tsx";
-import { commitOf, folderOfFiles, repository, sourceAdded, stagedPlugins } from "./plugins-case.node.ts";
+import {
+	commitOf,
+	folderOfFiles,
+	repository,
+	repositoryMoves,
+	sourceAdded,
+	stagedPlugins,
+} from "./plugins-case.node.ts";
 import { manifest } from "./plugins-root-files.ts";
 
 /** Quiz: a plugin requiring pi.files (on) and acme.off (off, offered). */
@@ -95,6 +102,66 @@ describe("Add plugin", () => {
 			),
 		);
 		assert.equal(cancels(page), 0, "what it installed is never dropped");
+	});
+
+	it("shows what comes with it, installed or updated, and installs all of it with one Install", async () => {
+		const votes = await repository({ "plugin.json": manifest("votes"), "server.ts": "SERVER" });
+		const marks = await plain("marks");
+		await sourceAdded(marks);
+		const before = (await commitOf(marks)).slice(0, 7);
+		const after = await repositoryMoves(marks, { "plugin.json": manifest("marks", { version: "2.0.0" }) });
+		const source = await repository({
+			"plugin.json": manifest("quiz", {
+				requires: ["acme.votes", "acme.marks"],
+				requiresFrom: { "acme.votes": { source: votes }, "acme.marks": { source: marks, atLeast: "2.0.0" } },
+			}),
+			"server.ts": "SERVER",
+		});
+		const page = await opened();
+		await lookUp(page, source);
+		const text = (await present(`[data-chrome-add-plugin-preview="${source}"]`)).textContent ?? "";
+		const said = [
+			"Quiz 1.2.0",
+			"Requires acme.votes (installed with it)",
+			"Requires acme.marks (updated with it)",
+			"Comes with it",
+			`${votes}, version ${(await commitOf(votes)).slice(0, 7)}`,
+			"Votes 1.2.0",
+			`${marks}, updated from ${before} to ${after}`,
+			"Marks 2.0.0",
+			"The server code of all of them runs on the server's machine",
+		];
+		const places = said.map((each) => text.indexOf(each));
+		assert.ok(
+			places.every((place, at) => place > (places[at - 1] ?? -1)),
+			`${JSON.stringify(places)} in ${text}`,
+		);
+		await page.loaded();
+		await page.user.click(await present("[data-chrome-add-plugin-install]"));
+		await gone("[data-chrome-add-plugin-sheet]");
+		assert.equal(callsOf(page, "install").length, 1);
+		for (const label of [source, votes, marks])
+			await waitFor(() =>
+				assert.ok(
+					[...document.querySelectorAll("li")].some((row) => row.textContent?.includes(`${label} · What`)),
+					label,
+				),
+			);
+	});
+
+	it("says who needs a plugin that can't be had, with no Install", async () => {
+		// A repository that holds another plugin than the one it is named for.
+		const other = await plain("ballots");
+		const page = await opened();
+		const requiresFrom = { "acme.votes": { source: other } };
+		const source = await repository({
+			"plugin.json": manifest("quiz", { requires: ["acme.votes"], requiresFrom }),
+			"server.ts": "SERVER",
+		});
+		await lookUp(page, source);
+		await sheetSays(`${other} doesn't hold acme.votes, which acme.quiz requires`);
+		assert.ok(document.querySelector("[data-chrome-add-plugin-install]") === null);
+		await kept([]);
 	});
 
 	it("turns on none of the offered plugins the owner unchecked", async () => {

@@ -198,9 +198,15 @@ export const catalog = {
 		previewPlugin: (title: string, version: string) => `${title} ${version}`,
 		previewRuns:
 			"このプラグインのサーバーコードはサーバーのマシン上で実行され、このPiのすべてのデータにアクセスできます。",
+		previewRunsAll:
+			"これらすべてのプラグインのサーバーコードはサーバーのマシン上で実行され、このPiのすべてのデータにアクセスできます。",
+		previewWith: "一緒に追加",
+		previewUpdates: (label: string, from: string, to: string) => `${label}、${from}から${to}に更新`,
 		requiresOn: (name: string) => `${name}が必要（オン）`,
 		requiresOff: (name: string) => `${name}が必要（オフ）`,
 		requiresMissing: (name: string) => `${name}が必要（未インストール）`,
+		requiresAdded: (name: string) => `${name}が必要（一緒にインストール）`,
+		requiresUpdated: (name: string) => `${name}が必要（一緒に更新）`,
 		turnOnWith: (name: string) => `${name}も一緒にオンにする`,
 		install: "インストール",
 		installing: "インストール中…",

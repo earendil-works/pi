@@ -153,7 +153,7 @@ export async function stage(
 		return await stageSpec(at, target);
 	} catch (error) {
 		if (at.copy !== undefined) {
-			await rm(join(pi.copies, at.copy), { recursive: true, force: true });
+			await discardCopy(pi.copies, at.copy, pi.log);
 			pi.copyGone(at.copy);
 		}
 		if (error instanceof Refusal) return { kind: "refused", why: `${label}: ${error.message}` };
@@ -199,9 +199,18 @@ export async function linkedPlugins(
 	}
 }
 
-/** Deletes a staged copy nobody submitted. */
-export async function discardStaged(staged: Staged, copies: string): Promise<void> {
-	if (staged.copy !== undefined) await rm(join(copies, staged.copy), { recursive: true, force: true });
+/**
+ * Deletes copy `id`, which nobody runs. Never rejects: one that can't be deleted (its files busy) is told to `log` and
+ * left to the next start's sweep, and holds back neither the copies after it nor why it goes.
+ */
+export async function discardCopy(copies: string, id: string, log: (line: string) => void): Promise<void> {
+	try {
+		await rm(join(copies, id), { recursive: true, force: true });
+	} catch (error) {
+		log(
+			`plugin sources: copy ${id} left for the next start: ${error instanceof Error ? error.message : String(error)}`,
+		);
+	}
 }
 
 /** A refusal of a check: the source stays out, nothing kept. */

@@ -64,6 +64,7 @@ import { type AppliedIdentity, AppliedPlugins, type NameOf } from "./applied-plu
 import { BaseCodeChanges } from "./base-code-changes.ts";
 import { FollowedValue } from "./followed-value.ts";
 import type { PluginFailures } from "./plugin-failures.ts";
+import { sameRequiresFrom } from "./plugin-manifest.ts";
 import { type PluginRows, pluginRows } from "./plugin-rows.ts";
 import { folderKey, type SelectionSnapshot } from "./plugin-selection.ts";
 
@@ -509,7 +510,8 @@ function sameManifest(a: PluginManifest | null, b: PluginManifest | null): boole
 		a.description === b.description &&
 		a.icon === b.icon &&
 		a.default === b.default &&
-		sameNames(a.requires, b.requires)
+		sameNames(a.requires, b.requires) &&
+		sameRequiresFrom(a, b)
 	);
 }
 

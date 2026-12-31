@@ -269,9 +269,16 @@ export function sourceAnswer(
 			const rollout = rolloutLines(answer.rollout, restartBy);
 			const restart = answer.restartNeeded ? [`restart needed: ${restartBy} loads its native modules`] : [];
 			const switched = switchedLines(answer.switched);
+			const sources = [answer, ...answer.with];
 			return {
-				lines: [outcomeLine(answer.label, answer.outcome), ...rollout.lines, ...switched.lines, ...restart],
-				failed: rollout.failed || outcomeUnsettled(answer.outcome) || switched.failed,
+				lines: [
+					...sources.map(({ label, outcome }) => outcomeLine(label, outcome)),
+					...answer.notes,
+					...rollout.lines,
+					...switched.lines,
+					...restart,
+				],
+				failed: rollout.failed || sources.some(({ outcome }) => outcomeUnsettled(outcome)) || switched.failed,
 			};
 		}
 		case "changed": {

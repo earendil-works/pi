@@ -132,7 +132,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### A plugin in its own repository (outside Pi Roam's checkout, shared on npm)
 - **Docs:** `writing-plugins.md` (about 4.9k), then the row above for what the plugin does; core where it sends you.
-- **Recipes:** "I want the smallest plugin: a counter" (the starter `pi-roam plugin new` writes, renamed).
+- **Recipes:** "I want the smallest plugin: a counter" (the starter `pi-roam plugin new` writes, renamed);
+  "I want my plugin to bring the plugins it needs".
 - **Source:** `docs/recipes/rc-counter/`; `config/` (the tsconfig and Biome bases); `src/api/v1/testing-register.ts`
   (the tests' hook); `examples/hello` (the scaffold's output, `npm run examples:write`).
 - **Skip:** `things.md`, `base.md`, `sessions.md`; Durable.

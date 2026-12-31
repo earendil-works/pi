@@ -2,13 +2,14 @@
 // server's store and `pi.json`: what a test can't reach through a running server's own sources, such as a staging that
 // waits inside its fetch while the startup commit and its sweep run, or `pi.json` changing at a chosen step: a staging
 // is judged against the list as it began, every commit (an app's only, the startup commit's too) is fenced by the
-// generation it was judged on, and a startup plan `pi.json` overtook is made again. Each case its own server and folders.
+// generation it was judged on, a startup plan `pi.json` overtook is made again, and an install the store won't let take
+// back stands. Each case its own server and folders.
 
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import fs, { readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, afterEach, describe, it, mock } from "node:test";
 import { type ChangeAnswer, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -88,6 +89,8 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 				return { kind: "delivered", sources: [...outcomes], switched: [], record: null };
 			},
 			rows: () => runtime.plugins.rows(),
+			discovered: async () => ({ rows: runtime.plugins.rows().all, candidates: [] }),
+			switches: () => (_name, byDefault) => ({ kind: "free", on: byDefault === "on", from: "default" }),
 			plugins: () => {
 				made.onStaging?.();
 				return [];
@@ -282,6 +285,89 @@ describe("the startup change", () => {
 			[{ repository: first.link, source: first.source }],
 			"owed under its source",
 		);
+	});
+});
+
+describe("a copy that can't be deleted", () => {
+	// Astra 9, ERNDL-2015: its error went to a caller nobody waits for, or replaced why the copy goes.
+	it("is told to the log and left to the next start: a discard doesn't reject, a refusal keeps its words", async () => {
+		const good = await gitRepository("busy-good", plugin("ana.busy"), temp);
+		const empty = await gitRepository("busy-empty", { "README.md": "# Nothing\n" }, temp);
+		const lines: string[] = [];
+		const { sources, base } = await standIn({ options: { log: (line) => void lines.push(line) } });
+		const first = staged(await sources.stage(good.source, undefined, context));
+		const real = fs.rm;
+		mock.method(fs, "rm", async (path: string, options: object) => {
+			// Every copy's folder; what a staging removes inside it goes.
+			if (dirname(path) === join(base, "copies")) throw new Error("EBUSY");
+			return real(path, options);
+		});
+		syncBuiltinESMExports();
+		try {
+			await sources.discard(first, context);
+			const refused = await sources.stage(empty.source, undefined, context);
+			assert.match(refused.kind === "refused" ? refused.why : refused.kind, /no plugin found/);
+		} finally {
+			mock.restoreAll();
+			syncBuiltinESMExports();
+		}
+		assert.equal(lines.filter((line) => /left for the next start: EBUSY/.test(line)).length, 2);
+		await sources.startupChange().publish(context);
+		assert.deepEqual(await readdir(join(base, "copies")), []);
+	});
+});
+
+describe("an install that can't be taken back", () => {
+	/** ana.polls bringing `votes`, whose link can't be made, installed over a store refusing publication `refused`. */
+	async function installed(name: string, refuses: (publication: number) => boolean) {
+		const votes = await gitRepository(name, plugin("ana.votes"), temp);
+		const folder = await temp();
+		const manifest = {
+			...(JSON.parse(plugin("ana.polls")["plugin.json"] ?? "{}") as object),
+			requires: ["ana.votes"],
+		};
+		await write(folder, {
+			...plugin("ana.polls"),
+			"plugin.json": JSON.stringify({ ...manifest, requiresFrom: { "ana.votes": { source: votes.source } } }),
+		});
+		let publications = 0;
+		const { sources, base, store } = await standIn({
+			store: (store) => ({
+				readSources: (args, ctx) => store.readSources(args, ctx),
+				publishSources: (publication, ctx) =>
+					refuses(++publications)
+						? Promise.reject(new Error("the disk is full"))
+						: store.publishSources(publication, ctx),
+			}),
+		});
+		await sources.startupChange().publish(context);
+		const install = await sources.stageInstall(folder, context);
+		assert.ok(install.kind === "install", JSON.stringify(install));
+		await writeFile(join(base, "links", install.required[0]?.staged.link ?? ""), "not a link");
+		const submitted = await sources.install(install, [], context);
+		const [asked, brought] = submitted.changes.map(({ outcome }) => outcome);
+		assert.deepEqual([asked?.kind, brought?.kind], ["installed", "pending"]);
+		const { records } = await store.readSources({}, context);
+		return {
+			why: brought?.kind === "pending" ? brought.why : "",
+			restartNeeded: submitted.restartNeeded,
+			pending: records.find(({ source }) => source === votes.source)?.pending,
+			listed: records.length,
+		};
+	}
+
+	it("stands as committed when the store refuses the way back: the link that failed is a pending change", async () => {
+		// The commit, then the way back, then the pending mark.
+		const { why, ...rest } = await installed("kept-votes", (publication) => publication === 2);
+		assert.match(why, /; the rest is installed, as it could not be taken back: retry this one, or restart Pi$/);
+		assert.deepEqual(rest, { restartNeeded: false, pending: "install", listed: 2 });
+	});
+
+	// Astra, ERNDL-2015 round 2: said to be pending, with the record saying it runs.
+	it("says that only a restart makes the link when that can't be recorded either", async () => {
+		const { why, ...rest } = await installed("lost-votes", (publication) => publication >= 2);
+		assert.match(why, /; the rest is installed, as it could not be taken back: restart Pi, which makes this one$/);
+		assert.deepEqual(rest, { restartNeeded: true, pending: "none", listed: 2 });
 	});
 });
 

@@ -2,9 +2,10 @@
 // through `ServerRuntime.plugins.sources`: the effective list followed, a request read from text, the inert preview,
 // and every change of a record after the start through `submit`: dependencies installed, then at its turn in the
 // plugins' one change queue (`ServerRuntime.plugins.change`) its `publish` revalidates, commits both tables in one
-// transaction and flips the links (each change planned by `publication.ts`). The start's part: the links converged
-// before discovery, the startup commit as the queue's first turn, then the sweep; the list is `starting` until both are
-// done. The rows and reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
+// transaction and flips the links (each change planned by `publication.ts`); an install goes the same way with all it
+// brings along (`install.ts`), all of it or nothing. The start's part: the links converged before discovery, the
+// startup commit as the queue's first turn, then the sweep; the list is `starting` until both are done. The rows and
+// reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
 
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -18,8 +19,11 @@ import {
 	type FollowObserver,
 	type PluginMarks,
 	type PluginName,
+	type PluginOnOff,
 	type PluginOrigin,
+	type PluginRow,
 	type PluginSourceKey,
+	type PluginSwitch,
 	type Rollout,
 	type SourceOutcome,
 	shownVersion,
@@ -64,6 +68,13 @@ import {
 	type SourceView,
 } from "./effective.ts";
 import {
+	changedSince,
+	type InstalledNow,
+	type StagedInstall,
+	type StagedInstallResult,
+	stageInstall,
+} from "./install.ts";
+import {
 	droppedInputs,
 	entryReport,
 	type FailedInputs,
@@ -75,9 +86,11 @@ import {
 } from "./listing.ts";
 import {
 	AllRefused,
+	type Batch,
 	changeSource,
 	changeStaged,
 	flipFailedRecord,
+	installChanges,
 	installedRecord,
 	type Judged,
 	mergeApp,
@@ -88,12 +101,14 @@ import {
 	plannedChange,
 	RESTART,
 	type SourceChange,
+	samePlugins,
 	samePreview,
+	wholeOutcomes,
 } from "./publication.ts";
 import { mergeRecords, withoutRevision } from "./records.ts";
 import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
 import {
-	discardStaged,
+	discardCopy,
 	linkedPlugins,
 	offeredOf,
 	type Staged,
@@ -121,7 +136,10 @@ export type Submitted = {
 	readonly restartNeeded: boolean;
 };
 
-/** The base's plugin-source operations: one followed list and five operations; every change of a record is `submit`. */
+/**
+ * The base's plugin-source operations: one followed list and its operations; every change of a record is `submit`'s or
+ * `install`'s.
+ */
 export type PluginSources = {
 	/** The effective list: `starting` at once, `ready` after the startup commit and the sweep, a new one at every change. */
 	readonly listed: FollowAttach<SourcesListing>;
@@ -130,11 +148,22 @@ export type PluginSources = {
 	/** Inert: resolves and fetches the request (or exactly `target`), walks, reads and checks it. No dependency install. */
 	stage(request: string, target: Artifact | undefined, context: Context): Promise<StageResult>;
 	/**
+	 * Inert, as `stage`: `request` with every source its plugins say a required plugin comes from that isn't here, and
+	 * the update of each that is here and too old; what `install` takes. Refused or failed as a whole: nothing kept.
+	 */
+	stageInstall(request: string, context: Context): Promise<StagedInstallResult>;
+	/**
+	 * Submits a staged install, all of it or nothing: one source that is refused, or whose dependencies or link fail,
+	 * leaves none installed or updated, each source's outcome saying why. The one exception: a link that failed when the
+	 * way back failed too, where the rest stands and that source is `pending`. `turnOn`: of its `offered`.
+	 */
+	install(install: StagedInstall, turnOn: readonly PluginName[], context: Context): Promise<Submitted>;
+	/**
 	 * Installs staged dependencies, then asks the change queue for its turn, whose `publish` revalidates, commits and
 	 * flips; answers each source's outcome and the batch's rollout.
 	 */
 	submit(changes: readonly SourceChange[], context: Context): Promise<Submitted>;
-	/** Deletes a staged copy nobody submitted. */
+	/** Deletes a staged copy nobody submitted; never rejects (one that can't be deleted waits for the next start). */
 	discard(staged: Staged, context: Context): Promise<void>;
 	/**
 	 * What the source's registry or remote offers beyond its running artifact, judged against this Pi Roam. Reads only.
@@ -203,7 +232,14 @@ export type SourcesBinding = {
 	readonly required: RequiredCheck;
 	/** The last judged discovery's rows: what a staged plugin's `requires` finds on, a replaced copy's versions. */
 	rows(): PluginRows;
+	/** What a discovery made now would give, judged as the next Apply's: nothing is installed or taken by it. */
+	discovered(context: Context): Promise<Discovered>;
+	/** The switch each plugin has now, or would have once it is here, by its name and its manifest's default. */
+	switches(): (name: PluginName, byDefault: "on" | "off") => PluginSwitch;
 };
+
+/** A judged discovery nobody installed: its rows, and its candidates as a candidate check starts from them. */
+export type Discovered = { readonly rows: readonly PluginRow[]; readonly candidates: readonly CandidateRead[] };
 
 /** The sources' part of the base's store (`PluginStateStore`). */
 export type SourcesStore = {
@@ -213,6 +249,8 @@ export type SourcesStore = {
 			readonly appRemoved: readonly PluginSourceKey[];
 			readonly records: readonly Omit<SourceRecord, "revision">[];
 			readonly recordsRemoved: readonly PluginSourceKey[];
+			readonly switched?: readonly PluginOnOff[];
+			readonly unswitched?: readonly PluginName[];
 			readonly generation?: number;
 		},
 		context: Context,
@@ -222,6 +260,9 @@ export type SourcesStore = {
 		context: Context,
 	): Promise<{ readonly app: readonly AppSource[]; readonly records: readonly SourceRecord[] }>;
 };
+
+/** How long a lookup may take to fetch all its plugins require, beside the source asked for (each fetch 10 minutes). */
+const BRING_MS = 20 * 60_000;
 
 /** Why a device policy request is not tried again at a start: its copy failed to load at an earlier one. */
 const FAILED_LOAD = "it failed to load at the last start";
@@ -507,7 +548,6 @@ export class SourcesBase implements PluginSources {
 			this.#log(`plugin sources: ${view.label}: ${error instanceof Error ? error.message : String(error)}`);
 			return { kind: "failed", why: `${view.label}: installing it failed` };
 		}
-		if (result.copy !== undefined) this.#staging.delete(result.copy);
 		this.#provisional.set(view.source, result);
 		return result;
 	}
@@ -622,6 +662,21 @@ export class SourcesBase implements PluginSources {
 	}
 
 	async stage(request: string, target: Artifact | undefined, context: Context): Promise<StageResult> {
+		const result = await this.#staged(request, target, context);
+		// A source not listed yet gets the candidate check its turn makes again: a plugin named as one installed, a broken
+		// requirement, refused now. A listed source's staging (an update, a follow) is judged at its turn with the batch it
+		// goes with, an install's with all it brings along (`stageInstall`): alone, against the names the others give up,
+		// it could be refused for a batch that holds.
+		if (result.kind !== "staged" || this.#viewOf(result.source) !== undefined || this.#binding === undefined)
+			return result;
+		const why = await this.#stagedRefusal([result], this.#binding.candidates());
+		if (why === undefined) return result;
+		await this.discard(result, context);
+		return { kind: "refused", why };
+	}
+
+	/** Resolves, fetches and checks the request by itself: not against the plugins found now. */
+	async #staged(request: string, target: Artifact | undefined, context: Context): Promise<StageResult> {
 		const parsed = parseSource(request, undefined);
 		if (parsed.kind === "refused") return parsed;
 		// Keyed as it is placed: a folder by its real path.
@@ -643,43 +698,93 @@ export class SourcesBase implements PluginSources {
 			);
 			result = { kind: "failed", why: `${label}: staging it failed` };
 		}
-		// A preview (a source not listed yet: a lookup, an add) gets the candidate check the turn makes again before it is
-		// offered: a plugin named as one installed, a broken requirement, refused now rather than after the confirm. A
-		// listed source's staging (an update, a follow) is judged at its turn with the batch it goes with: alone, against
-		// the names the batch's other changes give up, it could be refused for a batch that holds.
-		const listed = this.#list.sources.some((each) => each.source === source);
-		if (result.kind === "staged" && !listed && this.#binding !== undefined) {
-			const why = judgeCandidates(
-				[{ link: result.link, origin: originOf(undefined, result), plugins: result.plugins }],
-				this.#binding.candidates(),
-				await realpath(this.#options.root),
-				this.#binding.required,
-			).get(result.link);
-			if (why !== undefined) {
-				await this.discard(result, context);
-				result = { kind: "refused", why: `${result.label}: ${why}` };
-			}
-		}
 		if (result.kind !== "staged" && this.#needsWork(source)) this.#fail(source, inputs, result.why);
 		return result;
 	}
 
-	async discard(staged: Staged, _context: Context): Promise<void> {
-		if (staged.copy !== undefined) this.#staging.delete(staged.copy);
-		await discardStaged(staged, this.#options.copies);
+	/** Why the candidate check refuses `staged` published together over `today`, if it refuses one. */
+	async #stagedRefusal(staged: readonly Staged[], today: readonly CandidateRead[]): Promise<string | undefined> {
+		const binding = this.#bound();
+		const refused = judgeCandidates(
+			staged.map((each) => ({
+				link: each.link,
+				origin: originOf(this.#viewOf(each.source), each),
+				plugins: each.plugins,
+			})),
+			today,
+			await realpath(this.#options.root),
+			binding.required,
+		);
+		const first = staged.find(({ link }) => refused.has(link));
+		return first === undefined ? undefined : `${first.label}: ${refused.get(first.link)}`;
 	}
 
-	async submit(changes: readonly SourceChange[], context: Context): Promise<Submitted> {
+	async stageInstall(request: string, context: Context): Promise<StagedInstallResult> {
+		const asked = await this.#staged(request, undefined, context);
+		if (asked.kind !== "staged") return asked;
+		return stageInstall(
+			asked,
+			{
+				now: async (ctx) => this.#installedNow(await this.#bound().discovered(ctx)),
+				stage: (each, ctx) => this.#staged(each, undefined, ctx),
+				discard: (staged) => this.discard(staged, BACKGROUND_CONTEXT),
+				within: BRING_MS,
+			},
+			context,
+		);
+	}
+
+	/** The plugins and sources now, as an install is judged by them, `discovered` just now. */
+	#installedNow(discovered: Discovered): InstalledNow {
+		const { rows, switches } = this.#bound();
+		return {
+			plugin: (name) => rows().byName(name),
+			found: ({ plugin, root, manifest }) =>
+				discovered.rows.find(
+					(row) =>
+						row.verdict.kind === "chosen" &&
+						row.plugin === plugin &&
+						row.root === root &&
+						row.manifest?.name === manifest?.name,
+				)?.manifest ?? undefined,
+			under: (link) =>
+				rows().all.flatMap(({ plugin, manifest, verdict }) =>
+					verdict.kind === "chosen" && manifest !== null && (plugin === link || plugin.startsWith(`${link}/`))
+						? [manifest.name]
+						: [],
+				),
+			switchOf: switches(),
+			refusal: (staged) => this.#stagedRefusal(staged, discovered.candidates),
+			list: this.#list,
+			home: this.#options.home,
+		};
+	}
+
+	async discard({ copy }: Staged, _context: Context): Promise<void> {
+		// Once: a copy no longer among those staged was submitted, or discarded already.
+		if (copy === undefined || !this.#staging.delete(copy)) return;
+		await discardCopy(this.#options.copies, copy, this.#log);
+	}
+
+	submit(changes: readonly SourceChange[], context: Context): Promise<Submitted> {
+		return this.#submit(changes, { kind: "each" }, context);
+	}
+
+	install(install: StagedInstall, turnOn: readonly PluginName[], context: Context): Promise<Submitted> {
+		return this.#submit(installChanges(install, turnOn), { kind: "whole", install }, context);
+	}
+
+	/** `submit`'s and `install`'s one way: `batch` says whether the changes stand or fall together. */
+	async #submit(changes: readonly SourceChange[], batch: Batch, context: Context): Promise<Submitted> {
 		const prepared: Prepared[] = [];
 		const early: Submitted["changes"][number][] = [];
 		const seen = new Set<PluginSourceKey>();
 		const kept = new Set<string>();
-		// Each copy is discarded once, whichever change of the batch it came with.
-		const discarded = new Set<string>();
 		const drop = async (staged: Staged | undefined) => {
-			if (staged?.copy === undefined || discarded.has(staged.copy)) return;
-			discarded.add(staged.copy);
-			await this.discard(staged, BACKGROUND_CONTEXT);
+			if (staged !== undefined) await this.discard(staged, BACKGROUND_CONTEXT);
+		};
+		const dropAll = async () => {
+			for (const each of changes) await drop(changeStaged(each));
 		};
 		for (const change of changes) {
 			const source = changeSource(change);
@@ -700,18 +805,22 @@ export class SourcesBase implements PluginSources {
 				installed = await this.#installed(change, context);
 			} catch (error) {
 				// Stopped before the turn: every copy of the batch goes, those not reached yet too.
-				for (const each of changes) await drop(changeStaged(each));
+				await dropAll();
 				throw error;
 			}
 			if (installed.kind === "prepared") prepared.push(installed.prepared);
-			else {
+			else if (batch.kind === "whole") {
+				await dropAll();
+				const outcomes = wholeOutcomes(batch.install, "failed", installed.why);
+				return { changes: outcomes, rollout: { kind: "none" }, restartNeeded: false };
+			} else {
 				await drop(changeStaged(change));
 				// An unshadowed source whose approved copy couldn't be prepared still follows without it, as when its fetch
 				// fails: the dropped file entry's copy stops, the approved artifact its target, the failure its state.
+				const { label, why } = installed;
 				if (change.kind === "follow" && this.#caseOf(source) === "unshadowed") {
-					const { label } = installed.entry;
 					prepared.push({ change: { ...change, staged: undefined }, source, label, link: symlinkName(source) });
-				} else early.push(installed.entry);
+				} else early.push({ source, label, outcome: { kind: "failed", why } });
 			}
 		}
 		if (prepared.length === 0) return { changes: early, rollout: { kind: "none" }, restartNeeded: false };
@@ -727,7 +836,7 @@ export class SourcesBase implements PluginSources {
 					sources: prepared.map(({ source, link }) => ({ source, repository: link })),
 					publish: async (own) => {
 						taken = true;
-						const published = await this.#publish(prepared, own);
+						const published = await this.#publish(prepared, batch, own);
 						restartNeeded = published.restartNeeded;
 						return published.publication;
 					},
@@ -1030,6 +1139,7 @@ export class SourcesBase implements PluginSources {
 		for (const [source, staged] of this.#provisional) {
 			this.#complete.add(source);
 			if (staged.copy === undefined) continue;
+			this.#staging.delete(staged.copy);
 			const state = await copyState(this.#options.copies, staged.copy);
 			if (state.kind === "complete")
 				await writeCopyRecord(this.#options.copies, staged.copy, { ...state.record, provisional: false });
@@ -1136,7 +1246,7 @@ export class SourcesBase implements PluginSources {
 					{ ...this.#inputsOf(source, staged.request), generation: generation ?? null, revision },
 					why,
 				);
-			return { kind: "failed", entry: { source, label, outcome: { kind: "failed", why } } };
+			return { kind: "failed", label, why };
 		}
 	}
 
@@ -1185,20 +1295,28 @@ export class SourcesBase implements PluginSources {
 	/**
 	 * A submission at its turn, in the server's context: revalidated against one snapshot of the list, the survivors
 	 * committed in one transaction fenced by that snapshot's `pi.json` generation, then their links flipped. Until the
-	 * commit it owns every staged copy and discards each it doesn't commit; nothing undoes a commit.
+	 * commit it owns every staged copy and discards each it doesn't commit; nothing undoes a commit, but that of an
+	 * install one of whose links can't be made (`#undone`).
 	 */
-	async #publish(prepared: readonly Prepared[], own: Context): Promise<Published> {
+	async #publish(prepared: readonly Prepared[], batch: Batch, own: Context): Promise<Published> {
 		let judged: Judged;
 		let committed: readonly SourceRecord[];
 		try {
-			judged = await this.#revalidated(prepared, own);
+			// An install is judged with a discovery made now, as its rollout will be; another change with the last one.
+			const discovered = batch.kind === "whole" ? await this.#bound().discovered(own) : undefined;
+			judged = await this.#revalidated(prepared, discovered?.candidates ?? this.#bound().candidates(), own);
 			const { passing, generation } = judged;
+			if (batch.kind === "whole" && discovered !== undefined) {
+				const why = refusedWhole(batch.install, judged, this.#installedNow(discovered));
+				if (why !== undefined) throw new AllRefused(wholeOutcomes(batch.install, "refused", why));
+			}
 			if (passing.length === 0) throw new AllRefused(judged.outcomes);
 			const written = await this.#bound().store.publishSources(
 				{
 					app: passing.flatMap(({ app }) => (app.kind === "put" ? [app.row] : [])),
 					appRemoved: passing.flatMap(({ app, source }) => (app.kind === "delete" ? [source] : [])),
 					records: passing.flatMap(({ record }) => (record.kind === "put" ? [record.row] : [])),
+					switched: batch.kind === "whole" ? switchedBy(batch.install) : [],
 					recordsRemoved: passing.flatMap(({ record, source }) => (record.kind === "delete" ? [source] : [])),
 					generation,
 				},
@@ -1209,9 +1327,10 @@ export class SourcesBase implements PluginSources {
 			await this.#discardAll(prepared);
 			throw error;
 		}
-		// Committed: the copies are the records' now, no longer staging ones.
+		const published = await this.#flipped(judged, committed, batch, own);
+		// The copies are the records' now, no longer staging ones (those of an install taken back are gone).
 		for (const { staged } of judged.passing) if (staged?.copy !== undefined) this.#staging.delete(staged.copy);
-		return this.#flipped(judged, committed, own);
+		return published;
 	}
 
 	/**
@@ -1219,7 +1338,7 @@ export class SourcesBase implements PluginSources {
 	 * from: refused ones dropped (their copies discarded), then the rest judged with the plugins found now until nothing
 	 * more drops.
 	 */
-	async #revalidated(prepared: readonly Prepared[], own: Context): Promise<Judged> {
+	async #revalidated(prepared: readonly Prepared[], today: readonly CandidateRead[], own: Context): Promise<Judged> {
 		const stored = await this.#bound().store.readSources({}, own);
 		this.#app = stored.app;
 		this.#records = stored.records;
@@ -1255,7 +1374,7 @@ export class SourcesBase implements PluginSources {
 			if (staged !== undefined) await this.discard(staged, own);
 			this.#followRefused(each, result.why);
 		}
-		const judge = (planned: readonly Planned[]) => this.#judged(planned, list, own);
+		const judge = (planned: readonly Planned[]) => this.#judged(planned, list, today, own);
 		const refused = await judge(passing);
 		const kept = passing.filter(({ link }) => !refused.has(link));
 		const fallbacks: Planned[] = [];
@@ -1306,6 +1425,7 @@ export class SourcesBase implements PluginSources {
 	async #judged(
 		planned: readonly Planned[],
 		list: EffectiveSources,
+		today: readonly CandidateRead[],
 		own: Context,
 	): Promise<ReadonlyMap<string, string>> {
 		const refused = new Map<string, string>();
@@ -1328,12 +1448,7 @@ export class SourcesBase implements PluginSources {
 			else candidates.push({ link, origin: view.origin, plugins: found.plugins });
 		}
 		const binding = this.#bound();
-		const judged = judgeCandidates(
-			candidates,
-			binding.candidates(),
-			await realpath(this.#options.root),
-			binding.required,
-		);
+		const judged = judgeCandidates(candidates, today, await realpath(this.#options.root), binding.required);
 		for (const { link, label } of planned) {
 			const why = judged.get(link);
 			if (why !== undefined) refused.set(link, `${label}: ${why}`);
@@ -1343,18 +1458,32 @@ export class SourcesBase implements PluginSources {
 
 	/**
 	 * The committed changes' links flipped. A failed flip keeps the commit and marks its record pending; a failure to
-	 * write that mark is logged, never undoing what was published (the next start converges the link).
+	 * write that mark is logged, never undoing what was published (the next start converges the link). A failed flip of
+	 * an install that brings others along takes all of it back instead.
 	 */
-	async #flipped(judged: Judged, committed: readonly SourceRecord[], own: Context): Promise<Published> {
+	async #flipped(
+		judged: Judged,
+		committed: readonly SourceRecord[],
+		batch: Batch | { readonly kind: "stands"; readonly install: StagedInstall },
+		own: Context,
+	): Promise<Published> {
 		const { stored, passing } = judged;
 		const outcomes = [...judged.outcomes];
 		let restartNeeded = false;
 		const published: string[] = [];
 		const flipFailed: Omit<SourceRecord, "revision">[] = [];
+		const done: Flipped[] = [];
 		for (const planned of passing) {
 			const flipped = await this.#flip(planned);
+			// A deferred link (Windows) fails nothing: the next start makes it. A source installed alone has nothing to be
+			// taken back with: its link is a pending change, tried again by Retry.
+			const unmade = flipped.kind === "pending" && planned.action.kind !== "defer";
+			if (unmade && batch.kind === "whole" && batch.install.required.length > 0)
+				return this.#undone(judged, committed, batch.install, done, `${planned.label}: ${flipped.why}`, own);
 			if (flipped.kind === "flipped") {
-				if (flipped.changed) published.push(planned.link);
+				done.push({ planned, earlier: flipped.earlier });
+				// One that stayed as the install first made it counts as changed by it.
+				if (flipped.changed || batch.kind === "stands") published.push(planned.link);
 				outcomes.push({ source: planned.source, label: planned.label, outcome: planned.outcome });
 				this.#settled(planned, committed);
 				if (planned.restartNeeded) restartNeeded = true;
@@ -1378,6 +1507,7 @@ export class SourcesBase implements PluginSources {
 			if (failed !== undefined) flipFailed.push(failed);
 		}
 		let rewritten: readonly SourceRecord[] = [];
+		let unrecorded = false;
 		if (flipFailed.length > 0) {
 			try {
 				const store = this.#bound().store;
@@ -1388,14 +1518,96 @@ export class SourcesBase implements PluginSources {
 				this.#log(
 					`plugin sources: a failed link change could not be recorded: ${error instanceof Error ? error.message : String(error)}`,
 				);
+				// The records say it runs: the next start links it, a Retry finds nothing to do.
+				unrecorded = true;
+				restartNeeded = true;
 			}
 		}
 		const removed = passing.flatMap(({ record, source }) => (record.kind === "delete" ? [source] : []));
 		this.#records = mergeRecords(mergeRecords(stored.records, committed, removed), rewritten, []);
 		this.#app = mergeApp(stored.app, passing);
 		this.#refresh();
-		const publication = { published, outcomes: outcomes.map(({ source, outcome }) => ({ source, outcome })) };
+		const stands = batch.kind === "stands" ? "; the rest is installed, as it could not be taken back" : "";
+		const remedy = unrecorded ? ": restart Pi, which makes this one" : stands && ": retry this one, or restart Pi";
+		const publication = {
+			published,
+			outcomes: outcomes.map(({ source, outcome }) => ({
+				source,
+				outcome: outcome.kind === "pending" ? { ...outcome, why: `${outcome.why}${stands}${remedy}` } : outcome,
+			})),
+			...(batch.kind === "each" ? {} : { switched: switchedBy(batch.install) }),
+		};
 		return { publication, restartNeeded };
+	}
+
+	/**
+	 * An install taken back after its commit, as one of its links can't be made (`why`): the links it made (`done`)
+	 * first, then the list, the records and the switches as they were, then its copies. Where a link or the store
+	 * refuses that, the whole commit stands instead, never a part of it: every link is made again, and those that can't
+	 * be are pending changes as in any batch (Retry or the next start makes them). A crash in between leaves what was
+	 * committed too.
+	 */
+	async #undone(
+		judged: Judged,
+		committed: readonly SourceRecord[],
+		install: StagedInstall,
+		done: readonly Flipped[],
+		why: string,
+		own: Context,
+	): Promise<Published> {
+		const restored = await this.#restored(judged, install, done, own).catch((error: unknown) => {
+			this.#log(
+				`plugin sources: an install could not be taken back: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			return undefined;
+		});
+		if (restored === undefined) return this.#flipped(judged, committed, { kind: "stands", install }, own);
+		for (const staged of install.sources) await this.discard(staged, own);
+		this.#records = mergeRecords(judged.stored.records, restored, []);
+		this.#app = judged.stored.app;
+		this.#refresh();
+		const outcomes = wholeOutcomes(install, "failed", why).map(({ source, outcome }) => ({ source, outcome }));
+		return { publication: { published: [], outcomes }, restartNeeded: false };
+	}
+
+	/**
+	 * Puts the links of `done` back where they pointed, then the app's rows, the records and the switches as `judged` read
+	 * them, in one transaction; answers the records. Throws at the first that refuses.
+	 */
+	async #restored(
+		{ stored, passing }: Judged,
+		{ switches }: StagedInstall,
+		done: readonly Flipped[],
+		own: Context,
+	): Promise<readonly SourceRecord[]> {
+		const { root } = this.#options;
+		for (const { planned, earlier } of done) {
+			if (earlier === undefined) {
+				await removeLink(root, planned.link);
+				this.#complete.delete(planned.source);
+				this.#needsPiRoam.delete(planned.source);
+			} else {
+				await publishLink(root, planned.link, earlier);
+				await this.#readPeer(planned.source, earlier);
+			}
+		}
+		const sources = new Set(passing.map(({ source }) => source));
+		const app = stored.app.filter(({ source }) => sources.has(source));
+		const records = stored.records.filter(({ source }) => sources.has(source));
+		const added = (rows: readonly { readonly source: PluginSourceKey }[]) =>
+			[...sources].filter((source) => !rows.some((row) => row.source === source));
+		const written = await this.#bound().store.publishSources(
+			{
+				app,
+				appRemoved: added(app),
+				records: records.map(withoutRevision),
+				recordsRemoved: added(records),
+				switched: switches.flatMap(({ plugin, stored: on }) => (on === null ? [] : [{ plugin, on }])),
+				unswitched: switches.flatMap(({ plugin, stored: on }) => (on === null ? [plugin] : [])),
+			},
+			own,
+		);
+		return written.records;
 	}
 
 	/**
@@ -1447,9 +1659,17 @@ export class SourcesBase implements PluginSources {
 		}
 	}
 
-	/** Whether folder source `staged` reads now as its preview showed it: its plugins, their manifests, its peers. */
+	/**
+	 * Whether `staged` reads now as its preview showed it: a folder source's plugins, their manifests, its peers; a
+	 * copy's plugins and their manifests, its dependencies installed since.
+	 */
 	async #asPreviewed(staged: Staged, own: Context): Promise<boolean> {
 		const pi = this.#stagingContext(staged.link, staged.against);
+		if (staged.copy !== undefined) {
+			const dir = copyPackage(this.#options.copies, staged.copy);
+			const found = await linkedPlugins(staged.request, staged.label, dir, "installed", pi, own);
+			return found.kind === "plugins" && samePlugins(staged.plugins, found.plugins);
+		}
 		const again = await stage(staged.request, undefined, pi, own);
 		return again.kind === "staged" && samePreview(staged, again);
 	}
@@ -1458,10 +1678,9 @@ export class SourcesBase implements PluginSources {
 	 * Flips `planned`'s link: made or pointed elsewhere (nothing changed when it points there already) or removed; a
 	 * deferred change waits for the next start.
 	 */
-	async #flip(
-		planned: Planned,
-	): Promise<
-		| { readonly kind: "flipped"; readonly changed: boolean }
+	async #flip(planned: Planned): Promise<
+		/** `earlier`: where the link pointed before. */
+		| { readonly kind: "flipped"; readonly changed: boolean; readonly earlier: string | undefined }
 		| { readonly kind: "pending"; readonly pending: "install" | "remove"; readonly why: string }
 	> {
 		const { root } = this.#options;
@@ -1476,19 +1695,19 @@ export class SourcesBase implements PluginSources {
 				return { kind: "pending", pending: action.pending, why: RESTART };
 			case "remove":
 				try {
-					const there = (await linkTarget(root, link)) !== undefined;
+					const earlier = await linkTarget(root, link);
 					await removeLink(root, link);
 					this.#complete.delete(source);
 					this.#needsPiRoam.delete(source);
-					return { kind: "flipped", changed: there };
+					return { kind: "flipped", changed: earlier !== undefined, earlier };
 				} catch (error) {
 					return failed("remove", error);
 				}
 			case "set": {
-				let there: boolean;
+				let earlier: string | undefined;
 				try {
-					there = (await linkTarget(root, link)) === action.target;
-					if (!there) await publishLink(root, link, action.target);
+					earlier = await linkTarget(root, link);
+					if (earlier !== action.target) await publishLink(root, link, action.target);
 				} catch (error) {
 					return failed("install", error);
 				}
@@ -1497,19 +1716,34 @@ export class SourcesBase implements PluginSources {
 				await this.#loadedAgain(planned);
 				// A pending install whose link points there already (an earlier flip changed it, then failed after) may
 				// never have been rolled out: what runs is judged by the rollout, not by the link.
-				return { kind: "flipped", changed: !there || planned.before?.pending === "install" };
+				const changed = earlier !== action.target || planned.before?.pending === "install";
+				return { kind: "flipped", changed, earlier };
 			}
 		}
 	}
 }
 
+/** Why install `install` isn't published at its turn (`now`): a source of it refused, or no longer what was shown. */
+function refusedWhole(install: StagedInstall, { outcomes }: Judged, now: InstalledNow): string | undefined {
+	const refused = outcomes.flatMap(({ outcome }) => (outcome.kind === "refused" ? [outcome.why] : []));
+	return refused.length > 0 ? refused.join("; ") : changedSince(install, now);
+}
+
+/** The switches install `install` commits, as the change queue takes them. */
+function switchedBy({ switches }: StagedInstall): PluginOnOff[] {
+	return switches.map(({ plugin, on }) => ({ plugin, on }));
+}
+
+/** A change whose link was made, and where the link pointed before. */
+type Flipped = { readonly planned: Planned; readonly earlier: string | undefined };
+
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;
 
-/** A change prepared for its turn, or its failure (its copy discarded). */
+/** A change prepared for its turn, or its failure (its copy the caller's to discard). */
 type Installed =
 	| { readonly kind: "prepared"; readonly prepared: Prepared }
-	| { readonly kind: "failed"; readonly entry: Submitted["changes"][number] };
+	| { readonly kind: "failed"; readonly label: string; readonly why: string };
 
 /** The start's plan with the `pi.json` generation it was judged on (the startup commit is fenced by it). */
 type StartupPlan = StartPlan & { readonly generation: number };

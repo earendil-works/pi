@@ -19,7 +19,7 @@ switch per tool), and each call still needs Work on This device.
   their switches on; its own `make`, `config` and `switch` in `pi__control__tools`), over
   `pi.control.agent-plugins`, admitted for a session's own worker only, and their cards in the transcript.
 - **Server commands** for `pi-roam`, the owner's alone over the data directory's socket: `stop`, `apply`, `config`,
-  `config-check`, `plugin-switch`, `plugin-list`, the plugin sources' (`plugin-look-up`, `plugin-cancel`, and
+  `config-check`, `plugin-switch`, `plugin-list`, the plugin sources' (`plugin-preview`, `plugin-look-up` for older commands, `plugin-cancel`, and
   `pi-roam plugin install|remove|update|retry|check-updates|sources`) and `plugin-new`.
 
 ## For agents
@@ -59,7 +59,9 @@ at each call:
   `git:<host>/<path>[@<ref>]`, a git URL, or a full folder path or `~/…`). Its server code runs on the server's machine
   with access to all of this Pi's data: install only what the person asked for. No confirm: the call shows in the
   transcript. `turnOn`: plugins the source's plugins require that are off, turned on after the install (the answer's
-  `switched`); any other name refuses the install.
+  `switched`); any other name refuses the install. With it come the plugins it requires that its `plugin.json` gives a
+  source for (`requiresFrom`): one that isn't here is installed, one too old updated, all of it or nothing; the answer's
+  `with` names each with its outcome and plugins, `notes` what was removed, stays off or came on: tell the person both.
 - `remove({ source })`: removes a source added here (one in `pi.json` is the file's to edit; the device policy's can't
   be): its plugins stop, their data stays. `update({ source? })`: to what the last check found, or every source with
   an update. `retry({ source })`: the install or link again (it fetches, installs and rolls out code).

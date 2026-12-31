@@ -3,7 +3,7 @@
 
 import type { Artifact, UpdateCheck } from "@earendil-works/pi-roam/v1";
 import semver from "semver";
-import type { NpmWant } from "./source.ts";
+import type { GitWant, NpmWant, SourceSpec } from "./source.ts";
 
 /** Pi Roam's package name, as a plugin's `package.json` declares its peer. */
 export const PI_ROAM_PACKAGE = "@earendil-works/pi-roam";
@@ -17,6 +17,15 @@ export type NpmOffer = { readonly name: string; readonly version: string; readon
 /** Whether `range` (a `package.json` peer range) admits `version` (the running Pi Roam's), prereleases included. */
 export function peerRangeFits(range: string, version: string): boolean {
 	return semver.satisfies(version, range, { includePrerelease: true });
+}
+
+/**
+ * Whether a plugin's manifest version `version` is `atLeast` or newer. A manifest's version is any text: one like `1.2`
+ * is read as `1.2.0`, one that names no version is never new enough.
+ */
+export function versionAtLeast(version: string, atLeast: string): boolean {
+	const read = semver.parse(version) ?? semver.coerce(version);
+	return read !== null && semver.gte(read, atLeast);
 }
 
 /**
@@ -36,6 +45,73 @@ export function piRoamPeerRange(
 		return { kind: "unreadable", why: `the ${PI_ROAM_PACKAGE} peer range ${JSON.stringify(range)} can't be read` };
 	}
 	return range;
+}
+
+/**
+ * Which of two requests of one source, `a` or `b`, gets what both ask for: the narrower one (a source written without a
+ * version or ref takes any; an exact version within a range; a range within a range), `a` for two ranges that overlap
+ * (what it resolves to is checked against `b`: `artifactMeets`); undefined when they don't fit each other.
+ */
+export function jointRequest(a: SourceSpec, b: SourceSpec): SourceSpec | undefined {
+	if (doesFor(a, b)) return a;
+	if (doesFor(b, a)) return b;
+	if (a.kind !== "npm" || b.kind !== "npm" || a.want.kind !== "range" || b.want.kind !== "range") return undefined;
+	return semver.intersects(a.want.range, b.want.range) ? a : undefined;
+}
+
+/** Whether whatever `narrow` resolves to is what `wide`, a request of the same source, asks for. */
+function doesFor(narrow: SourceSpec, wide: SourceSpec): boolean {
+	if (narrow.kind === "npm" && wide.kind === "npm") {
+		const [a, b] = [narrow.want, wide.want];
+		if (b.kind === "tag") return b.tag === "latest" || (a.kind === "tag" && a.tag === b.tag);
+		if (a.kind === "version")
+			return b.kind === "version" ? a.version === b.version : semver.satisfies(a.version, b.range);
+		return a.kind === "range" && b.kind === "range" && semver.subset(a.range, b.range);
+	}
+	return (
+		narrow.kind === "git" && wide.kind === "git" && (wide.want.kind === "head" || sameRef(narrow.want, wide.want))
+	);
+}
+
+/** Whether two git requests name the same ref as written (`v2` and `tags/v2` may be one: told once resolved). */
+function sameRef(a: GitWant, b: GitWant): boolean {
+	switch (a.kind) {
+		case "head":
+			return b.kind === "head";
+		case "ref":
+			return b.kind === "ref" && a.ref === b.ref;
+		case "branch":
+			return b.kind === "branch" && a.branch === b.branch;
+		case "tag":
+			return b.kind === "tag" && a.tag === b.tag;
+		case "commit":
+			return b.kind === "commit" && a.commit === b.commit;
+	}
+}
+
+/** Whether `artifact`, resolved from another request of the source `spec` names, is what `spec` asks for. */
+export function artifactMeets(artifact: Artifact, spec: SourceSpec): boolean {
+	if (artifact.kind === "npm" && spec.kind === "npm") {
+		const { want } = spec;
+		if (want.kind === "version") return artifact.version === want.version;
+		// Another tag than `latest` names a version only the registry knows.
+		return want.kind === "tag" ? want.tag === "latest" : semver.satisfies(artifact.version, want.range);
+	}
+	if (artifact.kind !== "git" || spec.kind !== "git") return false;
+	const { ref, commit } = artifact;
+	const { want } = spec;
+	switch (want.kind) {
+		case "head":
+			return true;
+		case "commit":
+			return commit === want.commit;
+		case "branch":
+			return ref.kind === "branch" && ref.name === want.branch;
+		case "tag":
+			return ref.kind === "tag" && ref.name === want.tag;
+		case "ref":
+			return (ref.kind === "branch" || ref.kind === "tag") && ref.name === want.ref;
+	}
 }
 
 /** What `npm view` answered for a source: its offers, or why they can't be read. */

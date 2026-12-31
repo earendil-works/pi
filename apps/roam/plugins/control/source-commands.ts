@@ -26,6 +26,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { sourceAnswer, sourceRowLines } from "./answer.ts";
+import { previewV1 } from "./answers-v1.ts";
 import { type InstallAnswer, SOURCE_TEXT, type SourceRow, type SourcesChanged } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import { SourcesObject } from "./sources-object.ts";
@@ -53,10 +54,13 @@ const RESTART_BY = "pi-roam restart";
 
 /** Serves the plugin source commands on `host`, one object per command. */
 export function serveSourceCommands(host: FacetHost<PiRoamPrincipal>): void {
-	command(host, "plugin-look-up", async (sources, args, ctx) => {
+	const lookUp = (sources: Sources, args: JsonValue | undefined, ctx: Context) => {
 		const { source, base } = checked(LookUpArgs, args);
-		return json(await sources.lookUp(base === undefined ? { source } : { source, base }, ctx));
-	});
+		return sources.lookUp(base === undefined ? { source } : { source, base }, ctx);
+	};
+	command(host, "plugin-preview", async (sources, args, ctx) => json(await lookUp(sources, args, ctx)));
+	// The lookup of a command from before installs brought anything along: it prints what comes with it as warnings.
+	command(host, "plugin-look-up", async (sources, args, ctx) => json(previewV1(await lookUp(sources, args, ctx))));
 	command(host, "plugin-cancel", async (sources, args, ctx) => {
 		const { ticket } = checked(CancelArgs, args);
 		return json(await sources.cancel({ ticket }, ctx));

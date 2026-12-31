@@ -183,6 +183,71 @@ describe("readManifest", () => {
 	});
 });
 
+describe("readManifest's requiresFrom", () => {
+	const requires = ["acme.votes", "pi.files"];
+
+	it("reads where required plugins come from: each source as its lossless request, with the lowest version if given", () => {
+		const requiresFrom = {
+			"acme.votes": { source: "https://github.com/acme/votes.git@v2", atLeast: "2.0.0-beta.1" },
+		};
+		const read = readManifest(manifest({ requires, requiresFrom }), "installed", ROAM);
+		assert.ok(read.kind === "read", JSON.stringify(read));
+		assert.deepEqual(read.warnings, []);
+		assert.deepEqual(read.manifest.requires, requires);
+		assert.deepEqual(read.manifest.requiresFrom, [
+			{ plugin: "acme.votes", source: "git:https://github.com/acme/votes@v2", atLeast: "2.0.0-beta.1" },
+		]);
+		const npm = { "acme.votes": { source: "npm:@acme/votes@^2" } };
+		const plain = readManifest(manifest({ requires, requiresFrom: npm }), "installed", ROAM);
+		assert.deepEqual(plain.kind === "read" && plain.manifest.requiresFrom, [
+			{ plugin: "acme.votes", source: "npm:@acme/votes@^2" },
+		]);
+	});
+
+	it("reads the docs' manifests without a warning", () => {
+		for (const doc of ["plugins.md", "recipes.md"]) {
+			const text = readFileSync(new URL(`../docs/${doc}`, import.meta.url), "utf8");
+			const manifests = [...text.matchAll(/```json\n([^`]*"requiresFrom"[^`]*)```/g)].map(([, json]) => json ?? "");
+			assert.equal(manifests.length, 1, doc);
+			const read = readManifest(manifests[0] ?? "", "installed", ROAM);
+			assert.ok(read.kind === "read" && read.manifest.requiresFrom !== undefined, JSON.stringify(read));
+			assert.deepEqual(read.warnings, [], doc);
+		}
+	});
+
+	it("leaves the manifest as it was where it says none: no field, or an empty one", () => {
+		for (const fields of [{ requires }, { requires, requiresFrom: {} }]) {
+			const read = readManifest(manifest(fields), "installed", ROAM);
+			assert.ok(read.kind === "read" && !("requiresFrom" in read.manifest), JSON.stringify(read));
+		}
+	});
+
+	it("refuses an entry that breaks its rule, naming its plugin, never quoting a source; an unknown field warns", () => {
+		const source = "npm:@acme/votes";
+		const written = "write npm:<package>, git:<host>/<path> or a git URL";
+		const cases: [unknown, string][] = [
+			[["acme.votes"], "not an object of sources by plugin name"],
+			[{ "acme.other": { source } }, '"acme.other": not in requires'],
+			[{ constructor: { source } }, '"constructor": not in requires'],
+			[{ "acme.votes": source }, '"acme.votes": not { "source": …, "atLeast": … }'],
+			[{ "acme.votes": {} }, `"acme.votes": source: ${written}`],
+			[{ "acme.votes": { source: "@acme/votes" } }, `"acme.votes": source: ${written}`],
+			[{ "acme.votes": { source: "~/code/votes" } }, `"acme.votes": source: ${written}`],
+			[{ "acme.votes": { source: "https://ann:tok@github.com/acme/votes" } }, `"acme.votes": source: ${written}`],
+			[{ "acme.votes": { source, atLeast: "^2" } }, '"acme.votes": atLeast: not a version (1.2.0)'],
+			[{ "acme.votes": { source, atLeast: 2 } }, '"acme.votes": atLeast: not a version (1.2.0)'],
+		];
+		for (const [requiresFrom, error] of cases)
+			assert.equal(refusal(manifest({ requires, requiresFrom })).error, `plugin.json: requiresFrom: ${error}`);
+		const read = readManifest(
+			manifest({ requires, requiresFrom: { "acme.votes": { source, optional: true } } }),
+			"installed",
+			ROAM,
+		);
+		assert.deepEqual(read.kind === "read" && read.warnings, ['requiresFrom: "acme.votes": unknown field "optional"']);
+	});
+});
+
 describe("quoted", () => {
 	it("quotes a value whole up to the name bound, past it cut there with …, also in a warning", () => {
 		const at = "a".repeat(MANIFEST_BOUNDS.name);

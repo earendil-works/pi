@@ -431,10 +431,13 @@ function sourceTools(session: SessionId) {
 			description:
 				"Installs a plugin source and rolls its plugins out: `npm:<package>[@<version|range|tag>]`, " +
 				"`git:<host>/<path>[@<ref>]`, a git URL, or an absolute folder (or ~/…). Its server code runs on the " +
-				"server's machine with access to all of this Pi's data: install only what the person asked for. Answers " +
-				'`{ kind: "installed", source, label, outcome, plugins, rollout, switched, restartNeeded }`, `listed` (a ' +
-				"source already), or `refused`/`failed` with why (an error result, as a pending outcome or an owed " +
-				"rollout). `turnOn`: plugins the source's plugins require that are off, turned on after the install " +
+				"server's machine with access to all of this Pi's data: install only what the person asked for. With it come " +
+				"the plugins it requires that its plugin.json gives a source for (`requiresFrom`): one that isn't here is " +
+				"installed, one too old is updated, all of it or nothing; tell the person what `with` and `notes` say. Answers " +
+				'`{ kind: "installed", source, label, outcome, plugins, with, notes, rollout, switched, restartNeeded }` (`with`: ' +
+				"what came with it, each with its outcome and plugins; `notes`: what was removed, stays off or came on), `listed` (a source already), or " +
+				"`refused`/`failed` with why (an error result, as a pending outcome or an owed rollout). " +
+				"`turnOn`: plugins here that it requires and that are off, turned on after the install " +
 				"(`switched`: that switch's answer); any other name refuses the install. Needs Work on This device.",
 			parameters: obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }),
 			structuredOutputSchema: InstallAnswer,

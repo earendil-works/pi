@@ -62,7 +62,8 @@ also gives the page its theme, language and text size.
     its folder, Check again, its README, Changelog and topics, and its Source section (Update, Retry, Remove, What's
     new).
   - Add plugin: an npm package (`npm:…`), a git repository (`git:…` or a URL) or a folder on the server's machine;
-    Look up previews it without running anything, then Install, turning on what it requires.
+    Look up previews it without running anything, with what comes with it (the plugins it requires that say where they
+    come from), then Install installs all of it or nothing, turning on what it requires that is off.
   - Check for updates, and Check automatically.
 - **Policy** (owners, This Pi → Policy): what the config files' `kinds` entries do, read only: per layer (device
   policy, then this Pi's `pi.json`) the file, its problems, each entry's values and locks and how they apply, and its

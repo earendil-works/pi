@@ -2,7 +2,7 @@
 // file as read (target §21, "Plugins"). Browser-safe: plain schemas and constants, no Node module; the reader is the
 // base's `src/plugin-manifest.ts`.
 
-import { arr, int, lit, nul, obj, oneOf, type Static, str, union } from "@earendil-works/chord";
+import { arr, int, lit, nul, obj, oneOf, opt, type Static, str, union } from "@earendil-works/chord";
 import { PluginName } from "./ids.ts";
 import { pluginNameMax } from "./plugin.ts";
 
@@ -15,6 +15,9 @@ export const PluginManifest = obj({
 	// A name of Pi Roam's icon set, or null (none, or an unknown name: a warning).
 	icon: union([str(), nul()]),
 	requires: arr(PluginName),
+	// Where plugins of `requires` come from, in the file's order; absent when it says none. `source` is the request an
+	// install fetches (npm or git), `atLeast` the lowest version (of its manifest) that will do.
+	requiresFrom: opt(arr(obj({ plugin: PluginName, source: str(), atLeast: opt(str()) }))),
 	default: oneOf("on", "off"),
 });
 

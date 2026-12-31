@@ -464,7 +464,13 @@ and tar from the system, each checked once per server (a check its caller stoppe
 (`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed
 and awaited, the killer too, at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort; their output
 goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log. A staging
-that throws is a failed attempt like any other, one its caller stopped none. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
+that throws is a failed attempt like any other, one its caller stopped none. An install (`install.ts`, `stageInstall`) is the staging of
+the source asked for with those of what its plugins say they need (`requiresFrom`), found one step at a time against the
+plugins as the install would leave them (the staged ones, and the rows whose source it doesn't update, held against a
+discovery made now): a missing one staged from its source, one older than `atLeast` as its own source's update, their requirements
+next, at most 32 and 20 minutes; then the whole, no source alone, judged by the candidate check. A refusal, a failure or
+a caller that left discards every copy, each on its own: one that can't be deleted is logged and left to the next
+start's sweep. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
 one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `pi-roam paths` names them
 `sources` and `copies`); Pi Roam deletes only a link with a reserved name (never its target) and a copy
@@ -546,7 +552,14 @@ plugins found now by the selection's rules (`candidates.ts`: each changed source
 in under their final names; a change whose plugin wouldn't be chosen is refused and the rest judged again until nothing
 more drops), commits the passing ones in one transaction (`publishSources`, fenced by the snapshot's generation in the
 transaction's check, an app's own change too), and flips their links. From its turn's start the publication owns the
-staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). A failed flip keeps the
+staged copies (it discards each it doesn't commit; a caller that stops waiting undoes nothing). An install goes the same
+way (`install`), but whole: a source whose dependencies fail, that is refused at the turn, or a requirement no longer as
+it was shown (`changedSince`) publishes none of it, and a link that can't be made takes the commit back where it brings others along (`#undone`: the
+links made so far first, then the app's rows, the records and the switches as they were, in one transaction, then the
+copies; a crash in between leaves what was committed, which the next start links). Where a link or the store refuses that too, the whole
+commit stands, never a part of it: every link is made again, those that can't be are pending changes, and the answer says
+so. The switches it showed (`switchesOf`) are written in the same transaction (`SourcePublished.switched`). Its rollout is no part of that: a plugin that
+fails to build or load is installed and shown failing, as after any install. In any other batch a failed flip keeps the
 commit and marks the record pending (a failure to write that mark is logged, the publication kept): what ran before
 stays its running artifact when it was the same layer's (another layer's copy is no fallback), the committed one
 its target, and a `follow` without a stage flips it again while that

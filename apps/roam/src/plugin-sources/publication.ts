@@ -14,9 +14,11 @@ import {
 	shownVersion,
 } from "@earendil-works/pi-roam/v1";
 import type { SourcePublished } from "@earendil-works/pi-roam/v1/server";
+import { sameRequiresFrom } from "../plugin-manifest.ts";
 import type { AppSource, SourceRecord } from "../selection-store.ts";
 import { copyHolds, copyPackage, linkTarget, wholeAt } from "./disk.ts";
 import type { EffectiveSources, SourceView } from "./effective.ts";
+import type { StagedInstall } from "./install.ts";
 import {
 	artifactColumns,
 	runningColumns,
@@ -33,7 +35,7 @@ export type Planning = {
 	readonly copies: string;
 	readonly root: string;
 	admits(source: PluginSourceKey): boolean;
-	/** Whether folder source `staged` reads now as its preview showed it. */
+	/** Whether `staged`'s folder or copy reads now as its preview showed it. */
 	asPreviewed(staged: Staged, context: Context): Promise<boolean>;
 	/** What an install of `staged` may turn on now (its preview's `offered`, as the switches stand now). */
 	offeredNow(staged: Staged): readonly PluginName[];
@@ -54,6 +56,12 @@ export type SourceChange =
 			readonly staged: Staged | undefined;
 			readonly revision: number;
 	  };
+
+/**
+ * What holds a submission's changes together: nothing (`each`: one refused or failed leaves the others), or an install
+ * (`whole`: all of it or nothing).
+ */
+export type Batch = { readonly kind: "each" } | { readonly kind: "whole"; readonly install: StagedInstall };
 
 /** A change ready for its turn: its source, label and link. */
 export type Prepared = {
@@ -129,6 +137,25 @@ export class AllRefused extends Error {
 	}
 }
 
+/** The changes that make `install`: the source asked for (`turnOn` with it), then what it brings along. */
+export function installChanges({ asked, required }: StagedInstall, turnOn: readonly PluginName[]): SourceChange[] {
+	return [
+		{ kind: "add", staged: asked, turnOn },
+		...required.map(
+			(each): SourceChange =>
+				each.kind === "add"
+					? { kind: "add", staged: each.staged, turnOn: [] }
+					: { kind: "update", staged: each.staged },
+		),
+	];
+}
+
+/** An install that didn't go through: every source of it `kind`, for the same `why` (nothing of it is installed). */
+export function wholeOutcomes({ sources }: StagedInstall, kind: "refused" | "failed", why: string): Judged["outcomes"] {
+	const outcome = { kind, why: sources.length === 1 ? why : `${why}; nothing was installed` };
+	return sources.map(({ source, label }) => ({ source, label, outcome }));
+}
+
 /** What committing `each` writes, checked against `list`; or why it is refused. */
 export async function plannedChange(
 	each: Prepared,
@@ -144,8 +171,12 @@ export async function plannedChange(
 	const staged = changeStaged(change);
 	if (staged !== undefined && staged.copy === undefined && !(await pi.asPreviewed(staged, own)))
 		return refused(`${label}: the source changed since you looked: look it up again`);
-	if (staged?.copy !== undefined && !(await copyHolds(pi.copies, staged.copy, source, staged.artifact)))
-		return refused(`${label}: its copy is gone: look it up again`);
+	if (staged?.copy !== undefined) {
+		if (!(await copyHolds(pi.copies, staged.copy, source, staged.artifact)))
+			return refused(`${label}: its copy is gone: look it up again`);
+		if (!(await pi.asPreviewed(staged, own)))
+			return refused(`${label}: its copy changed since you looked: look it up again`);
+	}
 	const view = list.sources.find((entry) => entry.source === source);
 	const before = stored.records.find((entry) => entry.source === source);
 	const now = epochNow();
@@ -402,10 +433,15 @@ export function changeStaged(change: SourceChange): Staged | undefined {
 /** Whether two stagings of one folder show the same: its plugins (path, final name, facets, manifest), peers, offers. */
 export function samePreview(a: Staged, b: Staged): boolean {
 	return (
-		sameList(a.plugins, b.plugins, samePlugin) &&
+		samePlugins(a.plugins, b.plugins) &&
 		sameList(a.peers, b.peers, (x, y) => x.package === y.package && x.range === y.range) &&
 		sameList(a.offered, b.offered, (x, y) => x === y)
 	);
+}
+
+/** Whether two readings of one repository show the same plugins. */
+export function samePlugins(a: readonly StagedPlugin[], b: readonly StagedPlugin[]): boolean {
+	return sameList(a, b, samePlugin);
 }
 
 /** Whether two staged plugins show the same. */
@@ -421,7 +457,8 @@ function samePlugin(a: StagedPlugin, b: StagedPlugin): boolean {
 		x.description === y.description &&
 		x.icon === y.icon &&
 		x.default === y.default &&
-		sameList(x.requires, y.requires, (f, g) => f === g)
+		sameList(x.requires, y.requires, (f, g) => f === g) &&
+		sameRequiresFrom(x, y)
 	);
 }
 

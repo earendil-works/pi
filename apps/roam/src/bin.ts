@@ -143,8 +143,9 @@ Commands:
              The running Pi's plugins: where each comes from, its name, whether it is on, what locks it, how it stands
   plugin install <source> [--yes]
              Install a plugin source on the running Pi: npm:<package>[@<version|range|tag>], git:<host>/<path>[@<ref>],
-             a git URL, or a folder. It shows what it found and asks first (--yes: doesn't; without a terminal --yes
-             is needed); exit 1 when it didn't install and roll out
+             a git URL, or a folder, with the plugins it requires that say where they come from. It shows all it found
+             and asks once (--yes: doesn't, taking all of it; without a terminal --yes is needed); all of it or
+             nothing; exit 1 when it didn't install and roll out
   plugin remove <source> | update [<source>] | retry <source>
              Remove an added source (its plugins stop, their data stays); update one source, or every source with an
              update; try a source's install or link again. Exit 1 when it didn't go through

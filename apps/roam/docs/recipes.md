@@ -1097,6 +1097,52 @@ anywhere); `plugins/files/test/place-folders.test.ts` (the sources followed: one
 See: [`plugins.md`](plugins.md) §3, "No access check"; the recipe above, "I want a tick read at the place my thing
 is opened through".
 
+### I want my plugin to bring the plugins it needs
+
+A plugin that can't work without another one names it in `plugin.json`'s `requires`; `requiresFrom` says where it comes
+from, so whoever installs yours gets it too, with one yes:
+
+```json
+{
+  "name": "acme.creature",
+  "version": "1.0.0",
+  "title": "Creature",
+  "description": "Draws a creature on the desktop that talks.",
+  "requires": ["pi.harness", "acme.desktop", "acme.voice"],
+  "requiresFrom": {
+    "acme.desktop": { "source": "git:github.com/acme/desktop" },
+    "acme.voice": { "source": "npm:@acme/voice", "atLeast": "1.2.0" }
+  }
+}
+```
+
+- **`source`** is what a person would give `pi-roam plugin install`: an npm package (`npm:@acme/voice`, or with a
+  version, range or tag after `@`) or a git repository (with `@<tag, branch or commit>`). Follow the package rather than
+  pin it: what is installed keeps following the source as you wrote it, so a pinned one gets no updates, and two plugins
+  that pin one source differently can't be installed together. What you really need goes in `atLeast`. A range
+  (`npm:@acme/voice@^1.4`) is the upper limit: updates stay within it, also for the other plugins using that one. It
+  counts only where this install brings the plugin: one that is here is kept, also at 2.0.
+- **`atLeast`** only when an older version won't do: one that is here and older is updated by the install of yours. A
+  full version (`1.4.0`), no range.
+- **Pi Roam's own plugins** (`pi.harness`) get no entry: every Pi has them, and your package's peer range of
+  `@earendil-works/pi-roam` says which versions do.
+- **Only what yours can't work without.** A contract you import (`@acme/voice/contract`) is a dependency in
+  `package.json`, bundled into your plugin: for its types, a contribution to its registry, or a feature yours goes
+  without, leave the other plugin out of `requires` too, and nothing is installed for it. For a contract that is only
+  in git, the dependency is npm's git form: `"@acme/desktop": "github:acme/desktop#v1.2.0"`.
+- **`package.json`** is any plugin's, nothing in it says this: `examples/hello/package.json` in Pi Roam's folder is a
+  complete one. It needs no `files`; with one, list `plugin.json` and every source file, or the package is no plugin.
+- The required plugin's own `requiresFrom` counts too, so name only what yours uses itself.
+- **Try it** in a Pi of its own, as a plugin that is here already isn't listed: `pi-roam start --pi try`, then
+  `pi-roam plugin install <your folder> --pi try`. It prints yours, then "comes with it:" and each other plugin with its
+  version and source, and asks "Install? [y/N]": `n` installs nothing. To try again, `pi-roam plugin remove` them first
+  (their data stays): an Apply of your folder brings nothing along.
+- **Try the update** of one that is too old with a source that moves: install the other plugin from a branch
+  (`git:github.com/acme/desktop@try`) holding the older version, push the newer one there, then install yours: "comes
+  with it, updated from … to …". From an exact version, a tag or a commit it is refused, as a pinned one never moves.
+
+See: [`plugins.md`](plugins.md) §1, "What an install brings along" (what is kept, updated or refused).
+
 ---
 
 ## Workspaces and apps

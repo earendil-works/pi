@@ -16,6 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ApplyResult, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
+import { installAnswerV1 } from "./answers-v1.ts";
 import { agentsHoldWork } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 import { makeAndInstall } from "./new-plugin.ts";
@@ -82,9 +83,9 @@ export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 					await mayControl(ctx);
 					return sources.list({}, ctx);
 				},
-				install: async ({ source, turnOn }, ctx) => {
+				install: async ({ source, turnOn, alone }, ctx) => {
 					await mayControl(ctx);
-					return sources.add({ source, turnOn: turnOn ?? [] }, ctx);
+					return sources.add({ source, turnOn: turnOn ?? [], ...(alone === undefined ? {} : { alone }) }, ctx);
 				},
 				removeSource: async (args, ctx) => {
 					await mayControl(ctx);
@@ -134,6 +135,19 @@ export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 						? allow({})
 						: deny("control: a session's own worker only"),
 				),
+			accepts: {
+				1: {
+					methods: {
+						install: { args: (old) => ({ ...old, alone: true }), result: installAnswerV1 },
+						new: {
+							result: (made) => ({
+								...made,
+								install: made.install.kind === "not_known" ? made.install : installAnswerV1(made.install),
+							}),
+						},
+					},
+				},
+			},
 		},
 	);
 }

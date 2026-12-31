@@ -52,6 +52,7 @@ const PREVIEW = {
 			requires: [{ name: "pi.files", state: "on" }],
 		},
 	],
+	with: [],
 	offered: [],
 	warnings: [],
 };
@@ -60,25 +61,97 @@ const INSTALLED = { kind: "installed", lines: ["installed npm:@acme/polls 1.2.0"
 
 describe("pi-roam plugin install", () => {
 	it("asks with the preview, then installs the looked-up ticket", async () => {
-		const { pi, asked, questions } = standIn({ "plugin-look-up": PREVIEW, "plugin-install": INSTALLED });
+		const { pi, asked, questions } = standIn({ "plugin-preview": PREVIEW, "plugin-install": INSTALLED });
 		const run = await installCommand("npm:@acme/polls", false, pi);
 		assert.deepEqual(run, { output: "installed npm:@acme/polls 1.2.0\n", code: 0 });
 		assert.deepEqual(questions, ["Install? [y/N] "]);
 		assert.deepEqual(
 			asked.map((request) => (request.kind === "command" ? [request.name, request.args] : [])),
 			[
-				["plugin-look-up", { source: "npm:@acme/polls", base: "/home/ana/code" }],
+				["plugin-preview", { source: "npm:@acme/polls", base: "/home/ana/code" }],
 				["plugin-install", { kind: "ticket", ticket: "t1", turnOn: [] }],
 			],
 		);
 	});
 
+	it("shows what comes with it under it, installed or updated, before its one question", async (t) => {
+		const written: string[] = [];
+		t.mock.method(process.stdout, "write", (text: string) => written.push(text) > 0);
+		const votes = {
+			...PREVIEW.plugins[0],
+			name: "acme.votes",
+			title: "Votes",
+			description: "",
+			version: "2.0.0",
+			requires: [],
+		};
+		const brought = { source: "npm:votes", label: "npm:votes", pinned: false, warnings: ["votes declares no range"] };
+		const { pi, asked } = standIn({
+			"plugin-preview": {
+				...PREVIEW,
+				offered: ["acme.marks"],
+				plugins: [
+					{
+						...PREVIEW.plugins[0]!,
+						requires: [
+							{ name: "acme.votes", state: "added" },
+							{ name: "acme.marks", state: "updated" },
+						],
+					},
+				],
+				with: [
+					{
+						...brought,
+						artifact: { kind: "npm", name: "votes", version: "2.0.0" },
+						replaces: null,
+						plugins: [votes],
+					},
+					{
+						...brought,
+						label: "npm:marks",
+						artifact: { kind: "npm", name: "marks", version: "1.1.0" },
+						replaces: { kind: "npm", name: "marks", version: "1.0.0" },
+						plugins: [{ ...votes, name: "acme.marks", title: "Marks", version: "1.1.0" }],
+						warnings: [],
+					},
+				],
+			},
+			"plugin-install": INSTALLED,
+		});
+		await installCommand("npm:@acme/polls", false, pi);
+		t.mock.restoreAll();
+		assert.equal(
+			written.join(""),
+			[
+				"Polls (acme.polls) 1.2.0, from npm:@acme/polls",
+				"  Collaborative polls.",
+				"  requires acme.votes (comes with it)",
+				"  requires acme.marks (updated with it, stays off)",
+				"comes with it, version 2.0.0:",
+				"  Votes (acme.votes) 2.0.0, from npm:votes",
+				"comes with it, updated from 1.0.0 to 1.1.0:",
+				"  Marks (acme.marks) 1.1.0, from npm:marks",
+				"warning: votes declares no range",
+				"The server code of all of them runs on this computer with access to all of this Pi's data.",
+				"",
+			].join("\n"),
+		);
+		assert.equal(asked.length, 2);
+	});
+
+	it("says to restart a Pi that still runs older code", async () => {
+		const { pi } = standIn({ "plugin-look-up": PREVIEW });
+		const { output, code } = await installCommand("npm:@acme/polls", false, pi);
+		assert.equal(code, 1);
+		assert.match(output, /runs older code \(pi-roam restart\)/);
+	});
+
 	it("installs nothing on a no, exiting 1, and drops the looked-up ticket", async () => {
-		const { pi, asked } = standIn({ "plugin-look-up": PREVIEW, "plugin-cancel": {} }, { confirm: async () => false });
+		const { pi, asked } = standIn({ "plugin-preview": PREVIEW, "plugin-cancel": {} }, { confirm: async () => false });
 		assert.deepEqual(await installCommand("npm:@acme/polls", false, pi), { output: "not installed\n", code: 1 });
 		assert.deepEqual(
 			asked.map((request) => (request.kind === "command" ? request.name : request.kind)),
-			["plugin-look-up", "plugin-cancel"],
+			["plugin-preview", "plugin-cancel"],
 		);
 	});
 

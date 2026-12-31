@@ -112,6 +112,7 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 - A list of things: of one workspace, recipe "I want a list of things in a view"; of a project with everything below it,
   "I want every document in a project, with those of its sessions and the projects below it".
 - One thing of your kind in the Pi: recipe "I want one thing of my kind in Pi".
+- Another plugin yours can't work without: recipe "I want my plugin to bring the plugins it needs".
 
 ## 5. Configuration and policy in your plugin
 
@@ -164,7 +165,11 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
   npm refuses to publish such a package.
 - On GitHub, give the repository the topic `pi-roam-plugin` (`gh repo edit --add-topic pi-roam-plugin`): GitHub's
   search finds plugins by `topic:pi-roam-plugin`. A topic is the repository's setting, not a file's.
-- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page. A pinned source
+- A plugin of someone else's that yours requires: say where it comes from in `plugin.json`'s `requiresFrom`, and an
+  install of yours brings it along (`pi:plugins` §1, "What an install brings along").
+- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page. A Pi Roam from the installer
+  has no npm yet and refuses `npm:` sources: there it is `git:github.com/<owner>/<repository>`, with npm on the `PATH`
+  where the repository has a `package.json` (`pi:plugins` §1, "npm sources need npm"). A pinned source
   (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their ranges at each
   install (no lockfile goes with it), so pin those exactly where a newer one must not come in.
 

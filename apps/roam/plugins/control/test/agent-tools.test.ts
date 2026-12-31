@@ -68,9 +68,11 @@ import {
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
 import { publishedFrame, reportPageErrors } from "../../../test/page-errors-report.ts";
+import { folders, gitRepository, plugin as pluginFiles, write } from "../../../test/plugin-sources/sources-server.ts";
 import { manifestOf, pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
+import { AgentPluginsV1 } from "../agent-contract.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));
@@ -313,6 +315,56 @@ describe("the agents' apply, restart and config", () => {
 		`)) as { installed: string; plugins: string[]; sources: string[]; removed: string };
 		assert.deepEqual([done.installed, done.plugins, done.sources], ["installed", ["ana.agents"], ["app"]]);
 		assert.match(done.removed, /no such plugin source is listed/);
+	});
+
+	it("installs a plugin with the one it says it requires from a source, and says both", async (test) => {
+		const { temp, clean } = folders();
+		test.after(clean);
+		const needed = await gitRepository("agents-needed", pluginFiles("ana.needed"), temp);
+		const folder = join(t.dataDir, "..", "agents-needing");
+		await write(folder, pluginFiles("ana.needing"));
+		const manifest = {
+			...(JSON.parse(pluginFiles("ana.needing")["plugin.json"] ?? "{}") as object),
+			requires: ["ana.needed"],
+			requiresFrom: { "ana.needed": { source: needed.source } },
+		};
+		await writeFile(join(folder, "plugin.json"), JSON.stringify(manifest));
+		const done = (await script(`
+			const installed = await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			return { kind: installed.kind, plugins: installed.plugins, with: installed.with.map((each) => [each.source, each.outcome.kind, each.plugins]) };
+		`)) as { kind: string; plugins: string[]; with: unknown[] };
+		assert.deepEqual(done, {
+			kind: "installed",
+			plugins: ["ana.needing"],
+			with: [[needed.source, "installed", ["ana.needed"]]],
+		});
+	});
+
+	// Astra 10, ERNDL-2015: an older tool installed the second plugin too, and its answer named the first alone.
+	it("refuses an older tool's install that would bring others along, saying what to do first; installs one alone", async (test) => {
+		const { temp, clean } = folders();
+		test.after(clean);
+		const needed = await gitRepository("older-needed", pluginFiles("ana.older-needed"), temp);
+		const folder = join(t.dataDir, "..", "older-needing");
+		const manifest = JSON.parse(pluginFiles("ana.older-needing")["plugin.json"] ?? "{}") as object;
+		const requiresFrom = { "ana.older-needed": { source: needed.source } };
+		await write(folder, {
+			...pluginFiles("ana.older-needing"),
+			"plugin.json": JSON.stringify({ ...manifest, requires: ["ana.older-needed"], requiresFrom }),
+		});
+		const install = (source: string) =>
+			t.host.root(
+				async (ctx) => (await ctx.get(AgentPluginsV1, { session: h.session })).install({ source }, ctx),
+				context,
+				{ principal: { kind: "worker", session: h.session } },
+			);
+		const refused = await install(folder);
+		assert.match(
+			refused.kind === "refused" ? refused.why : refused.kind,
+			new RegExp(`first install ${needed.source} \\(ana\\.older-needed\\), then this one$`),
+		);
+		assert.equal((await install(needed.source)).kind, "installed");
+		assert.equal((await install(folder)).kind, "installed", "what it needs is here now");
 	});
 
 	it("makes a new plugin in a new folder and installs it as a folder source; refuses a taken folder, name or plugin root", async () => {

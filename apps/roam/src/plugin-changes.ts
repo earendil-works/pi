@@ -234,7 +234,9 @@ export class PluginChanges {
 	 * owed (none when nothing is), answered with what it delivered.
 	 */
 	async #source(change: PublishChange, loaded: Loaded): Promise<SettledAnswer> {
-		const { published, outcomes } = await change.publish(this.#own);
+		const { published, outcomes, switched = [] } = await change.publish(this.#own);
+		// Committed with the publication: taken before its rollout discovers what it published.
+		if (switched.length > 0) loaded.selection.switched(switched);
 		const sources = new Map(change.sources.map(({ repository, source }) => [repository, source]));
 		this.#owe(
 			published.map((repository) => ({

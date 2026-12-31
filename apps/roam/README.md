@@ -37,8 +37,8 @@ pi-roam plugin off|on   turn plugins off or on in the running Pi (--only: the na
                         plugins.on
 pi-roam plugin list     the running Pi's plugins: where each comes from, on or off, what locks it (--json: for programs)
 pi-roam plugin install <source> [--yes]
-                        install a plugin source (npm:, git:, a git URL, a folder) on the running Pi: it shows what it
-                        found and asks first (--yes: doesn't)
+                        install a plugin source (npm:, git:, a git URL, a folder) on the running Pi, with the plugins it
+                        requires that say where they come from: it shows all it found and asks once (--yes: doesn't)
 pi-roam plugin remove|update|retry [<source>]
                         remove an added source, update one (or every source with an update), try one again
 pi-roam plugin check-updates|sources [--json]

@@ -208,9 +208,15 @@ export const catalog = {
 		previewPlugin: (title: string, version: string) => `${title} ${version}`,
 		previewRuns:
 			"Su código de servidor se ejecuta en el equipo del servidor, con acceso a todos los datos de este Pi.",
+		previewRunsAll:
+			"El código de servidor de todos ellos se ejecuta en el equipo del servidor, con acceso a todos los datos de este Pi.",
+		previewWith: "Se añade también",
+		previewUpdates: (label: string, from: string, to: string) => `${label}, se actualiza de ${from} a ${to}`,
 		requiresOn: (name: string) => `Requiere ${name} (activado)`,
 		requiresOff: (name: string) => `Requiere ${name} (desactivado)`,
 		requiresMissing: (name: string) => `Requiere ${name} (no instalado)`,
+		requiresAdded: (name: string) => `Requiere ${name} (se instala también)`,
+		requiresUpdated: (name: string) => `Requiere ${name} (se actualiza también)`,
 		turnOnWith: (name: string) => `Activar también ${name}`,
 		install: "Instalar",
 		installing: "Instalando…",

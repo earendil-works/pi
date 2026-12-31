@@ -11,6 +11,7 @@ import {
 	Caller,
 	ConfigFileReport,
 	EpochMs,
+	evolve,
 	FolderPath,
 	int,
 	lit,
@@ -24,6 +25,7 @@ import {
 	PluginOrigin,
 	PluginSourceKey,
 	PluginSwitch,
+	type Schema,
 	Server,
 	SessionId,
 	type Static,
@@ -31,6 +33,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
+import { InstallAnswerV1 } from "./answers-v1.ts";
 import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
@@ -96,20 +99,24 @@ export const AgentPluginList = obj({ plugins: arr(AgentPluginRow) });
 /** The agents' list of plugins (see `AgentPluginList`). */
 export type AgentPluginList = Static<typeof AgentPluginList>;
 
+/** A new plugin's answer whose install answers as `install`. */
+const newPluginAnswer = <S extends Schema>(install: S) =>
+	obj({
+		kind: lit("made"),
+		folder: FolderPath,
+		files: arr(str()),
+		install: union([install, obj({ kind: lit("not_known"), why: str() })]),
+		lines: arr(str()),
+		failed: bool(),
+	});
+
 /**
  * A new plugin's answer (the agents' `new`, `pi-roam plugin new` through the control plugin's `plugin-new`): the folder
  * the scaffold made, always, with its files; the install of it as a folder source as the sources answered it, or
  * `not_known` (its answer was lost: the sources object released, a disconnect); the lines the command prints and the
  * tool shows after the made folder, and whether it failed (`sourceAnswer`'s verdict; `not_known` always).
  */
-export const NewPluginAnswer = obj({
-	kind: lit("made"),
-	folder: FolderPath,
-	files: arr(str()),
-	install: union([InstallAnswer, obj({ kind: lit("not_known"), why: str() })]),
-	lines: arr(str()),
-	failed: bool(),
-});
+export const NewPluginAnswer = newPluginAnswer(InstallAnswer);
 
 /** A new plugin's answer (see `NewPluginAnswer`). */
 export type NewPluginAnswer = Static<typeof NewPluginAnswer>;
@@ -162,7 +169,7 @@ export type AgentPageErrors = Static<typeof AgentPageErrors>;
  * the server's machine (`ServerRuntime.newPlugin`) and adds it as a folder source (`NewPluginAnswer`). `errors` reads
  * the errors pages hit (`ServerRuntime.plugins.pageErrors`, one plugin's when named).
  */
-export const AgentPlugins = controlPlugin.remote("agent-plugins", {
+export const AgentPluginsV1 = controlPlugin.remote("agent-plugins", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -175,13 +182,24 @@ export const AgentPlugins = controlPlugin.remote("agent-plugins", {
 		list: method(obj({}), AgentPluginList),
 		switch: method(SwitchRequest, SwitchedAnswer),
 		sources: method(obj({}), arr(SourceRow)),
-		install: method(obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer),
+		install: method(obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswerV1),
 		removeSource: method(obj({ source: PluginSourceKey }), SourcesChanged),
 		update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
 		retrySource: method(obj({ source: PluginSourceKey }), SourcesChanged),
 		checkUpdates: method(obj({}), arr(SourceRow)),
-		new: method(NewPluginArgs, NewPluginAnswer),
+		new: method(NewPluginArgs, newPluginAnswer(InstallAnswerV1)),
 		howStarted: method(obj({}), ServerStart),
 		errors: method(obj({ plugin: opt(PluginName) }), AgentPageErrors),
 	},
 });
+
+/** What an install takes from the agents; `alone`: refused when it would bring other sources along. */
+const AgentInstall = obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)), alone: opt(bool()) });
+
+/**
+ * The session's agents' control of the server (`AgentPluginsV1`), version 2: an install brings along what the plugin
+ * requires, and says so. A holder of version 1 couldn't be told: its installs are `alone`.
+ */
+export const AgentPlugins = evolve(AgentPluginsV1, (e) =>
+	e.args("install", AgentInstall).result("install", InstallAnswer).result("new", NewPluginAnswer),
+);

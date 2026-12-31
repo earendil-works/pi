@@ -11,6 +11,7 @@ import {
 	bool,
 	ChangeAnswer,
 	EpochMs,
+	evolve,
 	int,
 	listOf,
 	lit,
@@ -51,6 +52,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
+import { InstallAnswerV1, SourcePreviewV1 } from "./answers-v1.ts";
 import { controlPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations`).
@@ -318,61 +320,88 @@ export type SourceRow = Static<typeof SourceRow>;
 /** The plugin sources' rows' order: by key. */
 export const SourceRowOrder = ordered(SourceRow, { key: ["source"] });
 
-/** A staged plugin as the preview shows it: its name, title, description, version and its requirements' states. */
+/**
+ * A staged plugin as the preview shows it: its name, title, description, version and its requirements' states: on, off
+ * or missing now, `added` (not here yet, installed with it) or `updated` (here and too old, updated with it).
+ */
 export const PreviewPlugin = obj({
 	name: PluginName,
 	title: str(),
 	description: str(),
 	version: str(),
-	requires: arr(obj({ name: PluginName, state: oneOf("on", "off", "missing") })),
+	requires: arr(obj({ name: PluginName, state: oneOf("on", "off", "missing", "added", "updated") })),
 });
 
 /** A staged plugin as the preview shows it (see `PreviewPlugin`). */
 export type PreviewPlugin = Static<typeof PreviewPlugin>;
 
+/** A looked-up source's fields: the one asked for, and each that comes with it. */
+const PREVIEW_SOURCE = { source: PluginSourceKey, label: str(), artifact: Artifact, pinned: bool() };
+
 /**
- * A lookup's answer: the inert preview (its ticket for the install, what it resolved to, its plugins, the switches its
- * install may turn on, warnings), the source listed already, a refusal (nothing kept), or a failure (npm, git).
+ * A source an install brings along, as its plugins say where a required plugin comes from (`requiresFrom`): what it
+ * resolved to, what it runs now when it is here already and gets updated (`replaces`), its plugins, its warnings.
+ */
+export const PreviewWith = obj({
+	...PREVIEW_SOURCE,
+	replaces: union([nul(), Artifact]),
+	plugins: arr(PreviewPlugin),
+	warnings: arr(str()),
+});
+
+/** A source an install brings along (see `PreviewWith`). */
+export type PreviewWith = Static<typeof PreviewWith>;
+
+/** What a lookup and an install answer when there is no preview or nothing installed. */
+const NOT_READY = [
+	obj({ kind: lit("listed"), source: PluginSourceKey }),
+	obj({ kind: lit("refused"), why: str() }),
+	obj({ kind: lit("failed"), why: str() }),
+] as const;
+
+/**
+ * A lookup's answer: the inert preview (its ticket for the install, what it resolved to, its plugins, the sources its
+ * install brings along, the switches it may turn on, warnings), the source listed already, a refusal (nothing kept), or
+ * a failure (npm, git).
  */
 export const SourcePreview = union([
 	obj({
 		kind: lit("ready"),
 		ticket: str(),
-		source: PluginSourceKey,
-		label: str(),
-		artifact: Artifact,
-		pinned: bool(),
+		...PREVIEW_SOURCE,
 		plugins: arr(PreviewPlugin),
+		with: arr(PreviewWith),
 		offered: arr(PluginName),
 		warnings: arr(str()),
 	}),
-	obj({ kind: lit("listed"), source: PluginSourceKey }),
-	obj({ kind: lit("refused"), why: str() }),
-	obj({ kind: lit("failed"), why: str() }),
+	...NOT_READY,
 ]);
 
 /** A lookup's answer (see `SourcePreview`). */
 export type SourcePreview = Static<typeof SourcePreview>;
 
+/** What an install did to one source: its outcome and its plugins. */
+const INSTALLED_SOURCE = { source: PluginSourceKey, label: str(), outcome: SourceOutcome, plugins: arr(PluginName) };
+
 /**
  * Every install path's one answer (the page's Install, the agents' install, the command): installed (its outcome, its
- * plugins, the batch's rollout, the answer of the switch turning its requirements on, whether a restart is needed),
- * listed already, refused before the commit (nothing kept), or failed before the commit.
+ * plugins, what it brought along (`with`: installed or updated), what the person should know of it as the preview's
+ * warnings said (`notes`: a plugin removed with an update, one that stays off or comes on), the batch's rollout, the answer of the switch turning
+ * its requirements on, whether a restart is needed), listed already, refused before the commit (nothing kept), or
+ * failed (nothing installed). It is installed whole or not at all, but for one case: an install that failed at a link and
+ * could not be taken back stands, that source's outcome `pending` with what to do.
  */
 export const InstallAnswer = union([
 	obj({
 		kind: lit("installed"),
-		source: PluginSourceKey,
-		label: str(),
-		outcome: SourceOutcome,
-		plugins: arr(PluginName),
+		...INSTALLED_SOURCE,
+		with: arr(obj(INSTALLED_SOURCE)),
+		notes: arr(str()),
 		rollout: Rollout,
 		switched: union([nul(), ChangeAnswer]),
 		restartNeeded: bool(),
 	}),
-	obj({ kind: lit("listed"), source: PluginSourceKey }),
-	obj({ kind: lit("refused"), why: str() }),
-	obj({ kind: lit("failed"), why: str() }),
+	...NOT_READY,
 ]);
 
 /** Every install path's answer (see `InstallAnswer`). */
@@ -410,14 +439,24 @@ export type UpdatesState = Static<typeof UpdatesState>;
 /** A source's text where it crosses the wire: a URL or a path. */
 export const SOURCE_TEXT = str({ max: SOURCE_TEXT_MAX });
 
+/** A lookup's and an install's arguments. */
+const LOOK_UP = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) });
+const INSTALL = obj({ ticket: str({ max: 64 }), turnOn: arr(PluginName) });
+
 /** The plugin sources' methods' arguments and answers, shared by `ControlPlugins` and the sources object. */
 export const SOURCE_METHODS = {
-	/** Looks a source up: the inert preview and its ticket (an hour), or why not. A relative folder needs `base`. */
-	lookUp: method(obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) }), SourcePreview),
-	/** Drops a looked-up source's ticket the person declined: its staged copy is deleted at once (none waiting: nothing). */
+	/**
+	 * Looks a source up, and with it what its plugins say a required plugin comes from: the inert preview of all of it
+	 * and its ticket (an hour), or why not. A relative folder needs `base`.
+	 */
+	lookUp: method(LOOK_UP, SourcePreview),
+	/** Drops a looked-up source's ticket the person declined: its staged copies go at once (none waiting: nothing). */
 	cancel: method(obj({ ticket: str({ max: 64 }) }), obj({})),
-	/** Installs a looked-up source by its ticket, turning on `turnOn` (within its preview's `offered`). */
-	install: method(obj({ ticket: str({ max: 64 }), turnOn: arr(PluginName) }), InstallAnswer),
+	/**
+	 * Installs a looked-up source by its ticket with everything its preview says comes with it, all or nothing, turning
+	 * on `turnOn` (within its preview's `offered`).
+	 */
+	install: method(INSTALL, InstallAnswer),
 	/** Removes an app source: its plugins stop, their data stays. */
 	removeSource: method(obj({ source: PluginSourceKey }), SourcesChanged),
 	/** Updates a source to what its last check found (none: every source with an update). */
@@ -452,7 +491,7 @@ export const SOURCE_METHODS = {
  * `changes` reads what an Apply would take now (the Plugins page's "What changed"), each change `toApply` counts once
  * (`ApplyChange`). The source methods (`SOURCE_METHODS`) pass to the sources object's.
  */
-export const ControlPlugins = controlPlugin.remote("plugins", {
+const ControlPluginsV1 = controlPlugin.remote("plugins", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -485,8 +524,8 @@ export const ControlPlugins = controlPlugin.remote("plugins", {
 		/** The plugin's topics after `after` (`null`: from the first), `TOPICS_PAGE` at a time, each as `TopicRow`. */
 		topics: method(obj({ ...ROW_KEY, after: union([nul(), str()]) }), obj({ topics: arr(TopicRow), more: bool() })),
 		switch: method(SwitchRequest, SwitchedAnswer),
-		lookUp: SOURCE_METHODS.lookUp,
-		install: SOURCE_METHODS.install,
+		lookUp: method(LOOK_UP, SourcePreviewV1),
+		install: method(INSTALL, InstallAnswerV1),
 		removeSource: SOURCE_METHODS.removeSource,
 		update: SOURCE_METHODS.update,
 		retrySource: SOURCE_METHODS.retrySource,
@@ -497,6 +536,11 @@ export const ControlPlugins = controlPlugin.remote("plugins", {
 		changes: method(obj({}), arr(ApplyChange)),
 	},
 });
+
+/** The owner's live view of plugins (`ControlPluginsV1`), version 2: a lookup and an install say what comes with it. */
+export const ControlPlugins = evolve(ControlPluginsV1, (e) =>
+	e.result("lookUp", SourcePreview).result("install", InstallAnswer),
+);
 
 /**
  * Whether an apply's record failed somewhere: it stopped, a host failed, a plugin failed on one (a host that stopped
