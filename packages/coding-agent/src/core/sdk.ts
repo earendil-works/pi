@@ -155,6 +155,23 @@ function getDefaultAgentDir(): string {
 }
 
 /**
+ * Whether two transcript messages are the same model context. Rebuilding the context from the session
+ * creates new objects for custom messages and summaries, around the same content.
+ */
+function isSameContextMessage(a: AgentMessage, b: AgentMessage): boolean {
+	if (a === b) return true;
+	switch (a.role) {
+		case "custom":
+			return b.role === "custom" && a.content === b.content;
+		case "branchSummary":
+		case "compactionSummary":
+			return a.role === b.role && a.summary === b.summary;
+		default:
+			return false;
+	}
+}
+
+/**
  * Create an AgentSession with the specified options.
  *
  * @example
@@ -358,7 +375,7 @@ export async function createAgentSession(options: CreateAgentSessionOptions = {}
 				currentModel.provider === requestModel.provider &&
 				currentModel.id === requestModel.id &&
 				messages.length <= currentMessages.length &&
-				messages.every((message, index) => currentMessages[index] === message)
+				messages.every((message, index) => isSameContextMessage(message, currentMessages[index]))
 			);
 		};
 	};

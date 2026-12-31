@@ -147,7 +147,10 @@ describe("createAgentSession stream options", () => {
 		}
 	}
 
-	async function createCacheWarmingSession(populate?: (manager: SessionManager, model: Model<Api>) => void) {
+	async function createCacheWarmingSession(
+		populate?: (manager: SessionManager, model: Model<Api>) => void,
+		extensionFactory?: ExtensionFactory,
+	) {
 		const model: Model<Api> = {
 			...createModel("anthropic-messages"),
 			cost: { input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5 },
@@ -166,13 +169,22 @@ describe("createAgentSession stream options", () => {
 		});
 		const sessionManager = SessionManager.inMemory(cwd);
 		populate?.(sessionManager, model);
+		const settingsManager = SettingsManager.inMemory({ cacheWarming: "idle" });
+		const resourceLoader = new DefaultResourceLoader({
+			cwd,
+			agentDir,
+			settingsManager,
+			extensionFactories: extensionFactory ? [extensionFactory] : [],
+		});
+		await resourceLoader.reload();
 		const { session } = await createAgentSession({
 			cwd,
 			agentDir,
 			model,
 			modelRuntime: getModelRuntime(modelRegistry),
-			settingsManager: SettingsManager.inMemory({ cacheWarming: "idle" }),
+			settingsManager,
 			sessionManager,
+			resourceLoader,
 		});
 		return {
 			session,
@@ -196,6 +208,45 @@ describe("createAgentSession stream options", () => {
 			expect(fixture.session.cacheWarmingStatus?.nextWarmAt).toBeGreaterThan(Date.now());
 			fixture.session.agent.state.messages = fixture.session.agent.state.messages.slice(1);
 			expect(fixture.session.cacheWarmingStatus?.reason).toBe("conversation context changed");
+		} finally {
+			fixture.dispose();
+		}
+	});
+
+	// With a turn_end handler the session rebuilds the context after each turn.
+	const turnEndExtension: ExtensionFactory = (pi) => {
+		pi.on("turn_end", () => {});
+	};
+
+	it("keeps cache warming when a rebuilt context contains a custom message", async () => {
+		const fixture = await createCacheWarmingSession(undefined, turnEndExtension);
+		try {
+			const message = { customType: "report", content: "done", display: true, details: undefined };
+			await fixture.session.sendCustomMessage(message, { triggerTurn: true });
+			expect(fixture.session.cacheWarmingStatus?.nextWarmAt).toBeGreaterThan(Date.now());
+			await fixture.session.prompt("test");
+			expect(fixture.session.cacheWarmingStatus?.nextWarmAt).toBeGreaterThan(Date.now());
+
+			fixture.session.agent.state.messages = fixture.session.agent.state.messages.map((entry) =>
+				entry.role === "custom" ? { ...entry, content: "changed" } : entry,
+			);
+			expect(fixture.session.cacheWarmingStatus?.reason).toBe("conversation context changed");
+		} finally {
+			fixture.dispose();
+		}
+	});
+
+	it("keeps cache warming when a rebuilt context contains summaries", async () => {
+		const fixture = await createCacheWarmingSession((manager) => {
+			const kept = manager.appendMessage({ role: "user", content: "kept", timestamp: Date.now() });
+			manager.appendCompaction("compacted", kept, 1000);
+			manager.branchWithSummary(manager.getLeafId(), "abandoned branch");
+		}, turnEndExtension);
+		try {
+			await fixture.session.prompt("test");
+			const roles = fixture.session.agent.state.messages.map((message) => message.role);
+			expect(roles).toEqual(expect.arrayContaining(["compactionSummary", "branchSummary"]));
+			expect(fixture.session.cacheWarmingStatus?.nextWarmAt).toBeGreaterThan(Date.now());
 		} finally {
 			fixture.dispose();
 		}
