@@ -119,9 +119,9 @@
 
   ```ts
   // Before
-  messages: { newest: "Plus récente", goToNewest: "Aller à la plus récente" /* , … */ } satisfies Translation<MessagesOf<typeof messages>>
+  messages: { newest: "Plus récente", goToNewest: "Aller à la plus récente" /* , … */ } satisfies Partial<MessagesOf<typeof messages>>,
   // After
-  messages: { /* … */ } satisfies Translation<MessagesOf<typeof messages>>
+  messages: { /* … */ } satisfies Partial<MessagesOf<typeof messages>>,
   ```
 
 ### Added
