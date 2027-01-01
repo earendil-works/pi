@@ -438,6 +438,7 @@ describe("pi-roam plugin check", () => {
 			"export const own = (location: { pathname: string }) => location.pathname;",
 			"export const path = (place: { location: { pathname: string } }) => place.location.pathname;",
 			"export const whole = (href: string) => new URL(href, location.href).href;",
+			'export const socket = (path: string) => new WebSocket(new URL(path, location.href.replace(/^http(s?)/, "ws$1")));',
 			"export const site = () => new URL(location.href).host + location.origin + location.host;",
 			"export const query = () => new URLSearchParams(location.search).get('a');",
 			"export const leave = (to: string) => { location.href = to; };",

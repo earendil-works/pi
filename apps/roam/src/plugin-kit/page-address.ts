@@ -88,8 +88,11 @@ async function readsIn(code: string, loader: Loader): Promise<string[]> {
 /** A mark set: `<mark> = to`, no comparison. */
 const WRITTEN = /\bPI_ROAM_READS_\w+\s*=(?!=)/g;
 
-/** A mark as the last argument of a call, after another: `new URL(href, <mark>)`. */
-const AS_BASE = /,\s*PI_ROAM_READS_(?:HREF|URL)\s*\)/g;
+/**
+ * A mark as the last argument of a call, after another: `new URL(href, <mark>)`, its scheme changed or not
+ * (`<mark>.replace(/^http/, "ws")`, a socket's address).
+ */
+const AS_BASE = /,\s*PI_ROAM_READS_(?:HREF|URL)(?:\.replace\((?:[^()]|\([^()]*\))*\))?\s*\)/g;
 
 /** A mark parsed: `new URL(<mark>)`. */
 const PARSED = /new URL\(\s*PI_ROAM_READS_(?:HREF|URL)\s*\)/g;
