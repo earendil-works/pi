@@ -2,7 +2,7 @@
 // component token the contract files of the built-in plugins and the base's entry points export, a contract's versions
 // with their fingerprints, a registry's entries and a token's props as shapes, and the versions the facets serve, read
 // by running each facet's setup, which only declares. What a release had of it is `test/released-contracts.json`
-// (`write-released-contracts.ts`); the two compared: `contract-breaks.ts`.
+// (`write-released-contracts.ts`); the two compared: `src/plugin-kit/contracts/contract-breaks.ts`.
 //
 // It imports every facet of the server, a worker and the page in this process: the page's through hooks for what only
 // its build loads (`.tsx`, styles, assets). So it runs in a process of its own.
@@ -12,34 +12,22 @@ import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Contract, Registry } from "@earendil-works/chord";
 import type { Facet as ChordFacet, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import * as typescriptFiles from "typescript/fs";
+import * as typescript from "typescript/sync";
 import { contractData } from "../../../../packages/chord/src/contracts/internal.ts";
+import {
+	type ComponentContract,
+	type ObjectContract,
+	type PluginContract,
+	type PluginContracts,
+	type RegistryContract,
+	type RegistryMappings,
+	registryAccepts,
+} from "../../src/plugin-kit/contracts/contracts.ts";
+import { type Shape, typedExports } from "../../src/plugin-kit/contracts/type-shapes.ts";
 import { loadPageModules } from "./page-modules.ts";
-import { type Shape, type Shapes, typedExports } from "./type-shapes.ts";
 
 type Facet = ChordFacet<PiRoamPrincipal>;
-
-/** An object's contract (a kind's and an interface's too): its versions' fingerprints, and those served. */
-export type ObjectContract = {
-	readonly kind: "object";
-	readonly versions: Readonly<Record<number, string>>;
-	/** The versions a facet here serves; empty for one nothing here does (an interface). */
-	readonly served: readonly number[];
-};
-
-/** A registry: its version, the older ones its provider takes, what a plugin contributes and what it reads. */
-export type RegistryContract = {
-	readonly kind: "registry";
-	readonly version: number;
-	readonly accepts: readonly number[];
-	readonly entry: Shape;
-	readonly value: Shape;
-};
-
-/** A component token: its props, which who draws it gives and who replaces it gets. */
-export type ComponentContract = { readonly kind: "component"; readonly props: Shape };
-
-/** One thing plugins are built against, where it is exported (`plugins/sign-in/contract.server.ts SignIns`). */
-export type PluginContract = (ObjectContract | RegistryContract | ComponentContract) & { readonly at: string };
 
 /**
  * What today's facets serve, whether a contract file exports it or not (an older release's contract kept beside the
@@ -53,9 +41,6 @@ export type ServedNow = {
 
 /** A version of an object, with its fingerprint. */
 type ServedVersion = { readonly version: number; readonly fingerprint: string };
-
-/** All of it, by name, with the named types the shapes refer to. */
-export type PluginContracts = { readonly contracts: Readonly<Record<string, PluginContract>>; readonly types: Shapes };
 
 /** This checkout's `apps/roam`, by its real path, as TypeScript names its files. */
 const ROAM = realpathSync(fileURLToPath(new URL("../..", import.meta.url)));
@@ -84,15 +69,17 @@ type Served = {
 	readonly registries: ReadonlyMap<string, { readonly version: number; readonly mappings: RegistryMappings }>;
 };
 
-/** How a registry's provider takes the older versions, by version (Chord's `RegistryAccepts`). */
-export type RegistryMappings = Readonly<Record<number, { readonly contribution?: unknown; readonly value?: unknown }>>;
-
 /** See the file's head. */
 export async function contractsNow(): Promise<PluginContracts & { readonly serves: ServedNow }> {
 	loadPageModules();
 	const served = await servedVersions();
 	const files = [...pluginFiles(CONTRACT_FILES), ...ENTRY_POINTS.map((name) => join(ROAM, "src/api/v1", name))];
-	const { exports, types } = typedExports(ROAM, files, new Set(["Registry", "ComponentToken"]));
+	const { exports, types } = typedExports(
+		{ sync: typescript, files: typescriptFiles },
+		ROAM,
+		files,
+		new Set(["Registry", "ComponentToken"]),
+	);
 	const contracts: Record<string, PluginContract> = {};
 	for (const file of files) {
 		const typed = exports.get(file)!;
@@ -148,17 +135,6 @@ function contractOf(
 				.map(({ version }) => version),
 		},
 	};
-}
-
-/**
- * The older versions of a registry with the entries `entry` that `mappings` serve whole: who contributes and who reads.
- * Chord leaves out the entries of a version without `contribution`, and refuses its readers without `value`. One
- * nobody contributes to (`never`) has readers alone.
- */
-export function registryAccepts(mappings: RegistryMappings, entry: Shape): readonly number[] {
-	return Object.entries(mappings).flatMap(([version, { contribution, value }]) =>
-		value !== undefined && (contribution !== undefined || entry === "never") ? [Number(version)] : [],
-	);
 }
 
 type WithoutPlace = ObjectContract | RegistryContract | ComponentContract;

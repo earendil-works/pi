@@ -1,13 +1,13 @@
-// What counts as a break for plugins built against a release (`scripts/contracts/contract-breaks.ts`,
+// What counts as a break for plugins built against a release (`src/plugin-kit/contracts/contract-breaks.ts`,
 // `shape-breaks.ts`), on contracts written here: what the gate over Pi Roam's own (`released-contracts.test.ts`) rests
 // on. Each change is judged for who makes the value, a plugin that contributes it or one that reads it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { contractBreaks } from "../scripts/contracts/contract-breaks.ts";
-import { type PluginContract, type PluginContracts, registryAccepts } from "../scripts/contracts/contracts-now.ts";
-import { type Side, shapeBreaks } from "../scripts/contracts/shape-breaks.ts";
-import type { Shape, Shapes } from "../scripts/contracts/type-shapes.ts";
+import { contractBreaks } from "../src/plugin-kit/contracts/contract-breaks.ts";
+import { type PluginContract, type PluginContracts, registryAccepts } from "../src/plugin-kit/contracts/contracts.ts";
+import { type Side, shapeBreaks } from "../src/plugin-kit/contracts/shape-breaks.ts";
+import type { Shape, Shapes } from "../src/plugin-kit/contracts/type-shapes.ts";
 
 /** What `before` becoming `now` breaks, for each side. */
 function broken(before: Shape, now: Shape, types: readonly [Shapes, Shapes] = [{}, {}]) {

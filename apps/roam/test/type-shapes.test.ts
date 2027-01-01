@@ -1,12 +1,14 @@
-// How a type is read as data for the contracts' gate (`scripts/contracts/type-shapes.ts`), on a module written here: what
-// a change to it would hide from `released-contracts.test.ts` if a part were read by its name alone.
+// How a type is read as data for the contracts' gate (`src/plugin-kit/contracts/type-shapes.ts`), on a module written
+// here: what a change to it would hide from `released-contracts.test.ts` if a part were read by its name alone.
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { typedExports } from "../scripts/contracts/type-shapes.ts";
+import * as files from "typescript/fs";
+import * as sync from "typescript/sync";
+import { typedExports } from "../src/plugin-kit/contracts/type-shapes.ts";
 
 /** The shape of `Entry` in a module of its own saying `text`, and the named types it reaches. */
 function shapeOf(text: string) {
@@ -20,7 +22,7 @@ function shapeOf(text: string) {
 		file,
 		`type Registry<C> = { readonly c?: C };\n${text}\nexport declare const Entries: Registry<Entry>;\n`,
 	);
-	const { exports, types } = typedExports(root, [file], new Set(["Registry"]));
+	const { exports, types } = typedExports({ sync, files }, root, [file], new Set(["Registry"]));
 	return { shape: exports.get(file)!.get("Entries")![0], types };
 }
 

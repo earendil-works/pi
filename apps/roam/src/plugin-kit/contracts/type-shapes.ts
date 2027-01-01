@@ -4,17 +4,12 @@
 // React, the standard library) is its name and its arguments.
 
 import { join, resolve } from "node:path";
-import { serverFS } from "typescript/fs";
-import {
-	API,
-	type Checker,
-	isTypeReference,
-	type Project,
-	SignatureKind,
-	SymbolFlags,
-	type Type,
-	TypeFlags,
-} from "typescript/sync";
+import type * as Files from "typescript/fs";
+import type * as Sync from "typescript/sync";
+import type { Checker, Project, Type } from "typescript/sync";
+
+/** TypeScript's API (`typescript/sync`, `typescript/fs`), handed in: no process of Pi Roam's own loads it. */
+export type TypeScript = { readonly sync: typeof Sync; readonly files: typeof Files };
 
 /**
  * A type as data: one of Pi Roam's named types, by its key in `Shapes` (`ref`); an object's members, `name?` an
@@ -40,21 +35,12 @@ export type TypedExports = ReadonlyMap<string, readonly Shape[]>;
 /** TypeScript's own types that say how another's members are changed: read as the members they make. */
 const MAPPED: ReadonlySet<string> = new Set(["Record", "Pick", "Omit", "Partial", "Required", "Readonly"]);
 
-/** The file system requests the parser answers from the disk itself. */
-const OS_FILE_SYSTEM = {
-	directoryExists: serverFS.useOS,
-	getAccessibleEntries: serverFS.useOS,
-	realpath: serverFS.useOS,
-	stat: serverFS.useOS,
-	writeFile: serverFS.useOS,
-	removeFile: serverFS.useOS,
-} as const;
-
 /**
  * For each of `files` (modules of the app at `root`, absolute), its exports whose type is the alias `aliases` names
  * (`Registry`), with the shapes of that alias's arguments, and the named types those reach.
  */
 export function typedExports(
+	typescript: TypeScript,
 	root: string,
 	files: readonly string[],
 	aliases: ReadonlySet<string>,
@@ -63,17 +49,24 @@ export function typedExports(
 	const config = join(root, "tsconfig.contracts.json");
 	const ambient = join(root, "src/api/v1/web/css.d.ts");
 	const text = JSON.stringify({ extends: "./tsconfig.json", include: [], files: [...files, ambient] });
-	const api = new API({
+	// Every other request the parser answers from the disk itself.
+	const { serverFS } = typescript.files;
+	const api = new typescript.sync.API({
 		cwd: root,
 		fs: {
-			...OS_FILE_SYSTEM,
+			directoryExists: serverFS.useOS,
+			getAccessibleEntries: serverFS.useOS,
+			realpath: serverFS.useOS,
+			stat: serverFS.useOS,
+			writeFile: serverFS.useOS,
+			removeFile: serverFS.useOS,
 			fileExists: (name) => (resolve(name) === config ? true : serverFS.useOS),
 			readFile: (name) => (resolve(name) === config ? text : serverFS.useOS),
 		},
 	});
 	try {
 		const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!;
-		const reader = new ShapeReader(project, root);
+		const reader = new ShapeReader(typescript.sync, project, root);
 		const exports = new Map(files.map((file) => [file, reader.exportsOf(file, aliases)] as const));
 		return { exports, types: reader.types };
 	} finally {
@@ -84,13 +77,15 @@ export function typedExports(
 /** Reads types of `project` as shapes, each named type of the app at `root` once. */
 class ShapeReader {
 	readonly types: Record<string, Shape> = {};
+	readonly #typescript: typeof Sync;
 	readonly #project: Project;
 	readonly #checker: Checker;
 	readonly #root: string;
 	/** The shape of each type read, by the checker's id for it. */
 	readonly #read = new Map<number, Shape>();
 
-	constructor(project: Project, root: string) {
+	constructor(typescript: typeof Sync, project: Project, root: string) {
+		this.#typescript = typescript;
 		this.#project = project;
 		this.#checker = project.checker;
 		// As TypeScript writes paths, on Windows too.
@@ -105,7 +100,9 @@ class ShapeReader {
 		if (module === undefined) return found;
 		const symbols = this.#checker
 			.getExportsOfModule(module)
-			.map((symbol) => (symbol.flags & SymbolFlags.Alias ? this.#checker.getAliasedSymbol(symbol) : symbol));
+			.map((symbol) =>
+				symbol.flags & this.#typescript.SymbolFlags.Alias ? this.#checker.getAliasedSymbol(symbol) : symbol,
+			);
 		const names = this.#checker.getExportsOfModule(module).map(({ name }) => name);
 		for (const [index, type] of this.#checker.getTypeOfSymbol(symbols).entries()) {
 			// A component token is a component too: an intersection, the token its first part.
@@ -143,9 +140,9 @@ class ShapeReader {
 			type.isObjectType() ||
 			type.isUnionType() ||
 			(type.isIntersectionType() && type.getTypes().every((part) => part.isObjectType()));
-		if (!structured || type.flags & TypeFlags.Boolean) return this.#checker.typeToString(type);
+		if (!structured || type.flags & this.#typescript.TypeFlags.Boolean) return this.#checker.typeToString(type);
 		const path = symbol?.declarations[0]?.path;
-		if (symbol === undefined || symbol.name.startsWith("__") || symbol.flags & SymbolFlags.Method) {
+		if (symbol === undefined || symbol.name.startsWith("__") || symbol.flags & this.#typescript.SymbolFlags.Method) {
 			// Written in place, or made by a type of this repository's (a schema's values): followed. A part of an installed
 			// package's types (React's): as it is written.
 			if (path?.includes("/node_modules/")) return this.#checker.typeToString(type);
@@ -183,7 +180,7 @@ class ShapeReader {
 	}
 
 	#membersOf(type: Type): Shape {
-		const signatures = this.#checker.getSignaturesOfType(type, SignatureKind.Call);
+		const signatures = this.#checker.getSignaturesOfType(type, this.#typescript.SignatureKind.Call);
 		const properties = this.#checker.getPropertiesOfType(type);
 		if (signatures.length > 0 && properties.length === 0) {
 			// Overloads: the last is the widest, as TypeScript reads one.
@@ -196,7 +193,9 @@ class ShapeReader {
 		for (const [index, property] of properties.entries()) {
 			// A symbol's key has the checker's number in its name (`__@SHOWN@97221`).
 			const name = property.name.replace(/^__@(.*)@\d+$/, "[$1]");
-			members[property.flags & SymbolFlags.Optional ? `${name}?` : name] = this.shapeOf(types[index]!);
+			members[property.flags & this.#typescript.SymbolFlags.Optional ? `${name}?` : name] = this.shapeOf(
+				types[index]!,
+			);
 		}
 		for (const { keyType, valueType } of this.#checker.getIndexInfosOfType(type))
 			members[`[${this.#checker.typeToString(keyType)}]`] = this.shapeOf(valueType);
@@ -204,7 +203,7 @@ class ShapeReader {
 	}
 
 	#argumentsOf(type: Type): readonly Type[] {
-		return isTypeReference(type) ? this.#checker.getTypeArguments(type) : [];
+		return this.#typescript.isTypeReference(type) ? this.#checker.getTypeArguments(type) : [];
 	}
 
 	#isOurs(path: string): boolean {

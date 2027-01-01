@@ -2,7 +2,7 @@
 // changed in place, one nobody serves any more, a registry's entries or a component's props that no longer fit. Each
 // with the key an exception to it is listed under (`test/released-contracts.test.ts`) and what its author does instead.
 
-import type { ObjectContract, PluginContracts } from "./contracts-now.ts";
+import type { ObjectContract, PluginContracts } from "./contracts.ts";
 import { type Side, shapeBreaks, type Typed } from "./shape-breaks.ts";
 import type { Shape } from "./type-shapes.ts";
 

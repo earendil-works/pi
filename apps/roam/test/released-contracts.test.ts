@@ -12,9 +12,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { it } from "node:test";
-import { type ContractBreak, contractBreaks } from "../scripts/contracts/contract-breaks.ts";
-import { contractsNow, type PluginContracts } from "../scripts/contracts/contracts-now.ts";
+import { contractsNow } from "../scripts/contracts/contracts-now.ts";
 import { releasedDeclarations } from "../scripts/contracts/released-packages.ts";
+import { type ContractBreak, contractBreaks } from "../src/plugin-kit/contracts/contract-breaks.ts";
+import type { PluginContracts } from "../src/plugin-kit/contracts/contracts.ts";
 import { haveReleased, RELEASED } from "./released-package.ts";
 
 /**

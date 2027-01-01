@@ -4212,7 +4212,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a released contract version changed in place is a break",
-		file: "scripts/contracts/contract-breaks.ts",
+		file: "src/plugin-kit/contracts/contract-breaks.ts",
 		find: "now !== was.versions[version]",
 		replace: "false",
 		tests: ["test/contract-breaks.test.ts"],
@@ -4220,7 +4220,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "a registry's older version is served by both mappings, not by one",
-		file: "scripts/contracts/contracts-now.ts",
+		file: "src/plugin-kit/contracts/contracts.ts",
 		find: '(contribution !== undefined || entry === "never")',
 		replace: "true",
 		tests: ["test/contract-breaks.test.ts"],
@@ -4228,7 +4228,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "what a plugin's function is handed is judged the other way round",
-		file: "scripts/contracts/shape-breaks.ts",
+		file: "src/plugin-kit/contracts/shape-breaks.ts",
 		find: "this.breaks(was, is, OTHER[side],",
 		replace: "this.breaks(was, is, side,",
 		tests: ["test/contract-breaks.test.ts"],
