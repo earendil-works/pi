@@ -6,30 +6,21 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { defineFacet, partyKey } from "@earendil-works/pi-roam/v1";
-import { MeAddress } from "@earendil-works/pi-roam/v1/web/chrome";
+import { partyKey } from "@earendil-works/pi-roam/v1";
 import { sheetOf } from "./share-selectors.ts";
 import { absent, gone, present, thingsPage } from "./things-page.tsx";
-
-/** What the running chrome says of its settings' addresses, without the chrome. */
-const chromeAddress = defineFacet((host) => {
-	host.serve(MeAddress, { compose: () => ({ format: (at) => [at.kind === "section" ? at.name : at.kind] }) });
-});
 
 /**
  * The probe `probe` at Pi or at Team for Anna, an Admin of Pi (Share there and in Team), and Kim an Editor of Pi: both
  * in Pi's Share and, from Pi, in Team's.
  */
 const opened = (probe: "settings" | "person", at: "pi" | "team") =>
-	thingsPage(
-		{ as: "outsider", facets: [{ name: "chrome-address", facet: chromeAddress }] },
-		async ({ pi, team, person, someone, role }) => {
-			await role(pi, "admin");
-			const kim = await someone("Kim");
-			await role(pi, "editor", { person: kim });
-			return { probe, w: at === "pi" ? pi : team, params: { p: person }, kim };
-		},
-	);
+	thingsPage({ as: "outsider" }, async ({ pi, team, person, someone, role }) => {
+		await role(pi, "admin");
+		const kim = await someone("Kim");
+		await role(pi, "editor", { person: kim });
+		return { probe, w: at === "pi" ? pi : team, params: { p: person }, kim };
+	});
 
 /** The address the link `selector` finds goes to. */
 async function hrefOf(selector: string): Promise<string> {
