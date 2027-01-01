@@ -44,6 +44,8 @@
   await place?.hideThing({ thing: rules, shown: true }, ctx);
   ```
 
+- A plugin whose author allows only Pi Roam 1.12 (`"@earendil-works/pi-roam": "~1.12.0"` in its `peerDependencies`) keeps running where it is installed, and its page under Plugins says "Needs Pi Roam ~1.12.0, runs on 1.13.0"; it can't be newly installed until its author allows 1.13. A few plugins turn themselves off on a version of Pi Roam they don't know: what they add is missing then, and some say so in their settings, until their author updates them.
+
 - Agents need Admin to delete or move a tool set, a setting (session defaults, AGENTS.md files, skills, prompt templates, `mcp.json`, the public address), instructions, an MCP server, a machine or a model provider; Editor was enough, and a session's own agents are Editor of it (disabling one took Admin already). Nothing changes for people. Give the agents Admin at the place if they are to do it:
 
   ```ts
