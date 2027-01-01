@@ -1,0 +1,102 @@
+# Throwaway (branch mac-try-1.13): the unsigned Mac app a keyless run of pi-roam-mac-release.yml built, signed ad hoc, tried
+# as a person would start it, and kept as an artifact for three days. No key, no environment; it publishes nothing.
+name: mac-try
+on:
+  push:
+    branches: [mac-try-1.13]
+permissions: {}
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+  RUN: "53206313220"
+  COMMIT: c00a7ddfc1bf2a190d728f7859265da55a14c89a
+  PI_VARIANT: dev
+jobs:
+  try:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout the trial's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: try
+          sparse-checkout: .github/mac-try
+          persist-credentials: false
+      - name: Checkout the app's commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pi
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - name: Download the unsigned app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name == "Pi-Roam-Dev-unsigned.zip") | .id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/app.zip"
+          cd pi/apps/roam-mac
+          ./scripts/app-zip.sh unpack "$RUNNER_TEMP/app.zip" "$(shasum -a 256 "$RUNNER_TEMP/app.zip" | cut -d' ' -f1)" "$RUNNER_TEMP/app"
+      - name: Sign the app ad hoc
+        run: pi/apps/roam-mac/scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam Dev.app"
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - name: Install the checkout
+        working-directory: pi
+        run: npm ci --ignore-scripts
+      - name: Run the app's Pi
+        run: pi/apps/roam-mac/scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam Dev.app"
+      - name: Pack the trial
+        run: |
+          folder="$RUNNER_TEMP/out/Pi 1.13 try"
+          mkdir -p "$folder"
+          ditto "$RUNNER_TEMP/app/Pi Roam Dev.app" "$folder/Pi Roam Dev.app"
+          cp try/.github/mac-try/*.command "$folder/"
+          ditto -c -k --norsrc --keepParent "$folder" "$RUNNER_TEMP/Pi-Roam-1.13-try.zip"
+          ls -l "$RUNNER_TEMP/Pi-Roam-1.13-try.zip" && shasum -a 256 "$RUNNER_TEMP/Pi-Roam-1.13-try.zip"
+      # Another Pi listens on 8799, as the person's own does. The zip is marked as a browser marks a download.
+      - name: Start it as a person would
+        run: |
+          mkdir -p "$HOME/Downloads" && cd "$HOME/Downloads"
+          cp "$RUNNER_TEMP/Pi-Roam-1.13-try.zip" .
+          python3 -m http.server 8799 --bind 127.0.0.1 > /dev/null 2>&1 & other=$!
+          ls -la "$HOME/Library/Application Support/Pi" "$HOME/.config/pi" 2>&1 | head -5 || true
+          ditto -x -k Pi-Roam-1.13-try.zip .
+          find "Pi 1.13 try" -exec xattr -w com.apple.quarantine "0083;00000000;Chrome;" {} +
+          bash "Pi 1.13 try/start.command"
+          home="$HOME/pi-1.13-try"
+          port=$(sed 's/[^0-9]//g' "$home/.config/pi/server/default/pi.json")
+          for _ in $(seq 1 120); do
+            [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")" = 200 ] && up=yes && break
+            sleep 2
+          done
+          screencapture -x "$RUNNER_TEMP/screen.png" || true
+          pgrep -fl "Pi Roam Dev" | head -5
+          echo "its Pi on $port: ${up:-NOT UP}"; cat "$home/Library/Logs/Pi/pis/default/"*.log 2>/dev/null | head -20 || true
+          echo "the real home:"; ls -la "$HOME/Library/Application Support/Pi" "$HOME/.config/pi" 2>&1 | head || true
+          [ "${up:-}" = yes ]
+          [ ! -e "$HOME/Library/Application Support/Pi/pis" ]
+          sleep 15; screencapture -x "$RUNNER_TEMP/screen2.png" || true
+          osascript -e 'quit app id "com.earendil.pi-roam.dev"' || pkill -f "Pi Roam Dev" || true
+          bash "Pi 1.13 try/remove.command"
+          [ ! -e "$home" ] && ! curl -s -m 3 -o /dev/null "http://127.0.0.1:$port/"
+          kill "$other"
+      - name: Upload the trial
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-Roam-1.13-try.zip
+          path: ${{ runner.temp }}/Pi-Roam-1.13-try.zip
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
+      - name: Upload the screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screen*.png
+          retention-days: 3
