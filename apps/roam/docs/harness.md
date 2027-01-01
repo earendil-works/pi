@@ -691,6 +691,10 @@ answer before This device's old daemon has exited. A request or tool looking up 
 new `MachineEnvs` entry with the call's context and checks that the machine is still live with Work before using it.
 A missing entry of another kind gives no environment without waiting: its plugin may not be installed.
 
+Any context will do for `OpenHarness.env`, `MachineProcesses`, `MachineFetches` and `MachineUploads`, also one of your
+own for work that outlives a call: a machine kind's entry always gets the caller's context with the worker's host in it,
+so it may use `chord(fn, context)` to ask its server objects.
+
 Every model request through the harness names Pi Roam: `runtime.ts` opens Durable with
 `identity: { client: "pi-roam" }` (pi-ai's
 `ClientIdentity`), so its `User-Agent` ends in `pi-roam`. The provider attribution is pi's on purpose (Durable's default,

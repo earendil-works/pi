@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+	type Context,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
@@ -46,6 +47,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type ConversationId,
+	chord,
 	type ExecutionEnv,
 	LocalExecutionEnv,
 	NodeExecutionEnv,
@@ -67,7 +69,13 @@ import { talked } from "../../../test/program.ts";
 import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
 import { BY, workerObjects } from "../../../test/things/kind-server.ts";
 import { Machine, ThisDevice } from "../contract.ts";
-import { MachineEnvs, MachineFetches, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
+import {
+	MachineEnvs,
+	MachineFetches,
+	MachineProcesses,
+	type MachineProcessOptions,
+	MachineUploads,
+} from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
 
 /** The environments plugin's root. */
@@ -208,6 +216,41 @@ function harnessAt(location: HarnessLocation | undefined): PluginFacet<PiRoamPri
 	};
 }
 
+/** The box kind's entry asking, at each call, as whom a call scope of the context it got runs; `asked` keeps the sessions. */
+function askingBoxes(asked: string[]): PluginFacet<PiRoamPrincipal> {
+	const ask = (context: Context) =>
+		chord(async ({ principal }) => {
+			assert.ok(principal?.kind === "worker");
+			asked.push(principal.session);
+		}, context);
+	return {
+		name: "test-boxes",
+		facet: defineFacet((_host, self) => {
+			self.contribute(MachineEnvs, [
+				{
+					kind: TestBox.name,
+					env: async (_thing, _workspace, _location, context) => {
+						await ask(context);
+						return {} as ExecutionEnv;
+					},
+					process: async (_thing, _workspace, _location, _options, context) => {
+						await ask(context);
+						return { write: () => {}, closeStdin: () => {}, close: () => {}, exited: Promise.resolve(0) };
+					},
+					fetch: async (_thing, _workspace, _input, _init, context) => {
+						await ask(context);
+						return new Response();
+					},
+					uploads: async (_thing, _workspace, context) => {
+						await ask(context);
+						return "/uploads";
+					},
+				},
+			]);
+		}),
+	};
+}
+
 /** At `folder` on `machine`. */
 const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
 
@@ -286,6 +329,23 @@ describe("the environment", () => {
 		await giving(await worker(), holdings, async (part, ctx) => {
 			assert.equal(await part.env!(at(buildBox, "/w"), ctx), undefined);
 		});
+	});
+
+	it("calls a kind's entry with the worker's host, also for a context that carries none", async () => {
+		const box = await n.things.make({ kind: TestBox.name, name: "box", workspace: n.pi, input: {}, by: BY }, context);
+		const asked: string[] = [];
+		const built = await worker([askingBoxes(asked)]);
+		const starter = (await built.host.registry(MachineProcesses, context)).value;
+		const fetcher = (await built.host.registry(MachineFetches, context)).value;
+		const uploader = (await built.host.registry(MachineUploads, context)).value;
+		await giving(built, [{ thing: box, Kind: TestBox }], async (part) => {
+			// The background context, as the AGENTS.md loads and the mcp.json servers have it.
+			const env = (await part.env!(at(box, "/w"), context))!;
+			await starter.start(env, { argv: ["true"], onStdout: () => {}, onStderr: () => {} }, context);
+			await fetcher.fetch(env, context)("http://box/");
+			await uploader.folder(env, context);
+		});
+		assert.deepEqual(asked, ["s1", "s1", "s1", "s1"]);
 	});
 
 	it("is none on a machine whose published grant lacks Work, or one not held", async () => {

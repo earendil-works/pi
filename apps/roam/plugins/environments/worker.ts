@@ -34,6 +34,8 @@ import {
 	type PromptSection,
 	piEnvDaemons,
 	RemoteExecutionEnv,
+	WorkerRuntime,
+	withChordHost,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
 	type HarnessLocation,
@@ -104,6 +106,11 @@ export default defineFacet((host, self) => {
 	contribute(host, environmentsPlugin.id("machine-part"), (part) => {
 		const envs = part.registry(MachineEnvs);
 		const harness = part.registry(SessionHarness);
+		const runtime = part.registry(WorkerRuntime);
+		// A kind's entry asks its server objects as the worker (`chord`), also for a caller whose context is not the
+		// harness's (the AGENTS.md loads' and the mcp.json servers' own, a mention's call): every call carries this
+		// worker's host.
+		const hosted = (context: Context) => withChordHost(runtime.value.host, context);
 		// Where a conversation works now: none before the harness is open.
 		const locationOf = async (conversation: ConversationId, context: Context) =>
 			harness.value?.location(conversationKey(conversation), context);
@@ -111,7 +118,7 @@ export default defineFacet((host, self) => {
 		// prompt names the machine of the request's own environment (Durable resolves it before the sections), never a
 		// location read again; a program starts where an environment runs.
 		const given = new WeakMap<ExecutionEnv, Given>();
-		thingHarness(part, Machine, (things) => machinePart(things, envs, given, locationOf));
+		thingHarness(part, Machine, (things) => machinePart(things, envs, given, locationOf, hosted));
 		part.contribute(MachineProcesses, {
 			start: async (env, options, context) => {
 				const at = given.get(env);
@@ -162,13 +169,14 @@ type Entries = RegistryValue<ReadonlyMap<KindName, MachineEnvironment>>;
  * a machine still loading from none), and with a machine held, `env`. A held machine works for a location when its
  * grant as published has Work and its kind has an entry in `envs` (This device waits through a reload). Its reference
  * decides at the call (live, with Work now: a grant taken back since, or the reference withdrawn, gives none; a call
- * already running finishes).
+ * already running finishes). An entry gets the caller's context with the worker's host in it (`hosted`).
  */
 function machinePart(
 	things: readonly HeldMachine[],
 	envs: Entries,
 	given: WeakMap<ExecutionEnv, Given>,
 	locationOf: LocationOf,
+	hosted: (context: Context) => Context,
 ): HarnessPart {
 	const working = (machine: ThingId) => things.find((held) => held.thing === machine && held.granted.has("work"));
 	const loading = async (conversation: ConversationId, context: Context) => {
@@ -192,12 +200,12 @@ function machinePart(
 				if (!worksNow(held)) return undefined;
 				entry = envs.value.get(held.kind);
 			}
-			const env = await entry.env(held.thing, held.workspace, location, context);
+			const env = await entry.env(held.thing, held.workspace, location, hosted(context));
 			given.set(env, {
 				machine: held.ref.name.value,
-				start: (options, context) => startOn(held, envs, location, options, context),
-				fetch: (input, init, context) => fetchOn(held, envs, input, init, context),
-				uploads: (context) => uploadsOn(held, envs, context),
+				start: (options, context) => startOn(held, envs, location, options, hosted(context)),
+				fetch: (input, init, context) => fetchOn(held, envs, input, init, hosted(context)),
+				uploads: (context) => uploadsOn(held, envs, hosted(context)),
 			});
 			return env;
 		},

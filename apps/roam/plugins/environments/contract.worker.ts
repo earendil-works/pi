@@ -44,7 +44,8 @@ export type MachineProcess = {
  * a program started in `location`'s folder there (rejects when it can't start: the folder or the program missing,
  * the machine unreachable), an HTTP request sent from it (`MachineFetch`'s arguments; rejects as `fetch` does, and
  * when the machine can't be reached), and its uploads folder (`MachineHost.uploads` on the server; rejects when the
- * machine can't be reached).
+ * machine can't be reached). Each gets the caller's context with the worker's host in it, so
+ * `chord(fn, context)` works there whoever asks.
  */
 export type MachineEnvironment = {
 	readonly kind: KindName;
