@@ -126,7 +126,8 @@ export class ContractPackages {
 							.slice(0, specifier!.startsWith("@") ? 2 : 1)
 							.join("/");
 						const dependency = await installedPackage(from, repo, name).catch(() => undefined);
-						if (dependency === undefined || seen.has(dependency.dir)) continue;
+						// One linked from elsewhere lies in no repository of the root: a build gives it the running Pi's.
+						if (dependency === undefined || !inside(repo, dependency.dir) || seen.has(dependency.dir)) continue;
 						seen.add(dependency.dir);
 						if (await importsContracts(dependency.dir)) await need(dependency.dir, repo);
 					}
