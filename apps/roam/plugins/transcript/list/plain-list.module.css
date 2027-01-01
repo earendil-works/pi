@@ -164,11 +164,26 @@
 	transform: none;
 }
 
-/* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
-.row[data-reveal-entry]:not(:has([data-reveal-border])) > * {
-	border-radius: var(--semantic-dimension-radius-small);
-	outline: 1px solid var(--semantic-color-focus-halo);
-	outline-offset: 3px;
+/*
+ * A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. The row passes whether it
+ * has one down as a value: a rule that went on past the `:has()` to the row's children would have the browser style the
+ * whole page anew for each element added anywhere, such as each word of a streaming answer. (`.row` twice: as specific as
+ * the rule was with the `:has()`.)
+ */
+.row[data-reveal-entry] {
+	--reveal-edge: 0;
+}
+
+.row[data-reveal-entry]:not(:has([data-reveal-border])) {
+	--reveal-edge: 1;
+}
+
+@container style(--reveal-edge: 1) {
+	.row.row[data-reveal-entry] > * {
+		border-radius: var(--semantic-dimension-radius-small);
+		outline: 1px solid var(--semantic-color-focus-halo);
+		outline-offset: 3px;
+	}
 }
 
 .row[data-reveal-entry] [data-reveal-border] {

@@ -13,20 +13,32 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it, type TestContext } from "node:test";
-import { BACKGROUND_CONTEXT as context, PublicBase, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	PublicBase,
+	Workspace,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { HostedView } from "@earendil-works/pi-roam/v1/web";
+import { HostedView, interfaceHeading, LinkIcon } from "@earendil-works/pi-roam/v1/web";
 import { CommandScopeProvider, useMainCommandScope } from "@earendil-works/pi-roam/v1/web/kit";
 import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { menuClosed, menuRows, openMenu, pickRow } from "../../../test/command-menu.ts";
-import { CardKind, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
+import { CardKind, label, Shape, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import { RELAY_BASE, RelayAddress } from "../../../test/plugins/relay-address/contract.ts";
 import { TestApp, TestChild } from "../../../test/plugins/test-app/contract.ts";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { gone, present, worldPage } from "../../../test/world-page.tsx";
+
+/** The fixtures' page whose cards are shared only through their place, as their interface's owner says. */
+const shapesSharedByPlace = defineFacet((host, self) => {
+	chromeKinds.setup(host, self);
+	interfaceHeading(self, Shape, { title: label("shape"), icon: LinkIcon, face: { share: false } });
+});
 
 /** The main area, the main scope on its own element, as the chrome's frame draws it. */
 function Main({ children }: { readonly children: ReactNode }) {
@@ -178,17 +190,18 @@ describe("the commands on a hosted view's target", () => {
 			assert.ok(!menuRows().includes("Share…"), `no Share on the place: ${menuRows().join(", ")}`);
 		});
 
-		for (const [what, Kind, rung, offered] of [
-			["a thing its reader may share", CardKind, "admin", true],
-			["a thing its reader may only see and edit", CardKind, "editor", false],
-			["a thing of a kind shared only through its place", TagKind, "admin", false],
+		for (const [what, Kind, rung, offered, facet] of [
+			["a thing its reader may share", CardKind, "admin", true, chromeKinds],
+			["a thing its reader may only see and edit", CardKind, "editor", false, chromeKinds],
+			["a thing of a kind shared only through its place", TagKind, "admin", false, chromeKinds],
+			["a thing whose interface is shared only through its place", CardKind, "admin", false, shapesSharedByPlace],
 		] as const)
 			it(`is ${offered ? "" : "not "}offered on ${what}`, async () => {
 				const { page, child, thing } = await worldPage(
 					{
 						as: "outsider",
 						builtIns: ["commands", "things", "preferences"],
-						facets: [{ name: "chrome-kinds", facet: chromeKinds }],
+						facets: [{ name: "chrome-kinds", facet }],
 					},
 					async ({ pi, place, role, thing }) => {
 						const child = await place("Child", pi);

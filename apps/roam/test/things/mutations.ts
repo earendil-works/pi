@@ -10489,6 +10489,22 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/things/test/target-commands.test.tsx"],
 		fails: "no Share on the place",
 	},
+	{
+		rule: "the command menu's Share… follows the interface of a kind that says nothing itself",
+		file: "plugins/things/target-commands.tsx",
+		find: "useHeld(ThingKindsView, named === undefined ? undefined : {}, OWNERS)",
+		replace: "useHeld(ThingKindsView, undefined, OWNERS)",
+		tests: ["plugins/things/test/target-commands.test.tsx"],
+		fails: "Share…, Copy invite link…",
+	},
+	{
+		rule: "a document opened by its address waits for no kind to decide its Share command",
+		file: "plugins/things/target-commands.tsx",
+		find: "useHeld(ThingKindsView, named === undefined ? undefined : {}, OWNERS)",
+		replace: "useHeld(ThingKindsView, {}, OWNERS)",
+		tests: ["test/open-request-waves.test.ts"],
+		fails: "reload: 3",
+	},
 ];
 
 await mutate(MUTATIONS);

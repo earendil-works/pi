@@ -223,6 +223,15 @@ main {
 	text-align: center;
 }
 [hidden] { display: none !important; }
+/* Safari's Share sheet rises over the page's lower part, on an iPad beside its left: what is still to tap stays readable
+   at the top, without the picture. */
+body:has(#steps:not([hidden])) { place-items: start center; }
+body:has(#steps:not([hidden])) main { padding-block-start: var(--semantic-dimension-space-gap-medium); }
+body:has(#steps:not([hidden])) img { display: none; }
+@media (width >= 40rem) {
+	body:has(#steps:not([hidden])) { place-items: start; }
+	body:has(#steps:not([hidden])) main { inline-size: 21rem; }
+}
 img { border-radius: 22%; margin-block-end: var(--semantic-dimension-space-gap-medium); }
 h1 { margin: 0; outline: 0; font: var(--semantic-typography-ui-label); font-size: 1.25rem; line-height: 1.75rem; }
 p { margin: var(--semantic-dimension-space-gap-small) 0 0; color: var(--semantic-color-text-secondary); }
