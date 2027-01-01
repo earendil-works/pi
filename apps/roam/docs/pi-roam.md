@@ -69,7 +69,9 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
   `pi.markdown-documents` is a model to read; `pi:writing-plugins` is the path from nothing to a shared plugin, `pi:plugins` and
   `pi:recipes` the guides it sends you to.
 - What a newer Pi Roam changed, and what it broke in plugins with the code to change, is `pi:changelog`, a section per
-  version. Read it before you update a plugin to a newer Pi Roam, and when something stopped working after an update.
+  version. Read it before you build a plugin with a newer Pi Roam, and when something stopped working after an update. A
+  plugin nobody touches keeps the contracts of the Pi Roam it was written for; each entry says whether it is hit all the
+  same.
 - Every plugin may document itself in `README.md` and `docs/<topic>.md`; `pi__docs__tools__list` lists them, with each plugin's
   title, description and state, and `pi__docs__tools__read` reads one. Read a plugin's docs before using or changing it.
 
