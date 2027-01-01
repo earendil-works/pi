@@ -262,8 +262,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a move needs the session's agents' Work there",
 		file: `${S}/choice-checks.ts`,
-		find: "checkMachine(location.machine, agents, await machineAnswer(things, session, location.machine, agents, ctx));",
-		replace: "",
+		find: "for (const asking of [caller, agents]) {",
+		replace: "for (const asking of [caller]) {",
 		tests: THING,
 	},
 	{

@@ -1,7 +1,5 @@
 // The environments plugin's contract for server code (`@earendil-works/pi-roam/v1/server/environments`, target §7, §14).
-// The machine rule is the one place that says who may use a machine: a person needs Use, an agent Work, the server
-// (trusted code) always may. The caller's answer lists every tick the given ones give, so a person let in only by a
-// kind's own tick (an SSH host's Edit) sees the machine but may not use it.
+// The machine rule (`MachineRules`) says who may use a machine; other plugins ask it, none has a copy.
 //
 // The keeper keeps one connection per machine, shared by every caller and closed only by the keeper. A machine's HTTP
 // requests leave from it through the same host (`MachineHost.fetch`). A connection never enters the machine interface:
@@ -15,7 +13,6 @@ import {
 	type Ctx,
 	callerKeyOf,
 	type FolderPath,
-	forbidden,
 	idOf,
 	type KindName,
 	type MessageData,
@@ -31,94 +28,62 @@ import {
 import type {
 	AttachTerminalOptions,
 	ExecutionEnv,
+	givesTo,
 	KeptTerminal,
 	RemoteTerminal,
+	Requirement,
 	TerminalOptions,
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
-import { accessOfTicks } from "./access.ts";
-import { Machine, type MachineAccess, type MachineFetch, type MachineId, type MachineStatus } from "./contract.ts";
-import { messages } from "./messages.ts";
+import { Machine, type MachineFetch, type MachineId, type MachineStatus } from "./contract.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 export { keptTerminals } from "./kept-terminals.ts";
 
-/** A caller's answer on a machine in a workspace, as the things layer gives it: absent when it gets nothing there. */
-export type MachineAnswer = { readonly ticks: readonly string[] } | undefined;
-
-/**
- * `caller`'s answer on `machine` in `workspace` as the machine rule reads it (`Things.answerOf`): none when it gets
- * nothing there or the thing is no machine.
- */
-export async function machineAnswer(
-	things: Reference<typeof Things>,
-	workspace: WorkspaceId,
-	machine: ThingId,
-	caller: Caller,
-	context: Context,
-): Promise<MachineAnswer> {
-	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, context);
-	return answer !== null && answer.implements === Machine.name ? answer : undefined;
-}
-
-/**
- * The tick the machine rule asks of `caller`: Use of a person, Work of an agent; none of the server (it always may).
- */
-export function machineTick(caller: Caller): "use" | "work" | undefined {
-	switch (caller.kind) {
-		case "person":
-			return "use";
-		case "agent":
-			return "work";
-		case "server":
-			return undefined;
-	}
-}
-
-/** Whether `caller` may use a machine, given its answer on it in a workspace: the server always; else `machineTick`. */
-export function machineAvailable(caller: Caller, answer: MachineAnswer): boolean {
-	const tick = machineTick(caller);
-	return tick === undefined || answer?.ticks.includes(tick) === true;
-}
-
-/**
- * What `caller` may do on a machine, given its answer at a place (`machineAnswer`, `givesTo`): the server `use`; an
- * agent `use` with Work, else `none`; a person `use` with Use, `read` with Read, else `none`.
- */
-export function machineAccess(caller: Caller, answer: MachineAnswer): MachineAccess {
-	switch (caller.kind) {
-		case "server":
-			return "use";
-		case "agent":
-			return accessOfTicks("agents", answer?.ticks);
-		case "person":
-			return accessOfTicks("people", answer?.ticks);
-	}
-}
-
 /** Why the machine rule refuses a caller: the text for logs and agents, the message the person or agent reads. */
 export type MachineDenial = { readonly text: string; readonly message: MessageData };
 
 /**
- * Why the machine rule refuses `caller` machine `machine`, given its answer there: none when `machineAvailable`; else
- * not available here (no answer), no Use (a person let in otherwise), no Work (an agent let in otherwise). What
- * `checkMachine` throws, and what an admission over the rule denies with (Files).
+ * What a caller may do on a machine at a place: use it (hands-on: its files, its terminals, sessions on it), only see
+ * what it shows there (a person with Read), or nothing. The latter two with why the caller may not use it.
  */
-export function machineDenial(machine: ThingId, caller: Caller, answer: MachineAnswer): MachineDenial | undefined {
-	if (machineAvailable(caller, answer)) return undefined;
-	const key = answer === undefined ? "notHere" : caller.kind === "agent" ? "noWork" : "noUse";
-	return {
-		text: `environments: machine ${machine} is not available to the caller here (${key})`,
-		message: messages.message(key),
-	};
-}
+export type MachineDecision =
+	| { readonly kind: "use" }
+	| { readonly kind: "read"; readonly denial: MachineDenial }
+	| { readonly kind: "none"; readonly denial: MachineDenial };
 
-/** Refuses `caller` machine `machine` unless `machineAvailable`, with `machineDenial`'s words. */
-export function checkMachine(machine: ThingId, caller: Caller, answer: MachineAnswer): void {
-	const denial = machineDenial(machine, caller, answer);
-	if (denial !== undefined) throw forbidden(denial.text, { message: denial.message });
-}
+/** Who asks for which machine, and the place they ask at. */
+export type MachineAt = { readonly workspace: WorkspaceId; readonly machine: ThingId; readonly caller: Caller };
+
+/**
+ * The machine rule: who may use a machine. A person needs Use, an agent Work, the server (trusted code) always may.
+ * These are the running plugin's functions, whatever plugin asks.
+ */
+export type MachineRules = {
+	/** What `caller` may do on `machine` at `workspace`, asked now; nothing on a thing that is no machine. */
+	decide(at: MachineAt, ctx: Ctx): Promise<MachineDecision>;
+	/** The same out of `given`, `givesTo`'s value for `caller` at the place, for an admission that follows it. */
+	decideIn(of: { readonly given: Given; readonly machine: string; readonly caller: Caller }): MachineDecision;
+	/** Throws `forbidden`, in words for the person or agent, unless `caller` may use `machine` at `workspace` now. */
+	check(at: MachineAt, ctx: Ctx): Promise<void>;
+	/**
+	 * What must still hold when a make commits (`making`'s `requires`) for `caller` to use `machine` then: none for the
+	 * server.
+	 */
+	requirements(at: MachineAt): readonly Requirement[];
+};
+
+/** What a place gives a caller, by thing: `givesTo`'s value. */
+type Given = ReturnType<typeof givesTo>["value"];
+
+/**
+ * The machine rule for other plugins' server code (see the type): `self.registry(MachineRules)` in an object or an
+ * admission, `ctx.registry(MachineRules)` in a call. Read `.value` at each use: a function kept from it is the old one
+ * once this plugin is updated. Without this plugin it is not there, and nobody may use a machine.
+ * Work that has only a `Context` (a watcher, a timer) asks in `host.root(…)`, which gives a `Ctx`.
+ */
+export const MachineRules = environmentsPlugin.registry<never, MachineRules>("machine-rules", { version: 1 });
 
 /**
  * A machine's host: its files and commands, and Pi's own data folder (`hidden`). Valid until the keeper

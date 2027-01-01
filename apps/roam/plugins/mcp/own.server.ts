@@ -16,8 +16,8 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { type ConfigDisplay, defineConfigFile, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { machineAnswer, machineAvailable, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
+import { type ConfigDisplay, defineConfigFile, OneThing } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import type { McpTransport, McpTransportInput } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
@@ -63,9 +63,10 @@ export async function placedTransport(
 	}
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	if (caller.kind !== "server") {
-		const answer =
-			device === "" ? undefined : await machineAnswer(await ctx.get(Things, {}), workspace, device, caller, ctx);
-		if (!machineAvailable(caller, answer)) throw needsDevice();
+		if (device === "") throw needsDevice();
+		const rules = await ctx.registry(MachineRules);
+		const decision = await rules.value.decide({ workspace, machine: device, caller }, ctx);
+		if (decision.kind !== "use") throw needsDevice();
 	}
 	const { folder, ...rest } = transport;
 	if (folder === undefined) return rest;

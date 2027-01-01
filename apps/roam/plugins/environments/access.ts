@@ -1,5 +1,5 @@
 // What a machine's answer at a place lets its caller do (`MachineAccess`), by whose rung read it: one rule for
-// `machineAccess` (a caller) and the machine list's rows (`machines.ts`, by the audience the list is for).
+// `MachineRules.decide` (a caller) and the machine list's rows (`machines.ts`, by the audience the list is for).
 
 import type { Audience } from "@earendil-works/pi-roam/v1";
 import type { MachineAccess } from "./contract.ts";

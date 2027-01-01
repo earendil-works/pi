@@ -18,11 +18,11 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type ApplyResult, type PluginRows, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
-import { agentsHoldWork } from "./contract.server.ts";
 import type { NeededBy, SourcesChanged } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { makeAndInstall } from "./new-plugin.ts";
 import { agentPageErrors, appliedPageErrors } from "./page-errors.ts";
+import { PLUGIN_FACTS } from "./plugin-facts.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { namedBy } from "./plugin-names.ts";
 import { restartSupervised } from "./restart.ts";
@@ -65,7 +65,7 @@ export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 			const sources = self.get(SourcesObject, {});
 			/** Refuses unless the session's agents hold Work on This device. */
 			const mayControl = async (ctx: Ctx<PiRoamPrincipal>) => {
-				if (!(await agentsHoldWork(session, ctx)))
+				if (!(await PLUGIN_FACTS.agentsHoldWork(session, ctx)))
 					throw forbidden(NO_WORK, { message: messages.message("noWork") });
 			};
 			return {

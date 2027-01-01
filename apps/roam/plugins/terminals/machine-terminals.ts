@@ -24,13 +24,13 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, callerOfPrincipal, givesTo, type KeptTerminal, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	type KeptTerminals,
 	MachineConnections,
 	type MachineKeep,
-	machineDenial,
+	MachineRules,
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
 import {
@@ -304,10 +304,8 @@ function admitUser(
 ): Watchable<Admission<Record<string, never>>> {
 	const caller = callerOfPrincipal(principal);
 	if (caller.kind !== "person") return constant(NOT_A_PERSON);
-	return self.derive([givesTo(self, workspace, caller)], ([answers]) => {
-		// `machine` is the caller's text: an inherited property of the answers is no answer.
-		const answer = Object.hasOwn(answers, machine) ? answers[machine] : undefined;
-		const denial = machineDenial(machine, caller, answer?.implements === Machine.name ? answer : undefined);
-		return denial === undefined ? ADMITTED : deny(denial.text, denial.message);
+	return self.derive([givesTo(self, workspace, caller), self.registry(MachineRules)], ([given, rules]) => {
+		const decision = rules.decideIn({ given, machine, caller });
+		return decision.kind === "use" ? ADMITTED : deny(decision.denial.text, decision.denial.message);
 	});
 }

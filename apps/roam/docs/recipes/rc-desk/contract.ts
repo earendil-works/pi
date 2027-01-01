@@ -1,5 +1,5 @@
 // The desk plugin's contract: the desk, a place kind, and a note on a machine as a person reads it from a desk.
-import { editor, method, obj, oneOf, Server, str, TypedPath, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { editor, method, obj, Server, str, TypedPath, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { deskPlugin } from "./plugin.ts";
 
@@ -14,8 +14,7 @@ export const Note = deskPlugin.remote("note", {
 	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId, path: TypedPath },
 	hostAddress: () => Server(),
-	// The caller's access to the machine at the place: the reach `read` checks the path against.
-	admission: obj({ access: oneOf("use", "read") }),
+	admission: obj({}),
 	state: {},
 	methods: {
 		/** The note's text. */

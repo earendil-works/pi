@@ -10,7 +10,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const E = "plugins/environments";
 const CONTRACT = [`${E}/test/contract.test.ts`];
 const SERVER = [`${E}/test/server.test.ts`];
-const RULE = [`${E}/test/contract.server.test.ts`];
+const RULE = [`${E}/test/machine-rules.test.ts`];
 const MACHINES = [`${E}/test/machines.test.ts`];
 const WORKER = [`${E}/test/worker.test.ts`];
 const KEEPER = [`${E}/test/keeper.test.ts`];
@@ -313,21 +313,21 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "the machine rule asks Use of a person, not any answer",
-		file: `${E}/contract.server.ts`,
+		file: `${E}/machine-rules.ts`,
 		find: 'case "person":\n\t\t\treturn "use";',
 		replace: 'case "person":\n\t\t\treturn "edit";',
 		tests: RULE,
 	},
 	{
 		rule: "the server always may use a machine",
-		file: `${E}/contract.server.ts`,
-		find: "return tick === undefined || answer?.ticks.includes(tick) === true;",
-		replace: "return tick !== undefined && answer?.ticks.includes(tick) === true;",
+		file: `${E}/machine-rules.ts`,
+		find: 'if (caller.kind === "server") return USE;\n\tconst ticks',
+		replace: "const ticks",
 		tests: RULE,
 	},
 	{
 		rule: "a refusal says no Work to an agent let in otherwise",
-		file: `${E}/contract.server.ts`,
+		file: `${E}/machine-rules.ts`,
 		find: 'caller.kind === "agent" ? "noWork" : "noUse"',
 		replace: '"noUse"',
 		tests: RULE,

@@ -70,22 +70,22 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a person with Read attaches, one with no access is refused",
 		file: `${T}/terminals-object.ts`,
-		find: 'if (machineAccess(caller, answer) === "none") {',
-		replace: 'if (machineAccess(caller, answer) !== "use") {',
+		find: 'if (decision.kind === "none")',
+		replace: 'if (decision.kind !== "use")',
 		tests: OBJECT,
 	},
 	{
 		rule: "an attach is refused to a person with no access to the machine",
 		file: `${T}/terminals-object.ts`,
-		find: 'if (machineAccess(caller, answer) === "none") {',
-		replace: 'if (caller.kind === "server") {',
+		find: 'if (decision.kind === "none")',
+		replace: 'if (decision.kind === "none" && caller.kind === "server")',
 		tests: OBJECT,
 	},
 	{
 		rule: "opening needs Use on the machine",
 		file: `${T}/terminals-object.ts`,
 		find: `// The rule before the machine is reached for its home: no one learns of a machine they may not use.
-					await checkUse(things, session, at.machine, caller, ctx);`,
+					await checkUse(rules, session, at.machine, caller, ctx);`,
 		replace: "// The rule before the machine is reached for its home: no one learns of a machine they may not use.",
 		tests: OBJECT,
 	},

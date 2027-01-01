@@ -22,6 +22,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { givesTo, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import { openChannel } from "./channel.ts";
 import { RadiusAccess } from "./contract.server.ts";
 import { RadiusMachineId } from "./contract.ts";
@@ -72,7 +73,11 @@ export function serveChannels(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusHolder, ({ workspace, machine, session }, self) => {
 		const caller = { kind: "agent", session } as const;
 		const answers = givesTo(self, workspace, caller);
-		return { works: self.derive([answers], ([now]) => works(now, machine, caller)) };
+		return {
+			works: self.derive([answers, self.registry(MachineRules)], ([now, rules]) =>
+				works(now, machine, caller, rules),
+			),
+		};
 	});
 	host.serve(RadiusChannels, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);

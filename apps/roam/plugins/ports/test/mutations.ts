@@ -24,7 +24,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a machine's forwards show only to whom the machine rule lets see it",
 		file: `${P}/forwards-on.ts`,
-		find: 'if (seen?.implements !== Machine.name || machineAccess(caller, seen) === "none") return NOT_LET_IN;',
+		find: 'if (seen === undefined || rules.decideIn({ given, machine, caller }).kind === "none") return NOT_LET_IN;',
 		replace: "if (seen === undefined) return last ?? NOT_LET_IN;",
 		tests: SERVER,
 		fails: "the viewer denied",

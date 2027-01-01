@@ -14,8 +14,8 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { Location, LocationInput, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { type Requirement, Things } from "@earendil-works/pi-roam/v1/server";
-import { checkMachine, machineAnswer, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
+import type { Requirement } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import { listOffers } from "@earendil-works/pi-roam/v1/server/providers";
 import { messages } from "./messages.ts";
 
@@ -61,7 +61,7 @@ export function modelOfferedCheck(workspace: WorkspaceId, model: ModelChoice): R
 
 /**
  * The location a move of session `session`'s conversation to `location` (as typed) stores: refused unless the machine
- * rule allows its machine there to `caller` (`checkMachine`: a person's Use, an agent's Work) and to the session's
+ * rule allows its machine there to `caller` (`MachineRules`: a person's Use, an agent's Work) and to the session's
  * agents (Work), each by its answer in the session (a thing that is no machine is not available); then placed on that
  * machine (`placedLocation`: refused when the folder is missing or the machine can't be reached).
  */
@@ -71,9 +71,11 @@ export async function placedMove(
 	caller: Caller,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Location> {
-	const things = await ctx.get(Things, {});
-	checkMachine(location.machine, caller, await machineAnswer(things, session, location.machine, caller, ctx));
+	const rules = await ctx.registry(MachineRules);
+	const { machine } = location;
 	const agents: Caller = { kind: "agent", session };
-	checkMachine(location.machine, agents, await machineAnswer(things, session, location.machine, agents, ctx));
+	for (const asking of [caller, agents]) {
+		await rules.value.check({ workspace: session, machine, caller: asking }, ctx);
+	}
 	return placedLocation(session, location, ctx);
 }

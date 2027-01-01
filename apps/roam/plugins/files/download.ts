@@ -25,10 +25,10 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRequest, type HttpResponse, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
-import { reachablePath } from "./contract.server.ts";
 import { type FileType, FileTypes } from "./contract.ts";
 import { isPage, typeIn } from "./file-type.ts";
 import { DOWNLOAD_PATH, PAGE_PATH } from "./own.ts";
+import { reachablePath } from "./place-rules.ts";
 import { must } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";

@@ -1,5 +1,5 @@
 // The machines (target §7, §14): the machine interface (`Machine`) and This device, the machine Pi Roam runs on.
-// Read and Use (people) and Work (agents) give no member: other plugins read them (`machineAccess`) to decide what a
+// Read and Use (people) and Work (agents) give no member: other plugins read them (`MachineRules`) to decide what a
 // caller does on the machine there.
 // Data only (`@earendil-works/pi-roam/v1/environments`): every facet imports it.
 
@@ -75,7 +75,7 @@ export const ThisDevice = environmentsPlugin.thing("this-device", {
 });
 
 /**
- * What a caller may do on a machine at a place (`machineAccess` in `/v1/server/environments`): `use` (hands-on: its
+ * What a caller may do on a machine at a place (`MachineRules.decide` in `/v1/server/environments`): `use` (hands-on: its
  * terminals, every file, uploads; an agent's Work), `read` (a person who sees it: watching its terminals, the place's
  * folders in Files), or `none`.
  */

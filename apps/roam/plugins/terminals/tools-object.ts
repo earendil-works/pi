@@ -23,7 +23,8 @@ import {
 	type SessionId,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
-import { givesTo, Things } from "@earendil-works/pi-roam/v1/server";
+import { givesTo } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import { liveHost, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
 import { tmuxKey } from "./keys.ts";
 import { sessionLocations, worksOn } from "./locations.ts";
@@ -57,13 +58,13 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		TerminalTools,
 		({ session }, _principal, _admitted, self) => {
-			const things = self.get(Things, {});
+			const rules = self.registry(MachineRules);
 			const running = self.registry(RunningTerminalsRegistry);
 			const agents: Caller = { kind: "agent", session };
 			/** The session's terminal `target` names, the machine rule checked for the agents. */
 			const usable = async (target: WindowTarget, ctx: Ctx): Promise<RunningTerminal> => {
 				const found = targetOf(liveHost(running.value), session, target);
-				await checkUse(things, session, found.row.location.machine, agents, ctx);
+				await checkUse(rules, session, found.row.location.machine, agents, ctx);
 				return found;
 			};
 			/**
@@ -98,7 +99,7 @@ export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 				open: async ({ key, location, name, command, wait }, ctx) => {
 					const host = liveHost(running.value);
 					if (!worksOn(await sessionLocations(session, ctx), location.machine)) throw notWorkedOn();
-					await checkUse(things, session, location.machine, agents, ctx);
+					await checkUse(rules, session, location.machine, agents, ctx);
 					const done = await host.once(session, key, async () => {
 						const theirs = host
 							.ofSession(session)

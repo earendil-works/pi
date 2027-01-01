@@ -7,6 +7,7 @@
 import {
 	type Caller,
 	type Ctx,
+	callerKeyOf,
 	type IdOf,
 	invalid,
 	type PiRoamPrincipal,
@@ -14,17 +15,10 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { callerOf, OneThing, type Requirement, Things } from "@earendil-works/pi-roam/v1/server";
-import {
-	checkMachine,
-	machineAnswer,
-	machineAvailable,
-	machineScratch,
-	machineTick,
-	placedLocation,
-} from "@earendil-works/pi-roam/v1/server/environments";
+import { MachineRules, machineScratch, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import type { LocationChoiceInputOrNull, LocationChoiceOrNull, StartLocation } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -53,16 +47,21 @@ export async function startLocation(
 ): Promise<Started> {
 	const caller = callerOf(by);
 	const things = await ctx.get(Things, {});
-	const answerOn = (machine: ThingId) => machineAnswer(things, parent, machine, caller, ctx);
 	const usable = async (machine: ThingId) => {
-		const answer = await answerOn(machine);
-		return answer !== undefined && machineAvailable(caller, answer);
+		const answer = await things.answerOf({ workspace: parent, thing: machine, callerKey: callerKeyOf(caller) }, ctx);
+		// No machine there now, also while the environments plugin is off: nothing to ask its rule, which isn't there.
+		if (answer?.implements !== Machine.name) return false;
+		const rules = await ctx.registry(MachineRules);
+		return (await rules.value.decide({ workspace: parent, machine, caller }, ctx)).kind === "use";
 	};
 	if (asked !== undefined && asked !== null) {
 		const machine = asked.kind === "folder" ? asked.location.machine : asked.machine;
 		// Server code's choice is taken as it is; anyone else's must pass the machine rule there.
-		if (caller.kind !== "server") checkMachine(machine, caller, await answerOn(machine));
-		const requires = requirementsOn(parent, machine, caller);
+		if (caller.kind !== "server") {
+			const rules = await ctx.registry(MachineRules);
+			await rules.value.check({ workspace: parent, machine, caller }, ctx);
+		}
+		const requires = await requirementsOn(parent, machine, caller, ctx);
 		if (asked.kind === "folder") return at(await placedLocation(parent, asked.location, ctx), requires);
 		const started = await scratchOn(parent, machine, session, requires, ctx);
 		if (started === undefined) throw noMachine(machine);
@@ -71,7 +70,7 @@ export async function startLocation(
 	if (asked === undefined && preset !== null) {
 		const machine = preset.kind === "folder" ? preset.location.machine : preset.machine;
 		if (await usable(machine)) {
-			const requires = requirementsOn(parent, machine, caller);
+			const requires = await requirementsOn(parent, machine, caller, ctx);
 			if (preset.kind === "folder") return at(preset.location, requires);
 			const started = await scratchOn(parent, machine, session, requires, ctx);
 			if (started !== undefined) return started;
@@ -80,7 +79,7 @@ export async function startLocation(
 	// The one thing of This device's kind (`""`: none now), so a machine.
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as IdOf<typeof ThisDevice>;
 	if (device !== "" && (await usable(device))) {
-		const started = await scratchOn(parent, device, session, requirementsOn(parent, device, caller), ctx);
+		const started = await scratchOn(parent, device, session, await requirementsOn(parent, device, caller, ctx), ctx);
 		if (started !== undefined) return started;
 	}
 	return NOWHERE;
@@ -114,7 +113,11 @@ function noMachine(machine: MachineId) {
 }
 
 /** The maker's machine tick on `machine` in `parent` at the make's commit: none for server code (it always may). */
-function requirementsOn(parent: WorkspaceId, machine: ThingId, caller: Caller): readonly Requirement[] {
-	const tick = machineTick(caller);
-	return tick === undefined ? [] : [{ kind: "answer", workspace: parent, thing: machine, caller, tick }];
+async function requirementsOn(
+	workspace: WorkspaceId,
+	machine: ThingId,
+	caller: Caller,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<readonly Requirement[]> {
+	return (await ctx.registry(MachineRules)).value.requirements({ workspace, machine, caller });
 }

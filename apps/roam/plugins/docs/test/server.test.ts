@@ -8,7 +8,7 @@
 // character cut at the head's end dropped; repeated lists keep no descriptor open. A README added or removed shows at
 // the next call, no apply. Of one name in both owner roots, the Pi's own copy is listed and read. A plugin switched off
 // is listed off, its docs still read; switched on again, loaded; one failing only on a session's worker, failed. The
-// pending states (off but not removed yet, on but not delivered yet) are `entryState`'s own
+// pending states (off but not removed yet, on but not delivered yet) are `plugin-states.ts`'s own
 // (`plugins/control/test/plugin-states.test.ts`): a list passes it the same five values the Plugins page reads, and a
 // real server holds neither state on demand. A read or an outline of one plugin's topic locates only that plugin's
 // folder, walks no rows and reads none of the Plugins page's state. A list stops on Stop between plugins. A near id is

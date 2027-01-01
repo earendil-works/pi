@@ -8,8 +8,10 @@ import { contribute, defineFacet, SwitchRequest } from "@earendil-works/pi-roam/
 import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { manifestsAlone, serveAgentPlugins } from "./agent-plugins.ts";
 import { applyAnswer, configAnswer, manifestLines, type SwitchHints, switchAnswer } from "./answer.ts";
+import { PluginFacts } from "./contract.server.ts";
 import { serveNewPluginCommand } from "./new-plugin.ts";
 import { controlPlugin } from "./plugin.ts";
+import { PLUGIN_FACTS } from "./plugin-facts.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
 import { namedBy } from "./plugin-names.ts";
 import { servePluginTools } from "./plugin-tools.ts";
@@ -29,6 +31,7 @@ const COMMAND_HINTS: Omit<SwitchHints, "named"> = {
 };
 
 export default defineFacet((host) => {
+	host.serve(PluginFacts, { compose: () => PLUGIN_FACTS });
 	servePluginTools(host);
 	// One object per command: an object contributes one value to a registry.
 	contribute(host, controlPlugin.id("stop"), (self) => {

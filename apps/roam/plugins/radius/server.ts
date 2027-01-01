@@ -25,6 +25,7 @@ import { serveMcpSync } from "./mcp-sync.ts";
 import { serveMyLink } from "./my-link.ts";
 import { servePiRelay } from "./pi-relay.ts";
 import { radiusPlugin } from "./plugin.ts";
+import { followTexts } from "./problems.ts";
 import { serveProviderSync } from "./provider-sync.ts";
 import { serveApi } from "./radius-api.ts";
 import { RADIUS_MODEL_DEFINITIONS, serveRadiusModels } from "./radius-models.ts";
@@ -39,6 +40,7 @@ import { serveThisDevice } from "./this-device.ts";
 
 export default defineFacet((host, self) => {
 	self.contribute(CredentialFlows, [RADIUS_SIGN_IN]);
+	followTexts(host);
 	serveCredential(host);
 	serveAccountSignIn(host);
 	contributeCarryOver(host);

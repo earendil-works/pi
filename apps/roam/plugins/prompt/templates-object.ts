@@ -4,7 +4,6 @@
 
 import { type Admission, deny, type FacetHost, KindName, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
-import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
 import {
 	admitPartiesByMachineRule,
@@ -66,9 +65,9 @@ const TEMPLATES_LOOK: Look<FoundTemplatesAt> = {
 			context,
 		),
 	look: (host, folder, context) => foundTemplates({ env: host.env, home: host.home, folder }, context),
-	inside: (found, folders) => ({
+	inside: (found, within) => ({
 		...found,
-		templates: found.templates.filter((template) => inFolders(folders, template.path)),
+		templates: found.templates.filter((template) => within(template.path)),
 	}),
 	sameWatch: coversTemplates,
 };

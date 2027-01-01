@@ -14,7 +14,6 @@ import {
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { callerOfPrincipal, type ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
-import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { foundFiles, type Where, watchTargets } from "./agents-files-found.ts";
 import { AgentsFilesList, FoundFiles } from "./agents-files-list.ts";
 import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
@@ -89,7 +88,7 @@ function filesLook(server: ExecutionEnv, ownMachine: boolean): Look<FoundFiles> 
 			return started.flat();
 		},
 		look: async (host, folder, context) => ({ kind: "found", files: await foundFiles(where(host, folder), context) }),
-		inside: (found, folders) => ({ ...found, files: found.files.filter((file) => inFolders(folders, file.path)) }),
+		inside: (found, within) => ({ ...found, files: found.files.filter((file) => within(file.path)) }),
 	};
 }
 

@@ -26,7 +26,7 @@ import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { AttachSlots } from "./attach-slots.ts";
 import { attachTarget, uploadsFolderOn } from "./attachments.ts";
 import { completeIn } from "./complete.ts";
-import { foldersNow, PlaceFoldersOf, reachablePath } from "./contract.server.ts";
+import { PlaceFoldersOf } from "./contract.server.ts";
 import {
 	type DownloadLasts,
 	FILES_TEXT_MAX,
@@ -44,6 +44,7 @@ import { admitFiles } from "./files-admission.ts";
 import { serveFolderListing } from "./folder-listing.ts";
 import { messages } from "./messages.ts";
 import { downloadPath, pagePath, SLOT_PARAM, uploadPath } from "./own.ts";
+import { foldersNow, reachablePath } from "./place-rules.ts";
 import { failureOf, joined, must, nearestEntry, placedFolderOn, reached, refusalOf } from "./places.ts";
 import { searchFiles } from "./search.ts";
 

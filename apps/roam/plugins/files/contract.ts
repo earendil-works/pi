@@ -139,7 +139,7 @@ export type FilesReach = Static<typeof FilesReach>;
 
 /**
  * What `Files`, `FolderListing` and `FileShown` admit a person with: their access, from the machine's ticks at the
- * place alone (`placeAccess`); for Read the objects read the place's folders themselves, at each use.
+ * place alone (`MachineRules`); for Read the objects read the place's folders themselves, at each use.
  */
 export const FilesAdmitted = obj({ access: oneOf("use", "read") });
 

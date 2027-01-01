@@ -17,19 +17,14 @@ import {
 	type FollowObserver,
 	forbidden,
 	type PiRoamPrincipal,
-	type Reference,
+	type RegistryValue,
 	SessionId,
 	sortedSplices,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { callerOfPrincipal, givesTo, Things } from "@earendil-works/pi-roam/v1/server";
-import {
-	checkMachine,
-	machineAccess,
-	machineAnswer,
-	machineDenial,
-} from "@earendil-works/pi-roam/v1/server/environments";
+import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import type { TerminalId } from "./contract.ts";
 import { liveHost, type RunningTerminals, RunningTerminalsRegistry, type TerminalHost } from "./host.ts";
@@ -98,9 +93,9 @@ export function serveTerminals(host: FacetHost<PiRoamPrincipal>): void {
 		({ session }, principal, _admitted, self) => {
 			const caller = callerOfPrincipal(principal);
 			const store = self.get(TerminalsStore, {});
-			const things = self.get(Things, {});
 			const signIns = self.get(SignIns, {});
 			const running = self.registry(RunningTerminalsRegistry);
+			const rules = self.registry(MachineRules);
 			/** Session `session`'s terminal `terminal`. */
 			const find = (terminal: TerminalId): RunningTerminal => {
 				const found = liveHost(running.value).find(session, terminal);
@@ -114,7 +109,7 @@ export function serveTerminals(host: FacetHost<PiRoamPrincipal>): void {
 			 */
 			const usable = async (terminal: TerminalId, ctx: Ctx): Promise<RunningTerminal> => {
 				const found = find(terminal);
-				await checkUse(things, session, found.row.location.machine, caller, ctx);
+				await checkUse(rules, session, found.row.location.machine, caller, ctx);
 				ctx.abortSignal?.throwIfAborted();
 				return found;
 			};
@@ -124,7 +119,7 @@ export function serveTerminals(host: FacetHost<PiRoamPrincipal>): void {
 				open: async ({ at, name, size, scheme }, ctx) => {
 					const host = liveHost(running.value);
 					// The rule before the machine is reached for its home: no one learns of a machine they may not use.
-					await checkUse(things, session, at.machine, caller, ctx);
+					await checkUse(rules, session, at.machine, caller, ctx);
 					const location = {
 						machine: at.machine,
 						folder: at.folder ?? (await host.homeOf(session, at.machine, ctx)),
@@ -144,12 +139,9 @@ export function serveTerminals(host: FacetHost<PiRoamPrincipal>): void {
 				attach: async ({ terminal }, ctx) => {
 					// Read is enough: the socket then only shows the terminal (`Viewer`'s access).
 					const { machine } = find(terminal).row.location;
-					const answer = await machineAnswer(things, session, machine, caller, ctx);
-					if (machineAccess(caller, answer) === "none") {
-						// No access is no Use either, so the machine rule has words for it (not here, no Use).
-						const denial = machineDenial(machine, caller, answer)!;
-						throw forbidden(denial.text, { message: denial.message });
-					}
+					const decision = await rules.value.decide({ workspace: session, machine, caller }, ctx);
+					if (decision.kind === "none")
+						throw forbidden(decision.denial.text, { message: decision.denial.message });
 					// The calling sign-in, not the object's principal: one object serves every sign-in of the person.
 					const signedIn = ctx.principal;
 					if (signedIn?.kind !== "person" || signedIn.signIn === undefined) throw noSignIn();
@@ -195,13 +187,13 @@ const CLOSED: Closed = { kind: "closed" };
 
 /** Refuses `caller` machine `machine` in `session` unless the machine rule lets them use it, read now. */
 export async function checkUse(
-	things: Reference<typeof Things>,
+	rules: RegistryValue<MachineRules>,
 	session: SessionId,
 	machine: MachineId,
 	caller: Caller,
 	ctx: Ctx,
 ): Promise<void> {
-	checkMachine(machine, caller, await machineAnswer(things, session, machine, caller, ctx));
+	await rules.value.check({ workspace: session, machine, caller }, ctx);
 }
 
 /** The refusal of an attach by a caller not signed in as a person (a socket carries no bearer token). */

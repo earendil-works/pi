@@ -4,7 +4,6 @@
 
 import { type Admission, deny, type FacetHost, KindName, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
-import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
 import {
 	admitPartiesByMachineRule,
@@ -66,10 +65,10 @@ const SKILLS_LOOK: Look<FoundSkillsAt> = {
 		return watchOn(host.env, await skillsWatchTargets(where, found, context), poke, context);
 	},
 	look: (host, folder, context) => foundSkills({ env: host.env, home: host.home, folder }, context),
-	inside: (found, folders) => ({
+	inside: (found, within) => ({
 		...found,
-		skills: found.skills.filter((skill) => inFolders(folders, skill.path)),
-		skipped: found.skipped.filter((file) => inFolders(folders, file.path)),
+		skills: found.skills.filter((skill) => within(skill.path)),
+		skipped: found.skipped.filter((file) => within(file.path)),
 	}),
 	sameWatch: coversSkills,
 };

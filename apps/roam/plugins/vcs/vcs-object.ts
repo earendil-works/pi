@@ -1,6 +1,6 @@
 // `Vcs { session }` on the server: a session's review for a person or an agent present in it (`givesTo`). Each call
-// naming a location reads what the caller reaches on its machine at the session (`placeReachNow`: Use or Read for a
-// person, Work for an agent), reaches the machine anew, places the folder and asks the backends, highest priority
+// naming a location reads what the caller reaches on its machine at the session (`MachineRules`: Use or Read for a
+// person, Work for an agent; for Read the files plugin's `PlaceRules`, asked for nobody else), reaches the machine anew, places the folder and asks the backends, highest priority
 // first, for the repository holding it. A person with Read alone reads only a repository inside the session's folders
 // (the folder and the repository's root both in them), so a review never shows a diff from elsewhere on the machine. The
 // comments are the session's (`CommentsStore`); only a comment's author changes or removes it, anyone present resolves.
@@ -22,6 +22,7 @@ import {
 	isFullPath,
 	type PiRoamPrincipal,
 	type Reference,
+	type RegistryValue,
 	type SessionId,
 	type TableItem,
 	type Watchable,
@@ -33,9 +34,10 @@ import {
 	MachineConnections,
 	type MachineHost,
 	type MachineKeep,
+	MachineRules,
 	reachMachine,
 } from "@earendil-works/pi-roam/v1/server/environments";
-import { inFolders, outsideFolders, placeReachNow, reachablePath } from "@earendil-works/pi-roam/v1/server/files";
+import { type PlaceReach, PlaceRules } from "@earendil-works/pi-roam/v1/server/files";
 import { type VcsBackend, VcsBackends } from "./contract.server.ts";
 import {
 	type Anchor,
@@ -161,6 +163,26 @@ type Finding = {
 	readonly backends: ReadonlyMap<string, TableItem<VcsBackend>>;
 };
 
+/** What a caller reaches on a machine from the session: for Read with the files plugin's rules, which say how far. */
+type Reached =
+	| Extract<PlaceReach, { readonly kind: "use" }>
+	| (Extract<PlaceReach, { readonly kind: "read" }> & { readonly rules: RegistryValue<PlaceRules> });
+
+/**
+ * What `caller` reaches on `machine` in `session`, asked now; refused when it may not see the machine. Only Read asks
+ * the files plugin: with that off, Use still reads its reviews.
+ */
+async function reachOf(session: SessionId, machine: MachineId, caller: Caller, ctx: Ctx): Promise<Reached> {
+	const machines = await ctx.registry(MachineRules);
+	const decision = await machines.value.decide({ workspace: session, machine, caller }, ctx);
+	if (decision.kind === "use") return decision;
+	if (decision.kind === "none") throw forbidden(decision.denial.text, { message: decision.denial.message });
+	const rules = await ctx.registry(PlaceRules);
+	const reach = await rules.value.reach({ workspace: session, machine, caller }, ctx);
+	if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
+	return reach.kind === "use" ? reach : { ...reach, rules };
+}
+
 /**
  * The repository holding `at`'s folder for `caller` in `session`: what the caller reaches there read now before the
  * machine is reached for anything else, the folder placed in the machine's spelling (for Read inside the session's
@@ -174,11 +196,13 @@ async function foundAt(
 	ctx: Ctx,
 ): Promise<Found | undefined> {
 	const machine: MachineId = at.machine;
-	const reach = await placeReachNow(things, { workspace: session, machine }, caller, ctx);
-	if (reach.kind === "none") throw forbidden(reach.denial.text, { message: reach.denial.message });
+	const reach = await reachOf(session, machine, caller, ctx);
 	const on = await reached(things, keep, session, machine, ctx);
 	// For Read the folder as it resolves, refused outside; for Use as given (a missing one is in no repository).
-	const folder = reach.kind === "read" ? await reachablePath(on, reach, session, at.folder, ctx) : at.folder;
+	const folder =
+		reach.kind === "use"
+			? at.folder
+			: await reach.rules.value.realPath({ workspace: session, machine, caller, path: at.folder }, ctx);
 	const placed = await placedFolder(on.env, folder, ctx);
 	if (!placed.ok) throw noRepository(at.folder);
 	const ordered = [...backends.values()].map((item) => item.value).sort((a, b) => b.priority - a.priority);
@@ -187,7 +211,8 @@ async function foundAt(
 	for (const backend of ordered) {
 		const root = await backend.root(on.env, placed.value, ctx);
 		if (root === undefined) continue;
-		if (reach.kind === "read" && !inFolders(reach.folders, root)) throw outsideFolders(root);
+		if (reach.kind === "read" && !reach.rules.value.inside({ folders: reach.folders, path: root }))
+			throw reach.rules.value.outside(root);
 		return { host: on, backend, root };
 	}
 	return undefined;

@@ -6,7 +6,7 @@
 
 import {
 	type Caller,
-	type Context,
+	type Ctx,
 	type FacetHost,
 	forbidden,
 	type PiRoamPrincipal,
@@ -15,6 +15,7 @@ import {
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MANAGE, switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import { ForwardCarriers } from "./contract.server.ts";
 import { PORTS_SWITCHES, PortsKind, type PortsSwitch } from "./contract.ts";
 import { carrierFor } from "./machine-carrier.ts";
@@ -31,9 +32,10 @@ export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 		implement: ({ thing, workspace, caller, self }) => {
 			const things = self.get(Things, {});
 			const carriers = self.registry(ForwardCarriers);
+			const rules = self.registry(MachineRules);
 			const switches = PortsSwitches.at(self, thing);
-			const on = (machine: MachineId, context: Context) =>
-				carrierFor(things, carriers.value, workspace, machine, caller, context);
+			const on = (machine: MachineId, ctx: Ctx) =>
+				carrierFor(rules, things, carriers.value, workspace, machine, caller, ctx);
 			return {
 				disabled: () => self.derive([switches.value], ([off]) => inOrder(off)),
 				switchTool: async ({ tool, on: switchedOn }, ctx) => {

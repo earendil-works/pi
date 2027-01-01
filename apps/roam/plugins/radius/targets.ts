@@ -14,6 +14,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import type { RadiusMachineId } from "./contract.ts";
 import { RadiusChannels } from "./machine-channels.ts";
 import { messages } from "./messages.ts";
@@ -57,5 +58,7 @@ function admitWorking(
 	const caller = callerOfPrincipal(principal);
 	if (caller.kind !== "agent") return constant(NOT_WORKING);
 	const answers = givesTo(self, workspace, caller);
-	return self.derive([answers], ([answers]) => (works(answers, machine, caller) ? WORKING : NOT_WORKING));
+	return self.derive([answers, self.registry(MachineRules)], ([answers, rules]) =>
+		works(answers, machine, caller, rules) ? WORKING : NOT_WORKING,
+	);
 }

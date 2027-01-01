@@ -199,28 +199,28 @@ The contracts' names (each described in its section):
 | auth | `Attempt`, `AttemptId`, `Chose`, `CredentialSignIn`, `Failure`, `FlowChoice`, `FlowName`, `flowOf`, `messages`, `Notice`, `Prompt`, `PromptId`, `Said`, `SaidKey`, `SignInWay` | `Adopted`, `CredentialFlow`, `CredentialFlows`, `CredentialInteraction`, `CredentialMethod`, `CredentialSignIns`, `OAUTH_CALLBACK_PATH`, `OAuthReturn`, `OAuthReturnHandler`, `OAuthReturnReceiver` |  | `SignInForm`, `SignInFormProps`, `SignInForThing`, `SignInPress`, `SignInPressProps`, `SignInPressState` |
 | backup | `BackupId`, `BackupKind`, `BackupNow`, `BackupState`, `BackupStatus`, `BackupTargetId`, `ChosenTarget`, `Counts`, `messages`, `PiBackup`, `RestoreProgress`, `TargetChoice` | `CARRY_OVER_FILE`, `CarryOverFinish`, `CarryOverStage`, `carryOverPending`, `RestoreCarryOver`, `restoreCarryOver`, `RestoreCarryOvers` |  | `RestoreBackup` |
 | canvas | `Arrowheads`, `BOARD_SWITCHES`, `BoardId`, `BoardKind`, `BoardText`, `BoardTextView`, `BoardToolsId`, `BoardToolsKind`, `BoardView`, `BoardViewer`, `CanvasSend`, `CanvasSendData`, `Coordinate`, `ERASED_MAX`, `Extent`, `Fill`, `Item`, `ItemBody`, `ItemChange`, `ItemId`, `ITEMS_MAX`, `ITEMS_PER_CALL`, `ItemStyle`, `messages`, `Motion`, `NewItem`, `NOTE_MAX`, `Palette`, `Placement`, `Point`, `POINTS_MAX`, `REACH`, `Rect`, `Rotation`, `SendArgs`, `Sketch`, `STROKE_POINTS_MAX`, `StrokeWidth`, `StylePatch`, `TabId`, `TEXT_MAX`, `TEXT_TOTAL_MAX`, `Unit`, `Viewer` |  |  |  |
-| chrome |  |  |  | `AppTiles`, `freeWithin`, `HostKeepsSignIn`, `HostNeedsSeparateBar`, `messages`, `PersonInitial`, `PluginsApp`, `RowSpan`, `Theme`, `TitleBarEntry`, `TitleBarItem`, `TitleBarTitle`, `TitleBarView`, `TitleBarViewProps`, `TitleRow`, `useChrome`, `useTitleRow`, `useTitleRowRegion`, `widestFree` |
+| chrome |  |  |  | `AppTiles`, `HostKeepsSignIn`, `HostNeedsSeparateBar`, `MeAddress`, `messages`, `PersonInitial`, `PluginsApp`, `RowSpan`, `Theme`, `TitleBarEntry`, `TitleBarItem`, `TitleBarTitle`, `TitleBarView`, `TitleBarViewProps`, `TitleRow`, `useChrome`, `useTitleRow`, `useTitleRowRegion`, `widestFree` |
 | coding | `CodingApp`, `messages`, `Project`, `PROJECT_SWITCHES`, `ProjectInput`, `ProjectToolsId`, `ProjectToolsKind`, `ProjectView` |  |  | `CodingRailActions`, `CodingRailRow`, `CodingRailRows`, `CodingRailSection`, `CodingRailSections`, `RailAction`, `CodingScreenShows`, `CodingScreenTitle`, `CodingScreenTitleProps`, `DrawerSwipe`, `RailFootFrame`, `RailFootModel`, `RailFootView`, `RailModel`, `RailOpenItem`, `RailRow`, `RailRowView`, `RailView`, `SessionStripView`, `SessionTab`, `SessionTabEntry`, `SessionTabPick`, `SessionTabs`, `SessionTabThings`, `useDrawerSwipe`, `useSessionTabs` |
-| control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
-| environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `Machine`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
+| control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `PluginFacts` |  |  |
+| environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `Machine`, `messages`, `ThisDevice` | `KeptTerminals`, `keptTerminals`, `MachineAt`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDecision`, `MachineDenial`, `machineFetch`, `machineGone`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `MachineRules`, `machineScratch`, `machineStatus`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
 | harness | `AgentTools`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `MANAGED`, `ManageOff`, `manageValue`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveManage`, `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedHeld`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `ROLE_FIX`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageDraft`, `ManageRow`, `ManageSetting`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WIDGET_SWITCHES`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetToolsId`, `WidgetToolsKind`, `WidgetVersion`, `WidgetView` |  |  |  |
-| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag`, `TabHost`, `TabMenuAction`, `TabMenuActions`, `TabShows`, `usePaneShown` |
+| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `TabHost`, `TabMenuAction`, `TabMenuActions`, `TabShows`, `usePaneShown` |
 | markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DOCUMENT_SWITCHES`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentText`, `DocumentToolsId`, `DocumentToolsKind`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment` |  |  |  |
 | mcp | `MCP_SERVER_SWITCHES`, `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpServerToolsId`, `McpServerToolsKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
-| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
+| mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
 | model-tools | `Disabled`, `MODEL_TOOLS`, `messages`, `ModelTool`, `ModelToolsId`, `ModelToolsKind` |  |  |  |
 | onboarding | `messages`, `Onboarding`, `OnboardingApp`, `TOUR_STEPS`, `TourStep`, `Track`, `TrackProgress` |  |  | `ShowAround`, `ShowAroundProps` |
 | preferences | `messages`, `MyPreferences`, `PreferenceKey`, `readPreferenceValue` | `Preferences` |  | `ChoiceOption`, `PreferenceChoice`, `PreferenceChoiceProps`, `PreferenceControlProps`, `PreferenceSection`, `preferenceSection`, `PreferenceSectionProps`, `PreferenceSections`, `PreferenceView`, `preferenceView`, `PreferenceViews`, `ProfileRow`, `profileRow`, `ProfileRows`, `usePreference` |
 | prompt | `AgentsFilesId`, `AgentsFilesKind`, `AgentsFilesSwitches`, `INSTRUCTIONS_SWITCHES`, `InstructionsId`, `InstructionsKind`, `InstructionsText`, `InstructionsToolsId`, `InstructionsToolsKind`, `messages`, `SkillsId`, `SkillsKind`, `SkillsSwitches`, `SomeSkillsSwitches`, `SomeSwitches`, `SomeTemplatesSwitches`, `TemplatesId`, `TemplatesKind`, `TemplatesSwitches` |  |  |  |
-| providers | `builtInModelProviders()` (the built-in kinds, each made at its first ask: `builtInKindOf` makes one), `BUILT_IN_PROVIDERS`, `builtInKindOf`, `builtInModelProvider` (the kind of one pi-ai provider, for a kind of a test provider), `LoginSourceInfo`, `NO_CONFIG`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProvider`, `ConfigRevision`, `ConnectionPatch`, `HeaderShown`, `ModelFields`, `ModelView`, `ProviderConfigView`, `RequestProblem`, `KeyProblem`, `COMPATIBLE_APIS`, `CompatibleApi`, `CompatibleKind`, `COMPATIBLE_NAME`, `COMPATIBLE_TYPE`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod`, `TypedModelType`, `TypedModelInfo`, `TypedProviderRows` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `ModelDefinitions`, `ModelDefinitionSource`, `modelDefinition`, `modelInfo`, `typedModelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `redactedAnswer`, `setPromptCache`, `settleStored`, `StoredCredential`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests`, `TypedModels`, `TypedModelAccess` | `firstOffered`, `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `preHoldSessionModels`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `ProviderMark`, `ProviderMarkProps`, `SessionModelsHold`, `shownChoice`, `useModelNotice`, `useSessionModels` |
+| providers | `builtInModelProviders()` (the built-in kinds, each made at its first ask: `builtInKindOf` makes one), `BUILT_IN_PROVIDERS`, `builtInKindOf`, `builtInModelProvider` (the kind of one pi-ai provider, for a kind of a test provider), `LoginSourceInfo`, `NO_CONFIG`, `messages`, `ModelCost`, `ModelId`, `ModelInfo`, `ModelProviderInfo`, `ModelCatalog`, `ModelProviderInput`, `ModelProvider`, `ConfigRevision`, `ConnectionPatch`, `HeaderShown`, `ModelFields`, `ModelView`, `ProviderConfigView`, `RequestProblem`, `KeyProblem`, `COMPATIBLE_APIS`, `CompatibleApi`, `CompatibleKind`, `COMPATIBLE_NAME`, `COMPATIBLE_TYPE`, `ModelsRefreshedAt`, `PromptCache`, `PromptCacheChange`, `PromptCacheRetention`, `PromptCacheTier`, `ModelProviderPromptCache`, `DEFAULT_PROMPT_CACHE`, `ProviderId`, `ProviderRows`, `ProviderTypeId`, `providerTypeOf`, `RequestAuth`, `SessionModels`, `ListedProvider`, `SignInMethod`, `TypedModelType`, `TypedModelInfo`, `TypedProviderRows` | `AccountCatalog`, `authorizeStored`, `CheckSchedule`, `CredentialChange`, `CredentialRow`, `listOffers`, `modelDefinition`, `ModelDefinitions`, `ModelDefinitionSource`, `modelInfo`, `ModelProviderType`, `ModelProviderTypes`, `ModelRows`, `modelRows`, `piAiFlow`, `ProviderTexts`, `setPromptCache`, `settleStored`, `SignInDevice`, `StoredCredential`, `typedModelInfo`, `usableModels` | `ModelProviderCode`, `ModelProviderRequests`, `TypedModels`, `TypedModelAccess` | `firstOffered`, `ModelPicker`, `ModelPickerHandle`, `ModelPickerProps`, `ModelPickerVariant`, `ModelsRefreshedRow`, `ModelsRefreshedRowProps`, `ModelsRow`, `ModelsRowProps`, `preHoldSessionModels`, `PromptCacheSettings`, `PromptCacheSettingsProps`, `ProviderMark`, `ProviderMarkProps`, `SessionModelsHold`, `shownChoice`, `useModelNotice`, `useSessionModels` |
 | radius | `AccountState`, `Enrollment`, `InPi`, `ListedMachine`, `Listing`, `MachineFacts`, `messages`, `RadiusAccount`, `RadiusAccountId`, `RadiusMachine`, `RadiusMachineId`, `RadiusMachineInput`, `RadiusMachineRow`, `RadiusModels`, `RadiusServerId`, `RemoteStatus`, `SignInAgainWhy` | `RadiusAccess`, `RadiusAccessValue` |  | `RadiusMark`, `RadiusSignIn`, `RadiusSignInProps` |
 | secrets | `FileVaultKind`, `messages`, `VaultRecovery`, `Vault` | `MAX_SECRET_VALUE_BYTES`, `SECRET_KEY_BYTES`, `Sealed`, `secretError`, `Secrets`, `valueDamaged`, `valueUnavailable`, `VaultBackend`, `VaultBackends`, `withSecret` |  | `RecoveryKeyRow` |
 | shell-env |  | `ProgramFailed`, `ProgramFailure`, `ProgramOptions`, `ProgramOutput`, `ProgramTexts`, `runProgram`, `ShellEnv`, `ShellVariableFollower`, `ShellVariableFollowers` |  |  |
-| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentThingId`, `ANSWER_ENTRIES_MAX`, `Compact`, `COMPACT_COMMAND`, `CompactionOrNull`, `CompactionSettings`, `ControlAnswer`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationChoice`, `LocationChoiceInput`, `LocationChoiceInputOrNull`, `LocationChoiceOrNull`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `ROOT_MAIN`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `ServerInput`, `SESSION_SWITCHES`, `SessionControl`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionMention`, `SessionPresence`, `SessionStart`, `SessionSubject`, `SessionSummary`, `SessionToolsId`, `SessionToolsKind`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults` | `emptyQueue`, `PlaceInput`, `placeOf`, `stopConversation`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `LocationPickerValue`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
-| sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns`, `signInOf` | `RelayedIdentities`, `RelayedIdentity`, `RelayedIdentitySource`, `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
+| sessions | `AddAgent`, `AddAgentInput`, `AgentConversation`, `AgentKind`, `AgentThingId`, `ANSWER_ENTRIES_MAX`, `Compact`, `COMPACT_COMMAND`, `CompactionOrNull`, `CompactionSettings`, `ControlAnswer`, `ConversationChoice`, `ConversationInfo`, `ConversationSetting`, `DefaultsFields`, `EntriesPage`, `EntriesQuery`, `FIRST_DEFAULTS`, `FIRST_HERE`, `ImageRef`, `ImageReference`, `LocationChoice`, `LocationChoiceInput`, `LocationChoiceInputOrNull`, `LocationChoiceOrNull`, `LocationInputOrNull`, `LocationOrNull`, `messages`, `ModelChoiceOrNull`, `PresentPerson`, `ReadAt`, `ReplySchema`, `Returned`, `ROOT_MAIN`, `RunState`, `SAID_MAX`, `Send`, `SendPart`, `ServerInput`, `SESSION_SWITCHES`, `SessionControl`, `SessionDefaults`, `SessionDefaultsId`, `SessionDefaultsKind`, `SessionHere`, `SessionMention`, `SessionPresence`, `SessionStart`, `SessionSubject`, `SessionSummary`, `SessionToolsId`, `SessionToolsKind`, `SessionWorkspace`, `StartLocation`, `Step`, `SubagentRow`, `ViewOrNull`, `Withdraw`, `Withdrawal`, `Work` | `modelOfferedCheck`, `nearestDefaults`, `NearestDefaults` | `Conversations`, `PlaceInput`, `placeOf`, `StopsDoc` | `FirstLogin`, `LocationPicker`, `LocationPickerProps`, `LocationPickerValue`, `markOf`, `RowStatus`, `SessionLocation`, `SessionMark`, `SessionMarkProps`, `SessionStatus`, `TimeAgo`, `useConversationLocation`, `useMainConversation`, `useNearestDefaults`, `useSessionAgent` |
+| sign-in | `messages`, `MySignIn`, `MySignIns`, `PeopleSignIns`, `PersonSignIns` | `RelayedIdentities`, `RelayedIdentity`, `RelayedIdentitySource`, `SIGN_IN_PREFIX`, `SignInFlow`, `SignInProvider`, `SignInProviders`, `SignInRoute`, `SignIns`, `UrlTokenLasts` |  | `pageSignIn`, `signOut` |
 | ssh | `KeyFacts`, `messages`, `SecretHandle`, `SignInChoice`, `SignInView`, `SshAddress`, `SshHost`, `SshHostId`, `SshHostInput`, `SshHostKey`, `SshHostKeys`, `SshHostName` |  |  |  |
 | subagents | `messages`, `SubagentToolsId`, `SubagentToolsKind` |  |  | `SubagentsBar`, `SubagentPane`, `ConversationCommands` |
 | terminals | `messages`, `TerminalId` |  |  | `TerminalsPane` |
@@ -610,7 +610,7 @@ Rules:
   thing's own place nothing changes. A None on the thing, or no presence at the place, still gives nothing. A here tick
   gives no member of its kind, only other ticks, nor one through them (refused at declaration): a member would let a
   place's Editor change or read the thing for everyone where it lives. So a here tick is a flag other code reads
-  (`machineAccess`, `/v1/server/environments`), and what it allows is that code's to enforce.
+  (`MachineRules`, `/v1/server/environments`), and what it allows is that code's to enforce.
 - **An editing tick gives the reading one.** Problem: a party given Write but not Read could change a document it
   can't see. Rule: a kind's editing tick lists its reading tick in `gives` (a document's `write: { gives: ["read",
   "writeText", ...] }`),
@@ -802,7 +802,7 @@ thingServer(host, NotesKind, {
   themselves.
 - **Calls naming another thing** (Files and Terminals name a machine) check the caller's ticks there with
   `givesTo(self, workspace, caller)` (live) or `things.answerOf(...)` (now); a machine's folders for a person through
-  `pi.files`' `placeAccess` and `placeReachNow` (section 7, "A machine's folders on the page"). A stream that must end when the caller
+  `pi.files`' `PlaceRules` (section 7, "A machine's folders on the page"). A stream that must end when the caller
   loses a tick holds `abortWhenLost(ref, member, controller, ctx)`.
 - **Check access through a reference's `granted`;** an answer read as data (`things.answerOf`, `givesTo`,
   `SessionAccess`) is already complete: its `ticks` are the ticks given with every tick they give, as `granted` holds
@@ -2009,7 +2009,7 @@ const piece = await tools.pi__docs__tools__read({ doc: "pi:recipes", part: 1 });
   `pi:pi-roam`, the plugin guides, the guides they link, `pi:changelog` (what each release changed and broke), and `pi:things`, `pi:sessions`, `pi:target-api` read by section
   only, their title's key answering only their introduction); a plugin's `README.md` is its name and each
   `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state
-  (`entryState`, `/v1/server/control`), on or off; `prefix` narrows the plugins. Refused and shadowed folders aren't
+  (`PluginFacts.states`, `/v1/server/control`), on or off; `prefix` narrows the plugins. Refused and shadowed folders aren't
   listed: they hold no name. A plugin's README row takes its manifest's title and description; a topic's its head.
 - **Reading:** text, lossless: a whole doc within the plugin-file reader's 1 MiB bound (a section-only doc is read as
   large as it is, Pi Roam's own file, and answered a section at a time, each within that bound), or one section (a key
@@ -2019,7 +2019,7 @@ const piece = await tools.pi__docs__tools__read({ doc: "pi:recipes", part: 1 });
   cut past 40,000 characters); the outline is paged by 30,000 characters of JSON. Read at each call, nothing cached; every file through
   the base's plugin-file reader.
 - **Who may:** any session's worker (`pi.docs.docs`, the plugin's own remote object, admitted for workers only); a
-  file's path on This device only for a session whose agents hold Work there (`agentsHoldWork`,
+  file's path on This device only for a session whose agents hold Work there (`PluginFacts.agentsHoldWork`,
   `/v1/server/control`, the check the control plugin's tools use), asked at each call.
 
 ### Code mode
@@ -2614,8 +2614,7 @@ contract, checked in the types and again at runtime, in the declaration and in e
   (pi-env's `connectionFetch`; an older daemon refuses them `not_supported`)) by the kind of the server's answer there (the backup's folder target, Files and Terminals use it; a host's
   `terminals`, `KeptTerminals`, are the machine's kept terminals, absent where it has no pi-env daemon).
   Server code that has only a `ctx` (a workspace kind's `making`) reads a
-  machine's home with `machineHome(workspace, machine, ctx)` (the keeper's object `MachineKeeper` answers it through
-  the same reach; `null` when it is no machine there), makes a new scratch folder with `machineScratch(workspace,
+  machine's home from its host (`MachineHost.home`), makes a new scratch folder with `machineScratch(workspace,
   machine, name, ctx)` (in `scratchRootOf(host)`, `scratch` beside the uploads folder; its parents with it, placed;
   one already there taken as it is), and places a typed location with `placedLocation(workspace,
   location, ctx)` (below). A host is valid until the keeper drops its connection (a
@@ -2795,7 +2794,7 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   any folder its connection reaches, Pi's own data folder too; with Read alone only the place's folders and its uploads
   folder (`access`, what the person reaches, `FilesReach`; the admission's value is the access alone, from
   the machine's ticks at the place, and every path is checked against the place's folders as they are then, after its
-  links are followed, refused outside with `outsideFolders` (a link leading out too, its target there or not); a
+  links are followed, refused outside (`PlaceRules.outside`; a link leading out too, its target there or not); a
   listing or a shown path outside answers that as its failure, a listing of a folder that is no placed one too; an
   upload needs Use, a message's attachment lands all the same, at the address `attach` answered only;
   `makeFolder`, a folder made with every missing one on its way and answered placed, and `nearestFolder`, the names
@@ -2806,9 +2805,9 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   (it answers none for a workspace not of its kind; the sessions plugin's: where a session's main conversation and each
   subagent not archived work), all of them followed for a place by `PlaceFoldersOf { workspace, machine }` (live, a
   sorted set; it follows the registry, so a source installed later counts from then on, and one that fails or ends counts
-  as none). Every plugin reading a machine for a person checks through the same helpers: `placeAccess` in an admission
-  (the machine's ticks alone: it waits on no source), `foldersNow` for Read's folders at each use, `placeReachNow` in a
-  call, `reachablePath` before a path is used, `inFolders` for the plain test (Files, the review `Vcs`, the prompt lists; recipe "I want my plugin to work on a machine for a person"). Its followed `home` is the host's `home`, placed, and
+  as none). Every plugin reading a machine for a person asks the same rules: `MachineRules.decideIn` in an admission
+  (the machine's ticks alone: it waits on no source), `PlaceRules.realPath` before a path is used, `reach` for the folders
+  Read reaches now, `inside` for the plain test (Files, the review `Vcs`, the prompt lists; recipe "I want my plugin to work on a machine for a person"). Its followed `home` is the host's `home`, placed, and
   `folder({ path })` a folder placed (what the location page stores for a path typed or found), so `~` names one folder
   for Files, the pickers and a new session's start (This device's is the server option `home`). `search({ folder,
   query, only: "folders" })` answers folders alone, ranked on their own paths (through the daemon: the
@@ -3168,7 +3167,7 @@ it field by field.
 `CheckSchedule` (`/v1/server/providers`) is a background check's timer: `dueAt(at)`, `dueIn(ms)`, `pause()`,
 `resume()` and `run(check, ctx)`, the loop that runs `check` whenever it is due and not paused, woken when either
 changes, until `ctx` ends; its owner keeps when a check is due, what it does and that one runs at a time (pi.dev's
-catalogs, a login's own catalog and Radius's models use it). `redactedAnswer(text, key)` (`/v1/server/providers`) is
+catalogs, a login's own catalog and Radius's models use it). `redacted({ text, secret })` (`ProviderTexts` of `/v1/server/providers`) is
 a provider's answer as a log or an error may show it: without the key (whole) and without the value of any `Bearer …`
 or `authorization` field it echoed, also one cut off inside the key; a bare key echoed elsewhere and cut off by pi-ai's
 truncation is not caught. The Radius plugin's credential and `RadiusModels` use them (section 15).
@@ -3648,11 +3647,10 @@ workspaceServer(host, Project, {
     const machine = input.machine ?? (await thisDevice(ctx));       // OneThing { kind: ThisDevice.name }; none refuses
     const caller = callerOf(by);
     if (caller.kind !== "server")
-      checkMachine(machine, caller, await machineAnswer(things, parent, machine, caller, ctx));
-    const tick = machineTick(caller);                               // Use of a person, Work of an agent
+      await rules.value.check({ workspace: parent, machine, caller }, ctx);  // ctx.registry(MachineRules)
     const model = input.model !== undefined ? input.model : above.model;
     return {
-      requires: [...(tick === undefined ? [] : [{ kind: "answer", workspace: parent, thing: machine, caller, tick }]),
+      requires: [...rules.value.requirements({ workspace: parent, machine, caller }),  // Use of a person, Work of an agent
         ...(model === null ? [] : [modelOfferedCheck(parent, model)])],   // the sessions plugin's check
       things: [{ kind: SessionDefaultsKind, name: "Session defaults", fixed: true, input: { defaults: {
         model, location: { kind: "folder", location: { machine, folder: input.folder } }, shared: above.shared,
@@ -3991,8 +3989,8 @@ How `making` resolves the input:
   scratch folder; below): nothing the session needs comes after its commit.
 - **The start location** follows **R41**: where a new session starts, either an explicit choice, a permitted preset,
   a scratch folder on This device, or nowhere (`startLocation`, `sessions/start-location.ts`).
-  "May use" (usable) is the machine rule (section 14: `checkMachine`, `machineAvailable` over the maker's answer in the
-  parent, `machineAnswer`; a thing that is no machine is not usable). A **scratch folder** is a new empty folder made
+  "May use" (usable) is the machine rule (section 14: `MachineRules.decide` for the maker in the
+  parent; a thing that is no machine is not usable). A **scratch folder** is a new empty folder made
   for the session at the make, before its commit, through the keeper (`machineScratch(workspace, machine, name, ctx)`,
   `/v1/server/environments`), named by the session's id in the machine's scratch root (`scratchRootOf`: `scratch`
   beside its uploads folder, in Pi's data family folder); a connect or a make of the folder that fails refuses the make,
@@ -4196,7 +4194,7 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   in full (the settlement's reason and detail; a missing model's name from `pi.live`), each input of a failed run for
   itself. A person's Stop (and an archive's) is reported to each sender once ("The user stopped this subagent."),
   however many inputs it ended: Pi Roam counts each such stop in the conversation's `pi.sessions.stops` before Durable's
-  abort (`stopConversation`), and the subagent's `pi.subagents.delivered` keeps the count reported to each. An input withdrawn
+  abort (`stopConversation`, `Conversations.stop` to other plugins), and the subagent's `pi.subagents.delivered` keeps the count reported to each. An input withdrawn
   before it ran says nothing, nor does the main agent's own stop: it quiets every carrier of the run it stops, and only
   what its abort ended (an answer that lands first is reported). A tool's error never ends a run, so it is never
   reported; a spawn's task not sent (its model not on this worker after a restart) says so instead. A person's message
@@ -4465,7 +4463,7 @@ What the session does with it:
 - **Checks:** A's admission gives the method (`configure`, `archive`); A's writes check the rest,
   before their transaction (`choice-checks.ts`): a model the session's model providers offer (`SessionModels`, held as
   the server, through `listOffers`; `null` always); a conversation of S (A's `main`, or one the worker
-  reported); for a move, the machine rule (section 14, `checkMachine` over `machineAnswer`) for the caller, and Work
+  reported); for a move, the machine rule (section 14, `MachineRules.check`) for the caller, and Work
   there for S's agents. A coordinator
   moving another session's agent needs its own `configure` on that A and that session's agents' Work.
 
@@ -6169,7 +6167,7 @@ Pickers use actor projections, not raw rows:
     Making the session checks again (`requires`, section 9).
 - **Machine picker:** `Machines { workspace }`: the machines the person may use there, as rows `MachineRow { machine,
   name, sortName, access, agentsWork, status }` (`machine` the machine thing's, a `MachineId`; `sortName` the name
-  folded, `foldName`; `access` what the caller may do there, `machineAccess`'s `use`, `read` or `none`; `status` the machine's as the keeper last saw it, `unavailable` offline after a failed connect: the folder
+  folded, `foldName`; `access` what the caller may do there, `MachineRules.decide`'s `use`, `read` or `none`; `status` the machine's as the keeper last saw it, `unavailable` offline after a failed connect: the folder
   picker greys it); machines they may only see or edit show as not usable (`access` not `use`). `machines` is a whole list, live, by folded name, then id, over a private
   ordered source per (workspace, caller): one derive over the caller's and the Agents party's `givesTo` answers
   there, keeping the things whose kind
@@ -6179,14 +6177,14 @@ Pickers use actor projections, not raw rows:
   its row alone. Server code reading it once follows the list for the look (`watch`, then `stop`); the attach socket
   follows it for its whole connection. It admits a person or an agent present in the workspace (an answer on its own
   row), else denied with `notHere`. `useMachines(workspace)` answers the hold's states: `loading`, `unavailable`
-  (`why`), `failed` (`error`), or `ready` with the rows (`MachinesHold`). **The machine rule** (`machineTick`, `machineAvailable`,
-  `machineDenial`, `checkMachine`; `/v1/server/environments`) is the same in the picker, Files (its listings and the folder and file
+  (`why`), `failed` (`error`), or `ready` with the rows (`MachinesHold`). **The machine rule** (`MachineRules`,
+  `/v1/server/environments`, a registry of the running plugin's functions) is the same in the picker, Files (its listings and the folder and file
   pickers; streamed transfers included), Terminals, a new session's start location (R41) and a move: a person needs Use,
   an agent Work; server code always may. Use is read at the place asked (`here`, section 11): Editor there. A person
-  with Read alone watches (`machineAccess`: `read`): what that lets them see is each plugin's (Terminals: watching its
-  terminals; Files: the place's folders). `checkMachine` refuses with the message the person or agent reads: not
+  with Read alone watches (`decide`: `read`): what that lets them see is each plugin's (Terminals: watching its
+  terminals; Files: the place's folders). `check` refuses with the message the person or agent reads: not
   available here (no answer), no Use (a person let in by another tick, an SSH host's Edit), no Work (an agent);
-  `machineDenial` answers the same words as data, for an admission over the rule (`Files`, which admits a person with
+  `decideIn` answers the same words as data, for an admission (`Files`, which admits a person with
   Use on the machine in the workspace, live, and denies with them).
 
 ---
@@ -6709,7 +6707,7 @@ the implementations in their plugin, so a live apply of the plugin changes them 
 | `useRegistry(Registry)` *(reference)*, `useRegistryHold(Registry)` *(reference)*, `useScreenId()` *(reference)* | a registry's value, `undefined` without one; the same as a hold, which says why it isn't coming (`RegistryHold`, page.md); the screen's id (the history entry's key, section 14) |
 | `mayTakeFocus()` (`/v1/web/kit`) | for a view taking the focus on arrival (the desktop composer): true only with no selection, no text field or iframe focused and no pointer or key down reaching a control since the move to this screen or target, or the page mounting anew after a plugin apply. A press on empty space, typing before the field arrives, a click or key up finishing the move, scrolling and the page moving the focus to a row don't count. Ask at the handoff, not when starting to load |
 | `usePageView()`, `useViewOrder(target, { where, asked? })` (the kit's), `useViewChoices(target, where)` (the kit's), `useLocate(target)`, `useRegistry(Apps)` | the page host and the view order (section 21): what the page shows for its address (`me`, `unknown`, `loading`, `unavailable` (also an address naming another path than its target's real one), `failed`, `nothing` (home with no app), an `app` with its root, path rows, focus and piece, or a `target` with its path rows, its face and its `area`), the address replaced in place where it doesn't name what draws it; which view a target opens in when no app draws (`ViewPick`), `where` `"page"` or `"tab"` (a host resolving by the order); a target's views (`ViewChoice`: a view or Settings); a target's path rows (`useLocate(target)`: loading, unavailable, failed with its words, or ready with the wire's `path` from Pi, `placement` and `row`, the end's name read from `row`), the one place the page reads them; the registered apps (`RegisteredApps`: by id, and the first by plugin name) |
-| `startPaneDrag(drop, title, event)`, `applyPaneEdit(tree, edit)`, `closePanes(tree, closed, focused)` | the pane grid's helpers (section 21): a drag from outside any layout (a tree node) that a layout with `onExternalDrop` takes; an edit the grid handed, applied to the host's whole tree (the tree itself where it doesn't fit); closing panes, with where the focus goes |
+| `applyPaneEdit(tree, edit)`, `closePanes(tree, closed, focused)` | the pane grid's helpers (section 21): an edit the grid handed, applied to the host's whole tree (the tree itself where it doesn't fit); closing panes, with where the focus goes |
 | `useHostedRoute(shape, piece, onPiece)`, `ViewHostProvider` (a `ViewHost`: `open(target, to?)`) | routes and view hosts (section 21): a component's typed route over a piece; a view host showing targets in its own parts (an app's panes) provides its own, which `useLinks().open` and `replace` ask (not Chord React's `useHost`, which `/v1/web` re-exports and which means a Chord host) |
 | `useDrawingApp()` (the kit's) | the app drawing the page (`?app=`, or an Opens with on the path naming it, as the page host picked it; `undefined` where none draws): what `Recommended` entries naming an app are read against and an app's links name; inside the app its own id in the render it draws |
 | `useDrawnPage(page)` (the kit's) | what the page still draws for `page` (the answer is `page` itself exactly when `page` draws, so `drawn === page` tells a page only still drawn) (section 21, "While the next address loads"): the page drawn last while the next address loads, an app only while its plugin registers it; a page's frame follows it, for its bar and for what it gives `PageView`, which draws the page it's given |
@@ -7064,7 +7062,7 @@ disabled there), "The AGENTS.md files on this machine can't be shown." (the mach
 "This session works on no machine.". The list comes from the server, never the worker (completion and UI data never
 wait on a session's worker): the page holds the prompt plugin's `AgentsFilesList { workspace, machine, folder }`
 (`pi.prompt.agents-files-list`, not in the prompt plugin's contract; `folder` `""` for the machine's home), admitted by what the person
-reaches on the machine at `workspace` (`placeAccess`: Use or Read; agents not), with the machine's kind and where its
+reaches on the machine at `workspace` (`MachineRules.decideIn`: Use or Read; agents not), with the machine's kind and where its
 look may go (`within`: `place` for Read, which looks only at a placed folder inside the place's folders, never the
 home, and shows only the files found inside them: no parent folder's file, no global one) as its admission. It answers
 one value, `looked`: `{ kind: "reading" }`, `{ kind: "failed" }`, or `{ kind: "found", files }` with every file any
@@ -7101,7 +7099,7 @@ frontmatter gives `name` (else the folder's name), `description` (a `SKILL.md` w
 asked. The list comes from the server (things-decisions 248): the worker holds the prompt plugin's `SkillsList {
 workspace, machine, folder }` (`pi.prompt.skills-list`, not in `/v1`; `folder` `""` for the machine's home) for each
 place a conversation works at now (`OpenHarness.locations`), as the session's agents, in the part's effect context. It
-is admitted by what the caller reaches on the machine at `workspace` (`placeAccess`: a person's Use or Read, a session's
+is admitted by what the caller reaches on the machine at `workspace` (`MachineRules.decideIn`: a person's Use or Read, a session's
 agents' Work), with the machine's kind and `within` as its admission; for Read the look is bound to the place's folders
 (a folder outside them, or one that is no placed one, looks as `failed`; skills outside them, machine-wide ones, are
 left out). It answers one value, `looked`, so a look is never found without its contents: `{ kind: "reading" }`,
@@ -7475,7 +7473,7 @@ which path an answer wrote names one of its subjects.
   are the current query's alone): typing on never shrinks the list to the sources that answer at once, nor to
   "Searching…". In the composer that is Elanor's stale list, so Enter waits up to a second for the answer and picks its
   first item; `ReportedList.empty` says the query has nothing to show so far, on which a query holding a space closes
-  its list instead. **From then on** a group shows what was found for the query first, by score, then label (`byRank`),
+  its list instead. **From then on** a group shows what was found for the query first, by score, then label,
   then, in the room its limit leaves (5 per group, 3 on a phone), the stale items of its sources still searching, each a
   disabled row. A stale row keeps its look until its answer is 300 ms late, then fades. Groups in a fixed order: people
   and agents, things here (every kind opted in with `thingMention`, one group), then each other type in plugin order;
@@ -9073,7 +9071,7 @@ function closeModalRoute(): void;
 
 export const MeModalRoute = chromeWeb.modalRoute("me");   // `pi.chrome.me`, a `ModalRouteId`: no view's or app's id
 <a aria-label={`${name}, your settings`} href={useModalRouteHref()(MeModalRoute)}>{name}</a>   // the account
-<SideNavigation.Link href={href(MeModalRoute, meRoute.format({ kind: "sign-ins" }))}>Sign-ins</SideNavigation.Link>
+<SideNavigation.Link href={href(MeModalRoute, address.format({ kind: "sign-ins" }))}>Sign-ins</SideNavigation.Link>
 ```
 
 - **The address has two parts:** the page (its path and query) and the modal route (`?modal=<id>[/<segment>…]`, the
@@ -9365,7 +9363,7 @@ in use gets the applicable actions among Close, Close others, Close to the right
 items plugins have for the tab, before its close actions ("A tab's own menu", below). A host may show
 something of its own right after a group's tabs (`groupEnd(paneGroup)`, kept in sight however many tabs: the coding
 app's "+" adding a view to that group; on a phone the shown pane's group's, after the chips); a host may accept
-drops from outside (`onExternalDrop`, a typed payload: a tree's nodes through `startPaneDrag`; a grid whose tree has no
+drops from outside (`onExternalDrop`, a typed payload: a tree's nodes; a grid whose tree has no
 tab at all draws its one empty group, so the first tab may come by such a drop). A drag moves the arrangement only: its
 release makes no tab press, also back on its own tab. On a phone a swipe acts on the innermost grid under the finger
 only. A group shows its active pane only (another tab mounts when chosen); a pane whose group moves in the tree (the
@@ -9484,7 +9482,7 @@ tree as it is (`applyPaneEdit` answers the tree itself, so a host can skip the w
 its edit once, at release; a drag under way when the grid unmounts hands nothing. A close is no edit: `onClose(panes)`,
 as above.
 
-**Zoom and neighbours.** One group of a tree may be zoomed (`PaneGroup.zoomed`, set by the `zoom` edit, `zoomPane`): the
+**Zoom and neighbours.** One group of a tree may be zoomed (`PaneGroup.zoomed`, set by the `zoom` edit): the
 grid draws it alone, the other groups kept mounted out of sight (their views keep their state), until the focus moves to
 a pane of another group of the tree, when the grid hands its host the zoom's end (`zoom` to none). The zoom is the
 tree's, not a prop: every host already keeps its tree and applies every edit as it comes, so a host does nothing for it,
@@ -9597,7 +9595,7 @@ the page mounted anew"). The state is the base's (`ServerRuntime.plugins`, read 
 the owner's remote object `pi.control.plugins` (the control plugin's contract, admitted for the owner only
 with `admitOwner`, section 10): `plugins` (each plugin folder the selection judged as a `PluginEntry`: its Chord name
 and root, origin, its manifest's display fields, how many warnings, how many of its requirements are off, its state by
-`entryState`, the one rule (`/v1/server/control`: refused, refused but still running, shadowed, off, off or on while a
+`entryState`, the one rule (`PluginFacts.states` of `/v1/server/control`: refused, refused but still running, shadowed, off, off or on while a
 switch still owes it, else needs install, failed, changed, loaded) and its switch; 200 at first, `more()` loading the
 next) and `problems` (followed only while followed: the page's hold names both, the chip neither, so it never gets
 them); one plugin's `details(key)` (its warnings, `requires`, who requires it, its folder), `file(key, file)` (its

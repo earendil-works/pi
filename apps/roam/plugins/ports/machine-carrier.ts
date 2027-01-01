@@ -3,32 +3,33 @@
 
 import {
 	type Caller,
-	type Context,
+	type Ctx,
 	callerKeyOf,
 	invalid,
 	type Reference,
+	type RegistryValue,
 	type TableItem,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { Things } from "@earendil-works/pi-roam/v1/server";
-import { checkMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import type { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import type { ForwardCarrier } from "./contract.server.ts";
 import { messages } from "./messages.ts";
 
-/** The forward carrier of `machine` for `caller` at `workspace` (see the file's head), of `carriers` by kind. */
+/** The forward carrier of `machine` for `caller` at `workspace` (see the file's head), of `carriers` by kind, by the machine rule `rules`. */
 export async function carrierFor(
+	rules: RegistryValue<MachineRules>,
 	things: Reference<typeof Things>,
 	carriers: ReadonlyMap<string, TableItem<ForwardCarrier>>,
 	workspace: WorkspaceId,
 	machine: MachineId,
 	caller: Caller,
-	context: Context,
+	ctx: Ctx,
 ): Promise<ForwardCarrier> {
-	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, context);
-	const machineAnswer = answer !== null && answer.implements === Machine.name ? answer : undefined;
-	checkMachine(machine, caller, machineAnswer);
-	const carrier = machineAnswer === undefined ? undefined : carriers.get(machineAnswer.kind)?.value;
+	await rules.value.check({ workspace, machine, caller }, ctx);
+	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, ctx);
+	const carrier = answer?.implements === Machine.name ? carriers.get(answer.kind)?.value : undefined;
 	if (carrier === undefined) {
 		throw invalid("args", `ports: machine ${machine} can't forward ports (its kind carries no forwards)`, {
 			message: messages.message("noCarrier"),

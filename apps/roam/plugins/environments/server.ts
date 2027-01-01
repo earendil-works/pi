@@ -4,11 +4,12 @@
 
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { piEnvDaemons, ServerRuntime, thingInterface, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { MachineHosts, machineGone, machineStatus } from "./contract.server.ts";
+import { MachineHosts, MachineRules, machineGone, machineStatus } from "./contract.server.ts";
 import { Machine, ThisDevice } from "./contract.ts";
 import { serveHosts } from "./hosts.ts";
 import { serveKeeper } from "./keeper.ts";
 import { localMode } from "./local-mode.ts";
+import { MACHINE_RULES } from "./machine-rules.ts";
 import { serveMachines } from "./machines.ts";
 import { environmentsPlugin } from "./plugin.ts";
 import { thisDeviceConnector } from "./this-device.ts";
@@ -21,6 +22,7 @@ export default defineFacet((host) => {
 		implement: ({ thing, self }) => ({ status: machineStatus(self, thing) }),
 		deleted: (machine, ctx) => machineGone(machine, ctx),
 	});
+	host.serve(MachineRules, { compose: () => MACHINE_RULES });
 	serveMachines(host);
 	serveHosts(host);
 	serveKeeper(host);

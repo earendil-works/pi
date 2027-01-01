@@ -518,7 +518,7 @@ import { messages } from "./messages.ts";
 
 - Another plugin's code reads it from the caller's answer at the place its object is held for, never from a role:
   `givesTo(self, workspace, caller)` (an admission, live) or `Things.answerOf` (a call). The machine interface's Use is
-  one (`use: { …, atLeast: editor, here: true }`), read as `machineAccess(caller, answer)`
+  one (`use: { …, atLeast: editor, here: true }`), read through `MachineRules`
   (`/v1/server/environments`): "I want my plugin to work on a machine for a person".
 - `here` is the things layer's live data, like `atLeast`: no part of an interface's identity, so changing it (or a
   rung) is no new interface or kind version; the kind's next registration records it.
@@ -991,45 +991,38 @@ See: target [§7](target-api.md#7-interfaces-one-contract-many-kinds).
 
 ### I want my plugin to work on a machine for a person
 
-A person reaches a machine at a place by their ticks on it there (`machineAccess`): Use reaches all of it, Read alone
+A person reaches a machine at a place by their ticks on it there (`MachineRules`): Use reaches all of it, Read alone
 only the place's folders and the place's uploads folder (`<machine uploads>/<workspace>`); a session's agents with Work
 reach all of it, as Use. Which folders a place has is its kind's plugin's to say: it serves a folders source and
 contributes it to `pi.files`' `PlaceFolders` (a session's: where its main conversation and each subagent not archived
 work); `PlaceFoldersOf { workspace, machine }` follows every source for a place, live, a sorted set. Files, the Changes
-pane and the prompt lists check through the helpers of `@earendil-works/pi-roam/v1/server/files`; a plugin of your own that
-reads a machine for a person uses the same ones and reaches the machine only after them. The desk (`rc-desk`) is a place
+pane and the prompt lists check through two registries, `MachineRules` (`/v1/server/environments`: who may use a machine)
+and `PlaceRules` (`/v1/server/files`: which files a caller reaches from a place); a plugin of your own that reads a
+machine for a person asks the same ones and reads only the path they answer. The desk (`rc-desk`) is a place
 kind with a folder, and a note its people read there:
 
 ```ts
 // rc-desk/server.ts
 import { type Admission, allow, constant, defineFacet, deny, invalid } from "@earendil-works/pi-roam/v1";
-import { callerOfPrincipal, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
-import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
-import {
-	foldersNow,
-	PlaceFolders,
-	PlaceFoldersOf,
-	placeAccess,
-	reachablePath,
-} from "@earendil-works/pi-roam/v1/server/files";
+import { callerOfPrincipal, givesTo, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
+import { MachineConnections, MachineRules, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { PlaceFolders, PlaceRules } from "@earendil-works/pi-roam/v1/server/files";
 import { Desk, Note } from "./contract.ts";
 
 	host.serve(
 		Note,
-		({ workspace, machine, path }, _principal, { access }, own) => {
+		({ workspace, machine, path }, principal, _admitted, own) => {
 			const things = own.get(Things, {});
 			const keep = own.registry(MachineConnections);
-			// For Read, the place's folders: read at each use, so a change of them takes effect at the next read.
-			const place = access === "read" ? own.get(PlaceFoldersOf, { workspace, machine }) : undefined;
+			const rules = own.registry(PlaceRules);
+			const caller = callerOfPrincipal(principal);
 			return {
 				read: async (_args, ctx) => {
-					const reach =
-						place === undefined ? USE : ({ kind: "read", folders: await foldersNow(place, ctx) } as const);
+					// Links followed, then checked at each read, so a role taken back or a folder the desk no longer has
+					// counts at once: for Read only in the place's folders or its uploads folder, for Use anywhere.
+					const real = await rules.value.realPath({ workspace, machine, caller, path }, ctx);
 					const at = await reachMachine(things, keep.value, workspace, machine, ctx);
 					if (at === undefined) throw invalid("args", `desk: machine ${machine} can't be reached`);
-					// Links followed, then checked: for Read only in the place's folders or its uploads folder
-					// (`outsideFolders` else), for Use anywhere.
-					const real = await reachablePath(at, reach, workspace, path, ctx);
 					const text = await at.env.readTextFile(real, ctx);
 					if (!text.ok) throw invalid("args", `desk: ${path}: ${text.error.message}`);
 					return { text: text.value };
@@ -1041,25 +1034,28 @@ import { Desk, Note } from "./contract.ts";
 			admit: (params, principal, own) => {
 				const caller = callerOfPrincipal(principal);
 				if (caller.kind !== "person") return constant(NOT_A_PERSON);
-				return own.derive([placeAccess(params, caller, own)], ([access]) =>
-					access.kind === "none" ? deny(access.denial.text, access.denial.message) : allow({ access: access.kind }),
-				);
+				const { workspace, machine } = params;
+				return own.derive([givesTo(own, workspace, caller), own.registry(MachineRules)], ([given, rules]) => {
+					const decision = rules.decideIn({ given, machine, caller });
+					return decision.kind === "none" ? deny(decision.denial.text, decision.denial.message) : LET_IN;
+				});
 			},
 		},
-	);
-```
+	);```
 
-- `placeAccess(at, caller, self)` is for an admission: the caller's access from the machine's ticks at the place
-  alone (`use`, `read`, or `none` with the machine rule's words), so an admission waits on nothing else: `pi.files`'
-  sources failing, or `pi.files` off, never hold up Use or the agents. Put the access in the allowed value; a role
-  changed admits afresh.
-- For Read the object reads the place's folders itself (`PlaceFoldersOf`, `foldersNow` at each use: the member's value
-  now, none while it failed), so a session moving or a source installed later takes effect at the next path checked.
-  `placeReachNow(things, at, caller, ctx)` does both for a call that names its machine (`Vcs`: a location per call).
-- `reachablePath(at, reach, workspace, path, ctx)` is the check before each use of a path: links followed, then the
-  resolved path inside the folders or the place's uploads folder. A path outside is refused the same whether it
-  exists or not, a link leading out (to a file or to nothing) too, so a person with Read never learns what exists
-  there. `inFolders(folders, path)` is the plain test of a path already placed.
+- `rules.decideIn({ given, machine, caller })` is for an admission: what the caller may do by the machine's ticks at the
+  place alone (`use`, `read`, or `none`, the latter two with the machine rule's words), so an admission waits on nothing
+  else. A role changed admits afresh. In a call, `rules.value.decide({ workspace, machine, caller }, ctx)` asks now, and
+  `check(…)` throws unless the caller may use the machine.
+- `realPath({ workspace, machine, caller, path }, ctx)` is the check before each use of a path: who may see the machine,
+  links followed, then for Read the resolved path inside the place's folders or its uploads folder, as they are now. Use
+  the path it answers. A path outside is refused the same whether it exists or not, a link leading out (to a file or to
+  nothing) too, so a person with Read never learns what exists there.
+- `reach({ workspace, machine, caller }, ctx)` gives the folders themselves, for a plugin that checks paths it found
+  (`Vcs`: a repository's root): `inside({ folders, path })` is the plain test of a path already resolved, without the
+  uploads folder, and `outside(path)` the refusal.
+- Both are the running plugins' functions: read `.value` at each use, never keep a function. Without `pi.files`
+  `PlaceRules` isn't there: ask it only for Read, so Use and the agents work without it.
 - A place kind of your own gives its folders by a source: a local of `PLACE_FOLDERS_SOURCE`'s shape (`folders`
   followed), contributed by kind. Every source is asked for every place, so it answers `[]` for a workspace not of its
   kind; read what decides the folders whole (no capped read: a lost row may put another folder in its place). A

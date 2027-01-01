@@ -24,8 +24,8 @@ with Read only the place's folders (a session's: where its conversations work) a
 - **What a person reaches at a place** (`@earendil-works/pi-roam/v1/server/files`): the place kinds' folders sources
   (`PlaceFolders`, one per workspace kind; the sessions plugin's gives where a session's main conversation and each
   subagent not archived work), followed for a place by `PlaceFoldersOf`, and the checks every plugin reading a machine
-  for a person uses (`placeAccess`, `foldersNow`, `placeReachNow`, `reachablePath`, `inFolders`): Files, the Changes pane (`pi.vcs`) and the AGENTS.md, skills and
-  templates lists (`pi.prompt`).
+  for a person uses (`PlaceRules`: `reach`, `realPath`, `inside`): Files, the Changes pane (`pi.vcs`) and the AGENTS.md,
+  skills and templates lists (`pi.prompt`).
 
 The plugin has no thing kind and no ticks of its own: every use is checked by the machine's ticks at the place.
 

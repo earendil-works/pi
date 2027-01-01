@@ -33,7 +33,7 @@ import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, type MachineHost, type MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
 import { uploadsFolderOn } from "./attachments.ts";
-import { foldersNow, inFolders, outsideFolders, PlaceFoldersOf, reachablePath } from "./contract.server.ts";
+import { PlaceFoldersOf } from "./contract.server.ts";
 import {
 	FILES_PAGE,
 	FilePath,
@@ -47,6 +47,7 @@ import {
 } from "./contract.ts";
 import { entryOf, type Listed } from "./files-object.ts";
 import { hiddenName } from "./hidden-names.ts";
+import { foldersNow, inFolders, outsideFolders, reachablePath } from "./place-rules.ts";
 import { failureOf, must, reached, realPathOn } from "./places.ts";
 import { filesPlugin } from "./plugin.ts";
 

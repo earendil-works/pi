@@ -3,15 +3,15 @@
 // input the first ones, gone with the thing (the plugin's one thing in Pi is fixed; nearer ones people make can go).
 // The sign-ins of the servers its files name by URL (`file-credentials.ts`): `startSignIn` starts the caller's sign-in
 // of the MCP files flow (`sign-in-flow.ts`) for the server named, once the machine rule lets them use the machine whose
-// requests it sends in the place shown (`checkMachine`: a person's Use there, as Files and Terminals ask); `signIn`
+// requests it sends in the place shown (`MachineRules`: a person's Use there, as Files and Terminals ask); `signIn`
 // keeps their finished one, under the key its own target gives; `signOut` drops one by its key. Pi's switches may come
 // from the files, and a lock there withholds Edit (`policy`, target §4 "Policy").
 
 import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { manageValue } from "@earendil-works/pi-roam/v1/harness";
-import { type Applied, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { type Applied, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
-import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
 import { type FileTarget, targetKey } from "./credential.ts";
 import { McpFileCredentials } from "./file-credentials.ts";
@@ -46,8 +46,8 @@ export function serveMcpFiles(host: FacetHost<PiRoamPrincipal>): void {
 				...serveManage(FilesManage.at(self, thing)),
 				startSignIn: async ({ method, alias, url, machine }, ctx) => {
 					const person = personOf(caller);
-					const answer = await machineAnswer(await ctx.get(Things, {}), workspace, machine, caller, ctx);
-					checkMachine(machine, caller, answer);
+					const rules = await ctx.registry(MachineRules);
+					await rules.value.check({ workspace, machine, caller }, ctx);
 					const target: FileTarget = { alias, url, machine, workspace };
 					const sign = await ctx.get(CredentialSignIns, { person });
 					// The page's origin is Chord's admission of its link, never the page's input.

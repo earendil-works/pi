@@ -11,7 +11,7 @@ Read (watching), an agent Work.
   plugin: `pi.environments.this-device` (this plugin), `pi.ssh.host` (`pi.ssh`), `pi.radius.machine` (`pi.radius`).
   Machines are configuration, shared through their place: their Settings have no Share of their own. Every machine
   has a status, `ready` or `unavailable` (after a failed connect, until one succeeds), and three ticks, none giving a
-  member (other plugins read them through `machineAccess`, below):
+  member (other plugins read them through `MachineRules`, below):
   - See (`read`, people, Viewer): see the machine and its status, and watch what happens there: its terminals (never
     typing in them), the place's folders in Files.
   - Use (`use`, people, Editor, read at the place the machine is opened through: `here`): hands-on: start sessions
@@ -26,12 +26,12 @@ Read (watching), an agent Work.
   device.
 - **The machine rule**: the one check every plugin asks before a machine is used (a session's location, a scratch
   folder, Files, terminals, port forwards): a person needs Use on the machine at the place, a session's agents Work,
-  Pi's server always may (`checkMachine`, `/v1/server/environments`). Its refusals read "This machine is not available
+  Pi's server always may (`MachineRules`, `/v1/server/environments`: the running plugin's functions). Its refusals read "This machine is not available
   here.", "You may not use this machine here." and "Agents may not work on this machine here." What a caller may do
-  there, as one value: `machineAccess(caller, answer)`: `"use"` (Use, an agent's Work, the server), `"read"` (a person
+  there, as one value, `decide`'s: `"use"` (Use, an agent's Work, the server), `"read"` (a person
   with See alone: watching), `"none"`.
 - **The machine list** (`Machines`): the machines a person or a session's agents present at a place are let in on, by
-  name, each with what they may do there (`access`: `use`, `read` or `none`, as `machineAccess` answers), whether a new session's agents may work there, and its status. The start
+  name, each with what they may do there (`access`: `use`, `read` or `none`, as `decide` answers), whether a new session's agents may work there, and its status. The start
   screen's and a session's location pickers and Home's Machines card show it.
 - **Connections**: the server keeps one connection per machine, made at its first use and shared by everyone, closed
   when the machine is deleted or a change of its settings needs a new one. On a session's worker it gives the agents'

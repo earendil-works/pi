@@ -27,7 +27,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, callerOfPrincipal, Gives, givesTo, NEW_AGENTS } from "@earendil-works/pi-roam/v1/server";
 import { accessOfTicks } from "./access.ts";
-import { type MachineAnswer, MachineConnections } from "./contract.server.ts";
+import { MachineConnections } from "./contract.server.ts";
 import { Machine, MachineRow, Machines } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -137,7 +137,7 @@ type Answers = Readonly<
 >;
 
 /** Whether a new session's own agents' answer on a machine gives Work. */
-function worksThere(answer: MachineAnswer): boolean {
+function worksThere(answer: { readonly ticks: readonly string[] } | undefined): boolean {
 	return answer?.ticks.includes("work") === true;
 }
 

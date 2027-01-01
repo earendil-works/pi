@@ -16,7 +16,7 @@ import {
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { STATE_WORDS } from "./answer.ts";
 import type { PluginEntryState, SwitchedAnswer } from "./contract.ts";
-import { type JudgedRow, judgedRows, labelOf } from "./plugin-states.ts";
+import { type EntryInputs, type JudgedRow, judgedRows, labelOf } from "./plugin-states.ts";
 
 /** Every listed plugin (a row with a manifest) as the command and the tool show it, by name, with its lines. */
 export async function pluginList(runtime: ServerRuntime, context: Context): Promise<PluginListAnswer> {
@@ -82,6 +82,12 @@ export async function switchedAnswer(
 /** Every row judged by the page's one rule over the base's values now. */
 async function judgedNow(runtime: ServerRuntime, context: Context): Promise<JudgedRow[]> {
 	const view = runtime.plugins;
+	return judgedRows(view.rows().all, await inputsNow(runtime, context), labelOf(view.sources));
+}
+
+/** What a row's state is worked out from, as the base has it now. */
+export async function inputsNow(runtime: ServerRuntime, context: Context): Promise<EntryInputs> {
+	const view = runtime.plugins;
 	const [marks, failures, applied, owed, projection] = await Promise.all([
 		now(view.marks, context),
 		now(view.failures, context),
@@ -89,9 +95,7 @@ async function judgedNow(runtime: ServerRuntime, context: Context): Promise<Judg
 		now(view.owed, context),
 		now(view.projection, context),
 	]);
-	const rows = view.rows();
-	const inputs = { marks, failures, applied, owed, projection, requiresFrom: rows.requiresFrom };
-	return judgedRows(rows.all, inputs, labelOf(view.sources));
+	return { marks, failures, applied, owed, projection, requiresFrom: view.rows().requiresFrom };
 }
 
 /** The value `attach` follows now, read once. */

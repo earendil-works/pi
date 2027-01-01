@@ -7,12 +7,13 @@
 import { collectedByKey, contribute, defineFacet, keyedEntries } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 import { serveAttachSlots } from "./attach-slots.ts";
-import { PlaceFolders } from "./contract.server.ts";
+import { PlaceFolders, PlaceRules } from "./contract.server.ts";
 import { type FileType, FileTypes, fileTypes } from "./contract.ts";
 import { serveDownload } from "./download.ts";
 import { KNOWN_TYPES } from "./file-type.ts";
 import { serveFiles } from "./files-object.ts";
 import { servePlaceFoldersOf } from "./place-folders.ts";
+import { PLACE_RULES } from "./place-rules.ts";
 import { filesPlugin } from "./plugin.ts";
 import { serveUpload } from "./upload.ts";
 
@@ -38,6 +39,7 @@ export default defineFacet((host, self) => {
 		compose: (table, { report }) =>
 			keyedEntries(table, (entry) => (entry === null ? undefined : { [entry.kind]: entry }), report),
 	});
+	host.serve(PlaceRules, { compose: () => PLACE_RULES });
 	servePlaceFoldersOf(host);
 	serveAttachSlots(host);
 	serveFiles(host);

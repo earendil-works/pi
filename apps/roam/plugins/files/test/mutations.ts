@@ -111,7 +111,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "Read reaches only the place's folders, links followed",
-		file: `${F}/contract.server.ts`,
+		file: `${F}/place-rules.ts`,
 		find: "if (!inFolders(folders, real.value)) throw outsideFolders(path);",
 		replace: "",
 		tests: SERVER,
@@ -120,7 +120,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Files admits a person let in on nothing of the machine never",
 		file: `${F}/files-admission.ts`,
-		find: "return deny(access.denial.text, access.denial.message);",
+		find: "return deny(decision.denial.text, decision.denial.message);",
 		replace: "return USE;",
 		tests: SERVER,
 		fails: "a person without Use or Read is refused",

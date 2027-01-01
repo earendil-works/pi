@@ -1,23 +1,27 @@
-// The control plugin's server contract (`@earendil-works/pi-roam/v1/server/control`): the one check of whether a session's
-// agents may act on This device, the server's machine, for every server facet that gives them its power or its paths;
-// and the one rule of how a plugin folder stands, for every server reader of the plugins' rows.
+// The control plugin's server contract (`@earendil-works/pi-roam/v1/server/control`): what it says of this Pi's plugins,
+// and of who may act on the machine they run on.
 
-import type { Ctx, PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
-import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { machineAnswer, machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import type { Ctx, PluginRow, SessionId } from "@earendil-works/pi-roam/v1";
+import type { PluginEntryState } from "./contract.ts";
+import { controlPlugin } from "./plugin.ts";
 
-// A row's state by the rule the Plugins page's rows use, from `ServerRuntime.plugins`' marks, failures, applied and owed.
-export { type EntryInputs, entryState } from "./plugin-states.ts";
+/** These are the running plugin's functions, whatever plugin asks. */
+export type PluginFacts = {
+	/**
+	 * Whether `session`'s agents hold Work on This device, the server's machine (the power of a shell there: `pi-roam
+	 * apply`, `pi-roam restart`, its files' paths), asked now: a role taken back answers no at the next call.
+	 */
+	agentsHoldWork(session: SessionId, ctx: Ctx): Promise<boolean>;
+	/**
+	 * How each plugin folder stands, by the rule the Plugins page's rows use: a function of a row of
+	 * `ServerRuntime`'s `plugins.rows()`, over what the Pi says at this call.
+	 */
+	states(ctx: Ctx): Promise<(row: PluginRow) => PluginEntryState>;
+};
 
 /**
- * Whether `session`'s agents hold Work on This device (the power of a shell there: `pi-roam apply`, `pi-roam restart`,
- * its files' paths), asked now: a role taken back answers no at the next call.
+ * Facts of this Pi's plugins for other plugins' server code (see the type): `self.registry(PluginFacts)` in an object,
+ * `ctx.registry(PluginFacts)` in a call. Read `.value` at each use: a function kept from it is the old one once this
+ * plugin is updated.
  */
-export async function agentsHoldWork(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
-	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
-	if (device === "") return false;
-	const agents = { kind: "agent", session } as const;
-	// A session's id is its workspace's.
-	return machineAvailable(agents, await machineAnswer(await ctx.get(Things, {}), session, device, agents, ctx));
-}
+export const PluginFacts = controlPlugin.registry<never, PluginFacts>("plugin-facts", { version: 1 });

@@ -41,7 +41,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
-import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	callerOfPrincipal,
 	createMcpAuthProvider,
@@ -53,7 +53,7 @@ import {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { saveSignInCredential } from "@earendil-works/pi-roam/v1/server/auth";
-import { MachineConnections, machineAvailable, machineFetch } from "@earendil-works/pi-roam/v1/server/environments";
+import { MachineConnections, MachineRules, machineFetch } from "@earendil-works/pi-roam/v1/server/environments";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { McpServerKey, McpUrl } from "./contract.ts";
 import { type FileCredential, PI_CLIENT, SecretOAuthStore, targetKey } from "./credential.ts";
@@ -273,20 +273,20 @@ export function serveFileCredentials(host: FacetHost<PiRoamPrincipal>): void {
 			const caller = callerOfPrincipal(principal);
 			const answers = givesTo(self, workspace, caller);
 			/** The file server the worker names, refused unless the agents read its MCP files thing and work on its machine. */
-			const checked = ({ files, alias, url, machine }: Asked): FileServerAt => {
+			const checked = async ({ files, alias, url, machine }: Asked, ctx: Ctx): Promise<FileServerAt> => {
+				const rules = await ctx.registry(MachineRules);
 				const given = answers.value;
 				const read = Object.hasOwn(given, files) ? given[files]?.ticks.includes("read") === true : false;
 				if (!read) throw forbidden(`mcp: the agents don't read ${files} here`);
-				const answer = Object.hasOwn(given, machine) ? given[machine] : undefined;
-				if (answer?.implements !== Machine.name || !machineAvailable(caller, answer)) {
+				if (rules.value.decideIn({ given, machine, caller }).kind !== "use") {
 					throw forbidden(`mcp: the agents don't work on machine ${machine} here`);
 				}
 				return { files, key: serverKey(mcpNamespace(alias), url, machine), url, machine, workspace };
 			};
 			return {
-				token: (asked, ctx) => credentials.token(checked(asked), ctx),
-				unauthorized: ({ token, challenge, ...asked }, ctx) =>
-					credentials.unauthorized({ at: checked(asked), token, challenge }, ctx),
+				token: async (asked, ctx) => credentials.token(await checked(asked, ctx), ctx),
+				unauthorized: async ({ token, challenge, ...asked }, ctx) =>
+					credentials.unauthorized({ at: await checked(asked, ctx), token, challenge }, ctx),
 			};
 		},
 		{ admit: ownWorker },

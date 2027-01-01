@@ -14,7 +14,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
-import { machineAvailable } from "@earendil-works/pi-roam/v1/server/environments";
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
 import { SshAccess } from "./access.ts";
 import { SshHost, type SshHostId } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -50,9 +50,11 @@ function admitWorking(
 	const caller = callerOfPrincipal(principal);
 	if (caller.kind !== "agent") return constant(NOT_WORKING);
 	const answers = givesTo(self, workspace, caller);
-	return self.derive([answers], ([answers]) => {
+	return self.derive([answers, self.registry(MachineRules)], ([answers, rules]) => {
 		// `machine` is the caller's text: an inherited property of the answers object is no answer.
 		const answer = Object.hasOwn(answers, machine) ? answers[machine] : undefined;
-		return answer?.kind === SshHost.name && machineAvailable(caller, answer) ? WORKING : NOT_WORKING;
+		return answer?.kind === SshHost.name && rules.decideIn({ given: answers, machine, caller }).kind === "use"
+			? WORKING
+			: NOT_WORKING;
 	});
 }

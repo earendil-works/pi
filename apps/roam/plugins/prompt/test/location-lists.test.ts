@@ -11,11 +11,13 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
 	type KindName,
+	type RegistryValue,
 	type Watchable,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { MachineHost, MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
+import type { PlaceRules } from "@earendil-works/pi-roam/v1/server/files";
 import { eventually } from "../../../test/until.ts";
 import { ANYWHERE, followLocation, type LookBound } from "../location-lists.ts";
 import type { Looked } from "../looked.ts";
@@ -30,18 +32,27 @@ function counted(paths: readonly string[] = []) {
 		looks: 0,
 		watch: async () => [],
 		look: async (): Promise<Found> => ({ kind: "found", n: ++look.looks, paths }),
-		inside: (found: Found, folders: readonly string[]): Found => ({
+		inside: (found: Found, within: (path: string) => boolean): Found => ({
 			...found,
-			paths: found.paths?.filter((path) => folders.some((folder) => path.startsWith(`${folder}/`))),
+			paths: found.paths?.filter(within),
 		}),
 	};
 	return look;
 }
 
+/** The one rule a look bound to a place asks: inside its folders. */
+const INSIDE = {
+	inside: ({ folders, path }) => folders.some((folder) => path === folder || path.startsWith(`${folder}/`)),
+} as PlaceRules;
+
 /** A place bound whose folders the test sets, watched as a member is: each set its own value call. */
-function placeOf(folders: Box<readonly FolderPath[]>): LookBound {
+function placeOf(folders: Box<readonly FolderPath[]>, rules: Box<PlaceRules> = new Box(INSIDE)): LookBound {
 	// The Box watches as a member does, but for its calls' ops (the place's follow reads the value alone).
-	return { kind: "place", folders: folders as unknown as Watchable<readonly FolderPath[]> };
+	return {
+		kind: "place",
+		folders: folders as unknown as Watchable<readonly FolderPath[]>,
+		rules: rules as unknown as RegistryValue<PlaceRules>,
+	};
 }
 
 /**

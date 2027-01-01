@@ -5,13 +5,8 @@
 
 import { type Ctx, type FacetHost, forbidden, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { callerOf, OneThing, type Requirement, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
-import {
-	checkMachine,
-	machineAnswer,
-	machineTick,
-	placedLocation,
-} from "@earendil-works/pi-roam/v1/server/environments";
+import { callerOf, OneThing, type Requirement, workspaceServer } from "@earendil-works/pi-roam/v1/server";
+import { MachineRules, placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import { modelOfferedCheck, nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type SessionDefaults, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { Project } from "./contract.ts";
@@ -25,14 +20,13 @@ export function serveProject(host: FacetHost<PiRoamPrincipal>): void {
 			const machine = input.machine ?? (await thisDevice(ctx));
 			const caller = callerOf(by);
 			// Server code may name any machine; anyone else must pass the machine rule there, now and at the commit.
-			if (caller.kind !== "server")
-				checkMachine(machine, caller, await machineAnswer(await ctx.get(Things, {}), parent, machine, caller, ctx));
-			const tick = machineTick(caller);
+			const rules = await ctx.registry(MachineRules);
+			if (caller.kind !== "server") {
+				await rules.value.check({ workspace: parent, machine, caller }, ctx);
+			}
 			const model = input.model !== undefined ? input.model : above.model;
 			const requires: Requirement[] = [
-				...(tick === undefined
-					? []
-					: [{ kind: "answer", workspace: parent, thing: machine, caller, tick } satisfies Requirement]),
+				...rules.value.requirements({ workspace: parent, machine, caller }),
 				...(model === null ? [] : [modelOfferedCheck(parent, model)]),
 			];
 			const defaults: SessionDefaults = {
