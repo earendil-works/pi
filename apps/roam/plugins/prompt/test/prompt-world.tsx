@@ -44,15 +44,18 @@ export async function promptPage<T extends object>(
 	}: Omit<ComponentPageOptions, "address"> & { readonly files?: Readonly<Record<string, string>> } = {},
 	tree: (at: Tree & PromptPlaces) => Promise<T> = async () => ({}) as T,
 ): Promise<T & PromptPlaces & { readonly page: ComponentPage }> {
-	const { page, rows, places } = await worldPage({ as: "owner", builtIns: ["things"], ...options }, async (at) => {
-		if (options.as === "outsider") await at.role(at.pi, "editor");
-		const work = await homeFolder(WORK);
-		await write(files);
-		const project = await at.place("webshop", at.pi, Project, { folder: work });
-		const session = await at.place("Fix", project, SessionWorkspace);
-		const places = { pi: at.pi, project, session, home: (await homes()).device, work };
-		return { rows: await tree({ ...at, ...places }), places };
-	});
+	const { page, rows, places } = await worldPage(
+		{ as: "owner", builtIns: ["things", "harness", "transcript", "preferences", "mentions"], ...options },
+		async (at) => {
+			if (options.as === "outsider") await at.role(at.pi, "editor");
+			const work = await homeFolder(WORK);
+			await write(files);
+			const project = await at.place("webshop", at.pi, Project, { folder: work });
+			const session = await at.place("Fix", project, SessionWorkspace);
+			const places = { pi: at.pi, project, session, home: (await homes()).device, work };
+			return { rows: await tree({ ...at, ...places }), places };
+		},
+	);
 	return { ...rows, ...places, page };
 }
 

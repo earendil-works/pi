@@ -22,11 +22,14 @@ import { seeded, setsOf, turned } from "./prompt-world.tsx";
  * Pi's skills shut to her there.
  */
 async function opened({ shut = false } = {}): Promise<{ readonly page: ComponentPage; readonly skills: SkillsId }> {
-	const { page } = await worldPage({ builtIns: ["things"] }, async ({ pi, team, role, things }) => {
-		const skills = (await things.placesIn(pi)).find(({ kind }) => kind === SkillsKind.name)!.thing;
-		if (shut) await role(team, "none", { thing: skills });
-		return {};
-	});
+	const { page } = await worldPage(
+		{ builtIns: ["things", "harness", "transcript", "preferences", "mentions"] },
+		async ({ pi, team, role, things }) => {
+			const skills = (await things.placesIn(pi)).find(({ kind }) => kind === SkillsKind.name)!.thing;
+			if (shut) await role(team, "none", { thing: skills });
+			return {};
+		},
+	);
 	await turned(page, SkillsKind, "user", false);
 	return { page, skills: await seeded(page, SkillsKind) };
 }
