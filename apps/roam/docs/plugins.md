@@ -622,7 +622,10 @@ admin".
 **Messages** (`markdown-documents/messages.ts`). `markdownDocumentsPlugin.messages(catalog)`: the namespace is the
 plugin name; keys are names (`tooLarge`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
-Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
+Contribute `messages.translations` to `Translations`, from `web.tsx` and, for texts a page you make on the server draws,
+from `server.ts` too: `self.registry(Translations)` has there what is contributed there, and `messages.in(language)` a
+text in `createLanguage(locale, translations, report)` (`plugins/sign-in/page-language.ts` picks the locale of a request).
+Prompts, tool descriptions, logs and codes stay English. Test:
 `checkCatalog(messages)`. The built-in plugins' and the base's texts in other languages are the translations
 plugin's (`plugins/translations/`, its README's "Translating"): a change that adds or changes an English text writes
 that key's text in every language there in the same change, translated from the new English with the language's

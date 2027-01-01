@@ -3,6 +3,7 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveDeviceLinks } from "./device-link.ts";
 import { serveFlow } from "./flow.ts";
+import { serveHomeScreen } from "./home-screen.ts";
 import { serveInvite } from "./invite.ts";
 import { serveMine } from "./mine.ts";
 import { serveNames } from "./names.ts";
@@ -21,6 +22,7 @@ export default defineFacet((host) => {
 	serveRelayed(host);
 	serveOwner(host);
 	serveDeviceLinks(host);
+	serveHomeScreen(host);
 	serveInvite(host);
 	serveMine(host);
 	servePeople(host);

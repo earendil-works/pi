@@ -185,6 +185,9 @@
   ```
 
 - Added `useRegistryHold(Registry)` (`/v1/web`): another plugin's registry read as a hold (`loading`, `failed` with the same words, `ready` with its `value`), for a place that shows nothing without it. `useRegistry` answers `undefined` as before
+- Added a page that puts Pi on an iPhone's or iPad's home screen as an icon that signs itself in the first time it is opened, as a sign-in of its own in your list. An icon that is signed out leads back to that page in Safari, in place of asking for a sign-in link
+- Added `HOME_SCREEN_PATH` and `HOME_SCREEN_START` (`/v1`), that page's address and the name of an icon's start, and `AddToHomeScreen` (`/v1/web/sign-in`), what leads there on Pi's page
+- Added `Translations` on the server: a plugin that makes a page there can draw it in the reader's language, with the catalogs contributed from `server.ts`
 - Added `PluginNeed` (`/v1`), `versionAtLeast` and `ServerRuntime.nameLinks(names)` (`/v1/server`)
 - Added Grok 5 Beta to xAI's models, for teams with enterprise beta access
 - Added npm to the command-line install: plugins from npm, and the dependencies of plugins from git, install on a computer without Node or npm, and an `npm` on `PATH` is no longer used. Run the installer again to get it
@@ -201,6 +204,7 @@
 - The switch "Agents pick their own tools" reads "Agents in here can change this"
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` files and the public address are at version 2: their kinds have `disabled` and `switchTool` as well. Code that uses version 1's members works unchanged
+- A link from Sign in another device, opened on an iPhone, leads to the page that puts Pi on its home screen once it signed the phone in; Continue to Pi is there too. Elsewhere it opens Pi as before
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"
 - Where a kind has both a part and tools of its own, the part's `description` is its namespace's line in the prompt, not the one given to `thingTools`
 - While another host holds a Pi's Radius server (a copied installation, for example), its link waits up to 5 minutes between tries, and as long as Radius asks, at most an hour
@@ -209,6 +213,7 @@
 
 ### Fixed
 
+- Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
 - Fixed bash commands that wait for a person's approval running without an answer once the rules that asked were disabled, deleted or no longer inherited, in the approvals recipe (`rc-approvals`). If your plugin started as a copy of it, take over its `worker.ts` and the `placeAtLeast` of its `contract.ts`

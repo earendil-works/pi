@@ -3,7 +3,7 @@
 // Chord's root less its definers of names, `plugin()` (the one way a plugin makes a name: target §2, "Names"),
 // pi-schema's root whole, pi-ai's types of providers, `defineFacet` typed with Pi Roam's principals, Pi Roam's host
 // kinds and ids, the helpers for plugins (`withTicks`, `checkValue`, `described`, `contribute`, `until`, `reportError`,
-// `reportWarning`), the page's sign-in constants and the base's own addresses (`SIGN_OUT_PATH`, `INVITE_PATH`), and the
+// `reportWarning`), the page's sign-in constants and the base's own addresses (`SIGN_OUT_PATH`, `INVITE_PATH`, `HOME_SCREEN_PATH`), and the
 // things layer's shared names (target §3-§11: kinds, interfaces, workspaces, roles and ticks, marks, selections, the
 // lists and objects it serves). A built-in plugin's API is its contract files, `@earendil-works/pi-roam/v1/<plugin>`
 // and `/v1/<facet>/<plugin>` (`package.json`'s patterns), never this module. Browser-safe: no Node module. The things
@@ -519,6 +519,8 @@ export {
 export * from "@earendil-works/pi-schema";
 export {
 	forgetSignIn,
+	HOME_SCREEN_PATH,
+	HOME_SCREEN_START,
 	INVITE_PATH,
 	LINK_PROTOCOL,
 	PAGE_SIGN_IN_STORAGE,

@@ -2,7 +2,7 @@
 // (`MySignIns.linkDevice`) and opens it on the other device, which it signs in as them. One link per person: a newer
 // one replaces their previous unused one. It lasts 10 minutes and is used once, kept only as its secret's hash, by
 // person (`DeviceLinksTable`). The token is `<person>.<secret>`, in the link's fragment, which the link's page posts
-// (`linkPage`, as the owner link's). The link opens at the Pi's own address, never a relay's: through a relay a sign-in
+// (`linkPage`, as the owner link's); on an iPhone the page that puts Pi on its home screen comes after it. The link opens at the Pi's own address, never a relay's: through a relay a sign-in
 // counts only as the identity the relay names (`sign-ins.ts`, Rule 2), which a link's is not.
 
 import {
@@ -13,6 +13,7 @@ import {
 	epochNow,
 	epochPlus,
 	type FacetHost,
+	HOME_SCREEN_PATH,
 	inArray,
 	invalid,
 	isLoopback,
@@ -168,7 +169,10 @@ async function signIn(person: PersonId, userAgent: string | null, ctx: Ctx) {
 		},
 		ctx,
 	);
-	return done.kind === "signed-in" ? linkAnswer("/", done.issued.token) : linkRefused(await signedInPerson(ctx));
+	if (done.kind !== "signed-in") return linkRefused(await signedInPerson(ctx));
+	// A phone just signed in: how Pi gets onto its home screen comes next, as an icon made without that page's help opens
+	// signed out. Only an iPhone says so here: an iPad says it is a Mac.
+	return linkAnswer(/\biPhone\b/.test(userAgent ?? "") ? HOME_SCREEN_PATH : "/", done.issued.token);
 }
 
 /** A token's person and secret (`<person>.<secret>`; a secret has no dot), `undefined` for a text that is no token. */

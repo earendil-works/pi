@@ -47,5 +47,23 @@ export const catalog = {
 		linkNoAddress:
 			"登录链接需要此 Pi 自己的网址，而此页面是通过中继访问的。请为此 Pi 设置公开网址，或在运行 Pi 的地方生成链接。",
 		linkNotHere: "无法在此处生成登录链接。请在浏览器中打开 Pi 并在那里生成。",
+		homeScreen: "主屏幕",
+		homeTitle: "将 Pi 添加到主屏幕",
+		homeText: "Pi 会有自己的图标，打开时没有浏览器界面。首次打开时，它会自动以你的身份登录。",
+		homeShow: "查看步骤",
+		homeShare: "轻点“共享”。它可能在“•••”按钮里。",
+		homeAdd: "轻点“添加到主屏幕”。它可能在“查看更多”里。",
+		homeConfirm: "保持“作为网页 App 打开”开启，然后轻点“添加”。",
+		homeOpenSoon: "然后在一天之内从新图标打开 Pi，它才能自动登录。",
+		homeOpenOnceMore: "然后从新图标打开 Pi。你需要再登录一次。",
+		homeOldIcon: "如果旧的 Pi 图标要求你登录，可以将其删除。",
+		homeSignInFirst: "请先在此浏览器中登录 Pi",
+		homeSignInFirstText:
+			"在已登录 Pi 的地方打开“你的设置”中的“登录另一台设备”，然后在这里打开该链接。之后再将 Pi 添加到主屏幕。",
+		homeSignInFirstOwner: "在运行 Pi 的电脑上，命令 pi-roam login 也会生成这样的链接。",
+		homeElsewhere: "请在 iPhone 或 iPad 上打开此页面",
+		homeElsewhereText: "它会在那里将 Pi 添加到主屏幕。",
+		homeFailed: "Pi 没有响应",
+		tryAgain: "重试",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

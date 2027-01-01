@@ -1,7 +1,7 @@
 // Every language's catalogs cover every key of the built-in plugins' catalogs and the base's, reporting all missing
 // keys together rather than stopping at the first, and name no other namespace; every language has a title and
 // description of each built-in plugin (`PluginTexts`) and names no other plugin; the sources list every catalog of the
-// built-in plugins. The catalogs' functions in each language (plurals, dates, amounts) render through `Translations`.
+// built-in plugins. The catalogs' functions in each language (plurals, dates, amounts) render through `Translations`; the server gets the sign-in texts alone.
 
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
@@ -26,6 +26,7 @@ import { messages as transcript } from "@earendil-works/pi-roam/v1/transcript";
 import { PluginTexts, type PluginTextsEntry } from "@earendil-works/pi-roam/v1/web";
 import { messages as chrome } from "@earendil-works/pi-roam/v1/web/chrome";
 import { languages } from "../languages.ts";
+import serverTranslations from "../server.ts";
 import { sources, untranslated } from "../sources.ts";
 import translations from "../web.ts";
 
@@ -69,6 +70,26 @@ it("lists every catalog of the built-in plugins among the sources", () => {
 		files.sort(),
 		"include new catalog declarations in sources.ts",
 	);
+});
+
+it("contributes each language's sign-in texts on the server, and no others", async () => {
+	const host = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		onError: (error) => assert.fail(JSON.stringify(error)),
+	});
+	try {
+		const facets = [
+			{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
+			{ name: "translations", facet: serverTranslations },
+		];
+		assert.deepEqual((await host.load(facets, context)).failed, []);
+		const index = (await host.registry(Translations, context)).value;
+		assert.deepEqual([...index.catalogs.keys()], ["pi.sign-in"]);
+		assert.deepEqual(index.locales, languages.map((language) => language.locale).sort());
+	} finally {
+		await host.close(context);
+	}
 });
 
 it("contributes the catalogs' functions in each language, plurals and dates among them, through Translations", async () => {

@@ -8,7 +8,8 @@
 // identity (asked a name first), a joining identity someone has joins as that person (the relay told before the
 // answer), and the owner or no identity is refused. Its page draws its words centred in the page's colours before
 // any stylesheet arrives (an inline style its CSP allows by hash). An admission (an identity that lasts as long as its sign-ins) is signed in again by the route only while one
-// of its sign-ins lives.
+// of its sign-ins lives. An icon on a home screen (`home-screen.ts`) gets no start through the relay, and one without a
+// sign-in goes on to the relay's route.
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -18,6 +19,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
+	HOME_SCREEN_PATH,
 	INVITE_PATH,
 	type PersonId,
 	SIGN_OUT_PATH,
@@ -192,6 +194,34 @@ describe("the relay's sign-in route", () => {
 			context,
 			{ principal: { kind: "person", person: bob, name: "Bob" } },
 		);
+	});
+});
+
+describe("an icon on a home screen", () => {
+	it("gets no start through the relay, where a start's sign-in counts for nothing", async () => {
+		const start = (via: Via, token: string) => call("POST", `${HOME_SCREEN_PATH}start`, via, token, {});
+		const relayed = await start(AS_OWNER, await tokenOf(AS_OWNER));
+		assert.deepEqual([relayed.status, await relayed.json()], [200, {}], "a start it has no use for");
+		const me = await owner(t, context);
+		const signIns = await t.host.get(SignIns, {}, context);
+		const own = await signIns.issue({ ...me, provider: "x", subject: "x", label: "", kind: "browser" }, context);
+		const direct = (await (await start({ kind: "direct" }, own.token)).json()) as { readonly start?: string };
+		assert.equal(typeof direct.start, "string");
+		assert.equal((await start(AS_OWNER, own.token)).status, 403, "no sign-in there");
+	});
+
+	it("goes on to the relay's sign-in when it has none, and elsewhere says how to get one that has", async () => {
+		const open = (via: Via, path = `${HOME_SCREEN_PATH}open`) =>
+			fetch(`http://127.0.0.1:${t.port}${path}`, { headers: headersOf(via), redirect: "manual" });
+		const relayed = await open(AS_OWNER);
+		assert.deepEqual([relayed.status, relayed.headers.get("location")], [302, ROUTE_PATH]);
+		for (const via of [
+			{ kind: "direct" },
+			{ kind: "other-relay" },
+			{ kind: "relayed-anonymous" },
+			{ kind: "relayed", identity: "joining", subject: "usr-x" },
+		] as const)
+			assert.equal((await open(via)).status, 200, JSON.stringify(via));
 	});
 });
 

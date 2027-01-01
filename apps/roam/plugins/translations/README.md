@@ -27,7 +27,9 @@ choice follows you across your sign-ins and every open page changes at once.
 
 ## Rules
 - Only the page is translated: prompts, tool descriptions, logs and error codes stay English, so agents read English.
-- The page shown before signing in stays English.
+- The page shown before signing in stays English, but for the sign-in plugin's pages for a home screen: they come in the
+  browser's language, or the one Pi's page had. The server draws them, so it gets the sign-in catalogs too
+  (`server.ts`), and no others.
 - It covers the built-in plugins' texts only; a plugin from another source brings its own translations.
 - Each language translates the English: the plugins' own catalogs (`<plugin>/messages.ts`) and the base's, never
   another language's catalogs.

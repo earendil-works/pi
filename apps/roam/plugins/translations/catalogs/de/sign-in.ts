@@ -51,5 +51,24 @@ export const catalog = {
 		linkNoAddress:
 			"Ein Anmeldelink braucht die eigene Adresse dieses Pi, aber diese Seite wird über ein Relay geladen. Gib dem Pi eine öffentliche Adresse oder erstelle den Link dort, wo Pi läuft.",
 		linkNotHere: "Hier kannst du keinen Anmeldelink erstellen. Öffne Pi in einem Browser und erstelle ihn dort.",
+		homeScreen: "Home-Bildschirm",
+		homeTitle: "Pi zum Home-Bildschirm hinzufügen",
+		homeText:
+			"Pi bekommt ein eigenes Symbol und öffnet sich ohne den Browser drumherum. Beim ersten Öffnen meldet es sich selbst als du an.",
+		homeShow: "Zeig mir, wie",
+		homeShare: "Tippe auf „Teilen“. Vielleicht steckt es hinter der Taste •••.",
+		homeAdd: "Tippe auf „Zum Home-Bildschirm“. Vielleicht steckt es hinter „Mehr anzeigen“.",
+		homeConfirm: "Lass „Als Web-App öffnen“ an und tippe auf „Hinzufügen“.",
+		homeOpenSoon: "Öffne Pi dann innerhalb eines Tages über das neue Symbol, damit es sich selbst anmelden kann.",
+		homeOpenOnceMore: "Öffne Pi dann über das neue Symbol. Dort meldest du dich noch einmal an.",
+		homeOldIcon: "Wenn ein älteres Pi-Symbol eine Anmeldung verlangt, kannst du es löschen.",
+		homeSignInFirst: "Melde dich zuerst in diesem Browser bei Pi an",
+		homeSignInFirstText:
+			"Öffne dort, wo du bei Pi angemeldet bist, „Deine Einstellungen“, „Weiteres Gerät anmelden“ und öffne den Link hier. Füge Pi danach zum Home-Bildschirm hinzu.",
+		homeSignInFirstOwner: "Auf dem Computer, auf dem Pi läuft, erstellt auch der Befehl pi-roam login so einen Link.",
+		homeElsewhere: "Öffne diese Seite auf einem iPhone oder iPad",
+		homeElsewhereText: "Dort fügt sie Pi zum Home-Bildschirm hinzu.",
+		homeFailed: "Pi hat nicht geantwortet",
+		tryAgain: "Erneut versuchen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -49,5 +49,23 @@ export const catalog = {
 		linkNoAddress:
 			"로그인 링크에는 이 Pi 자체의 주소가 필요한데, 이 페이지는 릴레이를 거쳐 열렸습니다. Pi에 공개 주소를 지정하거나 Pi가 실행되는 곳에서 링크를 만드세요.",
 		linkNotHere: "여기에서는 로그인 링크를 만들 수 없습니다. 브라우저에서 Pi를 열고 만드세요.",
+		homeScreen: "홈 화면",
+		homeTitle: "홈 화면에 Pi 추가",
+		homeText: "Pi에 전용 아이콘이 생기고 브라우저 없이 열립니다. 처음 열 때 내 계정으로 자동 로그인됩니다.",
+		homeShow: "방법 보기",
+		homeShare: "공유를 탭하세요. ••• 버튼 안에 있을 수 있습니다.",
+		homeAdd: "홈 화면에 추가를 탭하세요. 더 보기 안에 있을 수 있습니다.",
+		homeConfirm: "웹 앱으로 열기를 켜 둔 채 추가를 탭하세요.",
+		homeOpenSoon: "그런 다음 자동으로 로그인되도록 하루 안에 새 아이콘에서 Pi를 여세요.",
+		homeOpenOnceMore: "그런 다음 새 아이콘에서 Pi를 여세요. 한 번 더 로그인해야 합니다.",
+		homeOldIcon: "이전 Pi 아이콘에서 로그인을 요구하면 그 아이콘은 삭제해도 됩니다.",
+		homeSignInFirst: "먼저 이 브라우저에서 Pi에 로그인하세요",
+		homeSignInFirstText:
+			"Pi에 로그인되어 있는 곳에서 내 설정의 다른 기기에서 로그인을 열고, 그 링크를 여기에서 여세요. 그런 다음 홈 화면에 Pi를 추가하세요.",
+		homeSignInFirstOwner: "Pi가 실행되는 컴퓨터에서는 pi-roam login 명령으로도 이런 링크를 만들 수 있습니다.",
+		homeElsewhere: "iPhone이나 iPad에서 이 페이지를 여세요",
+		homeElsewhereText: "그 기기의 홈 화면에 Pi를 추가합니다.",
+		homeFailed: "Pi가 응답하지 않았습니다",
+		tryAgain: "다시 시도",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

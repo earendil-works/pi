@@ -8,6 +8,7 @@
 import type { PluginName } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
+	AddToHomeScreenIcon,
 	AppsIcon,
 	ArchiveIcon,
 	ArrowBackIcon,
@@ -206,6 +207,7 @@ export function pluginIcon(icon: string | null): ComponentType {
  */
 const ICONS: Readonly<Record<string, ComponentType>> = {
 	add: AddIcon,
+	add_to_home_screen: AddToHomeScreenIcon,
 	apps: AppsIcon,
 	archive: ArchiveIcon,
 	arrow_back: ArrowBackIcon,

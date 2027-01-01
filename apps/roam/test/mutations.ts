@@ -4234,6 +4234,28 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/contract-breaks.test.ts"],
 		fails: "Entry(argument 1).b is new and required",
 	},
+	{
+		rule: "an icon's one-time start leaves the address",
+		file: "src/home-screen-head.ts",
+		find: "if (isStart) history.replaceState(",
+		replace: "if (false) history.replaceState(",
+		tests: ["plugins/sign-in/test/home-screen-page.test.ts"],
+	},
+	{
+		rule: "an icon's one-time start leaves the address before any plugin's script runs",
+		file: "src/server.ts",
+		find: '\t\tHOME_SCREEN_HEAD,\n\t\t"const nonce = document.currentScript.nonce;",',
+		replace: '\t\t"const nonce = document.currentScript.nonce;",\n\t\t"setTimeout(() => {", HOME_SCREEN_HEAD, "});",',
+		tests: ["plugins/sign-in/test/home-screen-page.test.ts"],
+		fails: "window.seenByPlugin",
+	},
+	{
+		rule: "a plugin's own app on an iPhone is not taken for Pi's icon",
+		file: "src/home-screen-head.ts",
+		find: 'if (location.pathname + location.search + location.hash === "/")',
+		replace: "if (true)",
+		tests: ["plugins/sign-in/test/home-screen-page.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

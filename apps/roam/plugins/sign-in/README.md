@@ -15,6 +15,10 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   person makes for themself on their page (`MySignIns.linkDevice`), which signs one more browser or device in as them.
   What shows it (`SignInAnotherDevice`, the page contract's) is **Your settings** → **Sign-ins and security** → **Sign
   in another device**, and the public address's Settings.
+- **Pi on an iPhone's home screen** (provider `home-screen`, "Home screen", at `/_pi-roam/sign-in/home-screen/`): the page
+  with the steps, which gives the new icon a one-time start that signs it in as you, and the page where the icon does so.
+  What leads there on Pi's page (`AddToHomeScreen`, the page contract's) is **Your settings** → **Add to
+  home screen**.
 - **The invite page** (provider `invite`, at `/_pi-roam/invite/`): where an invite link made in a place's Share leads.
   It makes the newcomer (asking their name) or gives a signed-in person the link's role, then signs them in.
 - **Your sign-ins** (`MySignIns`): a person's own list, behind **Your settings** → **Sign-ins and security** →
@@ -41,6 +45,12 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   a page that came through Radius none is made. The other ways: an owner whose Pi has
   remote access sees its page in Radius, to open on the other device and sign in with Radius there (or a link to
   turning remote access on), and whoever may change Public address sees how to add a host name.
+- **On an iPhone or iPad**: in Safari, open **Your settings** → **Sign-ins and security** → **Add to home screen** →
+  **Show me how** and follow the steps. Open the new icon within a day: it signs itself in, once, and is in your list
+  as "iPhone" or "iPad" ("with Home screen"). Right after a device link signed in an iPhone, the same page comes by itself.
+  An icon that says **Signed out** (one added without the steps, or signed out since) has a button to do it again from
+  Safari; then it can be deleted. On Android and on computers Pi as an app shares the browser's
+  sign-in.
 - **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
   **Join**. Refused links say why: used up, expired, the place gone, the inviter no longer able to invite, the group
   gone.
@@ -58,6 +68,13 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
 - A sign-in of a provider that says `linksDevices: false` makes no device link while that provider is registered, so no
   other sign-in outlives it that way. With the provider's plugin off, its sign-ins stay until they are ended, and may.
   A sign-in id that `SignIns` doesn't know (another authenticator's) makes no link.
+- A start (an iPhone icon's one-time secret) works once, for 24 hours, and only while the sign-in that made it lives: sign
+  that one out, or End sign-ins, and it signs in nobody, also when that happens as the icon opens. Only a person's own
+  page makes one, at a press, and only an icon opens one, never a browser; a sign-in that makes no device links makes no start; a session's agents and the server make
+  none. Its secret is kept only as its hash, and is in no manifest or page a server sends. The icon's sign-in is a full
+  one, which may sign in other devices.
+- Through a relay no start is made, as its sign-in would count for nothing there: the icon opens Pi's usual address, and
+  without a sign-in it goes on to the relay's own.
 - A device link opens at the page's own address when that is one of the Pi's host names, else at the Pi's host name
   (the public address's first, as https: `PublicAddresses`' `host` address), else at the page's loopback address.
   Never through a relay, also when the relay's address ranks first for invites: through a relay (Radius) a sign-in

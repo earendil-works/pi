@@ -650,7 +650,7 @@ Test what a plugin contributes to the base at the lowest tier that runs it: a co
    `PageHeadScripts` entry (plain script, run with the page's nonce before the base's own scripts and the first paint:
    `when: "always"` on every page (the chrome's theme as this browser last saw it), `"signedOut"` only when the page's
    head read no sign-in, which the page's entry follows; a classic script sharing the page's globals, so wrapped as an
-   IIFE: whoever reaches the page runs it, so no data or secret goes there), work that keeps a worker alive a `WorkerBusy` count,
+   IIFE: whoever reaches the page runs it, so no data or secret goes there; the base's own for an icon on an iPhone's home screen runs first, `home-screen-head.ts`), work that keeps a worker alive a `WorkerBusy` count,
    what a worker's end owes an `atEnd` step (check `ending` first; register before acquiring what it closes).
 2. **One runner; wraps change how workers run.** A wrap running sessions elsewhere answers `pids()` and `state()` for
    its own plus `inner`'s, reports through `workerReported`, and keeps its state in its contributing object.

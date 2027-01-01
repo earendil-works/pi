@@ -1,5 +1,5 @@
 // The sign-in plugin's page contract (`@earendil-works/pi-roam/v1/web/sign-in`, target §10): signing the page out, and
-// "Sign in another device" for the screens that offer it.
+// "Sign in another device" and, on an iPhone, "Add to home screen" for the screens that offer them.
 // It ends the sign-in this page started with (kept in this tab's `PAGE_SIGN_IN_STORAGE`), not what the origin's storage
 // keeps now: another tab may have kept a new token since, or forgotten it. The sign-in ends on the server first, over
 // HTTP (ending it closes the page's link, so an answer over that link would be lost); then the page forgets its token,
@@ -28,6 +28,12 @@ import { signInPlugin } from "./plugin.ts";
 export const SignInAnotherDevice = plugin(signInPlugin.name).component<{ readonly start?: DeviceLinkStart }>(
 	"sign-in-another-device",
 );
+
+/**
+ * "Add to home screen" on an iPhone or iPad: what it does and the button to the page with the steps
+ * (`HOME_SCREEN_PATH`), where the icon gets the start that signs it in. The chrome draws it in Your settings.
+ */
+export const AddToHomeScreen = plugin(signInPlugin.name).component<Record<never, never>>("add-to-home-screen");
 
 /** How "Sign in another device" opens (see `SignInAnotherDevice`). */
 export type DeviceLinkStart = "hint" | "link";

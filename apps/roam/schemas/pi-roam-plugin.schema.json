@@ -37,6 +37,7 @@
     "icon": {
       "enum": [
         "add",
+        "add_to_home_screen",
         "apps",
         "archive",
         "arrow_back",

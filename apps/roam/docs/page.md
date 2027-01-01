@@ -1086,6 +1086,37 @@ hash, which reloads it. Behind a proxy that asks for credentials, let the instal
 manifest without them, and iOS fetches the touch icon on its own. A proxy whose rules go by path applies those
 for an app page or a plugin's to `/pwa/…` too (Pi Roam's `README.md`).
 
+## On a device's home screen
+
+**Your settings** and Global's Settings offer to put Pi on the device they show on: "Add to home screen" on a phone, "Open
+Pi as an app" on a computer (the section `pi-this-device` of the person's own modal route, `plugins/chrome/me-this-device.tsx`;
+which one, or none: `useDeviceWay`, `/v1/web/chrome`). None where Pi is no tab of a browser: an app's window, a frame, a
+host that keeps the sign-in (the macOS and Windows apps, the Radius shell). Nor in a browser that can't: Firefox on a
+computer, and Safari on a Mac, as an app it adds to the Dock gets the page's cookies and not its `localStorage`, where the
+sign-in is, so it would open signed out.
+
+| Device | What the section does |
+| --- | --- |
+| Android; Chrome and Edge on a computer | a button opens the browser's own prompt. The browser offers it once, early (`beforeinstallprompt`), so a head script keeps it (`plugins/chrome/install-prompt-head.ts`); without one, a line says where the browser's menu has it. The app shares the browser's storage: it is signed in |
+| iPhone, iPad | a button to the page with the steps, below |
+
+**An iPhone's icon signs itself in.** iOS gives each icon storage of its own, so Pi opened from one is signed in as nobody,
+and a sign-in link opens in Safari. So the icon's address carries a one-time secret, its **start**:
+
+1. The page with the steps (`/_pi-roam/sign-in/home-screen/`, `plugins/sign-in/home-screen-page.ts`) runs where the person
+   is signed in. At their press it asks for a start with that sign-in and makes a manifest on the phone, Pi's own with
+   `start_url` `/#home-screen=<secret>`, as a `data:` address. It is a page of its own because Safari reads a page's manifest
+   once, as its link is parsed.
+2. The icon opens that address every time. The first script of every page's head (`src/home-screen-head.ts`, the base's)
+   takes the secret out of the address before any plugin's script runs. Signed in, Pi opens, also offline.
+3. Without a sign-in it goes on to `…/home-screen/open`, which redeems the start, in an icon alone, and opens Pi. A start
+   that is used, a day old, or whose maker was signed out signs in nobody, and an icon added without the steps has none:
+   Pi's page then says signed out (`src/web/signed-out.tsx`) to add Pi again from Safari, with a button there
+   (`x-safari-https:`). The plugins' `signedOut` head scripts run on it as on any signed-out page.
+
+An app of a plugin's own on a phone is none of Pi's icons, which open at `/` alone: signed out it says what any page does.
+What a start may do is the sign-in plugin's ("Rules" in its README).
+
 ## Back and history
 
 - **Only the history owner moves the history** (`page-history.ts`). Page code uses `navigate(path)` (a step),

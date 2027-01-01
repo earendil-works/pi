@@ -47,5 +47,23 @@ export const catalog = {
 		linkNoAddress:
 			"登入連結需要此 Pi 自己的網址，但此頁面是透過中繼連線的。請為 Pi 設定公開網址，或在 Pi 執行的地方建立連結。",
 		linkNotHere: "無法在此處建立登入連結。請在瀏覽器中開啟 Pi 並在那裡建立。",
+		homeScreen: "主畫面",
+		homeTitle: "將 Pi 加入主畫面",
+		homeText: "Pi 會有自己的圖像，開啟時沒有瀏覽器介面。第一次開啟時，它會自動以您的身分登入。",
+		homeShow: "查看步驟",
+		homeShare: "點一下「分享」。它可能在「•••」按鈕裡。",
+		homeAdd: "點一下「加入主畫面」。它可能在「顯示更多」裡。",
+		homeConfirm: "保持「以網頁 App 開啟」開啟，然後點一下「加入」。",
+		homeOpenSoon: "接著在一天之內從新圖像開啟 Pi，它才能自動登入。",
+		homeOpenOnceMore: "接著從新圖像開啟 Pi。您需要再登入一次。",
+		homeOldIcon: "如果舊的 Pi 圖像要求您登入，可以將它刪除。",
+		homeSignInFirst: "請先在這個瀏覽器登入 Pi",
+		homeSignInFirstText:
+			"在已登入 Pi 的地方開啟「您的設定」中的「登入另一部裝置」，然後在這裡開啟該連結。之後再將 Pi 加入主畫面。",
+		homeSignInFirstOwner: "在執行 Pi 的電腦上，指令 pi-roam login 也會建立這樣的連結。",
+		homeElsewhere: "請在 iPhone 或 iPad 上開啟此頁面",
+		homeElsewhereText: "它會在那裡將 Pi 加入主畫面。",
+		homeFailed: "Pi 沒有回應",
+		tryAgain: "再試一次",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

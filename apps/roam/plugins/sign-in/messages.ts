@@ -1,5 +1,5 @@
 // The sign-in plugin's texts people see: the providers' titles, a sign-in link's page, a relay's sign-in page, End
-// sign-ins' refusals and "Sign in another device".
+// sign-ins' refusals, "Sign in another device" and Pi on an iPhone's home screen.
 
 import { formatTime } from "@earendil-works/pi-roam/v1";
 import { signInPlugin } from "./plugin.ts";
@@ -47,5 +47,26 @@ export const messages = signInPlugin.messages({
 		linkNoAddress:
 			"A sign-in link needs this Pi's own address, and this page comes through a relay. Give the Pi a public address, or make the link where Pi runs.",
 		linkNotHere: "You can't make a sign-in link here. Open Pi in a browser and make it there.",
+		// Pi on an iPhone's home screen: the provider's title, the button on Pi's page, the page with the steps and the one
+		// that signs a new icon in (`home-screen-page.ts`). Apple's own words for its buttons, in each language.
+		homeScreen: "Home screen",
+		homeTitle: "Add Pi to your home screen",
+		homeText:
+			"Pi gets its own icon and opens without the browser around it. The first time you open it, it signs itself in as you.",
+		homeShow: "Show me how",
+		homeShare: "Tap Share. It may be behind the ••• button.",
+		homeAdd: "Tap Add to Home Screen. It may be behind View More.",
+		homeConfirm: "Leave Open as Web App on and tap Add.",
+		homeOpenSoon: "Then open Pi from its new icon within a day, so it can sign itself in.",
+		homeOpenOnceMore: "Then open Pi from its new icon. It asks you to sign in once more.",
+		homeOldIcon: "If an older Pi icon asks you to sign in, you can delete it.",
+		homeSignInFirst: "Sign in to Pi in this browser first",
+		homeSignInFirstText:
+			"Where you are signed in to Pi, open Your settings, Sign in another device, and open that link here. Then add Pi to your home screen.",
+		homeSignInFirstOwner: "On the computer Pi runs on, the command pi-roam login makes such a link too.",
+		homeElsewhere: "Open this page on an iPhone or iPad",
+		homeElsewhereText: "It adds Pi to the home screen there.",
+		homeFailed: "Pi didn't answer",
+		tryAgain: "Try again",
 	},
 });

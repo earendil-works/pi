@@ -146,6 +146,15 @@ export const OLD_BASE_PREFIX = "/_p4/";
  */
 export const INVITE_PATH = `${BASE_PREFIX}invite/`;
 
+/**
+ * The sign-in plugin's routes that put Pi on an iPhone's home screen: the page with the steps, and below it `open`,
+ * where an icon signs in (`src/home-screen-head.ts`).
+ */
+export const HOME_SCREEN_PATH = `${BASE_PREFIX}sign-in/home-screen/`;
+
+/** The name of an icon's one-time start in its address's fragment: `/#home-screen=<secret>`. */
+export const HOME_SCREEN_START = "home-screen";
+
 /** The base's route a page asks whether its token still signs it in, before it reconnects: 401 once it doesn't. */
 export const SIGNED_IN_PATH = `${BASE_PREFIX}signed-in`;
 

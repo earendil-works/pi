@@ -360,6 +360,7 @@ export function reservedName(name: PluginName): boolean {
  */
 export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"add",
+	"add_to_home_screen",
 	"apps",
 	"archive",
 	"arrow_back",

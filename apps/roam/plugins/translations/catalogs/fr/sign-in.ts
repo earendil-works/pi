@@ -51,5 +51,26 @@ export const catalog = {
 		linkNoAddress:
 			"Un lien de connexion nécessite l’adresse propre de ce Pi, et cette page passe par un relais. Donnez une adresse publique au Pi, ou créez le lien là où Pi s’exécute.",
 		linkNotHere: "Vous ne pouvez pas créer de lien de connexion ici. Ouvrez Pi dans un navigateur et créez-le là.",
+		homeScreen: "Écran d’accueil",
+		homeTitle: "Ajoutez Pi à votre écran d’accueil",
+		homeText:
+			"Pi a sa propre icône et s’ouvre sans le navigateur autour. À la première ouverture, il se connecte tout seul à votre nom.",
+		homeShow: "Montrez-moi comment",
+		homeShare: "Touchez Partager. Il peut se trouver derrière le bouton •••.",
+		homeAdd: "Touchez Sur l’écran d’accueil. Il peut se trouver derrière En voir plus.",
+		homeConfirm: "Laissez Ouvrir comme app web activé et touchez Ajouter.",
+		homeOpenSoon:
+			"Ouvrez ensuite Pi depuis sa nouvelle icône dans la journée, pour qu’il puisse se connecter tout seul.",
+		homeOpenOnceMore:
+			"Ouvrez ensuite Pi depuis sa nouvelle icône. Il vous demande de vous connecter une dernière fois.",
+		homeOldIcon: "Si une ancienne icône de Pi vous demande de vous connecter, vous pouvez la supprimer.",
+		homeSignInFirst: "Connectez-vous d’abord à Pi dans ce navigateur",
+		homeSignInFirstText:
+			"Là où vous êtes connecté à Pi, ouvrez Vos paramètres, Connecter un autre appareil, et ouvrez ce lien ici. Ajoutez ensuite Pi à votre écran d’accueil.",
+		homeSignInFirstOwner: "Sur l’ordinateur où Pi s’exécute, la commande pi-roam login crée aussi un tel lien.",
+		homeElsewhere: "Ouvrez cette page sur un iPhone ou un iPad",
+		homeElsewhereText: "Elle y ajoute Pi à l’écran d’accueil.",
+		homeFailed: "Pi n’a pas répondu",
+		tryAgain: "Réessayer",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

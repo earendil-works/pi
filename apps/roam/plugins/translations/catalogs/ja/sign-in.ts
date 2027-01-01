@@ -51,5 +51,24 @@ export const catalog = {
 		linkNoAddress:
 			"サインインリンクにはこのPi自身のアドレスが必要ですが、このページはリレー経由で表示されています。Piに公開アドレスを設定するか、Piが動作している場所でリンクを作成してください。",
 		linkNotHere: "ここではサインインリンクを作成できません。ブラウザーでPiを開き、そこで作成してください。",
+		homeScreen: "ホーム画面",
+		homeTitle: "Piをホーム画面に追加",
+		homeText:
+			"Piに専用のアイコンができ、ブラウザーの枠なしで開きます。初めて開いたときに、自動的に自分としてサインインします。",
+		homeShow: "手順を見る",
+		homeShare: "「共有」をタップします。「•••」ボタンの中にある場合があります。",
+		homeAdd: "「ホーム画面に追加」をタップします。「さらに表示」の中にある場合があります。",
+		homeConfirm: "「Webアプリとして開く」をオンのままにして、「追加」をタップします。",
+		homeOpenSoon: "その後、自動でサインインできるよう、1日以内に新しいアイコンからPiを開いてください。",
+		homeOpenOnceMore: "その後、新しいアイコンからPiを開いてください。もう一度サインインが必要です。",
+		homeOldIcon: "以前のPiのアイコンでサインインを求められる場合、そのアイコンは削除してかまいません。",
+		homeSignInFirst: "先にこのブラウザーでPiにサインインしてください",
+		homeSignInFirstText:
+			"Piにサインインしている場所で「自分の設定」の「別のデバイスでサインイン」を開き、そのリンクをここで開いてください。その後、Piをホーム画面に追加します。",
+		homeSignInFirstOwner: "Piが動作しているコンピューターでは、pi-roam loginコマンドでもこのリンクを作成できます。",
+		homeElsewhere: "このページはiPhoneかiPadで開いてください",
+		homeElsewhereText: "そこでPiをホーム画面に追加します。",
+		homeFailed: "Piが応答しませんでした",
+		tryAgain: "再試行",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

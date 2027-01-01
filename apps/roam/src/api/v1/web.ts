@@ -24,6 +24,7 @@ export { useEvents, useHost, useMessages, useRegistry, useWatch } from "@earendi
 // The icons Pi Roam offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a
 // plugin imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export { AddIcon } from "@earendil-works/elanor-icons-react/add";
+export { AddToHomeScreenIcon } from "@earendil-works/elanor-icons-react/add-to-home-screen";
 export { AppsIcon } from "@earendil-works/elanor-icons-react/apps";
 export { ArchiveIcon } from "@earendil-works/elanor-icons-react/archive";
 export { ArrowBackIcon } from "@earendil-works/elanor-icons-react/arrow-back";

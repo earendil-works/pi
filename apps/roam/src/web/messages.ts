@@ -10,6 +10,9 @@ export const messages = defineMessages("pi.page", {
 		signedOut: "Signed out",
 		signInHere: "Open a sign-in link to use Pi here.",
 		ownerLink: "On the computer Pi runs on, the command pi-roam login makes a new sign-in link.",
+		signedOutIcon:
+			"Add Pi to your home screen again from Safari, where you are signed in. The new icon signs itself in, and you can delete this one.",
+		openSafari: "Open Pi in Safari",
 		tooOld: "This browser is too old for Pi Roam",
 		updateBrowser: "Open Pi Roam in a current Chrome, Safari or Firefox, or update this browser.",
 		noRoot: "Pi's page couldn't load its frame",

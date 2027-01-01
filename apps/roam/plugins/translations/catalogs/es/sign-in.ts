@@ -50,5 +50,24 @@ export const catalog = {
 		linkNoAddress:
 			"Un enlace de inicio de sesión necesita la dirección propia de este Pi, y esta página llega a través de un servidor intermediario. Dale al Pi una dirección pública o crea el enlace donde se ejecuta Pi.",
 		linkNotHere: "Aquí no puedes crear un enlace de inicio de sesión. Abre Pi en un navegador y créalo allí.",
+		homeScreen: "Pantalla de inicio",
+		homeTitle: "Añade Pi a tu pantalla de inicio",
+		homeText:
+			"Pi tendrá su propio icono y se abrirá sin el navegador alrededor. La primera vez que lo abras, iniciará tu sesión por sí solo.",
+		homeShow: "Mostrar cómo",
+		homeShare: "Toca Compartir. Puede estar detrás del botón •••.",
+		homeAdd: "Toca Añadir a pantalla de inicio. Puede estar detrás de Ver más.",
+		homeConfirm: "Deja activado Abrir como app web y toca Añadir.",
+		homeOpenSoon: "Después abre Pi desde su nuevo icono antes de que pase un día, para que pueda iniciar tu sesión.",
+		homeOpenOnceMore: "Después abre Pi desde su nuevo icono. Te pedirá iniciar sesión una vez más.",
+		homeOldIcon: "Si un icono antiguo de Pi te pide iniciar sesión, puedes eliminarlo.",
+		homeSignInFirst: "Primero inicia sesión en Pi en este navegador",
+		homeSignInFirstText:
+			"Donde ya tengas la sesión iniciada en Pi, abre Tus ajustes, Iniciar sesión en otro dispositivo, y abre aquí ese enlace. Después añade Pi a tu pantalla de inicio.",
+		homeSignInFirstOwner: "En el ordenador donde se ejecuta Pi, el comando pi-roam login también crea un enlace así.",
+		homeElsewhere: "Abre esta página en un iPhone o iPad",
+		homeElsewhereText: "Allí añade Pi a la pantalla de inicio.",
+		homeFailed: "Pi no ha respondido",
+		tryAgain: "Reintentar",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

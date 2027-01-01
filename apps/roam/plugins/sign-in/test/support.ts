@@ -1,11 +1,18 @@
 // The sign-in plugin's tests' host: the things plugin's world with Chord's HTTP component (`fetch`), the base's server
-// facets (its core and the signed-in route) over a runtime that records `closeLinks` and `nameLinks` and says where it
+// facets (its core, the translations and the signed-in route) over a runtime that records `closeLinks` and `nameLinks` and says where it
 // listens, and the sign-in plugin. `request` builds a Web request with a sign-in token carried as a bearer token, as a link's
 // subprotocol, or none.
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Context, PersonId, PiRoamPrincipal, PluginFacet, SignInId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type PersonId,
+	type PiRoamPrincipal,
+	type PluginFacet,
+	type SignInId,
+	translationsFacet,
+} from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { standInConfig } from "@earendil-works/pi-roam/v1/testing";
 import { SIGNED_IN, serverCoreFacet } from "../../../test/base.ts";
@@ -38,7 +45,13 @@ export async function signInWorld(
 	const base = serverCoreFacet(runtime(closed, listening, named));
 	const w = await world(
 		context,
-		[{ name: "pi.server", facet: base }, { name: "pi.signed-in", facet: SIGNED_IN }, SIGN_IN, ...more],
+		[
+			{ name: "pi.server", facet: base },
+			{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
+			{ name: "pi.signed-in", facet: SIGNED_IN },
+			SIGN_IN,
+			...more,
+		],
 		at === undefined ? {} : { at },
 	);
 	return Object.assign(w, { closed, named });

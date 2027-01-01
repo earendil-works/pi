@@ -87,7 +87,7 @@ describe("the page's head scripts in the page's HTML", () => {
 	it("put an always one before the head's read of its sign-in, the signed-out ones after it", async (t) => {
 		const page = await pageHtml((await withScripts(t)).port);
 		const always = page.indexOf("window.__always = true;");
-		const read = page.indexOf(`localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
+		const read = page.indexOf(`if (localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)}) === null) {\n`);
 		const a = page.indexOf('window.__ran = [...(window.__ran ?? []), \\"a\\"]');
 		assert.ok(always > 0 && read > always && a > read, `always ${always}, the read ${read}, a ${a}`);
 	});

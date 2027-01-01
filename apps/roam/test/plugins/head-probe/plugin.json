@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-head-probe",
+	"version": "0.0.0",
+	"title": "Head probe",
+	"description": "A test plugin with a script of its own in the page's head."
+}

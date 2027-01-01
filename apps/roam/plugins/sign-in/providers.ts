@@ -6,7 +6,7 @@
 import { contribute, type FacetHost, keyedEntries, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute } from "@earendil-works/pi-roam/v1/server";
 import { asRequested, baseRoutes } from "./base-routes.ts";
-import { RelayedIdentities, SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
+import { RelayedIdentities, SIGN_IN_PREFIX, type SignInProvider, SignInProviders } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 import { RELAYED_PAGE_CSP, relayedRoute } from "./relayed.ts";
 
@@ -48,6 +48,16 @@ export function serveProviders(host: FacetHost<PiRoamPrincipal>): void {
 			),
 		});
 	});
+}
+
+/**
+ * Whether a sign-in of provider `provider` may sign in another device (a device link, an icon's start): not when its
+ * provider says its sign-ins make none (`linksDevices: false`), nor when it has no row (`null`): it ended since the call
+ * was authenticated, and what its provider said isn't known any more (an id another authenticator made has none either).
+ * A provider not registered now refuses none: some never are (a relay's admissions), and their sign-ins may.
+ */
+export function mayLink(provider: string | null, providers: ReadonlyMap<string, SignInProvider>): boolean {
+	return provider !== null && providers.get(provider)?.linksDevices !== false;
 }
 
 /** The name and the route key (`GET /path`) of the path `rest` after a prefix, `<name>/<path>`, for `method`. */
