@@ -994,7 +994,11 @@ async function keepContracts(
 	await contracts.keepFetching(async (repositories) => {
 		// Chord names the plugin: its Chord name enters Pi Roam here.
 		for (const { name, root, repo } of outsidePlugins(plugins))
-			if (repositories.has(repo)) await changes.recheck({ plugin: name as PluginPath, root }, own);
+			if (repositories.has(repo))
+				await changes.recheck({ plugin: name as PluginPath, root }, own).catch((error: unknown) => {
+					own.abortSignal?.throwIfAborted();
+					reportError(`pi-roam: checking ${name} again`, error, own);
+				});
 	}, own);
 }
 
