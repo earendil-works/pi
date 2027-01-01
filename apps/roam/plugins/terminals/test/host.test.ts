@@ -376,10 +376,15 @@ describe("archiving the session", () => {
 			() => keptIn(w),
 			(kept) => kept.length === 0,
 		);
-		const left = await w.server.host.root(
-			async (ctx) => (await ctx.get(TerminalsStore, {})).stored.ofSession.page({ session: w.session }, 10, ctx),
-			context,
+		// The rows go once every kill is answered: a moment after the machine has none of the terminals any more.
+		await eventually(
+			() =>
+				w.server.host.root(
+					async (ctx) =>
+						(await ctx.get(TerminalsStore, {})).stored.ofSession.page({ session: w.session }, 10, ctx),
+					context,
+				),
+			(left) => left.items.length === 0,
 		);
-		assert.deepEqual(left.items, []);
 	});
 });
