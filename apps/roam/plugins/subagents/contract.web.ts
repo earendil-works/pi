@@ -25,13 +25,7 @@ export const SubagentsBar = subagentsWeb.component<{ readonly session: SessionId
  */
 export const SubagentPane = subagentsWeb.sidePart<ConversationKey>("pane");
 
-/** The exact message a tab reveals for hosts that hand it over via a page slot, scoped to a history entry. */
-export const SubagentReveal = subagentsWeb.pageSlot<{ readonly entry: EntryId; readonly screen: string } | undefined>(
-	"reveal",
-	{ initial: undefined },
-);
-
-/** The exact message the host addresses in this area, or null if unaddressed. Without a provider, use the page slot. */
+/** The exact message the host addresses in this area, or null if unaddressed. Without a provider, the tab asks nothing. */
 export const SubagentAddress = namedContext<
 	{ readonly conversation: ConversationKey; readonly entry: EntryId } | null | undefined
 >(subagentsWeb.id("address"), undefined);

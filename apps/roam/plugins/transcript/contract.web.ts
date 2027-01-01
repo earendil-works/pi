@@ -54,7 +54,6 @@ import { transcriptWeb } from "./web-plugin.ts";
 export { preHoldSessionComposer } from "./composer-ahead.ts";
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
 export { useMarkRead } from "./mark-read.ts";
-// The same optimistic model pick wherever a view can change a conversation's model.
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time
@@ -1080,6 +1079,7 @@ export type SessionSide = {
 /**
  * The session area's opener around a component; none outside one. Named: every plugin bundles its own copy of this
  * contract, and the provider (the coding app's frame) and its readers (tool cards, panes) must share one context.
+ * Frozen: plugins built with this contract read it by this name, so only optional fields join it.
  */
 const SessionSideContext = namedContext<SessionSide | undefined>(transcriptPlugin.id("session-side"), undefined);
 
@@ -1100,7 +1100,7 @@ export function useSessionSide(): SessionSide | undefined {
  */
 export type OpenConversation = (conversation: ConversationKey) => void;
 
-/** The host's conversation opener around a component; none outside one (named, as `SessionSideContext`). */
+/** The host's conversation opener around a component; none outside one (named, and as frozen as `SessionSideContext`). */
 const OpenConversationContext = namedContext<OpenConversation | undefined>(
 	transcriptPlugin.id("open-conversation"),
 	undefined,

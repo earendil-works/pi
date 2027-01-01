@@ -7,7 +7,7 @@ import { namedContext } from "@earendil-works/pi-roam/v1/web";
 import { useContext } from "react";
 import { layoutPlugin } from "./plugin.ts";
 
-/** Whether the pane drawn inside shows (`true` outside a pane grid: a view on a page of its own shows). */
+/** Whether the pane drawn inside shows (`true` outside a pane grid: a view on a page of its own shows). Frozen: plugins built with the contract read it by this name. */
 const PaneShownContext = namedContext<boolean>(layoutPlugin.id("pane-shown"), true);
 
 /** Provides whether the pane whose content it wraps shows: a pane grid's, around each pane it keeps mounted. */

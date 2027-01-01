@@ -23,7 +23,10 @@ export type TitleRow = {
 	readonly take: (element: HTMLElement) => () => void;
 };
 
-/** The row the chrome's frame provides in its row form; `null` everywhere else. */
+/**
+ * The row the chrome's frame provides in its row form; `null` everywhere else. Frozen: plugins built
+ * with the contract read it by this name, so only optional fields join it.
+ */
 export const TitleRowContext = namedContext<TitleRow | null>(chromePlugin.id("title-row"), null);
 
 /** The window's top row the app drawing the page shares, `null` where it shares none (see the file's head). */

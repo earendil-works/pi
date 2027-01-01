@@ -81,6 +81,10 @@ export type SessionTabs = {
 	readonly area: RefObject<HTMLElement | null>;
 };
 
+/**
+ * A session's tabs around what its area draws; none outside one. Frozen: plugins built with this contract read it by this
+ * name, so only optional fields join it.
+ */
 const SessionTabsContext = namedContext<SessionTabs | undefined>(codingPlugin.id("session-tabs"), undefined);
 
 /** Provides a session's tabs to what its area draws. */

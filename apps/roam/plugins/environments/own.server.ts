@@ -1,5 +1,6 @@
 // The environments plugin's own names for its server facet, which its server code shares: not its public API (its
-// contract files), so no other plugin imports them.
+// contract files), so no other plugin imports them. The functions in the contract call `MachineKeeper`, so plugins built
+// with them do too: it stays served as it is.
 
 import { FolderPath, method, nul, obj, str, TypedPath, union, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "./contract.ts";

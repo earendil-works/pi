@@ -8,7 +8,10 @@ import { commandsPlugin } from "./plugin.ts";
 /** The plugin's names on the page: its component tokens. */
 export const commandsWeb = plugin("pi.commands");
 
-/** The query typed in the command menu, for the page it shows: one context per page, whichever copy asks. */
+/**
+ * The query typed in the command menu, for the page it shows: one context per page, whichever copy asks. Frozen, as
+ * `MenuInput`: plugins built with the contract read both by these names, so only optional fields join them.
+ */
 export const MenuQuery = namedContext<string>(commandsPlugin.id("menu-query"), "");
 
 /** The command menu's field as the page it shows changes it: the query, and the page's own chips. */

@@ -19,7 +19,8 @@ import {
 	TranscriptDock,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { SubagentAddress, SubagentReveal } from "./contract.web.ts";
+import { SubagentAddress } from "./contract.web.ts";
+import { SubagentReveal } from "./reveal-slot.ts";
 import styles from "./subagents.module.css";
 
 /** The tab's piece: the subagent's conversation, checked (the address is a trust boundary). */

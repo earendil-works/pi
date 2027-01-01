@@ -1,4 +1,5 @@
-// The chrome's private contexts for the drawing app's choices. Its contract exposes only the hooks.
+// The chrome's contexts for the drawing app's choices, which the contract's hooks read (`useChrome`, `usePhoneNavigation`).
+// Frozen: plugins built with the contract read them by these names, so only optional fields join them.
 
 import { namedContext } from "@earendil-works/pi-roam/v1/web";
 import type { PhoneNavigation } from "./contract.web.ts";
