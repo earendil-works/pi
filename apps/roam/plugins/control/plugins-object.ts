@@ -154,7 +154,11 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 					switchedAnswer(runtime.value, await runtime.value.plugins.change({ kind: "switch", request }, ctx), ctx),
 				recheck: (key, ctx) => runtime.value.plugins.recheck(key, ctx),
 				more: (ctx) => plugins.more(ctx),
-				details: async (key) => detailsOf(view().rows(), key, projection.value, labelOf(view().sources)),
+				details: async (key) => ({
+					...detailsOf(view().rows(), key, projection.value, labelOf(view().sources)),
+					// None on a base from before it (this plugin applied, the server not restarted since).
+					writtenFor: (await (view() as Partial<ReturnType<typeof view>>).writtenFor?.(key)) ?? null,
+				}),
 				file: async ({ file, ...key }, ctx) => {
 					const location = locationOf(view().rows(), key);
 					// A topic is one the plugin lists, checked before anything is read.
@@ -220,7 +224,7 @@ function detailsOf(
 	key: PluginRowKey,
 	projection: SwitchProjection,
 	label: SourceLabel,
-): PluginDetails {
+): Omit<PluginDetails, "writtenFor"> {
 	const row = rowOf(rows, key);
 	// Only a chosen row holds its name: a refused or shadowed copy saying it is no one's requirement.
 	const name = row.verdict.kind === "chosen" ? row.manifest?.name : undefined;

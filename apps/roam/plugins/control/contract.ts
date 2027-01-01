@@ -51,6 +51,7 @@ import {
 	UnshownWhy,
 	UpdateCheck,
 	union,
+	WrittenFor,
 } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { InstallAnswerV1, PluginDetailsV1, SourcePreviewV1 } from "./answers-v1.ts";
@@ -191,7 +192,8 @@ export type TopicRow = Static<typeof TopicRow>;
 
 /**
  * What one plugin's view reads of it on demand: its manifest's warnings; the plugins it requires; what those that don't
- * run as it needs lack; the chosen plugins requiring it; which of README and CHANGELOG it has; its folder's real path.
+ * run as it needs lack; the chosen plugins requiring it; which of README and CHANGELOG it has; its folder's real path;
+ * the Pi Roam it was written for (`null`: one of this Pi Roam's own).
  */
 export const PluginDetails = obj({
 	warnings: arr(str()),
@@ -200,6 +202,7 @@ export const PluginDetails = obj({
 	neededBy: arr(PluginName),
 	docs: obj({ readme: bool(), changelog: bool() }),
 	folder: str(),
+	writtenFor: union([nul(), WrittenFor]),
 });
 
 /** What one plugin's view reads of it (see `PluginDetails`). */

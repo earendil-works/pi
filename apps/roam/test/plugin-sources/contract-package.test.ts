@@ -160,6 +160,11 @@ describe("a plugin in a folder", () => {
 		assert.deepEqual(await asked(t), PINNED);
 		assert.deepEqual(registry.asked, [PI_ROAM("1.12.0")]);
 		assert.deepEqual((await readdir(folder)).sort(), Object.keys(await needs()).sort());
+		const said = async () => {
+			const { plugins } = (await t!.host.registry(ServerRuntime, context)).value;
+			return plugins.writtenFor(plugins.rows().all.find(({ manifest }) => manifest?.name === "acme.needs")!);
+		};
+		assert.deepEqual(await said(), { version: "1.12.0", by: "package.json", names: null });
 		// Its author's `npm install`: the package in its `node_modules`, whatever Pi has.
 		await mkdir(join(folder, "node_modules", "@earendil-works"), { recursive: true });
 		await symlink(join(RELEASED, "1.12.0"), join(folder, "node_modules", ROAM), "junction");
@@ -168,6 +173,10 @@ describe("a plugin in a folder", () => {
 		t = await t.restart(context);
 		assert.deepEqual(await asked(t), PINNED);
 		assert.deepEqual(await failing(t), []);
+		assert.deepEqual(await said(), { version: "1.12.0", by: "node_modules", names: null });
+		// Raised, and not installed yet: its author is told.
+		await write(folder, await needs((pkg) => Object.assign(pkg, { devDependencies: { [ROAM]: "1.13.0" } })));
+		assert.deepEqual(await said(), { version: "1.12.0", by: "node_modules", names: "1.13.0" });
 	});
 });
 
@@ -177,7 +186,7 @@ describe("the version a package was written for", () => {
 
 	it("is its exact pin, else its lockfile's, else the lowest of its ranges, never one before 1.12.0", async () => {
 		const lock = JSON.stringify({ packages: { [`node_modules/${ROAM}`]: { version: "1.12.4" } } });
-		const cases: readonly (readonly [string, Record<string, string>, string, string])[] = [
+		const cases: readonly (readonly [string, Record<string, string>, string, string, string?])[] = [
 			[
 				"an exact pin",
 				{ "package.json": pinned({ [ROAM]: "1.12.3" }, { [ROAM]: "^1.12.0" }) },
@@ -197,15 +206,15 @@ describe("the version a package was written for", () => {
 				"package.json",
 			],
 			["a peer range alone", { "package.json": pinned({}, { [ROAM]: ">=1.12.2 <2" }) }, "1.12.2", "package.json"],
-			["an older pin", { "package.json": pinned({ [ROAM]: "1.11.0" }) }, "1.12.0", "package.json"],
+			["an older pin", { "package.json": pinned({ [ROAM]: "1.11.0" }) }, "1.12.0", "package.json", "1.11.0"],
 			["any", { "package.json": pinned({}, { [ROAM]: "*" }) }, "1.12.0", "package.json"],
 			["none", { "package.json": pinned({ typescript: "5.0.0" }) }, "1.12.0", "none"],
 			["no package.json", { "plugin.json": "{}" }, "1.12.0", "none"],
 		];
-		for (const [what, files, version, by] of cases) {
+		for (const [what, files, version, by, names = null] of cases) {
 			const root = await temp();
 			await write(root, files);
-			assert.deepEqual(await writtenFor(root, root), { version, by }, what);
+			assert.deepEqual(await writtenFor(root, root), { version, by, names }, what);
 		}
 	});
 

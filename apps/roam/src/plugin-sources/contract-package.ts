@@ -14,7 +14,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile 
 import { basename, dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { fetchPlugin, installedPackage, type PackageAnswer, type PackageAsked } from "@earendil-works/chord/plugins";
-import { awaitWithContext, BACKGROUND_CONTEXT, sleep } from "@earendil-works/pi-roam/v1";
+import { awaitWithContext, BACKGROUND_CONTEXT, sleep, type WrittenFor } from "@earendil-works/pi-roam/v1";
 import semver from "semver";
 import { nodeNpm, npmReason } from "./commands.ts";
 import { PI_ROAM_PACKAGE } from "./versions.ts";
@@ -24,12 +24,6 @@ export const FIRST_CONTRACTS = "1.12.0";
 
 /** Why a version of Pi Roam's package isn't here, in words for a person. */
 export class ContractsMissing extends Error {}
-
-/** The Pi Roam whose contracts a package gets, and what says so: nothing (`none`) for one that names no Pi Roam. */
-export type WrittenFor = {
-	readonly version: string;
-	readonly by: "node_modules" | "package.json" | "lockfile" | "none";
-};
 
 /** A plugin's folder and its repository's, as discovery found them. */
 export type PluginAt = { readonly dir: string; readonly repo: string };
@@ -247,10 +241,19 @@ const AGAIN_MAX_MS = 10 * 60_000;
 const UNUSED_MS = 60 * 24 * 60 * 60_000;
 
 /** The Pi Roam whose contracts the files of a folder get (the file's head), given what their `node_modules` have. */
-export async function contractsOf({ from, repository, installed }: PackageAsked): Promise<WrittenFor> {
+async function contractsOf({ from, repository, installed }: PackageAsked): Promise<WrittenFor> {
 	if (installed !== undefined && semver.valid(installed.version) !== null && !early(installed.version))
-		return { version: installed.version, by: "node_modules" };
+		return { version: installed.version, by: "node_modules", names: null };
 	return writtenFor(from, repository);
+}
+
+/** What the plugin in folder `dir` of `repository` gets, for a person: `names` also where it names one and has another. */
+export async function contractsShown(dir: string, repository: string): Promise<WrittenFor> {
+	const installed = await installedPackage(dir, repository, PI_ROAM_PACKAGE);
+	const found = await contractsOf({ from: dir, repository, installed });
+	if (found.by !== "node_modules") return found;
+	const named = await namedBy(chainOf(dir, repository));
+	return named?.exact === true && named.version !== found.version ? { ...found, names: named.version } : found;
 }
 
 /**
@@ -260,16 +263,26 @@ export async function contractsOf({ from, repository, installed }: PackageAsked)
  * it is installed for has. Never one before `FIRST_CONTRACTS`, which is that of a plugin nothing says it of.
  */
 export async function writtenFor(from: string, repository: string): Promise<WrittenFor> {
-	let folders: string[] = [];
-	for (let at = from; ; at = dirname(at)) {
-		folders.push(at);
-		const installed = installedIn(at);
-		if (at !== repository && !installed) continue;
-		const named = await namedBy(folders);
-		if (named !== undefined) return early(named.version) ? { ...named, version: FIRST_CONTRACTS } : named;
-		if (at === repository) return { version: FIRST_CONTRACTS, by: "none" };
-		folders = [];
+	for (let at = from; ; ) {
+		const chain = chainOf(at, repository);
+		const named = await namedBy(chain);
+		if (named !== undefined) {
+			const { version, by, exact } = named;
+			if (!early(version)) return { version, by, names: null };
+			// A range that goes back further says nothing of an earlier one it was written for.
+			return { version: FIRST_CONTRACTS, by, names: exact ? version : null };
+		}
+		const top = chain.at(-1)!;
+		if (top === repository) return { version: FIRST_CONTRACTS, by: "none", names: null };
+		at = dirname(top);
 	}
+}
+
+/** The folders from `from` up to its package's: an installed one's own, else the repository's. */
+function chainOf(from: string, repository: string): string[] {
+	const chain = [from];
+	while (chain.at(-1) !== repository && !installedIn(chain.at(-1)!)) chain.push(dirname(chain.at(-1)!));
+	return chain;
 }
 
 /** Whether `dir` is an installed package's folder: one in a `node_modules`. */
@@ -286,18 +299,23 @@ function early(version: string): boolean {
 }
 
 /** What the `package.json` and lockfiles of `folders` say of Pi Roam, the nearest first; undefined when nothing. */
-async function namedBy(folders: readonly string[]): Promise<WrittenFor | undefined> {
+async function namedBy(
+	folders: readonly string[],
+): Promise<
+	{ readonly version: string; readonly by: "package.json" | "lockfile"; readonly exact: boolean } | undefined
+> {
 	const manifests = await Promise.all(folders.map(manifestIn));
 	const asked = (field: string) => manifests.flatMap((manifest) => requestIn(manifest, field) ?? []);
 	const developed = asked("devDependencies");
 	const exact = developed.find((request) => semver.valid(request) !== null);
-	if (exact !== undefined) return { version: semver.valid(exact)!, by: "package.json" };
+	if (exact !== undefined) return { version: semver.valid(exact)!, by: "package.json", exact: true };
 	for (const folder of folders) {
 		const locked = await lockedVersion(folder);
-		if (locked !== undefined) return { version: locked, by: "lockfile" };
+		if (locked !== undefined) return { version: locked, by: "lockfile", exact: true };
 	}
 	const range = [...developed, ...asked("peerDependencies")].find((request) => semver.validRange(request) !== null);
-	return range === undefined ? undefined : { version: semver.minVersion(range)!.version, by: "package.json" };
+	if (range === undefined) return undefined;
+	return { version: semver.minVersion(range)!.version, by: "package.json", exact: false };
 }
 
 /**

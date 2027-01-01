@@ -46,6 +46,7 @@ import type {
 	RecheckAnswer,
 	SourceOutcomeEntry,
 	SwitchRequest,
+	WrittenFor,
 } from "./shared/plugin-state.ts";
 // `/v1` evaluates first: the things layer's files this module exports import it and call its `plugin()` at their top
 // level, so a module whose first import is this one finds `/v1` loaded.
@@ -468,6 +469,11 @@ export type ServerRuntime = {
 		 * own shadows holds it, or it is no longer listed.
 		 */
 		recheck(key: PluginRowKey, context: Context): Promise<RecheckAnswer>;
+		/**
+		 * The Pi Roam the plugin in folder `key` was written for, whose contracts it builds with; `null` for one of this Pi
+		 * Roam's own, which takes its contracts from it, and for a folder no longer listed.
+		 */
+		writtenFor(key: PluginRowKey): Promise<WrittenFor | null>;
 		/**
 		 * The plugin sources (target §21, "Plugin sources"): the effective list followed, a request read from text, the
 		 * inert preview (of an install, with all it brings along), and every change of a source after the start through

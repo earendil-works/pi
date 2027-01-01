@@ -613,8 +613,28 @@ function Needs({ details, plugins }: { readonly details: PluginDetails; readonly
 			<Names data="old" label={t("pluginNeedsOld")} names={named("old")} />
 			<Names data="requires" label={t("pluginRequires")} names={details.requires} />
 			<Names data="needed-by" label={t("pluginNeededBy")} names={details.neededBy} />
+			{details.writtenFor === null ? null : <WrittenForLines writtenFor={details.writtenFor} />}
 		</>
 	);
+}
+
+/** The Pi Roam a plugin was written for and where that is from, with what its author should do. */
+function WrittenForLines({ writtenFor }: { readonly writtenFor: NonNullable<PluginDetails["writtenFor"]> }) {
+	const { t } = useMessages(messages);
+	const { version, by, names } = writtenFor;
+	const lines = () => {
+		switch (by) {
+			case "node_modules":
+				return [t("writtenForInstalled", version), ...(names === null ? [] : [t("writtenForOther", names)])];
+			case "none":
+				return [t("writtenForNone", version)];
+			case "package.json":
+				return [names === null ? t("writtenForNamed", version) : t("writtenForEarly", version, names)];
+			case "lockfile":
+				return [names === null ? t("writtenForLocked", version) : t("writtenForEarly", version, names)];
+		}
+	};
+	return <Names data="written-for" label={t("pluginWrittenFor")} names={lines()} />;
 }
 
 /** A heading and plugin names, one a line; nothing for none. */

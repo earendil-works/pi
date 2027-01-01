@@ -122,6 +122,7 @@ describe("a holder of version 1", () => {
 			neededBy: [],
 			docs: { readme: true, changelog: false },
 			folder: "/plugins/a",
+			writtenFor: { version: "1.12.0", by: "none", names: null },
 		});
 		assert.equal(checkValue(PluginDetailsV1, details), undefined);
 		assert.deepEqual(details.needs, ["acme.b"]);

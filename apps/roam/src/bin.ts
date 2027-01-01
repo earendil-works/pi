@@ -281,6 +281,9 @@ const PINNED_DIRS = "PI_ROAM_PI_DIRS";
  */
 const HAND_OVER = "PI_ROAM_HAND_OVER";
 
+/** How long a restart waits at most for the Pi Roam packages its plugins were written for. */
+const CONTRACTS_MS = 60_000;
+
 /** How long a restart's helper waits for the one before it: a stop and a start. */
 const RESTART_TURN_MS = 60_000;
 
@@ -870,9 +873,6 @@ async function fetchContracts(dirs: PiDirs, policy: PluginPolicy): Promise<void>
 		});
 	}
 }
-
-/** How long a restart waits at most for the Pi Roam packages its plugins were written for. */
-const CONTRACTS_MS = 60_000;
 
 /**
  * The processes that run the Pi on `dataDir`: its supervisor and its server (a hung one as its supervisor names it),

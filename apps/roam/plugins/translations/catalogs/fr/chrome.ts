@@ -179,6 +179,15 @@ export const catalog = {
 		orNewer: (plugin: string, version: string) => `${plugin} ${version} ou plus récent`,
 		pluginRequires: "Requiert",
 		pluginNeededBy: "Requis par",
+		pluginWrittenFor: "Écrit pour",
+		writtenForInstalled: (version: string) => `Pi Roam ${version}, installé dans son dossier`,
+		writtenForNamed: (version: string) => `Pi Roam ${version}, selon son package.json`,
+		writtenForLocked: (version: string) => `Pi Roam ${version}, selon son fichier de verrouillage`,
+		writtenForNone: (version: string) =>
+			`Il ne l’indique pas et reçoit donc les contrats de Pi Roam ${version}. Son package.json devrait nommer la version pour laquelle il est écrit`,
+		writtenForEarly: (version: string, named: string) =>
+			`Pi Roam ${named}. Il reçoit les contrats de ${version}, les plus anciens disponibles`,
+		writtenForOther: (named: string) => `Son package.json nomme ${named} : lancez npm install dans son dossier`,
 		changelog: "Journal des modifications",
 		topics: "Sujets",
 		moreTopics: "Autres sujets",
