@@ -51,7 +51,7 @@ export const catalog = {
 		homeTitle: "將 Pi 加入主畫面",
 		homeText: "Pi 會有自己的圖像，開啟時沒有瀏覽器介面。第一次開啟時，它會自動以您的身分登入。",
 		homeShow: "查看步驟",
-		homeShare: "點一下「分享」。它可能在「•••」按鈕裡。",
+		homeShare: "點一下「分享」。它可能在「•••」裡，在 iOS 27 上則可能在網址列的「≡」裡。",
 		homeAdd: "點一下「加入主畫面」。它可能在「顯示更多」裡。",
 		homeConfirm: "保持「以網頁 App 開啟」開啟，然後點一下「加入」。",
 		homeOpenSoon: "接著在一天之內從新圖像開啟 Pi，它才能自動登入。",

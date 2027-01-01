@@ -55,7 +55,7 @@ export const catalog = {
 		homeText:
 			"Pi tendrá su propio icono y se abrirá sin el navegador alrededor. La primera vez que lo abras, iniciará tu sesión por sí solo.",
 		homeShow: "Mostrar cómo",
-		homeShare: "Toca Compartir. Puede estar detrás del botón •••.",
+		homeShare: "Toca Compartir. Puede estar detrás de ••• o, en iOS 27, detrás de ≡ en la barra de direcciones.",
 		homeAdd: "Toca Añadir a pantalla de inicio. Puede estar detrás de Ver más.",
 		homeConfirm: "Deja activado Abrir como app web y toca Añadir.",
 		homeOpenSoon: "Después abre Pi desde su nuevo icono antes de que pase un día, para que pueda iniciar tu sesión.",

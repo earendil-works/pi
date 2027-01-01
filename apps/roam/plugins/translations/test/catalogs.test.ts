@@ -21,6 +21,7 @@ import {
 import { messages as backup } from "@earendil-works/pi-roam/v1/backup";
 import { messages as docs } from "@earendil-works/pi-roam/v1/docs";
 import { messages as search } from "@earendil-works/pi-roam/v1/search";
+import { messages as signIn } from "@earendil-works/pi-roam/v1/sign-in";
 import { messages as thingsPage } from "@earendil-works/pi-roam/v1/things";
 import { messages as transcript } from "@earendil-works/pi-roam/v1/transcript";
 import { PluginTexts, type PluginTextsEntry } from "@earendil-works/pi-roam/v1/web";
@@ -59,6 +60,14 @@ for (const language of languages)
 				);
 		});
 	});
+
+it("says in every language where an iPhone has Share: behind •••, on iOS 27 behind ≡", () => {
+	const shared = [signIn.translations[0]!, ...languages.flatMap(({ catalogs }) => catalogs)]
+		.filter(({ namespace }) => namespace === signIn.namespace)
+		.map(({ locale, messages }) => [locale, messages.homeShare] as const);
+	assert.equal(shared.length, languages.length + 1);
+	for (const [locale, text] of shared) assert.match(String(text), /•••.*iOS 27.*≡/, locale);
+});
 
 it("lists every catalog of the built-in plugins among the sources", () => {
 	const files = globSync("*/*messages.ts", { cwd: fileURLToPath(new URL("../..", import.meta.url)) });

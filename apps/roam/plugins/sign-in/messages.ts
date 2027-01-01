@@ -54,7 +54,7 @@ export const messages = signInPlugin.messages({
 		homeText:
 			"Pi gets its own icon and opens without the browser around it. The first time you open it, it signs itself in as you.",
 		homeShow: "Show me how",
-		homeShare: "Tap Share. It may be behind the ••• button.",
+		homeShare: "Tap Share. It may be behind •••, or on iOS 27 behind ≡ in the address bar.",
 		homeAdd: "Tap Add to Home Screen. It may be behind View More.",
 		homeConfirm: "Leave Open as Web App on and tap Add.",
 		homeOpenSoon: "Then open Pi from its new icon within a day, so it can sign itself in.",
