@@ -100,6 +100,21 @@ describe("Pi on an iPhone's home screen", { skip: BROWSER_SKIP }, () => {
 		await browser.wait(shows("ask"));
 	});
 
+	it("keeps the steps readable above Safari's Share sheet on the smallest iPhone, in every language", async () => {
+		const { browser } = page;
+		// An iPhone SE in Safari, whose page starts 20 px down and whose sheet opens 285 px down (seen on iOS 26.5).
+		await browser.size({ width: 375, height: 553, phone: true });
+		for (const language of ["en", "de", "es", "fr", "ja", "ko", "zh-Hans", "zh-Hant"]) {
+			await page.open(`${HOME_SCREEN_PATH}?language=${language}`);
+			await browser.click("#begin");
+			await browser.wait(shows("steps"));
+			const bottoms = await browser.evaluate<number[]>(
+				`document.fonts.ready.then(() => [...document.querySelectorAll("#steps li")].map((step) => step.getBoundingClientRect().bottom))`,
+			);
+			assert.ok(bottoms[1]! < 285 - 20, `${language}: ${bottoms.join()}`);
+		}
+	});
+
 	it("asks to sign in first where nobody is, and is for an iPhone or iPad alone", async () => {
 		const { browser } = page;
 		await browser.evaluate("localStorage.clear()");

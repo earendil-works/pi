@@ -61,12 +61,32 @@ for (const language of languages)
 		});
 	});
 
-it("says in every language where an iPhone has Share: behind •••, on iOS 27 behind ≡", () => {
-	const shared = [signIn.translations[0]!, ...languages.flatMap(({ catalogs }) => catalogs)]
-		.filter(({ namespace }) => namespace === signIn.namespace)
-		.map(({ locale, messages }) => [locale, messages.homeShare] as const);
-	assert.equal(shared.length, languages.length + 1);
-	for (const [locale, text] of shared) assert.match(String(text), /•••.*iOS 27.*≡/, locale);
+/** Apple's own words on an iPhone for View More, Add to Home Screen, Open as Web App and Add, as iOS 26.5 shows them. */
+const APPLE: Readonly<Record<string, readonly [string, string, string, string]>> = {
+	en: ["View More", "Add to Home Screen", "Open as Web App", "Add"],
+	de: ["Mehr anzeigen", "Zum Home-Bildschirm", "Als Web-App öffnen", "Hinzufügen"],
+	es: ["Ver más", "Añadir a pantalla de inicio", "Abrir como app web", "Añadir"],
+	fr: ["En voir plus", "Sur l’écran d’accueil", "Ouvrir comme app web", "Ajouter"],
+	ja: ["表示を増やす", "ホーム画面に追加", "Webアプリとして開く", "追加"],
+	ko: ["더 보기", "홈 화면에 추가", "웹 앱으로 열기", "추가"],
+	"zh-Hans": ["查看更多", "添加到主屏幕", "作为网页App打开", "添加"],
+	"zh-Hant": ["檢視較多", "加入主畫面", "打開為網頁App", "加入"],
+};
+
+it("names in every language what an iPhone's Share sheet shows, View More in the step that is read before it opens", () => {
+	const shown = [signIn.translations[0]!, ...languages.flatMap(({ catalogs }) => catalogs)].filter(
+		({ namespace }) => namespace === signIn.namespace,
+	);
+	assert.deepEqual(shown.map(({ locale }) => locale).sort(), Object.keys(APPLE).sort());
+	for (const { locale, messages } of shown) {
+		const [more, home, web, add] = APPLE[locale]!;
+		const share = String(messages.homeShare);
+		assert.match(share, /•••.*iOS 27.*≡/, locale);
+		assert.ok(share.indexOf(more) > share.indexOf("≡"), `${locale}: ${share}`);
+		assert.ok(String(messages.homeAdd).includes(home), `${locale}: ${messages.homeAdd}`);
+		assert.ok(String(messages.homeConfirm).includes(web), `${locale}: ${messages.homeConfirm}`);
+		assert.ok(String(messages.homeConfirm).replace(web, "").includes(add), `${locale}: ${messages.homeConfirm}`);
+	}
 });
 
 it("lists every catalog of the built-in plugins among the sources", () => {

@@ -237,7 +237,7 @@
 ### Fixed
 
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
-- Fixed the steps for an iPhone's home screen naming no place for Share on iOS 27, where it is behind ≡ in the address bar
+- Fixed the steps for an iPhone's home screen: they say where Share is on iOS 27 (behind ≡ in the address bar) and to tap View More, and stay readable above Safari's Share sheet
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
 - Fixed bash commands that wait for a person's approval running without an answer once the rules that asked were disabled, deleted or no longer inherited, in the approvals recipe (`rc-approvals`). If your plugin started as a copy of it, take over its `worker.ts` and the `placeAtLeast` of its `contract.ts`

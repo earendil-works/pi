@@ -56,8 +56,9 @@ export const catalog = {
 		homeText:
 			"Pi bekommt ein eigenes Symbol und öffnet sich ohne den Browser drumherum. Beim ersten Öffnen meldet es sich selbst als du an.",
 		homeShow: "Zeig mir, wie",
-		homeShare: "Tippe auf „Teilen“. Vielleicht steckt es hinter •••, unter iOS 27 hinter ≡ in der Adressleiste.",
-		homeAdd: "Tippe auf „Zum Home-Bildschirm“. Vielleicht steckt es hinter „Mehr anzeigen“.",
+		homeShare:
+			"Tippe auf „Teilen“ (hinter •••, unter iOS 27 hinter ≡ in der Adressleiste), dann auf „Mehr anzeigen“, falls es da ist.",
+		homeAdd: "Tippe auf „Zum Home-Bildschirm“. Vielleicht musst du nach unten scrollen.",
 		homeConfirm: "Lass „Als Web-App öffnen“ an und tippe auf „Hinzufügen“.",
 		homeOpenSoon: "Öffne Pi dann innerhalb eines Tages über das neue Symbol, damit es sich selbst anmelden kann.",
 		homeOpenOnceMore: "Öffne Pi dann über das neue Symbol. Dort meldest du dich noch einmal an.",
