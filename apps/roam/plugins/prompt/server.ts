@@ -55,6 +55,8 @@ export default defineFacet((host) => {
 	serveAgentsFilesStore(host);
 	thingServer(host, AgentsFilesKind, {
 		values: [AgentsFilesManage],
+		// Version 2 only added the switch whether agents here can change it: nothing to map.
+		accepts: { 1: {} },
 		implement: ({ thing, self }) => {
 			const store = self.get(AgentsFilesStore, {});
 			// Pinned for this object: loaded before it goes live, kept while it lives.

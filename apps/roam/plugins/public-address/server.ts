@@ -17,6 +17,8 @@ export default defineFacet((host) => {
 	serveStore(host);
 	thingServer(host, PublicAddressKind, {
 		values: [AddressManage],
+		// Version 2 only added the switch whether agents here can change it: nothing to map.
+		accepts: { 1: {} },
 		implement: ({ thing, self }) => {
 			const store = self.get(PublicAddressStore, {});
 			return {

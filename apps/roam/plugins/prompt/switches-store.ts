@@ -18,7 +18,7 @@ import {
 	type ThingValue,
 } from "@earendil-works/pi-roam/v1";
 import { type ManageOff, manageValue } from "@earendil-works/pi-roam/v1/harness";
-import { checkLocks, policySnapshot, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { checkLocks, policySnapshot, type ThingAccepts, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
 import {
 	SKILLS_SWITCHES,
@@ -133,6 +133,9 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 	});
 	thingServer(host, Kind, {
 		values: [Manage],
+		// Version 2 of both only added the switch whether agents here can change it: nothing to map. What `accepts` takes is
+		// worked out from the contract, which TypeScript knows only as a type parameter here.
+		accepts: { 1: {} } as ThingAccepts<C, undefined>,
 		implement: ({ thing, self }) => {
 			const store = self.get(Store, {});
 			// Pinned for this object: loaded before it goes live, kept while it lives.
