@@ -11,13 +11,17 @@ import { fileURLToPath } from "node:url";
 /** Pi Roam's root. */
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
+/** Plugins kept as their authors published them for an older release: never edited (`plugins-by-release.test.ts`). */
+const AS_PUBLISHED = /^test[/\\]plugins-by-release[/\\]/;
+
 /** Every `.ts` and `.tsx` file under Pi Roam's sources, tests and benches, outside `node_modules` and `dist`. */
 async function sources(): Promise<string[]> {
 	const found: string[] = [];
 	for (const top of ["src", "plugins", "test", "bench", "scripts"]) {
 		for (const path of await readdir(join(ROOT, top), { recursive: true })) {
 			if (/(^|[/\\])(node_modules|dist)([/\\]|$)/.test(path)) continue;
-			if (/\.tsx?$/.test(path) && !path.endsWith(".d.ts")) found.push(join(top, path));
+			if (/\.tsx?$/.test(path) && !path.endsWith(".d.ts") && !AS_PUBLISHED.test(join(top, path)))
+				found.push(join(top, path));
 		}
 	}
 	return found;
