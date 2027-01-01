@@ -26,53 +26,49 @@ import {
 } from "../../src/plugin-kit/contracts/contracts.ts";
 import { type Shape, typedExports } from "../../src/plugin-kit/contracts/type-shapes.ts";
 import { loadPageModules } from "./page-modules.ts";
+import type { FacetHostKind, ServedNow, ServedOn } from "./served.ts";
 
 type Facet = ChordFacet<PiRoamPrincipal>;
-
-/**
- * What today's facets serve, whether a contract file exports it or not (an older release's contract kept beside the
- * newest under a name of its own): per object each version served with its fingerprint (two objects of one name on two
- * hosts: both's), per registry the versions.
- */
-export type ServedNow = {
-	readonly objects: Readonly<Record<string, readonly ServedVersion[]>>;
-	readonly registries: Readonly<Record<string, readonly number[]>>;
-};
-
-/** A version of an object, with its fingerprint. */
-type ServedVersion = { readonly version: number; readonly fingerprint: string };
 
 /** This checkout's `apps/roam`, by its real path, as TypeScript names its files. */
 const ROAM = realpathSync(fileURLToPath(new URL("../..", import.meta.url)));
 
 const CONTRACT_FILES = ["contract.ts", "contract.server.ts", "contract.worker.ts", "contract.web.ts"];
 const ENTRY_POINTS = ["index.ts", "server.ts", "worker.ts", "web.ts", "web-kit.ts"];
-const FACETS = ["server.ts", "worker.ts", "web.ts", "web.tsx"];
+const FACETS = { server: ["server.ts"], worker: ["worker.ts"], web: ["web.ts", "web.tsx"] } as const;
 
-/** The base's own facets: the module, and the facet it exports, made with the process values no setup reads. */
-const BASE_FACETS: readonly { readonly file: string; readonly facet: (module: never) => Facet }[] = [
-	{ file: "src/server.ts", facet: (m: Makes<"serverCoreFacet">) => m.serverCoreFacet({ config: {} }) },
-	{ file: "src/page-plugins-server.ts", facet: (m: Makes<"pagePluginsFacet">) => m.pagePluginsFacet() },
-	{ file: "src/page-errors-server.ts", facet: (m: Makes<"pageErrorsFacet">) => m.pageErrorsFacet() },
-	{ file: "src/things/server.ts", facet: (m: { readonly default: Facet }) => m.default },
-	{ file: "src/worker.ts", facet: (m: Makes<"workerCoreFacet">) => m.workerCoreFacet() },
-	{ file: "src/web/page-facet.ts", facet: (m: Makes<"pageFacet">) => m.pageFacet() },
-	{ file: "src/things/page-registries.ts", facet: (m: { readonly thingsPageFacet: Facet }) => m.thingsPageFacet },
+/** The base's own facets: the module, its host, and the facet it exports, made with the process values no setup reads. */
+const BASE_FACETS: readonly {
+	readonly file: string;
+	readonly on: FacetHostKind;
+	readonly facet: (module: never) => Facet;
+}[] = [
+	{ file: "src/server.ts", on: "server", facet: (m: Makes<"serverCoreFacet">) => m.serverCoreFacet({ config: {} }) },
+	{ file: "src/page-plugins-server.ts", on: "server", facet: (m: Makes<"pagePluginsFacet">) => m.pagePluginsFacet() },
+	{ file: "src/page-errors-server.ts", on: "server", facet: (m: Makes<"pageErrorsFacet">) => m.pageErrorsFacet() },
+	{ file: "src/things/server.ts", on: "server", facet: (m: { readonly default: Facet }) => m.default },
+	{ file: "src/worker.ts", on: "worker", facet: (m: Makes<"workerCoreFacet">) => m.workerCoreFacet() },
+	{ file: "src/web/page-facet.ts", on: "web", facet: (m: Makes<"pageFacet">) => m.pageFacet() },
+	{
+		file: "src/things/page-registries.ts",
+		on: "web",
+		facet: (m: { readonly thingsPageFacet: Facet }) => m.thingsPageFacet,
+	},
 ];
 
 /** A module exporting a function that makes a facet of values only its objects read. */
 type Makes<Name extends string> = { readonly [N in Name]: (values?: unknown) => Facet };
 
-/** What the facets serve, by name: a contract's versions their providers bind, a registry's provider. */
+/** What one host's facets serve, by name: an object's versions with their fingerprints, a registry's provider. */
 type Served = {
-	readonly objects: ReadonlyMap<string, readonly ServedVersion[]>;
-	readonly registries: ReadonlyMap<string, { readonly version: number; readonly mappings: RegistryMappings }>;
+	readonly objects: Map<string, Record<number, string>>;
+	readonly registries: Map<string, { readonly version: number; readonly mappings: RegistryMappings }>;
 };
 
 /** See the file's head. */
 export async function contractsNow(): Promise<PluginContracts & { readonly serves: ServedNow }> {
 	loadPageModules();
-	const served = await servedVersions();
+	const served = await servedByHost();
 	const files = [...pluginFiles(CONTRACT_FILES), ...ENTRY_POINTS.map((name) => join(ROAM, "src/api/v1", name))];
 	const { exports, types } = typedExports(
 		{ sync: typescript, files: typescriptFiles },
@@ -90,25 +86,47 @@ export async function contractsNow(): Promise<PluginContracts & { readonly serve
 			if (found !== undefined) contracts[found.name] ??= { at: `${shown(file)} ${name}`, ...found.contract };
 		}
 	}
-	const registries = Object.fromEntries(
-		[...served.registries].map(([name, { version, mappings }]) => {
-			const contract = contracts[name];
-			const entry = contract?.kind === "registry" ? contract.entry : "never";
-			return [name, [...registryAccepts(mappings, entry), version]];
-		}),
-	);
+	const on = ({ objects, registries }: Served): ServedOn => ({
+		objects: Object.fromEntries([...objects].sort(byName)),
+		registries: Object.fromEntries(
+			[...registries].sort(byName).map(([name, { version, mappings }]) => {
+				const contract = contracts[name];
+				const readable = contract?.kind === "registry" && contract.entry === "never";
+				return [name, registryVersions(version, mappings, readable)];
+			}),
+		),
+	});
 	return {
-		contracts: Object.fromEntries(Object.entries(contracts).sort(([a], [b]) => (a < b ? -1 : 1))),
+		contracts: Object.fromEntries(Object.entries(contracts).sort(byName)),
 		types,
-		serves: { objects: Object.fromEntries(served.objects), registries },
+		serves: { server: on(served.server), worker: on(served.worker), web: on(served.web) },
 	};
+}
+
+/**
+ * The versions of a registry its provider of `version` serves with `mappings`, and whom: its own, and each older one
+ * whose readers it maps a value for, its contributors too where it maps their entries. `readable`: nobody contributes.
+ */
+function registryVersions(
+	version: number,
+	mappings: RegistryMappings,
+	readable: boolean,
+): Readonly<Record<number, "entries" | "readers">> {
+	const older = Object.entries(mappings).flatMap(([each, { contribution, value }]) =>
+		value === undefined ? [] : [[each, contribution === undefined ? "readers" : "entries"] as const],
+	);
+	return Object.fromEntries([...older, [version, readable ? "readers" : "entries"]]);
+}
+
+function byName([a]: readonly [string, unknown], [b]: readonly [string, unknown]): number {
+	return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /** What plugins are built against in the exported `value`, whose type has the arguments `typed`: a name and contract. */
 function contractOf(
 	value: unknown,
 	typed: readonly Shape[] | undefined,
-	served: Served,
+	served: Readonly<Record<FacetHostKind, Served>>,
 ): { readonly name: string; readonly contract: WithoutPlace } | undefined {
 	// An export of any type: looked at, as at a trust boundary.
 	if ((typeof value !== "object" && typeof value !== "function") || value === null) return undefined;
@@ -118,7 +136,10 @@ function contractOf(
 		const [first, second] = typed as readonly [Shape, Shape | undefined];
 		if (second === undefined) return { name, contract: { kind: "component", props: first } };
 		const { version } = value as Registry<unknown, unknown>;
-		const accepts = registryAccepts(served.registries.get(name)?.mappings ?? {}, first);
+		// Taken everywhere it is served: a plugin may contribute on any of its hosts.
+		const each = Object.values(served).flatMap(({ registries }) => registries.get(name) ?? []);
+		const [some = [], ...rest] = each.map(({ mappings }) => registryAccepts(mappings, first));
+		const accepts = some.filter((older) => rest.every((others) => others.includes(older)));
 		return { name, contract: { kind: "registry", version, accepts, entry: first, value: second } };
 	}
 	// A kind and an interface have theirs as `contract`.
@@ -130,9 +151,11 @@ function contractOf(
 		contract: {
 			kind: "object",
 			versions: Object.fromEntries(versions),
-			served: (served.objects.get(contract.name) ?? [])
-				.filter(({ version, fingerprint }) => versions.some(([v, f]) => v === version && f === fingerprint))
-				.map(({ version }) => version),
+			served: versions.flatMap(([version, fingerprint]) =>
+				Object.values(served).some(({ objects }) => objects.get(contract.name)?.[version] === fingerprint)
+					? [version]
+					: [],
+			),
 		},
 	};
 }
@@ -149,14 +172,15 @@ function isContract(value: unknown): value is Contract {
 	}
 }
 
-/** What the built-in plugins' facets and the base's serve, each setup run with a host that only notes it. */
-async function servedVersions(): Promise<Served> {
-	const objects = new Map<string, readonly ServedVersion[]>();
-	const registries: Map<string, { readonly version: number; readonly mappings: RegistryMappings }> = new Map();
-	const note = (facet: Facet) =>
+/** What the built-in plugins' facets and the base's serve on each host, each setup run with a host that only notes it. */
+async function servedByHost(): Promise<Readonly<Record<FacetHostKind, Served>>> {
+	const nothing = (): Served => ({ objects: new Map(), registries: new Map() });
+	const served = { server: nothing(), worker: nothing(), web: nothing() };
+	const note = (kind: FacetHostKind, facet: Facet) =>
 		facet.setup(
 			{
 				serve: (type: Contract | Registry<unknown, unknown>, implementation: unknown, options?: Accepting) => {
+					const { objects, registries } = served[kind];
 					if (type.kind === "registry") {
 						const { accepts = {} } = implementation as { readonly accepts?: RegistryMappings };
 						registries.set(type.name, { version: type.version, mappings: accepts });
@@ -165,17 +189,21 @@ async function servedVersions(): Promise<Served> {
 					const older = Object.entries(options?.accepts ?? {}).filter(([, mappings]) => !refuses(mappings));
 					const versions = new Set([...older.map(([version]) => Number(version)), type.version]);
 					const all = contractData(type).versions.filter(({ version }) => versions.has(version));
-					objects.set(type.name, [...(objects.get(type.name) ?? []), ...all]);
+					objects.set(
+						type.name,
+						Object.fromEntries(all.map(({ version, fingerprint }) => [version, fingerprint])),
+					);
 				},
 				references: () => unread("references"),
 				principalKey: () => unread("principalKey"),
 			} as never,
 			{ contribute: () => {} },
 		);
-	for (const file of pluginFiles(FACETS)) note((await import(pathToFileURL(file).href)).default);
-	for (const { file, facet } of BASE_FACETS)
-		note(facet((await import(pathToFileURL(join(ROAM, file)).href)) as never));
-	return { objects, registries };
+	for (const kind of Object.keys(FACETS) as FacetHostKind[])
+		for (const file of pluginFiles(FACETS[kind])) note(kind, (await import(pathToFileURL(file).href)).default);
+	for (const { file, on, facet } of BASE_FACETS)
+		note(on, facet((await import(pathToFileURL(join(ROAM, file)).href)) as never));
+	return served;
 }
 
 /** What `host.serve` takes of an object's older versions. */

@@ -10,6 +10,7 @@ import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner, type TestServer, testPlugin, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { AtServer, AtWorker } from "./plugins-by-release/1.12.0/everywhere/contract.ts";
 import { Needs } from "./plugins-by-release/1.12.0/needs/contract.ts";
+import * as OwnFile from "./plugins-by-release/1.12.0/own-file/contract.ts";
 import { installed } from "./written-for.ts";
 
 let t: TestServer | undefined;
@@ -44,6 +45,23 @@ it("1.12.0: a plugin's server and worker ask for the sign-ins and session defaul
 			context,
 		);
 		assert.equal(asked, "pi.sessions.defaults 1");
+	} finally {
+		await worker.close(context);
+	}
+});
+
+it("1.12.0: a plugin's server and worker read its files through the running Pi's `pluginFile`", async () => {
+	t = await withPlugin("1.12.0/own-file");
+	const client = await t.client(await owner(t, context), context);
+	assert.equal(await (await client.get(OwnFile.AtServer, {}, context)).read({}, context), "a file of the plugin, 1");
+	const session = ids.session("s1");
+	const worker = await testPlugin(join(t.userRoot, "own-file"), { kind: "worker", session }, context);
+	try {
+		const read = await worker.host.root(
+			async (ctx) => (await ctx.get(OwnFile.AtWorker, { session })).read({}, ctx),
+			context,
+		);
+		assert.equal(read, "a file of the plugin, 1");
 	} finally {
 		await worker.close(context);
 	}
