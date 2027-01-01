@@ -36,6 +36,9 @@ export type TypedExports = ReadonlyMap<string, readonly Shape[]>;
 /** TypeScript's own types that say how another's members are changed: read as the members they make. */
 const MAPPED: ReadonlySet<string> = new Set(["Record", "Pick", "Omit", "Partial", "Required", "Readonly"]);
 
+/** Where the types are declared that make a schema's values of it (`Static`), as an install has them. */
+const SCHEMAS = /\/node_modules\/@earendil-works\/(?:chord|pi-schema)\//;
+
 /** A React context a module declares by name: the name's last part (`plugin.id("session-side")`), its value's type. */
 export type NamedContext = { readonly file: string; readonly name: string; readonly value: Shape };
 
@@ -221,9 +224,10 @@ export class ShapeReader {
 		if (!structured || type.flags & this.#typescript.TypeFlags.Boolean) return this.#checker.typeToString(type);
 		const path = symbol?.declarations[0]?.path;
 		if (symbol === undefined || symbol.name.startsWith("__") || symbol.flags & this.#typescript.SymbolFlags.Method) {
-			// Written in place, or made by a type of this repository's (a schema's values): followed. A part of an installed
-			// package's types (React's): as it is written.
-			if (path !== undefined && this.#isInstalled(path)) return this.#checker.typeToString(type);
+			// Written in place, or made by a schema's type (its values), which a plugin's author has installed: followed. A
+			// part of another installed package's types (React's): as it is written.
+			if (path !== undefined && this.#isInstalled(path) && !SCHEMAS.test(path))
+				return this.#checker.typeToString(type);
 			return this.#partsOf(type);
 		}
 		if (MAPPED.has(symbol.name) && path?.includes("/lib.")) {

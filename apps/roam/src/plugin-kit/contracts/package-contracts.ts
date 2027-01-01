@@ -9,7 +9,7 @@ import type { Type } from "typescript/sync";
 import { type Declared, readContractFiles } from "./contract-files.ts";
 import type { PluginContract, PluginContracts, RegistryMappings } from "./contracts.ts";
 import { type ServedCall, servedVersions } from "./served-versions.ts";
-import { readTypes, type ShapeReader, type TypeScript } from "./type-shapes.ts";
+import { readTypes, type Shape, type ShapeReader, type TypeScript } from "./type-shapes.ts";
 
 /** A package on the disk: its folder (by its real path), its contract files and its server's, worker's and page's files. */
 export type PackageFilesAt = {
@@ -124,9 +124,29 @@ function contractOf(
 			const shape = reader.shapeOf(type);
 			// Its texts are its own, whatever it exports them for.
 			const isTexts = typeof shape !== "string" && "named" in shape && shape.named === "Messages";
-			return isTexts ? undefined : { kind: "value", type: shape };
+			return isTexts ? undefined : { kind: "value", type: withoutValues(shape) };
 		}
 	}
+}
+
+/**
+ * `shape`, a constant's, less the values TypeScript read off it: another number, another text for people or one name more
+ * in a list gives who imports it no work. An id stays as it is: what an address or a store holds.
+ */
+function withoutValues(shape: Shape): Shape {
+	if (typeof shape === "string") {
+		if (/^-?\d/.test(shape)) return "number";
+		if (shape === "true" || shape === "false") return "boolean";
+		return /^["`].*\s/s.test(shape) ? "string" : shape;
+	}
+	if ("members" in shape)
+		return {
+			members: Object.fromEntries(Object.entries(shape.members).map(([name, of]) => [name, withoutValues(of)])),
+		};
+	if ("items" in shape) return { items: withoutValues(shape.items) };
+	if (!("tuple" in shape)) return shape;
+	const texts = shape.tuple.every((part) => typeof part === "string" && /^["`]/.test(part));
+	return texts ? { items: "string" } : shape;
 }
 
 /** Two exports of one contract (`VoiceV1`, `Voice`): every version of either, those served by either. */

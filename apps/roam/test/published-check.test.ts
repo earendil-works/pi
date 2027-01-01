@@ -322,6 +322,21 @@ describe("what else a published plugin's contract files export", () => {
 		assert.match(gone!, /^warning contract\.ts: loud: gone\. .*CHANGELOG\.md what to write instead/);
 	});
 
+	it("a constant with another value is none, an id with another is", async (t) => {
+		const constants = (most: number, tools: string, id: string) => ({
+			"contract.ts": `${PUBLISHED["contract.ts"]}export const LINES_MAX = ${most};
+export const TOOLS = [${tools}] as const;
+export const DEFAULTS = { most: ${most}, tools: [${tools}] } as const;
+export const SpeakView = ${JSON.stringify(id)};
+`,
+		});
+		const was = constants(10, '"speak"', "acme.voice.speak");
+		assert.deepEqual(await told(t, constants(20, '"speak", "stop"', "acme.voice.speak"), was), []);
+		const [found, ...more] = await told(t, constants(10, '"speak"', "acme.voice.say"), was);
+		assert.match(found!, /^warning contract\.ts: SpeakView was "acme\.voice\.speak", is "acme\.voice\.say"\./);
+		assert.deepEqual(more, []);
+	});
+
 	it("a break the changelog names under this version's Breaking Changes is decided: a warning", async (t) => {
 		const gone = {
 			"contract.server.ts": "export {};\n",

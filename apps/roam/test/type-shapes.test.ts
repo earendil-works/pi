@@ -4,19 +4,23 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { it } from "node:test";
 import * as is from "typescript/ast/is";
 import * as files from "typescript/fs";
 import * as sync from "typescript/sync";
-import { typedExports } from "../src/plugin-kit/contracts/type-shapes.ts";
+import { type Shape, typedExports } from "../src/plugin-kit/contracts/type-shapes.ts";
 
-/** The shape of `Entry` in a module of its own saying `text`, and the named types it reaches. */
-function shapeOf(text: string) {
+/** The shape of `Entry` in a module of its own saying `text`, beside `more` files, and the named types it reaches. */
+function shapeOf(text: string, more: Readonly<Record<string, string>> = {}) {
 	// The run's own temporary folder, which the runner removes.
 	const root = realpathSync(mkdtempSync(join(tmpdir(), "type-shapes-")));
 	mkdirSync(join(root, "src/api/v1/web"), { recursive: true });
 	writeFileSync(join(root, "src/api/v1/web/css.d.ts"), "export {};");
+	for (const [path, content] of Object.entries(more)) {
+		mkdirSync(dirname(join(root, path)), { recursive: true });
+		writeFileSync(join(root, path), content);
+	}
 	writeFileSync(join(root, "tsconfig.json"), JSON.stringify({ compilerOptions: { strict: true, types: [] } }));
 	const file = join(root, "contract.ts");
 	writeFileSync(
@@ -39,6 +43,24 @@ export type Entry = { a: Record<"x" | "y", string>; b: Partial<Row>; c: Readonly
 			c: { members: { name: "string" } },
 			d: { members: { "[string]": { ref: "contract.ts Row" } } },
 		},
+	});
+});
+
+it("reads a schema's values by their members where the schema's package is installed, as an author has it", () => {
+	const schemas = {
+		"node_modules/@earendil-works/pi-schema/index.d.ts": `export type Static<S> = S extends { readonly fields: infer F } ? { [K in keyof F]: F[K] } : never;`,
+		"node_modules/other/index.d.ts": "export type Values<S> = { [K in keyof S]: S[K] } & {};",
+	};
+	const { types } = shapeOf(
+		`import type { Static } from "@earendil-works/pi-schema";
+import type { Values } from "other";
+type Help = { readonly fields: { console: string; localhost?: boolean } };
+export type Entry = { app: NonNullable<Static<Help>>; rest: NonNullable<Values<{ a: string }>> };`,
+		schemas,
+	);
+	const { members } = types["contract.ts Entry"] as { readonly members: Readonly<Record<string, Shape>> };
+	assert.deepEqual(members.app, {
+		members: { console: "string", "localhost?": { oneOf: ["undefined", "false", "true"] } },
 	});
 });
 
