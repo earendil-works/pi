@@ -4556,7 +4556,9 @@ the newline count, the byte range of a span of lines, and the decoded sizes of
 that span and its first line, so a caller can count and locate lines without
 moving the file. `openDirReader`
 pages a directory in file-system order, reading metadata only for the entries
-it returns and skipping entries removed meanwhile. The optional `listFiles`
+it returns, skipping entries removed meanwhile and reporting entries whose
+metadata cannot be read (`unreadable`) instead of failing the page; `listDir`
+fails on such an entry, so a listing that succeeds is complete. The optional `listFiles`
 lists a whole tree for indexes such as file completion: files, directories and
 symbolic links (not followed), relative with `/` separators, depth first in
 byte order of names, without `.git` and, inside git work trees, without what

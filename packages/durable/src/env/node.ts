@@ -25,6 +25,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { StreamDecoder } from "./decode.ts";
 import {
 	type BinaryReader,
+	type DirPage,
 	type DirReader,
 	type ExecutionEnv,
 	ExecutionError,
@@ -43,6 +44,7 @@ import {
 	type TextLine,
 	type TextLineReader,
 	toError,
+	type UnreadableEntry,
 	type WatchTarget,
 } from "./index.ts";
 import { LineScanner } from "./line-scan.ts";
@@ -603,25 +605,23 @@ class NodeDirReader implements DirReader {
 		this.path = path;
 	}
 
-	async next(
-		maxEntries: number,
-		context: Context,
-	): Promise<Result<{ entries: FileInfo[]; done: boolean }, FileError>> {
-		const aborted = abortResult<{ entries: FileInfo[]; done: boolean }>(context.abortSignal, this.path);
+	async next(maxEntries: number, context: Context): Promise<Result<DirPage, FileError>> {
+		const aborted = abortResult<DirPage>(context.abortSignal, this.path);
 		if (aborted) return aborted;
 		if (this.closed) return closedResult("Directory reader", this.path);
 		if (!Number.isSafeInteger(maxEntries) || maxEntries <= 0) {
 			return err(new FileError("invalid", "maxEntries must be a positive safe integer", this.path));
 		}
 		const entries: FileInfo[] = [];
+		const unreadable: UnreadableEntry[] = [];
 		try {
-			while (!this.done && entries.length < maxEntries) {
+			while (!this.done && entries.length + unreadable.length < maxEntries) {
 				const entry = await this.dir.read();
 				if (entry === null) {
 					this.done = true;
 					break;
 				}
-				const loopAbort = abortResult<{ entries: FileInfo[]; done: boolean }>(context.abortSignal, this.path);
+				const loopAbort = abortResult<DirPage>(context.abortSignal, this.path);
 				if (loopAbort) return loopAbort;
 				const entryPath = resolve(this.path, entry.name);
 				let stats: Stats;
@@ -630,12 +630,14 @@ class NodeDirReader implements DirReader {
 				} catch (error) {
 					// Removed between enumeration and lstat: not part of the listing any more.
 					if (isNodeError(error) && error.code === "ENOENT") continue;
-					return err(toFileError(error, entryPath));
+					unreadable.push({ name: entry.name, path: entryPath, error: toFileError(error, entryPath) });
+					continue;
 				}
 				const info = fileInfoFromStats(entryPath, stats);
 				if (info.ok) entries.push(info.value);
 			}
-			return ok({ entries, done: this.done });
+			// Only when there is any: a page where every entry was read stays `{ entries, done }`.
+			return ok(unreadable.length === 0 ? { entries, done: this.done } : { entries, unreadable, done: this.done });
 		} catch (error) {
 			return err(toFileError(error, this.path));
 		}
