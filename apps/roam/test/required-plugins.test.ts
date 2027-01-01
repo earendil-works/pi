@@ -439,6 +439,10 @@ const SOFT: ReadonlyMap<string, string> = new Map([
 		"Sign in another device's QR code and the ways to reach the Pi: component tokens, nothing drawn without it",
 	],
 	["pi.things -> pi.auth", "sets SignInResume on Make requests without needing Auth to be loaded"],
+	[
+		"pi.things -> pi.coding",
+		"the plugins' items of the rail's rows, two registries: a row's menu in Settings has none without it",
+	],
 	["pi.things -> pi.environments", "Machine's name, data bundled into the invite dialog"],
 	[
 		"pi.things -> pi.commands",
