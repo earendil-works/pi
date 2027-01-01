@@ -3,11 +3,12 @@
 // (`shape-breaks.ts`). Types declared in Pi Roam are followed to their members; one declared elsewhere (Chord, Durable,
 // React, the standard library) is its name and its arguments.
 
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import type * as Is from "typescript/ast/is";
 import type * as Files from "typescript/fs";
 import type * as Sync from "typescript/sync";
 import type { Checker, Project, Type, Symbol as TypeSymbol } from "typescript/sync";
+import type { Reach } from "./package-reach.ts";
 
 /** TypeScript's API (`typescript/sync`, `/fs`, `/ast/is`), handed in: no process of Pi Roam's own loads it. */
 export type TypeScript = { readonly sync: typeof Sync; readonly files: typeof Files; readonly is: typeof Is };
@@ -60,7 +61,7 @@ export function typedExports(
 } {
 	const ambient = join(root, "src/api/v1/web/css.d.ts");
 	const options = { extends: "./tsconfig.json", files: [...files, ...reached, ambient] };
-	return readTypes(typescript, root, options, (reader) => {
+	return readTypes(typescript, root, options, undefined, (reader) => {
 		const exports = new Map(files.map((file) => [file, reader.exportsOf(file, aliases)] as const));
 		const contexts = [...new Set([...files, ...reached])].flatMap((file) => reader.contextsOf(file));
 		return { exports, contexts, types: reader.types };
@@ -74,18 +75,27 @@ export type ProjectOptions = { readonly extends: string; readonly files: readonl
 
 /**
  * What `read` answers of a project of exactly the files of `options`, in the package at `root` (by its real path), in
- * memory: nothing is checked, only what is asked for.
+ * memory: nothing is checked, only what is asked for. With a `reach` TypeScript gets no file out of it, and a package
+ * with an import that leads to one isn't read: it throws, naming the file.
  */
 export function readTypes<T>(
 	typescript: TypeScript,
 	root: string,
 	options: ProjectOptions,
+	reach: Reach | undefined,
 	read: (reader: ShapeReader) => T,
 ): T {
 	const config = join(root, "tsconfig.contracts.json");
 	const text = JSON.stringify({ include: [], ...options });
 	// Every other request the parser answers from the disk itself.
 	const { serverFS } = typescript.files;
+	let outside: string | undefined;
+	const isOutside = (file: string) => {
+		if (reach === undefined || reach(file)) return false;
+		// Of the folders above a package it looks for a `package.json`, whatever the package imports.
+		if (basename(file) !== "package.json") outside ??= file;
+		return true;
+	};
 	const api = new typescript.sync.API({
 		cwd: root,
 		fs: {
@@ -95,12 +105,20 @@ export function readTypes<T>(
 			stat: serverFS.useOS,
 			writeFile: serverFS.useOS,
 			removeFile: serverFS.useOS,
-			fileExists: (name) => (resolve(name) === config ? true : serverFS.useOS),
-			readFile: (name) => (resolve(name) === config ? text : serverFS.useOS),
+			fileExists: (name) => {
+				const file = resolve(name);
+				return file === config || (isOutside(file) ? false : serverFS.useOS);
+			},
+			readFile: (name) => {
+				const file = resolve(name);
+				if (file === config) return text;
+				return isOutside(file) ? undefined : serverFS.useOS;
+			},
 		},
 	});
 	try {
 		const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!;
+		if (outside !== undefined) throw new Error(`an import leads out of the package, to ${relative(root, outside)}`);
 		return read(new ShapeReader(typescript, project, root));
 	} finally {
 		api.close();

@@ -31,7 +31,7 @@ export type CommandRun = { readonly output: string; readonly code: number };
 /** What `pi-roam plugin check` is asked besides the folder. */
 export type CheckCommandFlags = {
 	readonly json: boolean;
-	/** Compares the contract files with the last published version's too (`checkPublished`): npm is asked. */
+	/** Compares the contract files with the last published version's too (`checkPublished`): npm and the folder's TypeScript run. */
 	readonly published: boolean;
 };
 

@@ -1,7 +1,7 @@
 // Where a plugin keeps what another plugin's registry hands out past an update of that plugin, for `pi-roam plugin
-// check`: a variable made of `<registry>.value` (`const { check } = rules.value`) that a method uses later. What is
-// kept is the function of the code that ran then, so a rule mended since goes on deciding as before (plugins.md §6,
-// "Functions the running plugin hands out"). Read through the author's TypeScript, nothing is run.
+// check --published`: a variable made of `<registry>.value` (`const { check } = rules.value`) that a method uses later.
+// What is kept is the function of the code that ran then, so a rule mended since goes on deciding as before (plugins.md
+// §6, "Functions the running plugin hands out"). Read through the author's TypeScript, which runs; the plugin doesn't.
 //
 // Said only where it is sure: the variable is used in a member of an object made beside it (a contract's method, a
 // handler), not in a callback that runs at once; it holds functions, not data; and the registry is another package's, as
@@ -27,7 +27,7 @@ export function keptValues(
 		compilerOptions: { customConditions: conditions },
 		files: facets,
 	};
-	return readTypes(typescript, root, options, (reader) => {
+	return readTypes(typescript, root, options, undefined, (reader) => {
 		const own = reader.project.program.getSourceFileNames().filter((file) => reader.isOurs(file));
 		return own.flatMap((file) =>
 			keptIn(typescript, reader, file).map((kept) => ({

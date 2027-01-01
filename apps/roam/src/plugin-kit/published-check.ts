@@ -3,6 +3,10 @@
 // registry's entry, a component's props, a schema, a function. Of the published version only the contract files run, in a
 // sandbox that reaches nothing (`contracts/contract-files.ts`): its name on npm may be somebody else's.
 //
+// It also says where the plugin keeps another plugin's functions past an update of that one (`kept-values.ts`): both read
+// types, so both run the TypeScript the author has installed in the repository. The plain `pi-roam plugin check` runs
+// nothing of the folder it is given, which may be a plugin its person doesn't trust.
+//
 // Why not a list of fingerprints that the author's tool puts into each release instead: the releases made before it have
 // none, an author can forget it, and it would speak of the schemas of the Pi Roam it was made with. Here both sides are
 // read alike, with the Pi Roam the author has installed.
@@ -15,10 +19,12 @@ import { KINDS } from "../app.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import type { CheckFinding } from "./check.ts";
 import { type ContractBreak, contractBreaks } from "./contracts/contract-breaks.ts";
-import type { FilesOf } from "./contracts/contract-files.ts";
 import { type PackageFilesAt, packageContracts } from "./contracts/package-contracts.ts";
+import { packageReach, type Reach } from "./contracts/package-reach.ts";
+import type { TypeScript } from "./contracts/type-shapes.ts";
 import { exposedFiles } from "./exports.ts";
 import { installedTypeScript } from "./installed-typescript.ts";
+import { keptValues } from "./kept-values.ts";
 import { packageFiles } from "./package-files.ts";
 import { type PackageAt, type Published, publishedVersion } from "./published-version.ts";
 
@@ -28,7 +34,10 @@ export type PublishedCheck = { readonly findings: readonly CheckFinding[]; reado
 /** How the last published version is found: `publishedVersion`, unless a test has one. */
 type Find = (at: PackageAt, context: Context) => Promise<Published>;
 
-/** Compares each package of the repository at `folder` (a real path) with its last published version. */
+/**
+ * Compares each package of the repository at `folder` (a real path) with its last published version, and says what it
+ * keeps of other plugins'. Runs the TypeScript installed there.
+ */
 export async function checkPublished(
 	folder: string,
 	context: Context,
@@ -38,7 +47,16 @@ export async function checkPublished(
 	const compared: string[] = [];
 	for (const own of await packagesIn(folder, context)) {
 		const file = (path: string) => relative(folder, join(own.root, path)).split(sep).join("/");
-		const answer = await comparePackage(own, find, context);
+		const typescript = await installedTypeScript(own.top);
+		if (typescript === undefined) {
+			const text = `${UNCOMPARED}: TypeScript 7.1 isn't installed here, run npm install`;
+			findings.push({ level: "error", path: file("package.json"), text });
+			continue;
+		}
+		const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
+		for (const { path, name, registry } of keptValues(typescript, own.root, own.facets, conditions))
+			findings.push({ level: "warning", path: file(path), text: `${name} keeps what ${registry} ${KEPT}` });
+		const answer = await comparePackage(own, typescript, conditions, find, context);
 		if (answer.kind === "compared") {
 			findings.push(
 				...answer.findings.map(({ level, path, text }) => ({ level, path: file(path), text: shown(text) })),
@@ -47,12 +65,19 @@ export async function checkPublished(
 		} else if (answer.kind === "nothing")
 			compared.push(`${file("package.json")}: ${shown(answer.why)}, nothing to compare with`);
 		else {
-			const text = `not compared with its last published version: ${answer.why}`;
-			findings.push({ level: answer.level, path: file("package.json"), text: shown(text) });
+			const text = `${UNCOMPARED}: ${answer.why}`;
+			findings.push({ level: "warning", path: file("package.json"), text: shown(text) });
 		}
 	}
 	return { findings, compared };
 }
+
+const UNCOMPARED = "not compared with its last published version";
+
+/** What a kept value does, and what to write instead. */
+const KEPT =
+	"handed out when this ran, and a method uses it later: once its plugin is updated, that is the old one. Keep the " +
+	"registry, and read its value at each use (`rules.value.check(…)`)";
 
 /**
  * `text` as a terminal may print it: what a published package calls a thing, and the error it throws, are anybody's words.
@@ -69,37 +94,39 @@ const SHOWN_MAX = 4_000;
 type Compared =
 	| { readonly kind: "compared"; readonly with: string; readonly findings: readonly CheckFinding[] }
 	| { readonly kind: "nothing"; readonly why: string }
-	| { readonly kind: "failed"; readonly level: CheckFinding["level"]; readonly why: string };
+	| { readonly kind: "failed"; readonly why: string };
 
-async function comparePackage(own: Packaged, find: Find, context: Context): Promise<Compared> {
-	const typescript = await installedTypeScript(own.top);
-	if (typescript === undefined)
-		return { kind: "failed", level: "error", why: "TypeScript 7.1 isn't installed here, run npm install" };
+async function comparePackage(
+	own: Packaged,
+	typescript: TypeScript,
+	conditions: readonly string[],
+	find: Find,
+	context: Context,
+): Promise<Compared> {
 	const published = await find({ ...own, dir: own.root }, context);
 	if (published.kind === "none") return { kind: "nothing", why: "no published version yet" };
-	if (published.kind === "unread") return { kind: "failed", level: "warning", why: published.why };
+	if (published.kind === "unread") return { kind: "failed", why: published.why };
 	const root = await realpath(published.dir);
 	const then = (await packagesIn(root, context)).find((each) => each.root === root);
 	if (then === undefined || then.plugins.length === 0)
 		return { kind: "nothing", why: `${published.from} holds no plugin` };
 	if (!then.plugins.some((name) => own.plugins.includes(name))) {
 		const why = `${published.from} holds ${then.plugins.join(", ")}, another plugin. Is ${own.name} your package's name?`;
-		return { kind: "failed", level: "warning", why };
+		return { kind: "failed", why };
 	}
-	const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
 	// What an author's own files do wrong, the type check says; the published one's may need a package that is gone.
-	const read = async (files: Packaged, of: FilesOf, whose: string) => {
+	const read = async (files: Packaged, reach: Reach | undefined, whose: string) => {
 		try {
-			return await packageContracts(files, of, typescript, conditions, context);
+			return await packageContracts(files, reach, typescript, conditions, context);
 		} catch (error) {
 			context.abortSignal?.throwIfAborted();
 			return `${whose} contract files can't be read: ${(error as Error).message}`;
 		}
 	};
-	const was = await read(then, "anybody", `${published.from}: its`);
-	if (typeof was === "string") return { kind: "failed", level: "warning", why: was };
-	const is = await read(own, "author", "this version's");
-	if (typeof is === "string") return { kind: "failed", level: "warning", why: is };
+	const was = await read(then, packageReach(root), `${published.from}: its`);
+	if (typeof was === "string") return { kind: "failed", why: was };
+	const is = await read(own, undefined, "this version's");
+	if (typeof is === "string") return { kind: "failed", why: is };
 	const decided = await saidToBreak(own);
 	const findings = contractBreaks(was, is).map((each): CheckFinding => {
 		const isSaid = decided.has(each.name);

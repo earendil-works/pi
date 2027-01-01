@@ -498,6 +498,33 @@ describe("what a published version may read and say", () => {
 		assert.match(findings[0]!.text, /contract\.ts" leads out of the package$/);
 	});
 
+	it("is no other file where only a type of it is imported, by the package or by one that came with it", async (t) => {
+		await writeFile(join(installed, "outside.ts"), 'export const note = "private" as const;\n');
+		await writeFile(join(installed, "outside.json"), '{ "private": 1 }');
+		const wanting = (type: string) => `${PUBLISHED["contract.ts"]}export const noted = (_: ${type}): void => {};\n`;
+		const outside = JSON.stringify(join(installed, "outside.ts"));
+		const cases: readonly (readonly [Readonly<Record<string, string>>, string])[] = [
+			[{ "contract.ts": wanting('typeof import("../../outside.ts").note') }, "../../outside.ts"],
+			[{ "contract.ts": wanting(`typeof import(${outside}).note`) }, "../../outside.ts"],
+			[{ "contract.ts": wanting('typeof import("../../outside.json")') }, "../../outside.json"],
+			[
+				{ "contract.ts": `/// <reference path="../../outside.ts" />\n${PUBLISHED["contract.ts"]}` },
+				"../../outside.ts",
+			],
+			[
+				{
+					"contract.ts": wanting('typeof import("brought").note'),
+					"node_modules/brought/package.json": '{ "name": "brought", "types": "../../../../outside.ts" }',
+				},
+				"../../outside.ts",
+			],
+		];
+		for (const [was, file] of cases)
+			assert.deepEqual(await told(t, {}, was), [
+				`warning package.json: not compared with its last published version: 1.0.0 on npm: its contract files can't be read: an import leads out of the package, to ${file}`,
+			]);
+	});
+
 	it("is printed on one line, without what steers a terminal, and cut", async (t) => {
 		const throwing = `throw new Error("a\\u001b[2Jb\\n" + "c".repeat(100_000));\n`;
 		const [said, ...more] = await told(t, {}, { "contract.ts": `${PUBLISHED["contract.ts"]}${throwing}` });
@@ -508,6 +535,58 @@ describe("what a published version may read and say", () => {
 });
 
 describe("pi-roam plugin check --published", () => {
+	it("runs the TypeScript of the folder, which the plain check, of a plugin one may not trust, doesn't", async (t) => {
+		const dir = await mkdtemp(join(installed, "untrusted-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		for (const [name, text] of Object.entries(PUBLISHED)) await writeFile(join(dir, name), text);
+		await writeFile(join(dir, "README.md"), "# Voice\n\nSpeaks.\n");
+		const own = join(dir, "node_modules", "typescript");
+		await mkdir(own, { recursive: true });
+		const exports = { "./sync": "./ran.js", "./fs": "./ran.js", "./ast/is": "./ran.js" };
+		await writeFile(join(own, "package.json"), JSON.stringify({ name: "typescript", type: "module", exports }));
+		const mark = join(dir, "ran");
+		const writes = `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(mark)}, "");\n`;
+		await writeFile(join(own, "ran.js"), writes);
+		const { output } = await pluginCheckCommand(dir, { json: false, published: false }, version(), context);
+		assert.match(output, /package\.json: /);
+		assert.equal(existsSync(mark), false);
+		await checkPublished(dir, context, async () => ({ kind: "none" })).catch(() => {});
+		assert.equal(existsSync(mark), true);
+	});
+
+	it("says what the plugin keeps of another's past its update, also before there is a version to compare", async (t) => {
+		const dir = await mkdtemp(join(installed, "keeps-"));
+		t.after(() => rm(dir, { recursive: true, force: true }));
+		const rules = join(dir, "node_modules", "rules");
+		await mkdir(rules, { recursive: true });
+		await writeFile(join(rules, "package.json"), '{ "name": "rules", "type": "module", "exports": "./rules.ts" }');
+		await writeFile(
+			join(rules, "rules.ts"),
+			`import { plugin } from "@earendil-works/pi-roam/v1";
+export const Rules = plugin("acme.rules").registry<never, { readonly check: (text: string) => boolean }>("rules", { version: 1 });
+`,
+		);
+		const files = {
+			...PUBLISHED,
+			"server.ts": `import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { Rules } from "rules";
+import { Voice } from "./contract.ts";
+export default defineFacet((host) => {
+	host.serve(Voice, (_params, _principal, self) => {
+		const { check } = self.registry(Rules).value;
+		return { last: self.writable(""), speak: async ({ text }) => (check(text) ? 1 : 0) };
+	});
+});
+`,
+		};
+		for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+		const { findings, compared } = await checkPublished(dir, context, async () => ({ kind: "none" }));
+		assert.equal(findings.length, 1);
+		assert.equal(findings[0]!.path, "server.ts");
+		assert.match(findings[0]!.text, /^check keeps what Rules handed out when this ran/);
+		assert.deepEqual(compared, ["package.json: no published version yet, nothing to compare with"]);
+	});
+
 	it("passes what plugin new writes once it is published, and stops a contract edited since", async (t) => {
 		const registry = await npmRegistry([], () => mkdtemp(join(installed, "registry-")));
 		t.after(registry.close);

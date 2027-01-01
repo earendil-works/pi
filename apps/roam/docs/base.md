@@ -169,8 +169,9 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   repository (`src/plugin-kit/`): the folder as typed checked, the target checked against every Pi's plugin roots, then,
   by the server's status, the running Pi's control plugin asked (`plugin-new`: `ServerRuntime.newPlugin`, then the
   sources' add), or made in the command's process when none runs (`--release`: always, against a local release's tarballs).
-  **`pi-roam plugin check [<folder>] [--json]`** checks a repository's files against the rules a Pi holds it to, no Pi
-  asked (`checkPluginRepository`).
+  **`pi-roam plugin check [<folder>] [--published] [--json]`** checks a repository's files against the rules a Pi holds it
+  to, no Pi asked and nothing in the folder run (`checkPluginRepository`). `--published` compares its contract files with
+  its last published version's (`checkPublished`), with npm, git and the folder's own TypeScript.
 - **`pi-roam migrate [--dry-run]`** converts a stopped Pi's data from the last build before the first release's reset
   to version 1 (main at `4b44326bab`): a checked copy swapped in, the old data kept as `<data>.pre-reset-<time>`
   (`src/migrate/`, [migrate.md](migrate.md)). A start refuses a Pi still in that build's shape and names the command.

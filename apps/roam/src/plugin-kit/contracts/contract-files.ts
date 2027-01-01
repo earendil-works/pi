@@ -4,15 +4,14 @@
 // `RUN_MS`. That holds for a published version as npm has it too, whose files may be anybody's: its package's name may
 // have been taken by somebody else before its author first publishes. What such a package imports is read while it is
 // built, before it runs, and could end up in what the check prints: so it gets its own files and installed packages'
-// alone (`ownImports`), no other file of this computer, whatever path or link leads there. Not held to it yet: an
-// `import type`, which TypeScript alone reads (`package-contracts.ts`): a text that is a type in another TypeScript file.
+// alone (`package-reach.ts`), no other file of this computer, whatever path or link leads there.
 //
 // Of Pi Roam's entry points only `/v1` is real in there, with the contract files of built-in plugins and of other
 // packages. What a file takes from `/v1/server`, `/v1/worker`, the page's packages or Node is inert: it can be passed on,
 // called and read, and does nothing. `/v1/web`'s makers of names answer the name. A contract that has a schema from an
 // inert module has no fingerprint here, which is said (`unread`).
 
-import { readFile, realpath } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { basename, dirname, extname, join, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
@@ -20,6 +19,7 @@ import type { JsonValue } from "@earendil-works/chord/json";
 import { type BuildFailure, build, type Plugin } from "esbuild";
 import { QuickJS } from "quickjs-wasi";
 import { KINDS } from "../../app.ts";
+import type { Reach } from "./package-reach.ts";
 
 /** A version of a contract: its fingerprint, or why it has none here, and what it is made of, as JSON schemas. */
 export type DeclaredVersion = {
@@ -50,17 +50,14 @@ const RUN_MS = 20_000;
 /** The most memory they may take. */
 const MEMORY_BYTES = 512 * 1024 * 1024;
 
-/** Whose the files of a package are: its author's who checks it, or as a registry has them, anybody's. */
-export type FilesOf = "author" | "anybody";
-
 /**
  * What each of `files` (absolute, each of one package at `root`, its real path) exports, by export name; `conditions` as
- * Node resolves packages with. Throws where a file doesn't build, or throws when it is run, saying so; of `anybody`'s
- * also where one imports a file that is none of the package's.
+ * Node resolves packages with. Throws where a file doesn't build, or throws when it is run, saying so; also where one
+ * imports a file out of `reach`, none for the package of the author who checks it.
  */
 export async function readContractFiles(
 	root: string,
-	of: FilesOf,
+	reach: Reach | undefined,
 	files: readonly string[],
 	conditions: readonly string[],
 	context: Context,
@@ -85,7 +82,7 @@ export async function readContractFiles(
 		jsx: "automatic",
 		logLevel: "silent",
 		tsconfigRaw: {},
-		plugins: [hostModules(root), ...(of === "anybody" ? [ownImports(root)] : [])],
+		plugins: [hostModules(root), ...(reach === undefined ? [] : [ownImports(root, reach)])],
 	}).catch((error: BuildFailure) => {
 		// esbuild's own text is a line per error, each by its file from the working folder.
 		const [first] = error.errors;
@@ -100,6 +97,7 @@ export async function readContractFiles(
 		wasm,
 		memoryLimit: MEMORY_BYTES,
 		interruptHandler: () => Date.now() > end || context.abortSignal?.aborted === true,
+		wasi: discardOutput,
 	});
 	vm.evalCode(INERT).dispose();
 	vm.evalCode(built.outputFiles[0]!.text, "contract-files.js").dispose();
@@ -107,6 +105,17 @@ export async function readContractFiles(
 	const read = JSON.parse(answer.toString()) as readonly Readonly<Record<string, Declared>>[];
 	return new Map(files.map((file, at) => [file, read[at]!]));
 }
+
+/** Drops what the engine prints of its own, which would go to the author's terminal; said to be written, or it retries. */
+const discardOutput = (memory: { readonly buffer: ArrayBufferLike }) => ({
+	fd_write(_fd: number, parts: number, count: number, writtenAt: number): number {
+		const view = new DataView(memory.buffer);
+		let written = 0;
+		for (let at = 0; at < count; at++) written += view.getUint32(parts + at * 8 + 4, true);
+		view.setUint32(writtenAt, written, true);
+		return 0;
+	},
+});
 
 /** The one entry point that is real in the sandbox. */
 const API = "@earendil-works/pi-roam/v1";
@@ -149,19 +158,15 @@ const hostModules = (root: string): Plugin => ({
 	},
 });
 
-/** Refuses what a file of the package at `root` imports that is neither the package's nor an installed package's. */
-const ownImports = (root: string): Plugin => ({
+/** Refuses what a file of the package at `root` imports that is out of its `reach`; the import is what is said. */
+const ownImports = (root: string, reach: Reach): Plugin => ({
 	name: "own-imports",
 	setup: ({ onResolve, resolve }) => {
-		const isIn = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
 		onResolve({ filter: /.*/ }, async ({ path, importer, kind, resolveDir, with: attributes, pluginData }) => {
-			if (pluginData === ASKED || (importer !== "<stdin>" && !isIn(root, importer))) return undefined;
+			// An installed package's files are its own business.
+			if (pluginData === ASKED || (importer !== "<stdin>" && !importer.startsWith(root + sep))) return undefined;
 			const found = await resolve(path, { kind, importer, resolveDir, with: attributes, pluginData: ASKED });
-			if (found.errors.length > 0 || found.external || found.namespace !== "file") return found;
-			// A link is followed: where the file really is counts.
-			const file = await realpath(found.path);
-			const installed = await packageFolder(path, resolveDir);
-			if (isIn(root, file) || (installed !== undefined && isIn(installed, file))) return found;
+			if (found.errors.length > 0 || found.external || found.namespace !== "file" || reach(found.path)) return found;
 			return { errors: [{ text: `${JSON.stringify(path)} leads out of the package` }] };
 		});
 	},
@@ -169,16 +174,6 @@ const ownImports = (root: string): Plugin => ({
 
 /** Marks a resolution `ownImports` asks for itself. */
 const ASKED = Symbol("own-imports");
-
-/** The folder, by its real path, of the installed package that `specifier` names, as Node finds it from `from`. */
-async function packageFolder(specifier: string, from: string): Promise<string | undefined> {
-	const [name] = /^(?:@[^/\\]+\/)?[^./\\@][^/\\]*/.exec(specifier) ?? [];
-	if (name === undefined) return undefined;
-	for (let at = from; ; at = dirname(at)) {
-		const found = await realpath(join(at, "node_modules", name)).catch(() => undefined);
-		if (found !== undefined || at === dirname(at)) return found;
-	}
-}
 
 /** `/v1/web`: its makers of names, and everything else inert. */
 const WEB = `

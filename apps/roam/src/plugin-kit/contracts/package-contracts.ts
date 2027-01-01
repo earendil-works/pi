@@ -6,8 +6,9 @@
 import { relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Type } from "typescript/sync";
-import { type Declared, type FilesOf, readContractFiles } from "./contract-files.ts";
+import { type Declared, readContractFiles } from "./contract-files.ts";
 import type { PluginContract, PluginContracts, RegistryMappings } from "./contracts.ts";
+import type { Reach } from "./package-reach.ts";
 import { type ServedCall, servedVersions } from "./served-versions.ts";
 import { readTypes, type Shape, type ShapeReader, type TypeScript } from "./type-shapes.ts";
 
@@ -18,22 +19,25 @@ export type PackageFilesAt = {
 	readonly facets: readonly string[];
 };
 
-/** Reads `files`, `of` its author who checks it or of anybody; `conditions` as Node resolves packages with. */
+/**
+ * Reads `files`, with no file out of `reach`, which an import of theirs leading there fails; none: the package is its
+ * author's who checks it. `conditions` as Node resolves packages with.
+ */
 export async function packageContracts(
 	files: PackageFilesAt,
-	of: FilesOf,
+	reach: Reach | undefined,
 	typescript: TypeScript,
 	conditions: readonly string[],
 	context: Context,
 ): Promise<PluginContracts> {
 	const { root, contracts, facets } = files;
-	const declared = await readContractFiles(root, of, contracts, conditions, context);
+	const declared = await readContractFiles(root, reach, contracts, conditions, context);
 	const options = {
 		extends: "@earendil-works/pi-roam/tsconfig.plugin.json",
 		compilerOptions: { customConditions: conditions },
 		files: [...contracts, ...facets],
 	};
-	return readTypes(typescript, root, options, (reader) => {
+	return readTypes(typescript, root, options, reach, (reader) => {
 		const own = reader.project.program.getSourceFileNames().filter((file) => reader.isOurs(file));
 		const calls = servedVersions(typescript, reader, own);
 		const exported = contracts.flatMap((file) => {

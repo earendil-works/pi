@@ -145,7 +145,9 @@ Commands:
   plugin check [<folder>] [--published] [--json]
              Check a plugin's repository (the working folder by default) as Pi Roam would load it: one line per
              finding, or the findings as JSON; exit 1 on an error. --published: compare what other plugins use of it
-             with its last version on npm, else with the newest version tag: what breaks the plugins built with that one
+             with its last version on npm, else with the newest version tag: what breaks the plugins built with that
+             one. It runs the folder's npm settings, git and TypeScript, so for your own plugins; without it nothing of
+             the folder runs
   plugin off|on <names…> [--only]
              Turn plugins off or on in the running Pi (only its server writes its switches; a stopped Pi takes
              pi.json's plugins.off and plugins.on): refused with why when another plugin needs one turned off or one
