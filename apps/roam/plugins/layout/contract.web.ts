@@ -3,8 +3,7 @@
 // JSON), the edits the layout hands its host (`PaneEdit`: what the person changed, by ids, which the host applies to
 // its whole tree with `applyPaneEdit`), what a host does with that tree itself (plain data and pure functions: make
 // one, open, activate, split or close panes, put one pane in another's place, open a pane as a group's pending tab and
-// keep it, keep only known ones, read one back from storage), how a component outside a layout starts a drag a layout
-// may accept (`startPaneDrag`), and what a host shows at a group's band's end (`groupEnd`: a "+" adding a view there).
+// keep it, keep only known ones, read one back from storage), and what a host shows at a group's band's end (`groupEnd`: a "+" adding a view there).
 // A host keeps its tree where it wants it to last (a stored page slot of its own, read back with `parsePaneTree`).
 // Dragging and resizing are the component's; which panes close, and what the history does then, is the host's
 // (`onClose`). A group's band of tabs and each tab in it are tokens of their own (`PaneTabBar`, `PaneTab`), drawn over a
@@ -20,7 +19,7 @@ import type { PaneEdge, PaneEdit, PaneGroupId, PaneId, PaneNode } from "./tree.t
 
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
-export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
+export type { PaneDrop } from "./pane-drag.ts";
 export { PaneShown, usePaneShown } from "./pane-shown.ts";
 export { type TabHost, type TabMenuAction, TabMenuActions, type TabShows } from "./tab-menu-actions.ts";
 export {
@@ -32,10 +31,8 @@ export {
 	keepPane,
 	keepPanes,
 	markPending,
-	neighbourOf,
 	openPane,
 	openPending,
-	type PaneDirection,
 	type PaneEdge,
 	type PaneEdit,
 	type PaneGroup,
@@ -49,7 +46,6 @@ export {
 	replacePane,
 	splitPane,
 	zoomedGroup,
-	zoomPane,
 } from "./tree.ts";
 
 /**

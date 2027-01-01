@@ -15,7 +15,7 @@ import {
 	type SignInId,
 } from "@earendil-works/pi-roam/v1";
 import { plugin } from "@earendil-works/pi-roam/v1/web";
-import { signInOf } from "./contract.ts";
+import { signInOf } from "./own.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**

@@ -285,19 +285,6 @@ export function machineStatus(
 }
 
 /**
- * Machine `machine`'s home folder as the server reaches it in `workspace`, for server code that has only a `ctx` (a
- * workspace kind's `making`): `null` when it isn't there, is no machine, or its kind has no connector; a failed connect
- * rejects. Code with a `self` reads `reachMachine(...)`'s `home`.
- */
-export async function machineHome(
-	workspace: WorkspaceId,
-	machine: MachineId,
-	ctx: Ctx<PiRoamPrincipal>,
-): Promise<FolderPath | null> {
-	return (await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
-}
-
-/**
  * A new scratch folder named `name` on machine `machine` as the server reaches it in `workspace`: made empty in the
  * machine's scratch root (`scratchRootOf`), its parents with it, and answered placed; one already there is
  * taken as it is (a retried make). `null` when the machine isn't there, is no machine, or its kind has no connector;

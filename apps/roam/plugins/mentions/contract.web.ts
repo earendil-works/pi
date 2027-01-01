@@ -40,7 +40,6 @@ export {
 	pastedMentionParts,
 } from "./mention-drag.ts";
 export { useMentionSearch } from "./mention-search.ts";
-export { byRank } from "./rank.ts";
 export {
 	groupOrder,
 	groupRank,

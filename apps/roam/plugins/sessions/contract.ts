@@ -468,7 +468,7 @@ export const DefaultsFields = {
  * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
  * Version 1, as 1.12.0 released it, served still: never edited.
  */
-export const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
+const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },

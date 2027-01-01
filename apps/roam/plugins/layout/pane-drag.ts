@@ -26,8 +26,9 @@ export type Ghost = {
 };
 
 /**
- * The events an outside drag sends a layout's root (the layout's code and the dragging code may be two copies of this
- * module, the page base's and the layout plugin's, so they meet in the DOM, never in a module's state): its preview
+ * The events an outside drag sends a layout's root. Nothing of Pi Roam's starts one now: the plugins built on 1.12.0 do,
+ * with that release's `startPaneDrag` in them. Frozen with it: these names and details, and the attributes it reads
+ * (`data-pane-layout`, `data-pane-group`, `data-pane-tabs`, `data-pane-tab`, `data-pane-body`). Its preview
  * as it passes over (`PREVIEW`, `undefined` when it leaves), and its drop (`DROP`). A root takes outside drops while it
  * carries `ACCEPTS`.
  */
@@ -64,30 +65,6 @@ export function dropAt(
 	if (element === null || element === undefined || root === null || root === undefined) return undefined;
 	const group = element.closest<HTMLElement>("[data-pane-group]");
 	return { root, target: group?.closest("[data-pane-layout]") === root ? targetOn(group, element, x, y) : undefined };
-}
-
-/**
- * Where (`x`, `y`) falls for a drag from outside any layout: the innermost layout under it that takes outside drops
- * (`accepts`), and the place on the group of that layout the point is in, a nested layout inside it counting as that
- * group's body.
- */
-function outsideDropAt(
-	x: number,
-	y: number,
-): { readonly root: Element; readonly target: DropTarget | undefined } | undefined {
-	const element = document.elementFromPoint(x, y);
-	for (
-		let root = element?.closest("[data-pane-layout]");
-		root !== null && root !== undefined;
-		root = root.parentElement?.closest("[data-pane-layout]")
-	) {
-		if (!root.hasAttribute(ACCEPTS)) continue;
-		let group = element!.closest<HTMLElement>("[data-pane-group]");
-		while (group !== null && group.closest("[data-pane-layout]") !== root)
-			group = group.parentElement?.closest<HTMLElement>("[data-pane-group]") ?? null;
-		return { root, target: group === null ? undefined : targetOn(group, element!, x, y) };
-	}
-	return undefined;
 }
 
 /**
@@ -200,37 +177,4 @@ export function swallowClick(source: Element): void {
 	};
 	source.addEventListener("click", click, true);
 	source.addEventListener("pointerdown", done, true);
-}
-
-/**
- * Starts dragging `drop` (titled `title`) from outside any layout: the layout under the pointer previews it where its
- * host takes outside drops, and takes it on release, at a group's edge or middle (a tab bar counts as the middle).
- */
-export function startPaneDrag(drop: PaneDrop, title: string, event: DragPress): void {
-	let shown: Element | undefined;
-	const show = (root: Element | undefined, passing: Preview["passing"]) => {
-		if (shown !== undefined && shown !== root) {
-			shown.dispatchEvent(new CustomEvent<Preview>(PREVIEW, { detail: { passing: undefined } }));
-		}
-		shown = root;
-		root?.dispatchEvent(new CustomEvent<Preview>(PREVIEW, { detail: { passing } }));
-	};
-	followDrag(
-		event,
-		(x, y) => {
-			const over = outsideDropAt(x, y);
-			show(over?.root, over === undefined ? undefined : { target: over.target, ghost: { title, x, y } });
-		},
-		(at) => {
-			const over = at === undefined ? undefined : outsideDropAt(at.x, at.y);
-			show(undefined, undefined);
-			const target = over?.target;
-			if (over === undefined || target === undefined) return;
-			const dropped: Dropped = {
-				at: { paneGroup: target.paneGroup, edge: target.kind === "tabs" ? "center" : target.edge },
-				drop,
-			};
-			over.root.dispatchEvent(new CustomEvent<Dropped>(DROP, { detail: dropped }));
-		},
-	);
 }

@@ -12,7 +12,7 @@ import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { byRank } from "@earendil-works/pi-roam/v1/web/mentions";
+import { byRank } from "../../../test/by-rank.ts";
 import type { FilesCompleted, FilesFound } from "../contract.ts";
 import { type FileScope, fileSearch } from "../file-source.ts";
 import { messages } from "../messages.ts";

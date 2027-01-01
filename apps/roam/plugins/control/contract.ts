@@ -57,8 +57,6 @@ import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { InstallAnswerV1, PluginDetailsV1, SourcePreviewV1 } from "./answers-v1.ts";
 import { controlPlugin } from "./plugin.ts";
 
-// Version 1's answers.
-export { InstallAnswerV1, PluginDetailsV1, PreviewPluginV1, SourcePreviewV1 } from "./answers-v1.ts";
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
@@ -509,7 +507,7 @@ export const SOURCE_METHODS = {
 } as const;
 
 /** The plugin sources' methods as version 1 has them (see `SOURCE_METHODS`). */
-export const SOURCE_METHODS_V1 = {
+const SOURCE_METHODS_V1 = {
 	lookUp: method(LOOK_UP, SourcePreviewV1),
 	cancel: SOURCE_METHODS.cancel,
 	install: method(INSTALL, InstallAnswerV1),
@@ -542,7 +540,7 @@ export const SOURCE_METHODS_V1 = {
  * `changes` reads what an Apply would take now (the Plugins page's "What changed"), each change `toApply` counts once
  * (`ApplyChange`). The source methods (`SOURCE_METHODS`) pass to the sources object's.
  */
-export const ControlPluginsV1 = controlPlugin.remote("plugins", {
+const ControlPluginsV1 = controlPlugin.remote("plugins", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),

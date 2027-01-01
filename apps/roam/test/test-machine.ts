@@ -17,7 +17,7 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
-import { Machine, type MachineFetch, type MachineId, plainFetch } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineFetch, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	type MachineConnection,
@@ -34,6 +34,9 @@ import { MachineEnvs } from "@earendil-works/pi-roam/v1/worker/environments";
 const testNames = plugin("test");
 
 const label = (key: string) => ({ namespace: "test", key, params: [] });
+
+/** A machine's fetch whose requests leave from here. */
+const directFetch: MachineFetch = (input, init) => fetch(input, init);
 
 /** A box: a machine kind of another plugin, with its own Edit tick (Editor), made by people. */
 export const TestBox = testNames.thing("box", {
@@ -72,7 +75,7 @@ export const BOXES: PluginFacet<PiRoamPrincipal> = {
  * its folders, spelled as asked: `canonicalPath` and `fileInfo`, what `placedFolder` reads); no other member of
  * `ExecutionEnv` is called. Its requests go through `fetch` (by default the plain fetch: a box is on this machine).
  */
-function boxHost(machine: MachineId, fetch: MachineFetch = plainFetch): MachineHost {
+function boxHost(machine: MachineId, fetch: MachineFetch = directFetch): MachineHost {
 	const env = {
 		box: machine,
 		canonicalPath: async (path: string) => ({ ok: true, value: path }),
@@ -114,7 +117,7 @@ export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<PiRoamPrincipal> {
 						return BOX_PROCESS;
 					},
 					// A box is on this machine: its requests are the plain fetch's.
-					fetch: (_thing, _workspace, input, init) => plainFetch(input, init),
+					fetch: (_thing, _workspace, input, init) => directFetch(input, init),
 					uploads: async () => BOX_UPLOADS,
 				},
 			]);
@@ -189,7 +192,7 @@ export class BoxConnects {
 		const host = boxHost(machine, (input, init) => {
 			const url = new URL(input instanceof Request ? input.url : input);
 			this.fetched.push(`${init?.method ?? "GET"} ${url.pathname}`);
-			return plainFetch(input, init);
+			return directFetch(input, init);
 		});
 		const connection: BoxConnection = { machine, host, closes: 0 };
 		this.made.push(connection);

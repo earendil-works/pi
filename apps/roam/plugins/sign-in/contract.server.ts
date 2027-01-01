@@ -59,7 +59,7 @@ export const UrlTokenLasts = oneOf("once", "hour", "day");
 export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
 
 /** Version 1, as 1.12.0 released it, served still: never edited. */
-export const SignInsV1 = signInPlugin.local("sign-ins", {
+const SignInsV1 = signInPlugin.local("sign-ins", {
 	version: 1,
 	params: {},
 	members: {

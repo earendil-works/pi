@@ -31,11 +31,6 @@ export const SubagentReveal = subagentsWeb.pageSlot<{ readonly entry: EntryId; r
 	{ initial: undefined },
 );
 
-/** The part of `SubagentReveal` for a session's conversation. */
-export function revealKey(session: SessionId, conversation: ConversationKey): string {
-	return `${session}:${conversation}`;
-}
-
 /** The exact message the host addresses in this area, or null if unaddressed. Without a provider, use the page slot. */
 export const SubagentAddress = namedContext<
 	{ readonly conversation: ConversationKey; readonly entry: EntryId } | null | undefined

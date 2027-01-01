@@ -67,7 +67,7 @@ export const SomeSwitches = obj({
  * seeds one in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`: Override here).
  * Version 1, as 1.12.0 released it, served still: never edited.
  */
-export const AgentsFilesKindV1 = promptPlugin.thing("agents-files", {
+const AgentsFilesKindV1 = promptPlugin.thing("agents-files", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },
@@ -135,7 +135,7 @@ export const SomeSkillsSwitches = obj({ user: opt(bool()), project: opt(bool()) 
  * in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`).
  * Version 1, as 1.12.0 released it, served still: never edited.
  */
-export const SkillsKindV1 = promptPlugin.thing("skills", {
+const SkillsKindV1 = promptPlugin.thing("skills", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },
@@ -192,7 +192,7 @@ export const SomeTemplatesSwitches = obj({ user: opt(bool()), project: opt(bool(
  * one, made as Edit says, replaces it for its subtree (`override`).
  * Version 1, as 1.12.0 released it, served still: never edited.
  */
-export const TemplatesKindV1 = promptPlugin.thing("templates", {
+const TemplatesKindV1 = promptPlugin.thing("templates", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	placeAtLeast: { people: editor, agents: admin },

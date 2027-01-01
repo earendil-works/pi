@@ -9,19 +9,30 @@ import type { Shape } from "./type-shapes.ts";
 /** One break: its key, the contracts it reaches plugins through, and what to do. */
 export type ContractBreak = { readonly key: string; readonly through: readonly string[]; readonly instead: string };
 
+/** What the facets of a checkout serve, whether a contract file exports it or not: per object each version served. */
+type Served = {
+	readonly objects: Readonly<Record<string, readonly { readonly version: number; readonly fingerprint: string }[]>>;
+};
+
 /** What its author does about each kind of break. */
 const INSTEAD: Readonly<Record<"inPlace" | "unserved" | "gone" | "entry" | "props", string>> = {
 	inPlace:
 		"put the released version back as it was and make the change its next one: `evolve(V1, (e) => e.…)`, its server naming the old one in `accepts` (`accepts: { 1: {} }` also where a member was only added)",
 	unserved:
 		"name the version in `accepts` where its server serves it (`host.serve`, `thingServer`), with what changed",
-	gone: "keep it exported and served beside what replaces it",
+	gone: "go on serving it: the plugins built on that release bring its declaration (one no contract file exports any more is fine; its author's next version reads the changelog)",
 	entry: "keep the old shape beside the new one (an optional member more breaks nobody), or declare the registry with its next `version` and map the old one both ways in its `host.serve`, `accepts: { 1: { contribution, value } }`",
 	props: "keep the old props working and make a new one optional: a component has no versions",
 };
 
-/** See the file's head; each break once, whatever it reaches plugins through. */
-export function contractBreaks(released: PluginContracts, now: PluginContracts): readonly ContractBreak[] {
+/**
+ * See the file's head; each break once, whatever it reaches plugins through. An object no contract file exports any more
+ * is none while `now` serves the versions the release served.
+ */
+export function contractBreaks(
+	released: PluginContracts,
+	now: PluginContracts & { readonly serves?: Served },
+): readonly ContractBreak[] {
 	const found = new Map<string, { readonly through: string[]; readonly instead: string }>();
 	const add = (key: string, through: string, instead: string) => {
 		const known = found.get(key);
@@ -30,6 +41,7 @@ export function contractBreaks(released: PluginContracts, now: PluginContracts):
 	};
 	for (const [name, was] of Object.entries(released.contracts)) {
 		const is = now.contracts[name];
+		if (is === undefined && was.kind === "object" && servesStill(name, was, now.serves)) continue;
 		if (is === undefined || is.kind !== was.kind) {
 			add(`${name}: gone`, was.at, INSTEAD.gone);
 			continue;
@@ -56,6 +68,17 @@ export function contractBreaks(released: PluginContracts, now: PluginContracts):
 		}
 	}
 	return [...found].map(([key, rest]) => ({ key, ...rest }));
+}
+
+/** Whether `serves` has every version of object contract `name` that the release served, as the release had it. */
+function servesStill(name: string, was: ObjectContract, serves: Served | undefined): boolean {
+	const now = serves?.objects[name] ?? [];
+	return (
+		was.served.length > 0 &&
+		was.served.every((version) =>
+			now.some((each) => each.version === version && each.fingerprint === was.versions[version]),
+		)
+	);
 }
 
 /** The released versions of object contract `name` that changed in place, or that are served no more. */

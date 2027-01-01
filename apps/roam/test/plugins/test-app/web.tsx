@@ -53,7 +53,6 @@ import {
 	type PaneNode,
 	paneTree,
 	parsePaneTree,
-	startPaneDrag,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { type ReactNode, useRef, useState } from "react";
 import {
@@ -66,6 +65,7 @@ import {
 	TestNestedApp,
 	TestOther,
 } from "./contract.ts";
+import { startPaneDrag } from "./pane-drag-1.12.0.ts";
 import { testAppPlugin } from "./plugin.ts";
 import { testAppWeb } from "./web-plugin.ts";
 

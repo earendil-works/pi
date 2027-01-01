@@ -4,7 +4,6 @@
 // called. Its requests are the plain fetch: the machine stands for this one.
 
 import type { FolderPath } from "@earendil-works/pi-roam/v1";
-import { plainFetch } from "@earendil-works/pi-roam/v1/environments";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { MachineConnection } from "@earendil-works/pi-roam/v1/server/environments";
 
@@ -20,7 +19,7 @@ export const STAND_IN_CONNECTION: MachineConnection = {
 		hidden: [],
 		platform: "posix",
 		uploads: "/home/box/uploads",
-		fetch: plainFetch,
+		fetch: (input, init) => fetch(input, init),
 	},
 	close: () => {},
 };

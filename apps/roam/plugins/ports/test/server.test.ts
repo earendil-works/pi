@@ -39,7 +39,8 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Bare, Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { type Forward, ForwardsOn, ForwardsOnV1, type MachineForwards, type PortsId, PortsKind } from "../contract.ts";
+import { type Forward, ForwardsOn, type MachineForwards, type PortsId, PortsKind } from "../contract.ts";
+import { ForwardsOnV1 } from "../own.ts";
 
 const TEST_CARRIER = fileURLToPath(new URL("../../../test/plugins/ports-carrier", import.meta.url));
 
