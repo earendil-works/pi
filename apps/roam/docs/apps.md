@@ -434,7 +434,8 @@ on a phone.
 A host that names the target itself (a session's pane, by its tab) draws `<Settings target={target} titled="host" />`:
 no head, so no Rename row either.
 A thing's row on a place's face and New here open the thing's Settings; the row's ⋯ opens its sheet, where Open is a
-separate action for its content.
+separate action for its content, beside Share… and the plugins' items of the rail's rows (`CodingRailActions`,
+`CodingRailRows`' `actions`), which so reach a thing with things hidden in the rail too.
 
 On desktop, Global Settings opens a thing's Settings face to the right of the Things list. Each pane scrolls
 independently, and the list keeps its open groups. On phones and in narrow windows, the thing's Settings face
@@ -667,12 +668,17 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any
   kind. Put a kind's own items in its `CodingRailRows` entry. `order` places items among the base items, from
-  Pin or Unpin at 2 to Settings at 90. Slots 70-89 fall between Share and Settings. Archive and Delete… always
+  Pin or Unpin at 2 to Settings at 65. Slots 70-89 come after Share and Settings. Archive and Delete… always
   end the menu, apart from the other items because neither can be undone.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **An item in the menu of an open tab** is the pane grid's, not the rail's: `TabMenuActions` (`/v1/web/layout`), its entry
   the same shape, given what the tab shows. The session area says it for each of its tabs (`Pane.shows`,
-  `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind.
+  `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind. The app's own
+  items there are Share… (order 1), where the reader may share what the tab shows and its kind is shared on its own (its
+  face's `share`), and Settings (2), before any plugin's; in its own session screen only, never in a frame another app
+  places (`plugins/coding/tab-items.ts`). A thing or a place the app shows by itself in its main area has the same menu, a
+  `TitleBarItem` holding `PaneTabMenu` over one tab that can't close, its `host` the workspace it is seen from
+  (`plugins/coding/screen-menu.tsx`); none on a Settings face, which has Share already.
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions

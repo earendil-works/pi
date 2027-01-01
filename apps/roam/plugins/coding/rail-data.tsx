@@ -35,7 +35,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
+import { ThingPages, useThingFaces } from "@earendil-works/pi-roam/v1/web/kit";
 import { MentionTypes } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	createContext,
@@ -232,6 +232,8 @@ export function useRailModel(
 	const iconOf = useKindIcon();
 	const thingPages = useRegistry(ThingPages);
 	// One function while the registry stays: the model keeps a level's things on it.
+	const faces = useThingFaces();
+	const sharedAlone = useCallback((kind: KindName) => faces(kind).share, [faces]);
 	const hasViews = useCallback((kind: KindName) => (thingPages?.get(kind)?.value.views.length ?? 0) > 0, [thingPages]);
 	const names = useNames();
 	const appTitle = useMessageText();
@@ -260,8 +262,8 @@ export function useRailModel(
 		}, [path, root]),
 	);
 	const menus = useMemo(
-		() => railMenusOf({ root, rows, actions, apps, appTitle, links, source: FRAME_LEVELS, act }),
-		[root, rows, actions, apps, appTitle, links, act],
+		() => railMenusOf({ root, rows, actions, apps, sharedAlone, appTitle, links, source: FRAME_LEVELS, act }),
+		[root, rows, actions, apps, sharedAlone, appTitle, links, act],
 	);
 	return useMemo(
 		() =>
@@ -277,6 +279,7 @@ export function useRailModel(
 				thingName: names.thing,
 				kindTitle: names.kind,
 				hasViews,
+				sharedAlone,
 				appTitle,
 				switches,
 				state,
@@ -297,6 +300,7 @@ export function useRailModel(
 			mentionTypes,
 			names,
 			hasViews,
+			sharedAlone,
 			appTitle,
 			switches,
 			state,

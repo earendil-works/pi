@@ -46,6 +46,7 @@ import {
 } from "./rail-data.tsx";
 import { RailFoot, type RailFootFrame } from "./rail-foot.tsx";
 import { InboxCommand, RailInboxProvider } from "./rail-inbox.tsx";
+import { ScreenMenu } from "./screen-menu.tsx";
 import { FocusTitle } from "./screen-title.tsx";
 import { RoutedSessionFrame } from "./session-frame.tsx";
 import { codingManage, useRailExit } from "./settings-route.tsx";
@@ -302,7 +303,7 @@ function OrdinaryArea({
 	);
 }
 
-/** The focus's ordinary view in the main area, named in the title bar while the rail is out of view. */
+/** The focus's ordinary view in the main area, its ⋯ in the title bar, named there while the rail is out of view. */
 function HostedFocus({
 	target,
 	route,
@@ -324,6 +325,7 @@ function HostedFocus({
 	return (
 		<div className={`${styles.screen} ${styles.hostedFocus}`} data-coding-hosted="">
 			{title}
+			<ScreenMenu target={target} />
 			<div className={`${styles.hosted} ${styles.hostedView}`} data-coding-hosted-view="">
 				<HostedView
 					onPiece={(piece, how) => {

@@ -282,6 +282,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)}はこのリンクだけで参加しているため、このPiから削除され、サインインも終了します。`,
 		open: "開く",
+		settings: "設定",
 		hideHere: "ここで無効化",
 		kindLivesIn: (kind: string, place: string) => `${kind} · ${place}にあります`,
 		livesIn: (place: string) => `${place}にあります`,

@@ -317,6 +317,8 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - Added `WorkspaceChanges` (`/v1/server`): tells a plugin's handler when workspaces are archived, restored or removed, at least once and in order, also after a restart. See [I want to clean up when a workspace goes away](docs/recipes.md#i-want-to-clean-up-when-a-workspace-goes-away)
 - Added `TabMenuActions` (`/v1/web/layout`): plugins add items to a tab's own menu, given what the tab shows. They show by a right click on the tab, under ⋯ beside the pane's "+" for the tab it shows, and on a phone on the tab's page in the sheet of tabs (the ⋯ of its row). See [I want my item in a tab's menu](docs/recipes.md#i-want-my-item-in-a-tabs-menu)
 - Added `Pane.shows` (`/v1/web/layout`) for an app that places the pane grid: what each pane shows, so its tabs get plugins' items. Left out, tabs are as before. `SessionTab` and `PaneTabModel` have `shows` too
+- Added Share… and Settings to a tab's own menu, before what plugins add: on a thing's tab that thing's, on Chat the session's. Share, for who may share it, opens over the session; Settings open in a tab beside the chat. Share's title now names a session or place too ("Share Deploy fix"), also from the sidebar
+- Added a ⋯ to the title bar of a thing or place shown by itself (opened by a link, a search or the sidebar), with Share…, Settings and what plugins add to a tab's menu, also for a guest let in on the thing alone
 - Added `back` to `RowSheet` (`/v1/web`): an arrow back in the icon's place, for a sheet with pages of its own
 - Added `linksDevices: false` to `SignInProvider`: that provider's sign-ins can't sign in another device. Left out, they can, as before
 - Added the pieces the built-in tool sets and settings use: `switchedTools` also takes a function making the tools from the session's objects; `switchesTools` takes `namespace` (the set's own tools listed beside those it switches) and `makes`; `MANAGED`, `ManageOff`, `manageValue`, `serveManage`, `managedHeld`, `ManageSetting` and `ManageDraft` give a settings kind the "Agents in here can change this" switch. See [I want to give agents tools](docs/recipes.md#i-want-to-give-agents-tools)
@@ -344,6 +346,8 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 
 ### Changed
 
+- The command menu offers Share… and Copy invite link… only where you may share what is shown, and not for what is shared only through its place (a login, a machine, a tool set). Everybody had it before
+- The sidebar's menus have the order of a tab's: what changes a thing or place first, then Share…, Settings and plugins' items. Settings moved above plugins' items at the usual orders 70-89 of `CodingRailActions`, Disable here above Share…, and a thing has Share… too, where its kind is shared on its own and you may share it. "Open settings" on a thing reads "Settings"
 - A plugin's build leaves out the built-in plugins' contract files it doesn't use a name of: the median published plugin's page script is half the size
 - These contracts have a newer version, which you get once you build with 1.13.0; a plugin written for 1.12 or older keeps the one it knows, and Pi translates between them. What you have to change for it is under Breaking Changes: `ControlPlugins` with `InstallAnswer`, `PluginDetails`, `PreviewPlugin`, `SourcePreview` and `SOURCE_METHODS` (`/v1/control`), `ForwardsOn` (`/v1/ports`), `SignIns` (`/v1/server/sign-in`). In `AgentsFilesKind`, `SkillsKind`, `TemplatesKind` (`/v1/prompt`), `PublicAddressKind` (`/v1/public-address`) and `SessionDefaultsKind` (`/v1/sessions`) only `disabled` and `switchTool` are new
 - A widget fills its pane; the bar with its version and errors is gone. Every version is still stored, and an address naming one shows it
@@ -351,6 +355,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - The switch "Agents pick their own tools" reads "Agents in here can change this"
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Global's Settings list Sign in another device and Sign-ins under You, beside Profile and Preferences
+- A thing's ⋯ in a place's Settings has Share… (for who may share the thing), Settings and the items plugins add to things in the sidebar (`CodingRailActions`, a kind's own in `CodingRailRows`), which so show there too. Disable here stands beside Rename and Move…, no longer in red at the end: that is Delete's place alone
 - Chrome on Android shows no bar of its own that offers to install Pi: the button in the settings opens the same prompt
 - A link from Sign in another device, opened on an iPhone, leads to the page that puts Pi on its home screen once it signed the phone in; Continue to Pi is there too. Elsewhere it opens Pi as before
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"

@@ -2535,6 +2535,30 @@ const REVIEW_1503: readonly Mutation[] = [
 		tests: ["plugins/things/test/thing-row-sheet.component.test.tsx"],
 	},
 	{
+		rule: "a thing row's ⋯ has Share… only for who may share the thing there",
+		file: "plugins/things/row-actions.ts",
+		find: "share: row.shares && faces(row.kind).share,",
+		replace: "share: faces(row.kind).share,",
+		tests: ["plugins/things/test/thing-row-menu.test.tsx"],
+		fails: "'Share…'",
+	},
+	{
+		rule: "a thing row's ⋯ has no Share… on a kind shared only through its place",
+		file: "plugins/things/row-actions.ts",
+		find: "row.shares && faces(row.kind).share",
+		replace: "row.shares",
+		tests: ["plugins/things/test/thing-row-menu.test.tsx"],
+		fails: "'Share…'",
+	},
+	{
+		rule: "Share… and Settings open once the row's drawer ended, never over it",
+		file: "plugins/things/thing-row-sheet.tsx",
+		find: 'shown === "share" || shown === "settings") {',
+		replace: 'shown === "settings") {',
+		tests: ["plugins/things/test/thing-row-menu.test.tsx"],
+		fails: "gone under it",
+	},
+	{
 		rule: "things-decisions 235: a shown override thing's own face has the Hide switch beside Override here",
 		file: "plugins/things/thing-settings.tsx",
 		find: "{hide === undefined ? (",
@@ -10456,6 +10480,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "await handler.changed(told, ctx);",
 		tests: [WORKSPACE_CHANGES],
 		fails: "a scope per call",
+	},
+	{
+		rule: "the command menu offers Share… only where the reader may share what is shown",
+		file: "plugins/things/target-commands.tsx",
+		find: "useCommand(ShareTarget, shared && mayShare ?",
+		replace: "useCommand(ShareTarget, shared ?",
+		tests: ["plugins/things/test/target-commands.test.tsx"],
+		fails: "no Share on the place",
 	},
 ];
 

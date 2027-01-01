@@ -2,13 +2,14 @@
 // app's child place, `HostedView` in a main area drawn as the chrome's frame draws it: with nothing focused a press goes
 // into the view), the commands plugin loaded, run from the command menu: Copy link copies the target's link,
 // absolute, at the Pi's public base when one is named (`PublicBase`), offered only once that base answered (the
-// menu open meanwhile offers it then, never copying the page's own address before); Share… opens the place's Share in its sheet once the menu closed, on an entry of its own, Back closing it;
+// menu open meanwhile offers it then, never copying the page's own address before); Share… opens the place's Share in its sheet once the menu closed, on an entry of its own, Back closing it,
+// and is offered only to who may share the place, or the thing, and for a kind shared on its own;
 // Copy invite link… lists the roles a link may give, and a pick makes an invite link to the place (`Workspace.invite`)
 // and copies it, absolute; a reader without Share there isn't offered it; none of them where no view is shown. A refused
 // clipboard write or invite is said in the failure notice (each handler answers its call's promise), and an invite still
 // out doesn't keep Copy link from copying (each its own action).
 // The platform is Windows here, so `mod` is Ctrl.
-// roam-test: plugins test/plugins/test-app test/plugins/relay-address
+// roam-test: plugins test/plugins/test-app test/plugins/relay-address test/plugins/chrome-kinds
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it, type TestContext } from "node:test";
@@ -20,6 +21,8 @@ import { TargetCommands } from "@earendil-works/pi-roam/v1/web/things";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
 import { menuClosed, menuRows, openMenu, pickRow } from "../../../test/command-menu.ts";
+import { CardKind, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
+import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import { RELAY_BASE, RelayAddress } from "../../../test/plugins/relay-address/contract.ts";
 import { TestApp, TestChild } from "../../../test/plugins/test-app/contract.ts";
 import testApp from "../../../test/plugins/test-app/web.tsx";
@@ -132,8 +135,7 @@ describe("the commands on a hosted view's target", () => {
 					"the public base's hold held back",
 				),
 			);
-			// Share… offered: the target's commands are handled, Copy link not among them.
-			await openMenu(page, "Share…");
+			await openMenu(page, "Log key presses");
 			assert.ok(!menuRows().includes("Copy link"), menuRows().join(", "));
 			page.frames.release();
 			await waitFor(() => assert.ok(menuRows().includes("Copy link"), "the open menu offers it once answered"));
@@ -170,6 +172,47 @@ describe("the commands on a hosted view's target", () => {
 			await gone('[data-things-manage="share"]');
 		});
 
+		it("isn't offered to a reader who may not share the place", async () => {
+			const { page } = await opened({ role: "editor" });
+			await openMenu(page, "Copy link");
+			assert.ok(!menuRows().includes("Share…"), `no Share on the place: ${menuRows().join(", ")}`);
+		});
+
+		for (const [what, Kind, rung, offered] of [
+			["a thing its reader may share", CardKind, "admin", true],
+			["a thing its reader may only see and edit", CardKind, "editor", false],
+			["a thing of a kind shared only through its place", TagKind, "admin", false],
+		] as const)
+			it(`is ${offered ? "" : "not "}offered on ${what}`, async () => {
+				const { page, child, thing } = await worldPage(
+					{
+						as: "outsider",
+						builtIns: ["commands", "things", "preferences"],
+						facets: [{ name: "chrome-kinds", facet: chromeKinds }],
+					},
+					async ({ pi, place, role, thing }) => {
+						const child = await place("Child", pi);
+						await role(child, rung);
+						return { child, thing: await thing(Kind, "Plan", child) };
+					},
+				);
+				page.render(
+					<Main>
+						<TargetCommands target={{ kind: "thing", workspace: child, thing }} />
+					</Main>,
+				);
+				await page.loaded();
+				await openMenu(page, "Copy link");
+				assert.equal(menuRows().includes("Share…"), offered, menuRows().join(", "));
+				assert.equal(menuRows().includes("Copy invite link…"), offered, menuRows().join(", "));
+				if (!offered) return;
+				await pickRow(page, "Share…");
+				await present('[data-things-manage="share"]');
+				await waitFor(() =>
+					assert.equal(document.querySelector("[data-sheet-frame] h2")?.textContent, "Share Plan"),
+				);
+			});
+
 		it("isn't offered where no view is shown, nor Copy link", async () => {
 			const { page } = await opened({ shown: "nothing" });
 			await openMenu(page, "Log key presses");
@@ -203,7 +246,7 @@ describe("the commands on a hosted view's target", () => {
 
 		it("isn't offered to a reader without Share there", async () => {
 			const { page } = await opened({ role: "editor" });
-			await openMenu(page, "Share…");
+			await openMenu(page, "Copy link");
 			assert.ok(!menuRows().includes("Copy invite link…"), menuRows().join(", "));
 		});
 

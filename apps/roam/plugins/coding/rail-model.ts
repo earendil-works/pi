@@ -204,6 +204,11 @@ export type RailInputs = {
 	 * configuration does): its things living at a level show at the top of it, things on or off.
 	 */
 	readonly hasViews: (kind: KindName) => boolean;
+	/**
+	 * Whether a thing kind is shared on its own (its face's `share`); none (a login, a tool set: configuration) is shared
+	 * only through its place, so its things' menu has no Share, as their Settings face has none.
+	 */
+	readonly sharedAlone: (kind: KindName) => boolean;
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
 	readonly appTitle: (title: MessageData) => string;
 	readonly switches: RailSwitches;
@@ -306,7 +311,7 @@ export type RailMenus = {
 /** What the menus are computed from: the part of the model's inputs a menu reads. */
 export type MenuInputs = Pick<
 	RailInputs,
-	"root" | "rows" | "actions" | "apps" | "appTitle" | "links" | "source" | "act"
+	"root" | "rows" | "actions" | "apps" | "sharedAlone" | "appTitle" | "links" | "source" | "act"
 >;
 
 /** The rows' menus over `inputs` (see `RailMenus`). */
@@ -886,8 +891,10 @@ type Slotted = { readonly order: number; readonly item: MenuItem };
 type BaseItems = { readonly items: readonly Slotted[]; readonly end: readonly MenuItem[] };
 
 /**
- * The base items' slots on `RailAction.order`'s scale: a plugin's item sits among them by its `order` (a tie after the
- * base's); Archive and Delete… always end the menu, apart (`RowMenu`'s `end`).
+ * The base items' slots on `RailAction.order`'s scale, one order in every menu of a thing or a place: the ways in (Pin,
+ * Open in, New), what changes it (Rename, Move…, Disable here), then Share… and Settings, and after them the plugins'
+ * items at their usual 70-89; a plugin's item sits among the base's by its `order` (a tie after the base's). Archive and
+ * Delete… always end the menu, apart (`RowMenu`'s `end`).
  */
 const SLOT = {
 	pin: 2,
@@ -895,9 +902,9 @@ const SLOT = {
 	new: 20,
 	rename: 30,
 	move: 40,
+	hide: 45,
 	share: 60,
-	hide: 65,
-	settings: 90,
+	settings: 65,
 } as const;
 
 /** A workspace row's base items over its own level's facts and its parent's (`undefined`: none, or refused: no Move). */
@@ -942,24 +949,13 @@ function workspaceItems(
 			},
 		});
 	const settings = row.workspaceKind === SessionWorkspace.name ? SESSION_SETTINGS_DESTINATION : SETTINGS_FACE;
-	items.push(settingsItem(inputs.links.href(target, settings), "settings"));
+	items.push(settingsItem(inputs.links.href(target, settings)));
 	const rename = own.may.rename;
 	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 	if (rename !== undefined && row.workspaceKind !== Pi.name)
 		items.push(renameItem(row, (name, ctx) => rename.setName({ name }, ctx)));
 	const isRoot = row.workspace === root;
-	if (!isRoot && own.may.share)
-		items.push({
-			order: SLOT.share,
-			item: {
-				id: "pi.coding.share",
-				title: m("share"),
-				icon: "share",
-				danger: false,
-				kind: "dialog",
-				dialog: { kind: "share", workspace: row.workspace, thing: undefined },
-			},
-		});
+	if (!isRoot && own.may.share) items.push(shareItem(row.workspace, undefined));
 	const move = isRoot ? undefined : parent?.may.move;
 	if (move === undefined) return { items, end: NO_END };
 	// Leaving before the call: the page is at the place above (its start composer) before the session's hold says it
@@ -1012,7 +1008,9 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 	const m = messages.message;
 	const { may } = own;
 	const here = row.from === null;
-	const items: Slotted[] = [settingsItem(inputs.links.href(targetOf(row), SETTINGS_FACE), "openSettings")];
+	const items: Slotted[] = [settingsItem(inputs.links.href(targetOf(row), SETTINGS_FACE))];
+	// `shares` is the rule Share itself asks, for a thing from above too.
+	if (row.shares && inputs.sharedAlone(row.thingKind)) items.push(shareItem(row.workspace, row.thing));
 	const rename = may.rename;
 	if (here && rename !== undefined)
 		items.push(renameItem(row, (name, ctx) => rename.renameThing({ thing: row.thing, name }, ctx)));
@@ -1074,13 +1072,28 @@ function pinItem(row: RailRow & { readonly kind: "workspace" }, pin: PinCall): S
 	};
 }
 
-/** Settings: a link to the row's Settings face in the app, titled `title`. */
-function settingsItem(href: string, title: "settings" | "openSettings"): Slotted {
+/** Share…: the place's own (no `thing`), or the thing's as seen from `workspace`. */
+function shareItem(workspace: WorkspaceId, thing: ThingId | undefined): Slotted {
+	return {
+		order: SLOT.share,
+		item: {
+			id: "pi.coding.share",
+			title: messages.message("share"),
+			icon: "share",
+			danger: false,
+			kind: "dialog",
+			dialog: { kind: "share", workspace, thing },
+		},
+	};
+}
+
+/** Settings: a link to the row's Settings face in the app. */
+function settingsItem(href: string): Slotted {
 	return {
 		order: SLOT.settings,
 		item: {
 			id: "pi.coding.settings",
-			title: messages.message(title),
+			title: messages.message("settings"),
 			icon: "settings",
 			danger: false,
 			kind: "link",

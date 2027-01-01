@@ -3,7 +3,8 @@
 // items for a tab (`TabMenuActions`): on a desktop the shown tab's stand before its close actions, under its name, so
 // with several panes it is plain which tab is meant (every tab has its own in its context menu too, tab-bar.tsx). On a
 // phone a tab with items has a ⋯ of its own at its row's end, which turns the sheet to that tab's page: its name, an
-// arrow back to the list, the items, Close where it may close. One sheet, its pages its own state, as the add sheet's
+// arrow back to the list, the items, Close where it may close; a lone tab that can't close has no list, its page opens at
+// once. One sheet, its pages its own state, as the add sheet's
 // steps: Back closes it at any page.
 
 import { IconButton } from "@earendil-works/elanor-react";
@@ -57,14 +58,24 @@ function actionsForShown(tabs: readonly MenuTab[], pane: PaneId): readonly Close
 	return closeItems(index, tabs).filter((item) => !item.disabled);
 }
 
+/** The only tab of `tabs`, where it can't close either: its menu is of it alone, with no list to choose from. */
+function loneTab(tabs: readonly MenuTab[]): MenuTab | undefined {
+	return tabs.length === 1 && !tabs[0]!.closable ? tabs[0] : undefined;
+}
+
 function TabMenu(props: PaneTabMenuProps) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
+	const lone = loneTab(props.tabs);
 	return (
 		<Menu.Root popup={popup}>
 			<Menu.Trigger
 				render={
-					<IconButton aria-label={t("groupMenu")} className={styles.menu} data-pane-group-menu="">
+					<IconButton
+						aria-label={lone === undefined ? t("groupMenu") : t("tabMenu", lone.title)}
+						className={styles.menu}
+						data-pane-group-menu=""
+					>
 						<MoreHorizIcon />
 					</IconButton>
 				}
@@ -132,7 +143,7 @@ function TabChoices({ tabs, shown, onShow, onClose, close }: PaneTabMenuProps & 
 
 /**
  * The open sheet's page: the list (`from`, the tab whose page it came back from: its ⋯ takes the focus), or one tab's
- * (`height`, the list's it was turned from, so the sheet keeps its height).
+ * (`height`, the list's it was turned from, so the sheet keeps its height; none for a lone tab's, which opens at once).
  */
 type Page =
 	| { readonly kind: "list"; readonly from: PaneId | undefined }
@@ -146,22 +157,33 @@ function TabSheet({ tabs, shown, onShow, onClose }: PaneTabMenuProps) {
 	const body = useRef<HTMLDivElement>(null);
 	// A tab that closed meanwhile has no page: the list again.
 	const tab = page?.kind === "tab" ? tabs.find((each) => each.pane === page.pane) : undefined;
+	const lone = loneTab(tabs);
 	return (
 		<>
 			<IconButton
 				aria-haspopup="dialog"
-				aria-label={t("groupMenu")}
+				aria-label={lone === undefined ? t("groupMenu") : t("tabMenu", lone.title)}
 				className={styles.phoneMenu}
 				data-pane-group-menu=""
-				onClick={() => setPage({ kind: "list", from: undefined })}
+				onClick={() =>
+					setPage(
+						lone === undefined
+							? { kind: "list", from: undefined }
+							: { kind: "tab", pane: lone.pane, height: undefined },
+					)
+				}
 			>
 				<MoreHorizIcon />
 			</IconButton>
 			{page && (
 				<RowSheet
-					back={tab && { label: t("backToTabs"), onChoose: () => setPage({ kind: "list", from: tab.pane }) }}
+					back={
+						tab === undefined || tab === lone
+							? undefined
+							: { label: t("backToTabs"), onChoose: () => setPage({ kind: "list", from: tab.pane }) }
+					}
 					data={{ "data-pane-menu": shown }}
-					Icon={ViewAgendaIcon}
+					Icon={tab === undefined ? ViewAgendaIcon : (tab.icon ?? DescriptionIcon)}
 					line={null}
 					onClose={() => setPage(undefined)}
 					title={tab === undefined ? t("openTabs", tabs.length) : tab.title}

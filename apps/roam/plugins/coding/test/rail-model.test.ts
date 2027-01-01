@@ -664,7 +664,7 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, fixture.levels, root), ["pi.coding.new", "pi.coding.settings"]);
 	});
 
-	it("things: Open settings, Rename, Move, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
+	it("things: Rename, Move, Share, Settings, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
 		const { fixture, model } = stateOf("things");
 		const things = readyThings(model, fixture, RAIL.project);
 		const [defaults, plan] = rowsIn(things.here);
@@ -674,14 +674,28 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, fixture.levels, plan!), [
 			"pi.coding.rename",
 			"pi.coding.move",
+			"pi.coding.share",
 			"pi.coding.settings",
 			"pi.coding.remove",
 		]);
+		const share = itemIn(menuAt(model, fixture.levels, plan!) as never, "pi.coding.share");
+		assert.deepEqual(share.kind === "dialog" && share.dialog, {
+			kind: "share",
+			workspace: RAIL.project,
+			thing: plan!.thing,
+		});
 		// A fixed one: no Move, no Remove.
 		assert.deepEqual(menuOf(model, fixture.levels, defaults!), ["pi.coding.rename", "pi.coding.settings"]);
 		assert.deepEqual(menuOf(model, fixture.levels, anthropic!), ["pi.coding.hide", "pi.coding.settings"]);
 		// An override kind's (coding tools): Hide too, which hides its kind from above here.
 		assert.deepEqual(menuOf(model, fixture.levels, tools!), ["pi.coding.hide", "pi.coding.settings"]);
+		// A kind shared on its own, from above: Hide with what changes it, before Share and Settings.
+		const shared = modelOver(fixture, { sharedAlone: () => true });
+		assert.deepEqual(menuOf(shared, fixture.levels, { ...anthropic!, shares: true } as RailRow), [
+			"pi.coding.hide",
+			"pi.coding.share",
+			"pi.coding.settings",
+		]);
 		const show = menuAt(model, fixture.levels, hidden!);
 		assert.equal(show.kind === "ready" && itemIn(show, "pi.coding.hide").title.key, "show");
 	});
@@ -703,11 +717,12 @@ describe("the rail model's menus", () => {
 	});
 
 	// The security review before the release: a move changes who gets a thing, so only who may share it moves it.
-	it("a thing the reader may not share is never moved, still removed", () => {
+	it("a thing the reader may not share is never shared or moved, still removed", () => {
 		const { fixture, model } = stateOf("unsharedRow");
 		const things = readyThings(model, fixture, RAIL.project);
 		const items = menuOf(model, fixture.levels, rowsIn(things.here)[0]!);
 		assert.ok(Array.isArray(items) && !items.includes("pi.coding.move") && items.includes("pi.coding.remove"));
+		assert.ok(!items.includes("pi.coding.share"), "no Share");
 	});
 
 	it("a thing kept from a config file is never moved or removed, still renamed", () => {
@@ -745,8 +760,9 @@ describe("the rail model's menus", () => {
 		const held = level(RAIL.fixDeploy, [RAIL.pi, RAIL.project, RAIL.fixDeploy], { kind: KINDS.session, makes: [] });
 		const open = new Map(fixture.levels).set(RAIL.fixDeploy, held);
 		const tie = { ...SEND_TO_BOARD, id: "acme.boards.tie", order: 60 };
-		const tied = modelOver(fixture, { actions: [SEND_TO_BOARD, tie] });
-		// Send to board (55) between Move (40) and Share (60); the tie at 60 after Share.
+		const usual = { ...SEND_TO_BOARD, id: "acme.boards.usual", order: 70 };
+		const tied = modelOver(fixture, { actions: [SEND_TO_BOARD, usual, tie] });
+		// Send to board (55) between Move (40) and Share (60); the tie at 60 after Share; a usual slot after Settings.
 		assert.deepEqual(menuOf(tied, open, row), [
 			"pi.coding.rename",
 			"pi.coding.move",
@@ -754,6 +770,7 @@ describe("the rail model's menus", () => {
 			"pi.coding.share",
 			tie.id,
 			"pi.coding.settings",
+			usual.id,
 			"pi.coding.archive",
 			"pi.coding.remove",
 		]);

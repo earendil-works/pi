@@ -66,8 +66,8 @@ return workspace;
   above the sessions, unless the things switch shows none; configuration (instructions, session defaults) only with
   all things shown.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
-  Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
-  Delete…. Each only where your role allows it.
+  Disable here or Enable here (a thing from above), Share… (not for what is shared only through its place: a login, a
+  machine, a tool set), Settings, plugins' items, then apart Archive and Delete…. Each only where your role allows it.
 - **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
   Inbox opens the Inbox; Things turns through none, content (things with a view of their own, the first value) and
   all (each level's things, and a session folds open to list its own, each opening in the session's area); Settings
@@ -88,7 +88,11 @@ return workspace;
   the session, opening as a tab) where you may make things there. Closing a tab returns its thing to the list.
   The ⋯ lists a pane group's tabs on desktop or all open tabs on a phone, followed by close actions for the
   current tab. What plugins offer for a tab (a thing, a side view, the session for Chat) is in the same ⋯ and by a right
-  click on the tab; on a phone under the ⋯ of its row.
+  click on the tab; on a phone under the ⋯ of its row. Share… and Settings come first there: on a thing's tab
+  that thing's, on Chat the session's. Share, for who may share it, opens over the session and names what it shares;
+  Settings open in a tab beside the chat. What is shared only through its place (a login, a machine, a tool set) has no
+  Share, a side view (Files, Terminals) neither. A thing or a place shown by itself, in no session's tab, has the same
+  items under a ⋯ in the title bar: before your name on a desktop, after ☰ on a phone.
   In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:

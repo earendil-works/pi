@@ -20,6 +20,7 @@ import {
 	workspacePage,
 } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { TabMenuActions } from "@earendil-works/pi-roam/v1/web/layout";
 import { TranscriptEntryLink, type TranscriptEntryLinkProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { codingRoute, SETTINGS } from "./app-route.ts";
 import { CodingAppView } from "./coding-app.tsx";
@@ -58,6 +59,7 @@ import { SessionHere as SessionHereImpl } from "./session-here.tsx";
 import { preholdSession, SessionRowMark, SessionTime } from "./session-rows.tsx";
 import { SessionStripViewImpl } from "./session-strip-view.tsx";
 import { StartComposerImpl } from "./start-composer.tsx";
+import { TAB_ITEMS } from "./tab-items.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(CodingRailSections, { compose: composeSections });
@@ -89,6 +91,7 @@ export default defineFacet((host, self) => {
 	self.contribute(CodingRailRows, [
 		{ kind: SessionWorkspace.name, mark: SessionRowMark, line: SessionTime, prehold: preholdSession },
 	]);
+	self.contribute(TabMenuActions, TAB_ITEMS);
 	self.contribute(Components, [
 		componentOf(RailView, RailViewImpl),
 		componentOf(RailRowView, RailRowViewImpl),

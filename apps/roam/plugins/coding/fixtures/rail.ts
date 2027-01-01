@@ -209,6 +209,7 @@ export const railFixtures = {
 			levels: treeLevels(),
 			expanded: [RAIL.project],
 			switches: { things: "all" },
+			shared: [KINDS.document],
 			things: {
 				[RAIL.project]: ready([
 					thing(RAIL.defaults, KINDS.defaults, "Defaults", null, { fixed: true }),
@@ -306,6 +307,7 @@ export const railFixtures = {
 			levels: treeLevels(),
 			expanded: [RAIL.project],
 			switches: { things: "all" },
+			shared: [KINDS.document],
 			things: { [RAIL.project]: ready([thing(RAIL.plan, KINDS.document, "Release plan", null)]) },
 		}),
 	/**
@@ -589,6 +591,8 @@ type State = {
 	readonly things?: Readonly<Record<string, WholeHold<ManagedRow>>>;
 	/** The thing kinds with a view of their own (`RailInputs.hasViews`); none when left out. */
 	readonly viewed?: readonly KindName[];
+	/** The thing kinds shared on their own (`RailInputs.sharedAlone`); none when left out. */
+	readonly shared?: readonly KindName[];
 	readonly sections?: readonly CodingRailSection[];
 	readonly rows?: readonly CodingRailRow[];
 	readonly actions?: readonly RailAction[];
@@ -689,6 +693,7 @@ function fixture(state: State): RailFixture {
 		rows: new Map((state.rows ?? BUILT_IN_ROWS).map((row) => [row.kind, row])),
 		actions: state.actions ?? [],
 		apps: FIXTURE_APPS,
+		sharedAlone: (kind) => state.shared?.includes(kind) === true,
 		appTitle: (title) => title.key,
 		links: { href: fixtureHref, open: record("open"), replace: record("open") },
 		source,

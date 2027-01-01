@@ -128,9 +128,9 @@ export const CodingRailSections = codingPlugin.registry<readonly CodingRailSecti
 
 /**
  * A menu item of the rail's rows: on every row, or where `appliesTo` holds; among the base items by `order` (Pin or
- * Unpin 2, Open in 10, New 20, Rename 30, Move 40, Share 60, Disable here 65, Settings 90; a tie after
- * the base's), 70-89 its usual place, between Share and Settings. Archive and Delete… always end the menu, apart:
- * they have no undo.
+ * Unpin 2, Open in 10, New 20, Rename 30, Move 40, Disable here 45, Share 60, Settings 65; a tie after
+ * the base's), 70-89 its usual place, after Share and Settings. Archive and Delete… always end the menu, apart:
+ * they have no undo. A thing's row on a place's Settings face has the items too, after its Share… and Settings.
  */
 export type RailAction = {
 	readonly id: string;

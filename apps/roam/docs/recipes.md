@@ -1818,13 +1818,13 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The coding 
 
 ### I want a menu item on the coding rail's rows
 
-Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on every row unless you limit it with
-`appliesTo`. For a kind's own items, use `actions` in its `CodingRailRows` entry.
+Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on every row of the sidebar, and in the ⋯ of
+a thing's row in a place's Settings, unless you limit it with `appliesTo`. For a kind's own items, use `actions` in its `CodingRailRows` entry.
 
 Set `order` to place your item among the base items. The usual slots are 70-89. A tie puts your item after the
 base item. The roles rules decide which base items appear. Their slots are Pin or Unpin (sessions) 2, Open in 10,
-New 20, Rename 30, Move 40, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
-come last, apart from the other items because neither can be undone.
+New 20, Rename 30, Move 40, Disable here 45, Share 60 and Settings 65, so at 70-89 your item follows Share and
+Settings, as in a tab's menu. Archive and Delete… always come last, apart from the other items because neither can be undone.
 
 On a desktop, open the row's menu with a right click, ⋯ or Shift+F10 on a focused row. On a phone, use ⋯ only.
 
@@ -1853,6 +1853,7 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 Every tab has a menu of its own: on a desktop by a right click on the tab, and under ⋯ beside the pane's "+" for the
 tab that pane shows, below its name; on a phone by the ⋯ of its row in the sheet of tabs.
+A thing or a place shown by itself, in no session's tab, has the same menu under a ⋯ in the title bar.
 Contribute to `TabMenuActions` (`/v1/web/layout`) to have an item there, above Close. Its shape is a rail item's, but it
 gets the tab:
 
@@ -1884,7 +1885,8 @@ import { OPEN_ALONE } from "./tab-item.ts";
 - It is the tab whose menu is open, often not the one in use. Never ask the address which one is meant.
 - More kinds of `tab` and of `host` may come. Test for the ones you take, as above; where you switch on `kind`, give a
   `default` that does nothing, so a new kind is none of yours.
-- `order` is among plugins' items only; ties come in plugin order. `appliesTo` runs while the page draws: answer from
+- `order` is among the items of all plugins; the coding app's own, Share… (1) and Settings (2), come first. Ties come in
+  plugin order. `appliesTo` runs while the page draws: answer from
   `tab` alone. One that throws is reported once and its item isn't offered. An item that doesn't apply isn't there, and
   a tab showing a thing the reader can't see has none.
 - `run` is called in the press itself, so what a browser allows only in a press (its install prompt) works as its first

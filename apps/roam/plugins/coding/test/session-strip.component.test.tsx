@@ -106,7 +106,12 @@ describe("a session's area on a phone", () => {
 		const trigger = "[data-coding-strip] [data-pane-group-menu]";
 		const menu = "[data-pane-menu]";
 		const start = step();
-		assert.ok(absent(trigger), "Chat alone has no tab actions");
+		await press(page, trigger);
+		await present(menu);
+		await present(`${menu} [data-tab-menu='transcript']`);
+		assert.ok(absent(`${menu} [data-tab-menu-close], ${menu} [data-pane-close]`), "nothing to close");
+		await back();
+		await gone(menu);
 		await addView(page, NOTES);
 		await landed(address(["~side", NOTES]));
 		await press(page, trigger);
@@ -131,7 +136,6 @@ describe("a session's area on a phone", () => {
 		await page.user.click(page.screen.getByRole("button", { name: "Close" }));
 		await gone(menu);
 		await landed(address());
-		await gone(trigger);
 		assert.deepEqual(chips(), [CHAT]);
 	});
 

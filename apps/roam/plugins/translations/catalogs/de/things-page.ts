@@ -297,6 +297,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)} ${names.length === 1 ? "ist" : "sind"} nur über diesen Link beigetreten und ${names.length === 1 ? "wird" : "werden"} aus diesem Pi entfernt. Die Anmeldungen werden beendet.`,
 		open: "Öffnen",
+		settings: "Einstellungen",
 		hideHere: "Hier deaktivieren",
 		kindLivesIn: (kind: string, place: string) => `${kind} · liegt in ${place}`,
 		livesIn: (place: string) => `liegt in ${place}`,
