@@ -6294,6 +6294,20 @@ and "A watch waits through a first failure" (natives).
   second spelling to forget); a redirect from the prefix to the path (the window would be outside the scope).
 - (Tests: `mirror.test.ts`.)
 
+## A handler reads a registry (2027-01-01; the owner: "yes")
+
+- **Problem:** a handler has `ctx`, often nothing else: a helper it calls, a maker the app runs with a ctx. What a
+  registry hands out (functions of the plugin that serves it) was out of its reach but through a factory's
+  `self.registry`, which also makes the provider a dependency: the object waits for it, for one call that may need it.
+- **Rule:** `ctx.registry(R, options?)`: the host's value of `R` once it is usable, as `host.registry` resolves it, with
+  the call's signal and `released/settled` as `ctx.get`'s. Usable already, it waits for nothing and arms no timer.
+- **Nothing else moves:** a ctx that doesn't use it does what it did. The value is the host's own, so the scope keeps
+  nothing and releases nothing. `.value` is the composition at each read: kept in a variable, a function of it stays the
+  old provider's after a reload.
+- **Not a dependency:** a registry that goes restarts no object, and the next call waits. A derive that should follow a
+  registry still declares it (`self.registry`, in the derive's inputs).
+- (Tests: `ctx.test.ts`, "ctx.registry"; example `105-registry-in-a-handler.ts`.)
+
 ## A published name as the plugin's release had it (2027-01-01; the owner: yes to the design, the change in Chord and old versions kept for all of 1.x)
 
 Restores "Contracts come from where the plugin's code came from" (2026-11-01) for the files an app's API publishes, and

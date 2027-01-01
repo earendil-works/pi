@@ -8,6 +8,7 @@ import { type CallContext, withLinkedAbortSignal, withOwnAbortSignal } from "../
 import type { ChordHost } from "../../src/host/host.ts";
 import { type Ctx, createHost, defineFacet, type FacetHost, type Host, type Reference } from "../../src/host/index.ts";
 import { memoryLinkPair } from "../../src/link/index.ts";
+import { defineRegistry, type RegistryValue } from "../../src/registries/index.ts";
 import { constant } from "../../src/state/index.ts";
 import {
 	flushed,
@@ -159,6 +160,82 @@ describe("ctx", () => {
 	it("a local handler's ctx.principal is the host's, its incarnation this host's", async () => {
 		const { desk: ref, host } = await desk();
 		expect(await ref.who(context)).toBe(`none ${(host as ChordHost).incarnation}`);
+	});
+});
+
+describe("ctx.registry (a registry read where it is used)", () => {
+	const Rules = defineRegistry<string, readonly string[]>("app.rules", { version: 1 });
+	const Judge = local("app.judge", {
+		version: 1,
+		params: {},
+		members: { read: method(undefined, str()), leak: method(), late: method() },
+	});
+
+	/** A host with a judge whose handlers read `Rules` with `ctx.registry`, and a provider of it with `rule`, if any. */
+	async function judge(rule?: string) {
+		const seen: { ctx?: Ctx; kept?: RegistryValue<readonly string[]>; late?: Promise<unknown> } = {};
+		const provider = (given: string) => ({
+			name: "rules",
+			facet: defineFacet((h) => h.serve(Rules, { compose: () => [given] })),
+		});
+		const reader = {
+			name: "judge",
+			facet: defineFacet((h) =>
+				h.serve(Judge, () => ({
+					read: async (ctx) => {
+						seen.kept = await ctx.trace("read", {}, (child) => child.registry(Rules));
+						return seen.kept.value.join();
+					},
+					leak: async (ctx) => {
+						seen.ctx = ctx;
+						return null;
+					},
+					late: async (ctx) => {
+						seen.late = ctx.registry(Rules).catch((error: unknown) => error);
+						return null;
+					},
+				})),
+			),
+		};
+		const host = createHost({ onError: () => {} });
+		await host.load(rule === undefined ? [reader] : [reader, provider(rule)], context);
+		const give = (given?: string) => host.reload(given === undefined ? [reader] : [reader, provider(given)], context);
+		return { host, seen, give, judge: await host.get(Judge, {}, context) };
+	}
+
+	it("gives the composed value, whose `value` is the composition at each read", async () => {
+		const { judge: ref, seen, give } = await judge("one");
+		expect(await ref.read(context)).toBe("one");
+		await give("two");
+		expect(seen.kept!.value).toEqual(["two"]);
+		expect(await ref.read(context)).toBe("two");
+	});
+
+	it("waits for a provider, its object live without one", async () => {
+		const { judge: ref, give } = await judge();
+		const read = ref.read(context);
+		await flushed();
+		await give("come");
+		expect(await read).toBe("come");
+	});
+
+	it("refuses `released` once the handler settled, a waiting one too", async () => {
+		const { judge: ref, seen } = await judge();
+		await ref.leak(context);
+		const refused = {
+			code: "released",
+			reason: "settled",
+			message: "registry app.rules: ctx.registry after its call settled",
+		};
+		expect(await rejection(seen.ctx!.registry(Rules))).toEqual(refused);
+		await ref.late(context);
+		expect(await seen.late).toMatchObject(refused);
+	});
+
+	it("is the host's own value: the call's end leaves it", async () => {
+		const { host, judge: ref, seen } = await judge("one");
+		await ref.read(context);
+		expect(seen.kept).toBe(await host.registry(Rules, context));
 	});
 });
 

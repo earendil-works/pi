@@ -1,13 +1,14 @@
 // The `ctx` a method handler gets (§8): its call's context, who called, the calling host's incarnation and the origin
-// its link was admitted from, call-scoped references and child spans (`ctx.trace`, slice 9), its node of the call chain
-// (old work during a reload, whether a commit under it passed the seal fence); and the abort signal of a call's context,
-// linked to long-lived sources until it settles.
+// its link was admitted from, call-scoped references, this host's registries and child spans (`ctx.trace`, slice 9), its
+// node of the call chain (old work during a reload, whether a commit under it passed the seal fence); and the abort
+// signal of a call's context, linked to long-lived sources until it settles.
 
 import type { SpanAttributes, TelemetrySpan } from "@earendil-works/pi-telemetry";
 import { abortFrom } from "../context/abort-origin.ts";
 import { type Context, type ContextKey, withAbortSignal, withoutAbortSignal, withTelemetry } from "../context/index.ts";
 import type { Contract, ParamsOf } from "../contracts/index.ts";
 import { ChordError, type Principal } from "../data/index.ts";
+import type { Registry, RegistryValue } from "../registries/index.ts";
 import { ended, untraced } from "../telemetry.ts";
 import { CALL_CHAIN, type CallNode, type OldWorkSource } from "./call-chain.ts";
 import type { AnyHost, GetOptions } from "./host.ts";
@@ -30,6 +31,12 @@ export interface Ctx<P extends Principal = Principal> extends Context {
 	 * `released`.
 	 */
 	get<C extends Contract>(Type: C, params: ParamsOf<C>, options?: GetOptions): Promise<Reference<C>>;
+	/**
+	 * Registry `R`'s composed value on this host, once usable, as `host.registry` resolves it: a handler reads what it
+	 * didn't declare with `self.registry`, and its object goes live without it. Its `value` is the composition at each
+	 * read, so read it where it is used. A handler that settled is refused `released`, as `get` is, one waiting too.
+	 */
+	registry<C, V>(R: Registry<C, V>, options?: GetOptions): Promise<RegistryValue<V>>;
 	/**
 	 * Runs `fn` in a child span `name` of this ctx's span (`telemetry`) with its host's `chord.host` and `attributes`:
 	 * `fn` gets a child ctx (the same principal, incarnation, signal and `get`, its references this ctx's), so calls
@@ -128,7 +135,7 @@ export class CallContext implements Ctx, CallNode {
 
 	async get<C extends Contract>(Type: C, params: ParamsOf<C>, options: GetOptions = {}): Promise<Reference<C>> {
 		// A settled scope refuses `released` whatever aborted it; an aborted call creates nothing.
-		if (this.#references === undefined) throw settled(Type);
+		if (this.#references === undefined) throw settled(`${Type.name}: ctx.get`);
 		this.#context.abortSignal?.throwIfAborted();
 		// Made for the caller: its principal and its origin's incarnation travel with the reference's holds.
 		const caller = { principal: this.principal, incarnation: this.incarnation };
@@ -139,18 +146,36 @@ export class CallContext implements Ctx, CallNode {
 		try {
 			binding = await this.#host.acquire(Type, params, caller, scoped.context, options);
 		} catch (error) {
-			throw this.#references === undefined ? settled(Type) : error;
+			throw this.#references === undefined ? settled(`${Type.name}: ctx.get`) : error;
 		} finally {
 			scoped.release();
 		}
 		// A get that finished in the turn its handler settled: nobody releases its reference later.
 		if (this.#references === undefined) {
 			binding.release();
-			throw settled(Type);
+			throw settled(`${Type.name}: ctx.get`);
 		}
 		this.#references.push(binding);
 		// The binding was built from `Type`'s members.
 		return binding.reference as Reference<C>;
+	}
+
+	async registry<C, V>(R: Registry<C, V>, options: GetOptions = {}): Promise<RegistryValue<V>> {
+		const what = `registry ${R.name}: ctx.registry`;
+		if (this.#references === undefined) throw settled(what);
+		this.#context.abortSignal?.throwIfAborted();
+		// The host's own value, which outlives the call: nothing to release. Usable, as nearly always, nothing waits.
+		const usable = this.#host.usableRegistry(R);
+		if (usable !== undefined) return usable;
+		this.#settling ??= new AbortController();
+		const scoped = withLinkedAbortSignal(this.#settling.signal, this);
+		try {
+			return await this.#host.registry(R, scoped.context, options);
+		} catch (error) {
+			throw this.#references === undefined ? settled(what) : error;
+		} finally {
+			scoped.release();
+		}
 	}
 
 	trace<T>(name: string, attributes: SpanAttributes, fn: (ctx: Ctx) => Promise<T>): Promise<T> {
@@ -247,6 +272,10 @@ export class SpanCtx implements Ctx {
 		return this.#parent.get(Type, params, options);
 	}
 
+	registry<C, V>(R: Registry<C, V>, options?: GetOptions): Promise<RegistryValue<V>> {
+		return this.#parent.registry(R, options);
+	}
+
 	trace<T>(name: string, attributes: SpanAttributes, fn: (ctx: Ctx) => Promise<T>): Promise<T> {
 		return traceUnder(this, name, attributes, fn);
 	}
@@ -257,12 +286,9 @@ export class SpanCtx implements Ctx {
 	}
 }
 
-function settled(Type: Contract): ChordError {
-	return new ChordError({
-		code: "released",
-		reason: "settled",
-		message: `${Type.name}: ctx.get after its call settled`,
-	});
+/** The refusal of `what`, asked of a ctx whose handler settled. */
+function settled(what: string): ChordError {
+	return new ChordError({ code: "released", reason: "settled", message: `${what} after its call settled` });
 }
 
 /**

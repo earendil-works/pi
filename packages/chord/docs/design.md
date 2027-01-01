@@ -1451,6 +1451,11 @@ location are dropped.
   §3). A type not served where it goes is `failed { waiting }` (§3; slice 7a), reported `unbound_long` after 5 s. Its `granted` is empty until its first binding (slice 3b, slice 15). A UI holds and shows
   `ref.state`; code that needs the object now gets it, with the patience it passes. There is no `state: false` option
   (C8) and no `optional` flag.
+- **`ctx.registry(R, { readyTimeout? })`** (the owner, 2027-01-01) is `host.registry` for a handler: what a method, a
+  routine or a root scope reads of a registry its object didn't declare. `self.registry` is a dependency, so its object
+  waits for a provider; this one waits in the call alone, and its object is live without one. It resolves with the host's
+  own value: `value` is the composition at each read (after a reload too), so it is read where it is used, never kept.
+  Nothing is released at the call's end. A handler that settled is refused `released/settled`, one still waiting too.
 - **Given members on a reference** (slice 15 §1.4): a remote reference has its plain members always and `granted`, the
   set of names its binding was given (its ticks and the members they give). A given member is the member (the same
   object each time) while the binding granted it, else `undefined`; until the reference was first live or denied every
