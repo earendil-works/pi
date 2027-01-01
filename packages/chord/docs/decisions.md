@@ -6308,28 +6308,29 @@ and "A watch waits through a first failure" (natives).
   registry still declares it (`self.registry`, in the derive's inputs).
 - (Tests: `ctx.test.ts`, "ctx.registry"; example `105-registry-in-a-handler.ts`.)
 
-## A published name as the plugin's release had it (2027-01-01; the owner: yes to the design, the change in Chord and old versions kept for all of 1.x)
+## Published contracts come from the package a plugin was written for (2027-01-01; the owner: one mechanism for built-in and other plugins, no list)
 
 Restores "Contracts come from where the plugin's code came from" (2026-11-01) for the files an app's API publishes, and
-supersedes ERNDL-1704's rule for plugins outside the app ("every plugin copies the running app's file"): they still copy
-the running app's file, but a name that moved since their release is the older thing. Built-in plugins are as before.
+supersedes ERNDL-1704's rule for plugins outside the app ("every plugin copies the running app's file"). Built-in plugins
+are as before: their files lie in the running package.
 
-- **Problem:** a plugin of another repository is built again after an app's update, with the running app's published
-  files. So its version-1 code imported version 2 and claimed it, `accepts` was never used and it read members that were
+- **Problem:** a plugin of another repository is built again after an app's update. With the running app's published
+  files its version-1 code imported version 2 and claimed it, `accepts` was never used and it read members that were
   gone: what the November decision was written against.
-- **Rule:** `AppApi.files.releaseOf(packages)` names the release a package was written for, by its `package.json`s, the
-  nearest first, and what moved since: `{ "./v3/notes": { Notes: "NotesV1" } }`. An import of that subpath from the
-  package's files gets a module of the build's own, `export { NotesV1 as Notes }` of the running file and every other
-  name of it, those added since too. The plugin asks for version 1, and `accepts` maps.
-- **Code is the running app's:** functions, components and hooks talk to the running app, so an older copy of them fits
-  worse than today's.
-- **Whose release:** an installed dependency's is its own `package.json`'s alone, as where it is a plugin itself, so a
-  contract two plugins share stays one; a file several plugins of a repository share, its own `package.json`'s first.
-- **Nothing old is shipped:** the running app holds every version it serves, so it keeps each exported under a name of
-  its own and lists it. An interface plugins implement is never listed: its older version alone hides their kinds.
-- **Limits:** two `export *` that both have a name added since lose it, as with any name ever added. A release known only
-  by a lockfile or a nested `package.json` counts at the next build for another reason (an edit, a restart).
-- **Rejected:** a release's files whole (old helpers against today's registries: a model provider written for 1.11 offered
-  no models); generated files of each release's declarations (built and run: 0.9 MB a release, every old interface
-  pinned); names that never move in `/v3` (needs no release, but every new version takes another name for good).
-- (Tests: `build.test.ts`, "a package written for an earlier release of the API"; `plugins.test.ts`, "ERNDL-1704".)
+- **Rule:** a contract the app's API publishes resolves as any other plugin's does: from the API package in the nearest
+  `node_modules` of the importing file, at the version installed there, its compiled files under `import`. Where there is
+  none, the app says which package it was written for (`AppApi.files.packageFor`), or why it can't have it, which fails the
+  build. A file of an API package imports that package's own. So the plugin asks for the version its author knew, and the
+  provider's `accepts` maps. Code of a contract file (a helper, a hook) is as old as the contract it is made for.
+- **What stays the running app's:** the API's own modules (`/v3`, `/v3/web`), as every host package, and
+  `@earendil-works/chord/plugins`. An API package is never run whole: only its contract files are read, which import
+  the API's modules and each other. A `require` of one takes its `import` file too.
+- **They only declare.** A build marks an API package's files as free of effects, so one none of whose names a facet uses
+  is left out. Over 231 published plugins of Pi Roam the median page script went from 79 to 39 KB. A stylesheet they
+  import keeps its effect. An app's contract files must hold to it: nothing may happen because one was loaded.
+- **Cost:** one lookup per folder that imports a contract and build.
+- **Rejected:** a list of the names that moved, each release's older thing exported by the running app under a name of its
+  own (built and released to nobody: a second mechanism beside `accepts`, kept by hand, and old helpers' code was
+  today's); links into each plugin's `node_modules` (a package manager prunes them, a moved data folder breaks them, and a
+  plugin in its author's folder can't be written to); a release's files shipped by every later one.
+- (Tests: `build.test.ts`, "files the app's API publishes".)
