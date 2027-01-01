@@ -18,6 +18,7 @@ import {
 import type { PiDirs } from "../files.ts";
 import type { Reply, ServerAnswer, ServerRequest } from "../local-socket.ts";
 import type { PluginPolicy } from "../plugin-policy.ts";
+import { shown } from "../plugin-sources/commands.ts";
 import { type CheckFinding, checkPluginRepository } from "./check.ts";
 import { leafProblem } from "./input.ts";
 import { checkPublished } from "./published-check.ts";
@@ -73,9 +74,9 @@ const DECIDE =
 	'"### Breaking Changes" of this version in CHANGELOG.md, and it is a warning. What only your own plugin uses belongs in ' +
 	"own.ts, which package.json doesn't export.\n";
 
-/** A finding as the command prints it: its level padded, its path, its text. */
+/** A finding as the command prints it: its level padded, its path, its text; a published version's may be anybody's. */
 function line({ level, path, text }: CheckFinding): string {
-	return `${level.padEnd(7)} ${path}: ${text}\n`;
+	return shown(`${level.padEnd(7)} ${path}: ${text}\n`);
 }
 
 /**

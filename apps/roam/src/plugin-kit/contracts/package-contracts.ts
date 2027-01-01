@@ -11,9 +11,13 @@ import type { PluginContract, PluginContracts, RegistryMappings } from "./contra
 import { type ServedCall, servedVersions } from "./served-versions.ts";
 import { readTypes, type Shape, type ShapeReader, type TypeScript } from "./type-shapes.ts";
 
-/** A package on the disk: its folder (by its real path), its contract files and its server's, worker's and page's files. */
+/**
+ * A package on the disk: its folder, and the one its files may import each other from (both real paths: the repository's
+ * top, where it is one of several), its contract files and its server's, worker's and page's files.
+ */
 export type PackageFilesAt = {
 	readonly root: string;
+	readonly top: string;
 	readonly contracts: readonly string[];
 	readonly facets: readonly string[];
 };
@@ -25,8 +29,8 @@ export async function packageContracts(
 	conditions: readonly string[],
 	context: Context,
 ): Promise<PluginContracts> {
-	const { root, contracts, facets } = files;
-	const declared = await readContractFiles(root, contracts, conditions, context);
+	const { root, top, contracts, facets } = files;
+	const declared = await readContractFiles({ root, within: top, files: contracts }, conditions, context);
 	const options = {
 		extends: "@earendil-works/pi-roam/tsconfig.plugin.json",
 		compilerOptions: { customConditions: conditions },
