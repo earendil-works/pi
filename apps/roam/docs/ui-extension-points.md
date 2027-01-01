@@ -54,6 +54,8 @@ coding app's), target-api §18 (every component), §19 (registries).
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
+| `useDeviceWay()`, `isPhoneWay(way)` | how Pi goes onto the device the page shows on (`iphone`, `android`, `chrome`, `edge`), `undefined` where it can't or is an app already: for a place of yours that leads to Your settings' section (`MeModalRoute`, `meRoute.format(ThisDeviceSection)`) | hook |
+| `AddToHomeScreen` (`/v1/web/sign-in`) | on an iPhone: what an icon of Pi does, and the button to the page with the steps | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
 | `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
 | `usePhoneNavigation({ rail, row, notice })` | an app's controls in a phone bar shared with the host | hook |

@@ -320,6 +320,17 @@ export const catalog = {
 		owner: "擁有者",
 		signIns: "登入",
 		anotherDevice: "登入另一部裝置",
+		toHomeScreen: "加入主畫面",
+		toHomeScreenLine: "Pi 會有自己的圖像，開啟時沒有瀏覽器介面。您會保持登入。",
+		asApp: "將 Pi 當作應用程式開啟",
+		asAppLine: "Pi 會有自己的視窗和圖像。您會保持登入。",
+		androidMenu: "Pi 可能已在主畫面上。如果沒有，請開啟瀏覽器選單，選擇「加到主畫面」。",
+		chromeMenu:
+			"Pi 可能已是這裡的應用程式。如果不是，請開啟瀏覽器選單中的「投放、儲存及分享」，然後選擇「安裝 Pi Roam」。",
+		edgeMenu:
+			"Pi 可能已是這裡的應用程式。如果不是，請開啟瀏覽器選單中的「更多工具」、「應用程式」，然後選擇「將此網站安裝為應用程式」。",
+		isOnHome: "Pi 已在主畫面上。",
+		isApp: "Pi 現在是這部電腦上的應用程式。",
 		signInsHint: "所有以您的身分登入的瀏覽器和裝置。",
 		thisBrowser: "這個瀏覽器",
 		otherSignIns: "其他登入",

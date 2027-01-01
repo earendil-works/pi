@@ -348,6 +348,18 @@ export const catalog = {
 		owner: "Propriétaire",
 		signIns: "Connexions",
 		anotherDevice: "Connecter un autre appareil",
+		toHomeScreen: "Ajouter à l’écran d’accueil",
+		toHomeScreenLine: "Pi a sa propre icône et s’ouvre sans le navigateur autour. Vous restez connecté.",
+		asApp: "Ouvrir Pi comme une app",
+		asAppLine: "Pi a sa propre fenêtre et sa propre icône. Vous restez connecté.",
+		androidMenu:
+			"Pi est peut-être déjà sur votre écran d’accueil. Sinon, ouvrez le menu du navigateur et choisissez Ajouter à l’écran d’accueil.",
+		chromeMenu:
+			"Pi est peut-être déjà une app ici. Sinon, ouvrez le menu du navigateur, puis Caster, enregistrer et partager, et choisissez Installer Pi Roam.",
+		edgeMenu:
+			"Pi est peut-être déjà une app ici. Sinon, ouvrez le menu du navigateur, puis Plus d’outils, Applications, et choisissez Installer ce site en tant qu’application.",
+		isOnHome: "Pi est sur votre écran d’accueil.",
+		isApp: "Pi est maintenant une app sur cet ordinateur.",
 		signInsHint: "Tous les navigateurs et appareils connectés à votre nom.",
 		thisBrowser: "Ce navigateur",
 		otherSignIns: "Autres connexions",

@@ -12,6 +12,7 @@ import { ChromeChoice, SharedPhoneBar } from "./chrome-choice.ts";
 export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";
+export { type DeviceWay, isPhoneWay, useDeviceWay } from "./this-device.ts";
 export { freeWithin, type RowSpan, type TitleRow, useTitleRow, useTitleRowRegion, widestFree } from "./title-row.ts";
 
 /** The plugin's names on the page: its component tokens, its modal route. */
@@ -78,6 +79,13 @@ export type MeSection =
  * section.
  */
 export type MeRoute = { readonly kind: "start" } | MeSection;
+
+/**
+ * The section that puts Pi on the device the person holds, on its home screen or as an app (`useDeviceWay`: whether
+ * there is one). Named as a plugin's section is, so `MeSection` has no new kind, and by a name no plugin's would have by
+ * accident: one that has it all the same keeps its section.
+ */
+export const ThisDeviceSection = { kind: "section", name: "pi-this-device" } as const satisfies MeSection;
 
 /** The modal route's own sections by their one segment, in the order it lists them. */
 const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "another-device", "sign-ins"];

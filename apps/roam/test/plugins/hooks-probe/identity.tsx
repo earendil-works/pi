@@ -79,7 +79,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { useSharedPhoneBar, useTitleRow } from "@earendil-works/pi-roam/v1/web/chrome";
+import { useDeviceWay, useSharedPhoneBar, useTitleRow } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useDrawerSwipe, useSessionTabs } from "@earendil-works/pi-roam/v1/web/coding";
 import { useCommandMenuInput, useCommandMenuQuery, useOpenCommandMenu } from "@earendil-works/pi-roam/v1/web/commands";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
@@ -331,6 +331,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMove: ({ moved }) => useMove(moved),
 	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
 	useNames: () => useNames(),
+	useDeviceWay: () => useDeviceWay(),
 	useNarrowViewport: () => useNarrowViewport(),
 	useSharedPhoneBar: () => useSharedPhoneBar(),
 	useNearestDefaults: ({ w }) => useNearestDefaults(w),

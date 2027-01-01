@@ -322,6 +322,17 @@ export const catalog = {
 		owner: "소유자",
 		signIns: "로그인",
 		anotherDevice: "다른 기기에서 로그인",
+		toHomeScreen: "홈 화면에 추가",
+		toHomeScreenLine: "Pi에 전용 아이콘이 생기고 브라우저 없이 열립니다. 로그인은 그대로 유지됩니다.",
+		asApp: "Pi를 앱으로 열기",
+		asAppLine: "Pi에 전용 창과 아이콘이 생깁니다. 로그인은 그대로 유지됩니다.",
+		androidMenu: "Pi가 이미 홈 화면에 있을 수 있습니다. 없다면 브라우저 메뉴를 열고 홈 화면에 추가를 선택하세요.",
+		chromeMenu:
+			"Pi가 이미 앱일 수 있습니다. 아니라면 브라우저 메뉴에서 캐스팅, 저장, 공유를 열고 Pi Roam 설치를 선택하세요.",
+		edgeMenu:
+			"Pi가 이미 앱일 수 있습니다. 아니라면 브라우저 메뉴에서 기타 도구, 앱을 차례로 열고 이 사이트를 앱으로 설치를 선택하세요.",
+		isOnHome: "Pi가 홈 화면에 있습니다.",
+		isApp: "이제 Pi가 이 컴퓨터의 앱입니다.",
 		signInsHint: "내 계정으로 로그인된 모든 브라우저와 기기입니다.",
 		thisBrowser: "이 브라우저",
 		otherSignIns: "다른 로그인",

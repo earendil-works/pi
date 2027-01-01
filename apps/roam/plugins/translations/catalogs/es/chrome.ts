@@ -339,6 +339,18 @@ export const catalog = {
 		owner: "Propietario",
 		signIns: "Inicios de sesión",
 		anotherDevice: "Iniciar sesión en otro dispositivo",
+		toHomeScreen: "Añadir a la pantalla de inicio",
+		toHomeScreenLine: "Pi tendrá su propio icono y se abrirá sin el navegador alrededor. Tu sesión sigue iniciada.",
+		asApp: "Abrir Pi como app",
+		asAppLine: "Pi tendrá su propia ventana y su propio icono. Tu sesión sigue iniciada.",
+		androidMenu:
+			"Puede que Pi ya esté en tu pantalla de inicio. Si no, abre el menú del navegador y elige Añadir a pantalla de inicio.",
+		chromeMenu:
+			"Puede que Pi ya sea una app aquí. Si no, abre el menú del navegador, luego Enviar, guardar y compartir, y elige Instalar Pi Roam.",
+		edgeMenu:
+			"Puede que Pi ya sea una app aquí. Si no, abre el menú del navegador, luego Más herramientas, Aplicaciones, y elige Instalar este sitio como una aplicación.",
+		isOnHome: "Pi está en tu pantalla de inicio.",
+		isApp: "Pi ya es una app en este ordenador.",
 		signInsHint: "Todos los navegadores y dispositivos con tu sesión iniciada.",
 		thisBrowser: "Este navegador",
 		otherSignIns: "Otros inicios de sesión",

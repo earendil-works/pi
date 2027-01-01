@@ -8,7 +8,7 @@ and the forms people answer an agent's requests with.
 ## What it adds
 
 - **Settings faces** (`Settings`): one screen per place or thing, every control applying at once. A place's: You (at
-  Global: your Profile and Preferences), its Things (here and inherited, grouped by kind), + New here, Inherit things,
+  Global: your Profile, Preferences, Pi on this device, Sign in another device and Sign-ins), its Things (here and inherited, grouped by kind), + New here, Inherit things,
   Disabled here, This Pi (at Global, for owners), Share, and Manage (Opens with, Move…, Archive, Delete… where the app
   offers them). A thing's: its name, its kind's own settings, Share and Manage.
 - **Share** (`Share`, also in a sheet: `ManageDialog`): People with access, each with their role and where it is set,

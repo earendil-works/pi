@@ -335,6 +335,19 @@ export const catalog = {
 		owner: "Eigentümer",
 		signIns: "Anmeldungen",
 		anotherDevice: "Weiteres Gerät anmelden",
+		toHomeScreen: "Zum Home-Bildschirm hinzufügen",
+		toHomeScreenLine:
+			"Pi bekommt ein eigenes Symbol und öffnet sich ohne den Browser drumherum. Du bleibst angemeldet.",
+		asApp: "Pi als App öffnen",
+		asAppLine: "Pi bekommt ein eigenes Fenster und Symbol. Du bleibst angemeldet.",
+		androidMenu:
+			"Vielleicht ist Pi schon auf deinem Startbildschirm. Wenn nicht, öffne das Menü des Browsers und wähle „Zum Startbildschirm hinzufügen“.",
+		chromeMenu:
+			"Vielleicht ist Pi hier schon eine App. Wenn nicht, öffne das Menü des Browsers, dann „Streamen, speichern und teilen“, und wähle „Pi Roam installieren“.",
+		edgeMenu:
+			"Vielleicht ist Pi hier schon eine App. Wenn nicht, öffne das Menü des Browsers, dann „Weitere Tools“, „Apps“, und wähle „Diese Website als App installieren“.",
+		isOnHome: "Pi ist auf deinem Startbildschirm.",
+		isApp: "Pi ist jetzt eine App auf diesem Computer.",
 		signInsHint: "Alle Browser und Geräte, auf denen du angemeldet bist.",
 		thisBrowser: "Dieser Browser",
 		otherSignIns: "Andere Anmeldungen",

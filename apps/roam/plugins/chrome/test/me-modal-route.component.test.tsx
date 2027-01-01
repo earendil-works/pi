@@ -3,7 +3,8 @@
 // the server's and this page's own sign-in named by its token in this tab's storage, a preference and a section of the case's own
 // beside the chrome's. On a desktop: the person heads it on one line, the dialog's title (their initial and their name,
 // their role the profile's alone); its sections in groups under their headings (You: Profile; Your preferences:
-// Preferences, then each plugin's section; Sign-ins and security: Sign-ins), the start showing the profile, the chosen
+// Preferences, then each plugin's section; Sign-ins and security: Open Pi as an app, as the
+// test's browser is a computer's, Sign in another device, Sign-ins), the start showing the profile, the chosen
 // section's link taking the focus as it opens; a section's plain link chooses it in place (a replace, no step); a piece
 // no section has (an old preference's) goes back to the start in place, a plugin's section no plugin adds is "Not
 // available"; a plugin's section gets its own segments and changes them in place. The profile as the kit's rows (name,
@@ -309,7 +310,7 @@ describe("the person's own modal route on a desktop", () => {
 		await waitFor(() =>
 			assert.deepEqual(
 				[...document.querySelectorAll<HTMLElement>("[data-me-section]")].map((link) => link.dataset.meSection),
-				["profile", "preferences", "probe", "another-device", "sign-ins"],
+				["profile", "preferences", "probe", "pi-this-device", "another-device", "sign-ins"],
 			),
 		);
 		assert.deepEqual(
@@ -320,7 +321,7 @@ describe("the person's own modal route on a desktop", () => {
 			[
 				["You", ["Profile"]],
 				["Your preferences", ["Preferences", "Probe"]],
-				["Sign-ins and security", ["Sign in another device", "Sign-ins"]],
+				["Sign-ins and security", ["Open Pi as an app", "Sign in another device", "Sign-ins"]],
 			],
 		);
 		await waitFor(() => assert.equal(shown(), "profile"));
@@ -768,9 +769,10 @@ describe("the person's own modal route on a phone", () => {
 });
 
 describe("the person's own modal route where the page's host keeps its sign-in", () => {
-	it("offers no Sign out at the navigation's foot on a desktop", async () => {
+	it("offers no Sign out at the navigation's foot on a desktop, and Pi as no other app", async () => {
 		await opened(at(), { host: HOST_KEEPS });
 		await present("[data-me-section='profile']");
+		assert.ok(document.querySelector("[data-me-section='pi-this-device']") === null, "an app already");
 		assert.ok(document.querySelector("[data-me-sign-out]") === null, "no Sign out");
 	});
 

@@ -185,8 +185,10 @@
   ```
 
 - Added `useRegistryHold(Registry)` (`/v1/web`): another plugin's registry read as a hold (`loading`, `failed` with the same words, `ready` with its `value`), for a place that shows nothing without it. `useRegistry` answers `undefined` as before
+- Added "Add to home screen" on phones and "Open Pi as an app" on computers, in Your settings and under You in Global's Settings: a button for the browser's own prompt, else where its menu has it; an iPhone gets the steps
 - Added a page that puts Pi on an iPhone's or iPad's home screen as an icon that signs itself in the first time it is opened, as a sign-in of its own in your list. An icon that is signed out leads back to that page in Safari, in place of asking for a sign-in link
 - Added `HOME_SCREEN_PATH` and `HOME_SCREEN_START` (`/v1`), that page's address and the name of an icon's start, and `AddToHomeScreen` (`/v1/web/sign-in`), what leads there on Pi's page
+- Added `useDeviceWay` and `isPhoneWay` (`/v1/web/chrome`): whether and how Pi goes onto the device the page shows on; `ThisDeviceSection`, that section of the person's own settings (`meRoute`); and `AddToHomeScreenIcon` (`/v1/web`; `add_to_home_screen` in `plugin.json`)
 - Added `Translations` on the server: a plugin that makes a page there can draw it in the reader's language, with the catalogs contributed from `server.ts`
 - Added `PluginNeed` (`/v1`), `versionAtLeast` and `ServerRuntime.nameLinks(names)` (`/v1/server`)
 - Added Grok 5 Beta to xAI's models, for teams with enterprise beta access
@@ -204,6 +206,8 @@
 - The switch "Agents pick their own tools" reads "Agents in here can change this"
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` files and the public address are at version 2: their kinds have `disabled` and `switchTool` as well. Code that uses version 1's members works unchanged
+- Global's Settings list Sign in another device and Sign-ins under You, beside Profile and Preferences
+- Chrome on Android shows no bar of its own that offers to install Pi: the button in the settings opens the same prompt
 - A link from Sign in another device, opened on an iPhone, leads to the page that puts Pi on its home screen once it signed the phone in; Continue to Pi is there too. Elsewhere it opens Pi as before
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"
 - Where a kind has both a part and tools of its own, the part's `description` is its namespace's line in the prompt, not the one given to `thingTools`

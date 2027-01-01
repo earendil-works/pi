@@ -21,7 +21,7 @@ also gives the page its theme, language and text size.
   settings (on a phone, the apps sheet).
 - **Your settings** (the modal route `pi.chrome.me`, `?modal=pi.chrome.me/<section>`): drawn over whatever page shows,
   only for you. Sections: Profile; Preferences and the sections plugins add under "Your preferences" (Keyboard
-  shortcuts); Sign in another device and Sign-ins; and Sign out.
+  shortcuts); Add to home screen or Open Pi as an app, Sign in another device and Sign-ins; and Sign out.
 - **The app tiles** (`AppTiles`): links to the other listed apps, each opening the shown place in that app. An app
   that can't show the place offers them as ways on.
 - **The Plugins app** (`pi.chrome.plugins`, `/?app=pi.chrome.plugins`, unlisted): the owner's Plugins page, a view per
@@ -40,6 +40,11 @@ also gives the page its theme, language and text size.
   - **Preferences**: Theme (System, Light, Dark) under Appearance, Language (the browser's, or an installed
     translation) under Language and region, and other plugins' rows. An owner also sets Start app under This Pi: the
     app everyone lands on by default.
+  - **Add to home screen** (phones) or **Open Pi as an app** (computers): Pi with an icon and a window of its own. On
+    Android and in Chrome and Edge the button opens the browser's own prompt, else a line says where its menu has it; you
+    stay signed in. On an iPhone or iPad it leads to the steps, and the new icon signs itself in (the sign-in
+    plugin's). Not offered where Pi is an app already, in the desktop apps and the Radius shell, and in a browser that
+    can't (Firefox on a computer, Safari on a Mac). Global's Settings has the same row under You.
   - **Sign in another device**: a one-time link for you, made as it opens, with Copy and a QR code (the sign-in
     plugin's); **Make a new link** replaces it. On a Pi with no host name the other ways come first (its page in
     Radius, adding a host name), and a link for another browser on this device is made only on a press.

@@ -1771,6 +1771,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["plugins/coding/test/back-scroll.test.ts"],
 		fails: "the chrome restored a place, not the end",
 	},
+	{
+		rule: "a host that keeps the page's sign-in is offered no app of Pi",
+		file: `${C}/this-device.ts`,
+		find: "return useRegistry(HostKeepsSignIn) === true ? undefined : way;",
+		replace: "return useRegistry(HostKeepsSignIn) === true ? way : way;",
+		tests: [`${C}/test/me-modal-route.component.test.tsx`],
+		fails: "an app already",
+	},
 ];
 
 await mutate(MUTATIONS);

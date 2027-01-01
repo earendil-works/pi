@@ -1,0 +1,4 @@
+/* The section that puts Pi on this device (me-this-device.tsx): its button at the section's start. */
+.add {
+	align-self: start;
+}

@@ -2,8 +2,8 @@
 // add to those (the keys editor's Keyboard shortcuts) and their sign-ins, over whatever page shows, and Sign out; only
 // they see it. The account opens it. Its head is the person on one line (their initial, their name, the dialog's title;
 // their role is the profile's); its sections are listed in groups under small headings: You (Profile), Your preferences
-// (Preferences, then each plugin's section: `PreferenceSections`), Sign-ins and security (Sign in another device,
-// Sign-ins), then Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a side
+// (Preferences, then each plugin's section: `PreferenceSections`), Sign-ins and security (Add to home screen
+// or Open Pi as an app, where the device's browser has the page; Sign in another device; Sign-ins), then Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a side
 // navigation and Sign out at its foot, the chosen section beside them under its heading and the close button, the
 // section's link focused as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows
 // and Sign out below them, then a section with Back to them. A failed Sign out shows under it, kept while the modal
@@ -18,10 +18,12 @@ import { Button, Drawer, Heading, IconButton, Modal, SideNavigation } from "@ear
 import {
 	type Action,
 	ActionRow,
+	AddToHomeScreenIcon,
 	ArrowBackIcon,
 	ChevronRightIcon,
 	ChoiceRow,
 	CloseIcon,
+	ComputerIcon,
 	ErrorLine,
 	KeyIcon,
 	LinkIcon,
@@ -57,14 +59,23 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { MeModalRoute, type MeRoute, type MeSection, meRoute, PersonInitial } from "./contract.web.ts";
+import {
+	MeModalRoute,
+	type MeRoute,
+	type MeSection,
+	meRoute,
+	PersonInitial,
+	ThisDeviceSection,
+} from "./contract.web.ts";
 import { AnotherDevice } from "./me-another-device.tsx";
 import styles from "./me-modal-route.module.css";
 import { Preferences } from "./me-preferences.tsx";
 import { Profile } from "./me-profile.tsx";
 import { SignIns } from "./me-sign-ins.tsx";
+import { ThisDevice } from "./me-this-device.tsx";
 import { messages } from "./messages.ts";
 import { signingOut, useSignOutOffered } from "./sign-out.ts";
+import { type DeviceWay, isPhoneWay, useDeviceWay } from "./this-device.ts";
 import touch from "./top-bar.module.css";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -74,6 +85,7 @@ import { ViewBoundary } from "./view-boundary.tsx";
  */
 type Listed = (
 	| { readonly kind: "profile" | "preferences" | "another-device" | "sign-ins" }
+	| { readonly kind: "this-device"; readonly way: DeviceWay }
 	| { readonly kind: "section"; readonly entry: PreferenceSection }
 ) & { readonly key: string; readonly title: string; readonly Icon: ComponentType };
 
@@ -112,6 +124,7 @@ export function MeModalRoutePart({ route, close }: ModalRouteProps<MeRoute>) {
 function useGroups(sections: readonly PreferenceSection[] | undefined): readonly Group[] {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
+	const way = useDeviceWay();
 	return useMemo(
 		() => [
 			{ heading: t("you"), sections: [{ kind: "profile", key: "profile", title: t("profile"), Icon: PersonIcon }] },
@@ -133,12 +146,24 @@ function useGroups(sections: readonly PreferenceSection[] | undefined): readonly
 			{
 				heading: t("signInsAndSecurity"),
 				sections: [
+					...(way === undefined
+						? []
+						: [
+								{
+									kind: "this-device",
+									way,
+									key: ThisDeviceSection.name,
+									...(isPhoneWay(way)
+										? { title: t("toHomeScreen"), Icon: AddToHomeScreenIcon }
+										: { title: t("asApp"), Icon: ComputerIcon }),
+								} as const,
+							]),
 					{ kind: "another-device", key: "another-device", title: t("anotherDevice"), Icon: LinkIcon },
 					{ kind: "sign-ins", key: "sign-ins", title: t("signIns"), Icon: KeyIcon },
 				],
 			},
 		],
-		[t, text, sections],
+		[t, text, sections, way],
 	);
 }
 
@@ -159,7 +184,14 @@ const WAITING = { kind: "waiting" } as const;
 
 /** Section `listed`'s place in the modal route's piece. */
 function sectionOf(listed: Listed): MeSection {
-	return listed.kind === "section" ? { kind: "section", name: listed.entry.name } : { kind: listed.kind };
+	switch (listed.kind) {
+		case "section":
+			return { kind: "section", name: listed.entry.name };
+		case "this-device":
+			return ThisDeviceSection;
+		default:
+			return { kind: listed.kind };
+	}
 }
 
 /**
@@ -424,6 +456,8 @@ function Body({
 			return <Profile />;
 		case "preferences":
 			return <Preferences />;
+		case "this-device":
+			return <ThisDevice heading={heading} way={listed.way} />;
 		case "another-device":
 			return <AnotherDevice />;
 		case "sign-ins":

@@ -1,7 +1,7 @@
 // The reader's account rows (`account-rows.tsx`) in a page (`things-page.tsx`: the things probe's
-// `settings` and `person`): Pi's Settings face opens with them under You (Profile with the reader's name and
-// Preferences, no Sign-ins), each a link to the person's own modal route at that section over the face; a place below
-// Pi has none; the reader's own page shows them under Account with their Sign-ins after them; and in Share the reader's own party sheet leads to their account where
+// `settings` and `person`): Pi's Settings face opens with them under You (Profile with the reader's name,
+// Preferences, Open Pi as an app, as the test's browser is a computer's, Sign in another device and Sign-ins), each a link to the person's own modal route at that section over the face; a place below
+// Pi has none; the reader's own page shows them under Account; and in Share the reader's own party sheet leads to their account where
 // another person's leads to that person's page.
 
 import assert from "node:assert/strict";
@@ -30,12 +30,21 @@ async function hrefOf(selector: string): Promise<string> {
 	return decodeURIComponent(link.getAttribute("href") ?? "");
 }
 
+/** The sections of the person's own modal route the rows lead to, in their order. */
+const SECTIONS = ["profile", "preferences", "pi-this-device", "another-device", "sign-ins"];
+
 describe("the reader's account rows", () => {
 	it("open Pi's Settings face under You, each a link to the person's own modal route at its section", async () => {
 		await opened("settings", "pi");
 		const profile = await present('[data-things-account] [data-things-account-row="profile"]');
 		assert.match(profile.textContent ?? "", /Anna/);
-		for (const section of ["profile", "preferences"])
+		const rows = document.querySelectorAll<HTMLElement>("[data-things-account] [data-things-account-row]");
+		assert.deepEqual(
+			[...rows].map((row) => row.dataset.thingsAccountRow),
+			SECTIONS,
+		);
+		assert.match(rows[2]?.textContent ?? "", /Open Pi as an app/);
+		for (const section of SECTIONS)
 			assert.match(
 				await hrefOf(`[data-things-account-row="${section}"]`),
 				new RegExp(`modal=pi\\.chrome\\.me/${section}$`),
@@ -48,15 +57,9 @@ describe("the reader's account rows", () => {
 		assert.ok(absent("[data-things-account]"), "no account rows");
 	});
 
-	it("show on the reader's own page under Account, their Sign-ins after them", async () => {
+	it("show on the reader's own page under Account", async () => {
 		await opened("person", "team");
 		assert.match(await hrefOf('[data-things-account-row="sign-ins"]'), /modal=pi\.chrome\.me\/sign-ins$/);
-	});
-
-	it("leave the sign-ins out of Pi's Settings face", async () => {
-		await opened("settings", "pi");
-		await present('[data-things-account] [data-things-account-row="preferences"]');
-		assert.ok(absent('[data-things-account-row="sign-ins"]'), "no Sign-ins row");
 	});
 
 	it("are where the reader's own party sheet leads; another person's leads to their page", async () => {
