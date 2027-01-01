@@ -1,5 +1,5 @@
 // The base's docs agents read (`src/shipped-docs.ts`, `pi:<topic>`) ship and stand alone: on the file list
-// `npm pack --dry-run` gives, each `SHIPPED_DOCS` file and `docs/recipes/` are packed, the developers' own docs
+// `npm pack --dry-run` gives, each `SHIPPED_DOCS` file (the changelog among them) and `docs/recipes/` are packed, the developers' own docs
 // (`process.md`, `things-decisions.md`) aren't; in each shipped doc every relative link names a packed file (another
 // shipped doc or a recipe's file), every other link is a web address. Links are read outside fenced code and code
 // spans. A doc answered whole keeps within a plugin text's bound; a section-only one (the API reference, past it) is
@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import fs, { readFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
-import { join, normalize } from "node:path";
+import { dirname, join, normalize } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -82,8 +82,6 @@ describe("the shipped docs", () => {
 	it("are packed with the recipes, the developers' docs not, and each relative link names a packed file", async () => {
 		const files = await packed();
 		for (const { file } of SHIPPED_DOCS) assert.ok(files.has(file), `${file} is packed`);
-		// writing-plugins.md sends authors to it, in the package's folder.
-		assert.ok(files.has("CHANGELOG.md"), "CHANGELOG.md is packed");
 		assert.ok(
 			[...files].some((file) => file.startsWith("docs/recipes/")),
 			"docs/recipes is packed",
@@ -93,7 +91,7 @@ describe("the shipped docs", () => {
 		for (const { file } of SHIPPED_DOCS) {
 			const text = await readFile(join(APP, file), "utf8");
 			for (const link of relativeLinks(text)) {
-				const target = normalize(join("docs", link)).replace(/\/$/, "");
+				const target = normalize(join(dirname(file), link)).replace(/\/$/, "");
 				const found = files.has(target) || [...files].some((packedFile) => packedFile.startsWith(`${target}/`));
 				assert.ok(found, `${file} links ${link}, which is not packed: link its repository address instead`);
 			}
@@ -117,6 +115,9 @@ describe("the shipped docs", () => {
 		assert.equal(whole.kind === "text" && whole.text, await readFile(join(APP, "docs/pi-roam.md"), "utf8"));
 		const head = await readShippedDoc("target-api", context, 100);
 		assert.ok(head.kind === "text" && head.text.length <= 100 && head.text.startsWith("# "));
+		// The one outside `docs/`.
+		const changelog = await readShippedDoc("changelog", context);
+		assert.equal(changelog.kind === "text" && changelog.text, await readFile(join(APP, "CHANGELOG.md"), "utf8"));
 		const stat = await statShippedDoc("recipes", context);
 		assert.equal(stat.kind === "file" && stat.size, (await readFile(join(APP, "docs/recipes.md"))).length);
 		const reference = await readShippedDoc("target-api", context);

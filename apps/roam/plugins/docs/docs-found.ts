@@ -29,6 +29,7 @@ import {
 	readShippedDoc,
 	readShippedDocAt,
 	SHIPPED_DOCS,
+	type ShippedDoc,
 	statPluginFile,
 	statShippedDoc,
 } from "@earendil-works/pi-roam/v1/server";
@@ -54,7 +55,7 @@ export async function listDocs(
 ): Promise<DocsList> {
 	const base: DocRow[] = [];
 	for (const doc of SHIPPED_DOCS) {
-		const found = shippedDoc(doc.topic, doc.whole);
+		const found = shippedDoc(doc);
 		const row = await rowOf(found, await found.stat(context), work, context);
 		if (row !== undefined) base.push(row);
 	}
@@ -71,7 +72,7 @@ export async function listDocs(
 type Found = {
 	readonly doc: DocId;
 	readonly whole: boolean;
-	/** A README's words are its plugin's manifest's; any other doc's come from its head (`headOf`). */
+	/** A README's words are its plugin's manifest's, a shipped doc's its list's if it has some; any other's its head's. */
 	readonly named: Words | undefined;
 	stat(context: Context): Promise<FileStat>;
 	/** Its first `HEAD_BYTES`, for its title and summary. */
@@ -86,12 +87,12 @@ type Words = { readonly title: string; readonly summary: string };
 /** The base's docs' ids: `pi:<topic>`. No plugin is named `pi` (names.md), so they never meet a plugin's. */
 const BASE_PREFIX = "pi:";
 
-/** Shipped doc `topic`, read through the base's list. */
-function shippedDoc(topic: string, whole: boolean): Found {
+/** A shipped doc, read through the base's list. */
+function shippedDoc({ topic, whole, listed }: ShippedDoc): Found {
 	return {
 		doc: `${BASE_PREFIX}${topic}` as DocId,
 		whole,
-		named: undefined,
+		named: listed,
 		stat: (context) => statShippedDoc(topic, context),
 		head: (context) => readShippedDoc(topic, context, HEAD_BYTES),
 		text: (context) => readShippedDocAt(topic, context),
@@ -267,7 +268,7 @@ async function resolve(rows: PluginRows, doc: DocId, context: Context): Promise<
 async function lookUp(rows: PluginRows, doc: string, context: Context): Promise<Found | undefined> {
 	if (doc.startsWith(BASE_PREFIX)) {
 		const shipped = SHIPPED_DOCS.find(({ topic }) => `${BASE_PREFIX}${topic}` === doc);
-		return shipped === undefined ? undefined : shippedDoc(shipped.topic, shipped.whole);
+		return shipped === undefined ? undefined : shippedDoc(shipped);
 	}
 	const colon = doc.indexOf(":");
 	const name = colon === -1 ? doc : doc.slice(0, colon);

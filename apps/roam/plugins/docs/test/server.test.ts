@@ -47,6 +47,7 @@ import {
 	testServer,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
+import { SUMMARY_CHARS } from "../doc-text.ts";
 import { listDocs } from "../docs-found.ts";
 import { type DocId, type DocRow, Docs, type DocsList, type PluginDocs } from "../own.ts";
 
@@ -217,6 +218,22 @@ describe("pi.docs.docs", () => {
 		assert.ok(overview.whole);
 		const reference = listed.base.find(({ doc }) => doc === "pi:target-api")!;
 		assert.ok(reference.kind === "doc" && !reference.whole);
+	});
+
+	it("lists the changelog saying when to read it, and reads it whole and by a version", async () => {
+		const row = (await list()).base.find(({ doc }) => doc === "pi:changelog")!;
+		assert.ok(row.kind === "doc" && row.whole);
+		assert.equal(row.title, "Pi Roam's changelog");
+		assert.match(row.summary, /Read it when you update a plugin to a newer Pi Roam/);
+		assert.ok(row.summary.length <= SUMMARY_CHARS, `${row.summary.length} characters`);
+		assert.ok(row.path?.endsWith("/CHANGELOG.md"));
+		const doc = "pi:changelog";
+		const whole = await read({ doc });
+		assert.equal(whole.title, row.title);
+		const version = (await outline(doc)).headings.find(({ level }) => level === 2)!;
+		const section = await read({ doc, section: version.title });
+		assert.equal(section.section, version.key);
+		assert.ok(section.text.startsWith(`## ${version.title}`) && whole.text.includes(section.text));
 	});
 
 	it("lists every built-in by name with its manifest's title and description, its state and its README", async () => {

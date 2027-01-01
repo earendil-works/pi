@@ -208,7 +208,7 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is
 `SHIPPED_DOCS` in `src/shipped-docs.ts`): `pi-roam.md`, `writing-plugins.md`, `plugins.md`, `recipes.md` (with `recipes/`), `names.md`,
-`testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, `ui-extension-points.md`, and by section `things.md`,
+`testing.md`, `data.md`, `harness.md`, `page.md`, `apps.md`, `ui-extension-points.md`, `../CHANGELOG.md` (`pi:changelog`), and by section `things.md`,
 `sessions.md`, `target-api.md`. They ship in Pi Roam's package and must stand alone: a link between them names another shipped doc
 (`[plugins.md](plugins.md)`, read as `pi:plugins`) or a recipe's file; a link to any other doc of this folder is its
 repository address (`https://github.com/earendil-works/pi/blob/main/apps/roam/docs/process.md`).

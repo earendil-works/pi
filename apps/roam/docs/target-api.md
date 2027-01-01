@@ -2006,7 +2006,7 @@ const piece = await tools.pi__docs__tools__read({ doc: "pi:recipes", part: 1 });
 ```
 
 - **Docs and ids:** the base's shipped docs are `pi:<topic>` (`SHIPPED_DOCS`, `/v1/server`: the overview
-  `pi:pi-roam`, the plugin guides, the guides they link, and `pi:things`, `pi:sessions`, `pi:target-api` read by section
+  `pi:pi-roam`, the plugin guides, the guides they link, `pi:changelog` (what each release changed and broke), and `pi:things`, `pi:sessions`, `pi:target-api` read by section
   only, their title's key answering only their introduction); a plugin's `README.md` is its name and each
   `docs/<topic>.md` `<name>:<topic>`, listed with its manifest's title, description and the Plugins page's state
   (`entryState`, `/v1/server/control`), on or off; `prefix` narrows the plugins. Refused and shadowed folders aren't

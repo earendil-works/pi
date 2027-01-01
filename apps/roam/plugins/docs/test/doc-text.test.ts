@@ -205,9 +205,9 @@ describe("headings", () => {
 		assert.equal(headOf(text, "x").title, "Guide");
 	});
 
-	for (const { topic } of SHIPPED_DOCS)
+	for (const { topic, file } of SHIPPED_DOCS)
 		it(`in pi:${topic}, are the top-level headings Marked reads, each at its line`, async () => {
-			const text = await doc(topic);
+			const text = await readFile(new URL(`../../../${file}`, import.meta.url), "utf8");
 			const ours = treeOf(text).headings.map(({ at }) => text.slice(at).split(/\r\n|\n|\r/, 1)[0]);
 			const marked = new Marked()
 				.lexer(text)

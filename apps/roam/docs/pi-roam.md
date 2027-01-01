@@ -68,6 +68,8 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
   plugin is made with `pi__control__plugins__new`; the built-in
   `pi.markdown-documents` is a model to read; `pi:writing-plugins` is the path from nothing to a shared plugin, `pi:plugins` and
   `pi:recipes` the guides it sends you to.
+- What a newer Pi Roam changed, and what it broke in plugins with the code to change, is `pi:changelog`, a section per
+  version. Read it before you update a plugin to a newer Pi Roam, and when something stopped working after an update.
 - Every plugin may document itself in `README.md` and `docs/<topic>.md`; `pi__docs__tools__list` lists them, with each plugin's
   title, description and state, and `pi__docs__tools__read` reads one. Read a plugin's docs before using or changing it.
 
@@ -75,6 +77,6 @@ Pi Roam (their Pi). Pi Roam is the product and platform.
 
 - Pi Roam's own docs are `pi:<topic>`; a plugin's README is its name (`pi.markdown-documents`), its other docs `<name>:<topic>`.
 - A link between Pi Roam's docs (`[plugins.md](plugins.md)`) names the doc `pi:plugins`; links into `recipes/` name
-  the recipes' files, shipped beside the docs. Links to the repository's other docs are web addresses.
+  the recipes' files, shipped beside the docs; the changelog, a folder above them, writes `docs/recipes.md`. Links to the repository's other docs are web addresses.
 - `pi:target-api`, `pi:things` and `pi:sessions` are references, read by section:
   `pi__docs__tools__read({ doc, outline: true })` lists the headings with their keys, `pi__docs__tools__read({ doc, section })` reads one.

@@ -46,14 +46,16 @@ While `manage` is on, the kind's own tools are there too: `make({ workspace?, di
 The doc ids:
 
 - `pi:<topic>`: Pi Roam's own, shipped with it: the overview `pi:pi-roam`, the plugin guides (`pi:writing-plugins`,
-  `pi:plugins`, `pi:recipes`) and the references. `pi:target-api`, `pi:things` and `pi:sessions` are read by section
+  `pi:plugins`, `pi:recipes`), what each release changed and broke (`pi:changelog`, a section per version) and the
+  references. `pi:target-api`, `pi:things` and `pi:sessions` are read by section
   only: reading one without a `section` is refused (its outline lists the sections), and its title's section answers
   only its introduction.
 - A plugin's `README.md` is its name (`pi.markdown-documents`), each of its `docs/<topic>.md` is `<name>:<topic>`.
   A kind `pi.markdown-documents.document` is plugin `pi.markdown-documents`'s.
 
 Each doc starts with a `# Title` line and one short paragraph: the listing shows that paragraph as the doc's summary,
-so it says what the doc answers. A section runs to the next heading of its level; headings are read as CommonMark reads
+so it says what the doc answers (`pi:changelog`'s is in the list itself, `SHIPPED_DOCS`: a changelog starts with its
+newest version). A section runs to the next heading of its level; headings are read as CommonMark reads
 them, none inside code. A README row takes its plugin manifest's title and description; a topic's its own head.
 
 ## Rules

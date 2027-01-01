@@ -149,8 +149,8 @@ a component test, `componentPage` from `/v1/testing/component` (`test/counter-vi
 ## 7. Data changes after shipping, and a new Pi Roam
 
 **When Pi Roam is updated under your plugin:** its API changes by adding wherever it can. Where a release breaks
-something, its changelog says who is hit and shows the change as code before and after, under "Breaking Changes" (step 11
-says where it is). Install the new version as your dev dependency, run `npm run check` and the tests, and raise the peer
+something, its changelog, `pi:changelog` (`CHANGELOG.md`), says who is hit and shows the change as code before and after,
+under "Breaking Changes": read those of every version above the one you built against, up to the one you move to. Install the new version as your dev dependency, run `npm run check` and the tests, and raise the peer
 range where your plugin needs the newer one.
 
 
@@ -256,8 +256,8 @@ The docs say how; the code shows it. Pi Roam's package folder on the machine (a 
 install's `node_modules`, the workspace's `packages/` in a checkout): their type declarations are each package's
 `dist/` (`.d.ts`), and Chord's docs its `docs/` (`plugin-authoring.md`, `design.md`).
 
-What changed between releases, and what to change in your plugin where one breaks it, is `CHANGELOG.md` in the same folder
-([on GitHub](https://github.com/earendil-works/pi/blob/main/apps/roam/CHANGELOG.md)): read its "Breaking Changes" from the
+What changed between releases, and what to change in your plugin where one breaks it, is `pi:changelog`, `CHANGELOG.md` in
+the same folder ([on GitHub](https://github.com/earendil-works/pi/blob/main/apps/roam/CHANGELOG.md)): read its "Breaking Changes" from the
 version you built against up to the one you move to.
 
 You need not look for them: an agent whose session holds Work on This device is told the folders in its prompt, and

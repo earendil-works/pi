@@ -16,7 +16,8 @@ export const DOCS_DESCRIPTION = "Pi Roam's documentation and every plugin's: how
  * characters, past which it drops them.
  */
 export const DOCS_INSTRUCTIONS =
-	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; writing a plugin: pi:writing-plugins); a plugin's " +
+	"Ids: pi:<topic> is Pi Roam's own (start: pi:pi-roam; writing a plugin: pi:writing-plugins; what an " +
+	"update broke: pi:changelog); a plugin's " +
 	"README is its name (pi.markdown-documents), its other docs <name>:<topic>. A kind " +
 	"pi.markdown-documents.document is plugin pi.markdown-documents's.";
 

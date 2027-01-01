@@ -665,6 +665,10 @@ releases what it opened, once.
 
 ## 6. Versions and migrations
 
+**A newer Pi Roam under your plugin:** what broke, and what to change, is in Pi Roam's own changelog, `pi:changelog`
+(`CHANGELOG.md` in its package folder), under each version's "Breaking Changes". How to move: [writing-plugins.md](writing-plugins.md)
+§7.
+
 Stored data starts at version 1 with Pi Roam's first release. From then on every change to it (a table, a `json`
 column, a document, a kind's ticks or input) bumps its version, with a migration and a test that opens the old store;
 nothing is edited in place. How: [data.md](data.md).
@@ -1010,6 +1014,7 @@ contribute(host, acmePlugin.id("keeper"), (own) => {
 
 ## 13. Read next
 
+- Moving a plugin to a newer Pi Roam: `pi:changelog` (§6).
 - Design: [target-api.md](target-api.md) §2-4, §7, §8, §11, §23.
 - Chord's `docs/plugin-authoring.md`: "Values you hand to Chord", "Tables shown live", "Queries other objects read",
   "Contracts and versions"; `design.md` §10 (store), §21 (reload); `src/documents/README.md` (migrations).
