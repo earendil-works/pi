@@ -65,3 +65,26 @@ test("fails when an entry was removed from a released section", (t) => {
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /- - Fixed the first bug/);
 });
+
+/** Pi Roam's changelog in `root`, its package published in lockstep beside the packages. */
+function writeRoamChangelog(root, text) {
+	mkdirSync(join(root, "apps", "roam"), { recursive: true });
+	writeFileSync(join(root, "apps", "roam", "package.json"), '{"name":"@earendil-works/pi-roam","version":"1.0.0"}\n');
+	writeFileSync(join(root, "apps", "roam", "CHANGELOG.md"), text);
+}
+
+test("holds Pi Roam's changelog to the tag as a package's, once the tag has one", (t) => {
+	const root = releasedRepository(t);
+	writeRoamChangelog(root, `# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- Fixed a new bug\n`);
+	assert.equal(check(root).status, 0, "begun after the tag");
+
+	writeRoamChangelog(root, `# Changelog\n\n${RELEASED}`);
+	const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+	git("add", ".");
+	git("-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Release v1.0.1");
+	git("tag", "v1.0.1");
+	writeRoamChangelog(root, `# Changelog\n\n${RELEASED}- Fixed a later bug\n`);
+	const result = check(root);
+	assert.equal(result.status, 1);
+	assert.match(result.stderr, /apps\/roam\/CHANGELOG\.md: released sections differ from v1\.0\.1/);
+});

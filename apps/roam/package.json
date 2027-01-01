@@ -89,6 +89,7 @@
 		"src/app.ts",
 		"src/web",
 		"README.md",
+		"CHANGELOG.md",
 		"docs/pi-roam.md",
 		"docs/migrate.md",
 		"docs/writing-plugins.md",

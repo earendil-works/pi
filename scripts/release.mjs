@@ -21,10 +21,9 @@
  */
 
 import { execSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, writeFileSync } from "node:fs";
 import { waitForCi } from "./release-ci.mjs";
-import { getPublicWorkspacePackages } from "./release-packages.mjs";
+import { getPublicWorkspacePackages, getReleasedChangelogs } from "./release-packages.mjs";
 import { hydrateModelCatalogBytes, updateModelCatalogPin } from "./update-model-catalog-pin.mjs";
 
 const RELEASE_TARGET = process.argv[2];
@@ -210,15 +209,9 @@ function bumpOrSetVersion(target) {
 	return getVersion();
 }
 
-function getChangelogs() {
-	return getPublicWorkspacePackages()
-		.map(({ directory }) => join(directory, "CHANGELOG.md"))
-		.filter((path) => existsSync(path));
-}
-
 function updateChangelogsForRelease(version) {
 	const date = new Date().toISOString().split("T")[0];
-	const changelogs = getChangelogs();
+	const changelogs = getReleasedChangelogs();
 
 	for (const changelog of changelogs) {
 		const content = readFileSync(changelog, "utf-8");
@@ -238,7 +231,7 @@ function updateChangelogsForRelease(version) {
 }
 
 function addUnreleasedSection() {
-	const changelogs = getChangelogs();
+	const changelogs = getReleasedChangelogs();
 	const unreleasedSection = "## [Unreleased]\n\n";
 
 	for (const changelog of changelogs) {

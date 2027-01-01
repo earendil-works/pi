@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Fails when a released section of a published package's CHANGELOG.md differs from the newest release tag.
+ * Fails when a released section of a published package's or Pi Roam's CHANGELOG.md differs from the newest release tag.
  *
  * A branch that adds an entry under `## [Unreleased]` and is merged after a release lands the entry under the release's
  * heading: the diff anchors on the lines around it, which the release left under `## [x.y.z]`. The newest tag's file
@@ -10,9 +10,8 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { getPublicWorkspacePackages } from "./release-packages.mjs";
+import { readFileSync } from "node:fs";
+import { getReleasedChangelogs } from "./release-packages.mjs";
 
 const RELEASED_HEADING = /^## \[\d+\.\d+\.\d+\]/m;
 
@@ -23,11 +22,10 @@ if (!tag) {
 }
 
 let failed = false;
-for (const { directory } of getPublicWorkspacePackages()) {
-	const path = join(directory, "CHANGELOG.md").replaceAll("\\", "/");
-	if (!existsSync(path)) continue;
+for (const changelog of getReleasedChangelogs()) {
+	const path = changelog.replaceAll("\\", "/");
 	const tagged = gitFileAt(tag, path);
-	// A package first published after the tag has no released sections to compare.
+	// A package first published after the tag, or a changelog begun after it, has no released sections to compare.
 	if (tagged === undefined) continue;
 	const current = releasedPart(readFileSync(path, "utf8"));
 	const released = releasedPart(tagged);

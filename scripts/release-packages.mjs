@@ -1,5 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+/** The apps published at the packages' lockstep version, by package name; the other apps are never published. */
+export const LOCKSTEP_APPS = new Set(["@earendil-works/pi-roam"]);
 
 /**
  * The packages that are published: the non-private direct subfolders of `root`, the `packages/*` workspaces.
@@ -17,4 +20,18 @@ export function getPublicWorkspacePackages(root = "packages") {
 		}))
 		.filter((pkg) => pkg.private !== true)
 		.map(({ directory, name, version }) => ({ directory, name, version }));
+}
+
+/**
+ * The changelogs a release dates and CI holds to the newest tag: the published packages' and those of the lockstep apps
+ * (Pi Roam's, `apps/roam/CHANGELOG.md`) in `apps` beside `root`. A package without one is left out.
+ */
+export function getReleasedChangelogs(root = "packages") {
+	const appRoot = join(dirname(root), "apps");
+	const apps = existsSync(appRoot)
+		? getPublicWorkspacePackages(appRoot).filter(({ name }) => LOCKSTEP_APPS.has(name))
+		: [];
+	return [...getPublicWorkspacePackages(root), ...apps]
+		.map(({ directory }) => join(directory, "CHANGELOG.md"))
+		.filter((path) => existsSync(path));
 }

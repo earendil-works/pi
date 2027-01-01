@@ -12,12 +12,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { findPackageDirectories } from "./package-workspaces.mjs";
-import { getPublicWorkspacePackages } from "./release-packages.mjs";
+import { getPublicWorkspacePackages, LOCKSTEP_APPS } from "./release-packages.mjs";
 
 const GENERATED_PACKAGE_SUFFIXES = [join("coding-agent", "install-lock")];
-
-// Apps published at the packages' lockstep version.
-const LOCKSTEP_APPS = new Set(["@earendil-works/pi-roam"]);
 
 function readManifests(directories) {
 	return directories.map((directory) => {

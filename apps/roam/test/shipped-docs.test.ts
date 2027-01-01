@@ -82,6 +82,8 @@ describe("the shipped docs", () => {
 	it("are packed with the recipes, the developers' docs not, and each relative link names a packed file", async () => {
 		const files = await packed();
 		for (const { file } of SHIPPED_DOCS) assert.ok(files.has(file), `${file} is packed`);
+		// writing-plugins.md sends authors to it, in the package's folder.
+		assert.ok(files.has("CHANGELOG.md"), "CHANGELOG.md is packed");
 		assert.ok(
 			[...files].some((file) => file.startsWith("docs/recipes/")),
 			"docs/recipes is packed",
