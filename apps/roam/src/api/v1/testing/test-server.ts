@@ -428,6 +428,12 @@ export type TestServerOptions = {
 	 * here, nothing ending. By default none runs it.
 	 */
 	readonly supervised?: (end: ServerEnd) => void;
+	/**
+	 * Whether each plugin gets the contracts of the Pi Roam it was written for, as on a person's Pi: what its
+	 * `node_modules` have, else the version its `package.json` names, which the server fetches with npm. By default one
+	 * with none in its `node_modules` gets the contracts of the Pi Roam the test runs.
+	 */
+	readonly writtenFor?: boolean;
 	/** Core facets loaded beside the base's: a harness's own (a component test's page and its files). */
 	readonly facets?: readonly { readonly name: string; readonly facet: Facet<PiRoamPrincipal> }[];
 };
@@ -612,7 +618,8 @@ async function startTestServer(
 		const fixed = fixedBuiltIns(options);
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
-		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
+		const copied = options.builtIn === undefined ? undefined : await copyApi(builtIn);
+		const api = options.writtenFor === true ? undefined : (copied ?? PLUGIN_API);
 		const config = await openConfig(await configPlaces(dataDir, testAdmin(options.admin)), context);
 		// The device policy over plugins as a Pi compiles it: from the test's `admin` folder, if it has one.
 		const policy = await pluginPolicyOf(config.boot, config.reader.adminPlaces, home, context).catch(

@@ -32,6 +32,7 @@ import { SCOPED_CSS, scopeCssModule } from "./css-modules.ts";
 import { inside, type Plugin, type PluginPackage, packageAbove } from "./discover.ts";
 import { PLUGINS_SPECIFIER, packageName } from "./evaluate.ts";
 import type { HostExports } from "./host-exports.ts";
+import { type InstalledPackage, installedPackage } from "./installed-package.ts";
 import { type PublishedExports, publishedExports } from "./published-exports.ts";
 import { inlineSourceMap } from "./stack.ts";
 
@@ -46,11 +47,11 @@ export type AppApi = { readonly name: string; readonly versions: readonly string
 /**
  * The files an app's API publishes: an import of a subpath of a listed version that is none of its `modules`
  * (`@acme/app/v3/notes`, `@acme/app/v3/web/notes`) is a contract of one of the app's own plugins, and comes as any
- * plugin's contract does: from the API package in the nearest `node_modules` of the importing file, a link to one kept
- * elsewhere too, at the version installed there. So a plugin gets what it was written against, and a file of an API
- * package (an app's own plugin, a contract importing another) the package it lies in. A plugin with no API package
- * installed gets the running app's, `dir`, under `conditions`. The API's own modules are the running app's for every
- * importer. The files only declare: one whose names a facet doesn't use is left out of its script.
+ * plugin's contract does: from the API package in the nearest `node_modules` of the importing file, at the version
+ * installed there; with none there, from the one the app says it was written for (`packageFor`). So a plugin gets what
+ * it was written against, and a file of an API package (an app's own plugin, a contract importing another) the package
+ * it lies in. The API's own modules are the running app's for every importer. The files only declare: one whose names a
+ * facet doesn't use is left out of its script.
  */
 export type ApiFiles = {
 	/** The running app's API package, its real directory (a checkout's, or the installed package's). */
@@ -65,7 +66,25 @@ export type ApiFiles = {
 	 * copy); every other import of the build, one of an installed API package too, resolves without them.
 	 */
 	readonly conditions?: readonly string[];
+	/**
+	 * The API package for the files of folder `from` of a plugin's repository, given the one their `node_modules` have:
+	 * asked once per folder and build, never for the running package's own files. Without it, or an answer, `installed`,
+	 * else the running app's package.
+	 */
+	readonly packageFor?: (from: PackageAsked) => Promise<PackageAnswer | undefined>;
 };
+
+/** What `ApiFiles.packageFor` is asked about: a folder, its repository, and the API package installed for it. */
+export type PackageAsked = {
+	readonly from: string;
+	readonly repository: string;
+	readonly installed: InstalledPackage | undefined;
+};
+
+/** An API package by its real directory, or why there is none: the build fails with it. */
+export type PackageAnswer =
+	| { readonly kind: "found"; readonly dir: string }
+	| { readonly kind: "missing"; readonly why: string };
 
 /** What `buildFacet` takes besides the plugin and the kind. */
 export type BuildOptions = {
@@ -342,14 +361,6 @@ type Resolution =
 	| { readonly kind: "error"; readonly text: string };
 
 /**
- * The API package a file's imports come from: its real directory, with the install top it was found under, if any; or a
- * link in a `node_modules` that leads nowhere (`to`).
- */
-type ApiPackage =
-	| { readonly kind: "found"; readonly dir: string; readonly top?: string }
-	| { readonly kind: "gone"; readonly link: string; readonly to: string };
-
-/**
  * An import esbuild resolves itself in a build checked after (`Checks`): where it was written (its importer's real
  * path), what it says, its kind, and what the rules made of it before esbuild resolved it.
  */
@@ -442,8 +453,8 @@ class ImportRules {
 	/** The published files of each API package a file came from (`ApiFiles`), by its directory, by subpath. */
 	readonly #published = new Map<string, Promise<PublishedExports>>();
 	/** The API package for the imports of each directory's files, looked up once per build. */
-	readonly #apiPackages = new Map<string, Promise<ApiPackage>>();
-	/** The install tops an API package was found under. */
+	readonly #apiPackages = new Map<string, Promise<PackageAnswer>>();
+	/** The install tops of the files that import from an API package: one installed there is another package for them. */
 	readonly #apiTops = new Set<string>();
 	/** The files API packages publish, and those they import by relative path. */
 	readonly #apiFiles = new Set<string>();
@@ -900,46 +911,42 @@ class ImportRules {
 		}
 		if (!this.#versions.has(version)) this.#versions.set(version, importer);
 		if (published === undefined) return { kind: "external" };
-		const from = await this.#apiFor(importer, published.dir, api.name);
-		if (from.kind === "gone")
-			return {
-				kind: "error",
-				text: `"${specifier}": ${this.#shown(from.link)} leads to ${from.to}, which isn't there`,
-			};
-		if (from.top !== undefined) this.#apiTops.add(from.top);
+		const from = await this.#apiFor(importer, published, api.name);
+		if (from.kind === "missing") return { kind: "error", text: `"${specifier}": ${from.why}` };
 		const path = await this.#publishedFile(`.${specifier.slice(api.name.length)}`, from.dir, published);
 		if (path !== undefined) return { kind: "api-file", path };
-		const installed = from.dir === published.dir ? "this app's" : `the one in ${this.#shown(from.dir)}`;
-		return { kind: "error", text: `"${specifier}": no such module in ${api.name} (${installed})` };
+		const which = from.dir === published.dir ? "this app's" : `the one in ${this.#shown(from.dir)}`;
+		return { kind: "error", text: `"${specifier}": no such module in ${api.name} (${which})` };
 	}
 
 	/**
-	 * The API package the imports of `importer` come from: the one `importer` lies in, else the nearest `node_modules`'
-	 * up to its repository, else the running one (`running`), which a link to it is too (a checkout's workspace).
+	 * The API package the imports of `importer` come from: the one `importer` lies in, else as `ApiFiles` says. A link to
+	 * the running package (a checkout's workspace) is the running package.
 	 */
-	#apiFor(importer: string, running: string, name: string): Promise<ApiPackage> {
+	#apiFor(importer: string, files: ApiFiles, name: string): Promise<PackageAnswer> {
 		const lies = this.#apiIn(importer);
 		if (lies !== undefined) return Promise.resolve({ kind: "found", dir: lies });
 		const from = dirname(importer);
 		let found = this.#apiPackages.get(from);
 		if (found === undefined) {
-			found = this.#nearestApi(from, running, name);
+			found = this.#outsideApi(from, files, name);
 			this.#apiPackages.set(from, found);
 		}
 		return found;
 	}
 
-	async #nearestApi(from: string, running: string, name: string): Promise<ApiPackage> {
+	/** The API package for the files of folder `from`, which lie in none. */
+	async #outsideApi(from: string, files: ApiFiles, name: string): Promise<PackageAnswer> {
 		const repository = this.#repositoryOf(from);
-		if (repository === undefined) return { kind: "found", dir: running };
-		for (let at = from; ; at = dirname(at)) {
-			const installed = join(at, "node_modules", name);
-			const manifest = await this.#real(join(installed, "package.json")).catch(() => undefined);
-			if (manifest !== undefined) return { kind: "found", dir: dirname(manifest), top: at };
-			const to = await readlink(installed).catch(() => undefined);
-			if (to !== undefined) return { kind: "gone", link: installed, to };
-			if (at === repository) return { kind: "found", dir: running };
-		}
+		const running: PackageAnswer = { kind: "found", dir: files.dir };
+		if (repository === undefined || inside(files.dir, from)) return running;
+		const read = await this.#ownerOf(join(from, "package.json"));
+		if (read.kind === "owner") this.#apiTops.add(read.owner.within.top);
+		const installed = await installedPackage(from, repository, name);
+		if (installed?.dir === files.dir) return running;
+		const answer = await files.packageFor?.({ from, repository, installed });
+		if (answer?.kind === "missing") return answer;
+		return answer ?? (installed === undefined ? running : { kind: "found", dir: installed.dir });
 	}
 
 	/**

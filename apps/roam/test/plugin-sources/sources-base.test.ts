@@ -6,23 +6,21 @@
 // back stands. Each case its own server and folders.
 
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
-import fs, { readdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
+import fs, { readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { dirname, join } from "node:path";
 import { after, afterEach, describe, it, mock } from "node:test";
-import { type ChangeAnswer, type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PublishChange, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { type ChangeAnswer, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { TestServer } from "@earendil-works/pi-roam/v1/testing";
 import { KINDS } from "../../src/app.ts";
 import { PluginChanges } from "../../src/plugin-changes.ts";
 import { pluginRows } from "../../src/plugin-rows.ts";
-import { nodeNpm } from "../../src/plugin-sources/commands.ts";
 import { ContractPackages } from "../../src/plugin-sources/contract-package.ts";
 import { SourcesBase, type SourcesOptions, type SourcesStore } from "../../src/plugin-sources/plugin-sources.ts";
 import { PluginStateStore, type SelectionStoreRead } from "../../src/selection-store.ts";
-import { npmRegistry } from "./npm-registry.ts";
-import { folders, gitRepository, listing, plugin, serveSources, staged, write } from "./sources-server.ts";
+import { folders, gitRepository, plugin, serveSources, staged, write } from "./sources-server.ts";
 
 const { temp, clean } = folders();
 after(clean);
@@ -33,11 +31,10 @@ afterEach(async () => {
 	t = undefined;
 });
 
-/** What a stand-in is made with: its options, the records and the app's sources its start reads, and its store as the test wraps it. */
+/** What a stand-in is made with: its options, the records its start reads, and its store as the test wraps it. */
 type StandInOptions = {
 	readonly options?: Partial<SourcesOptions>;
 	readonly records?: SelectionStoreRead["records"];
-	readonly app?: SelectionStoreRead["sources"];
 	readonly store?: (store: SourcesStore) => SourcesStore;
 	/** Runs each time the stand-in reads the plugins found (a staging begins: its context lists their folders). */
 	readonly onStaging?: () => void;
@@ -68,7 +65,7 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 		kinds: Object.keys(KINDS),
 		hostPackages: new Set(),
 		npm: undefined,
-		contracts: new ContractPackages(join(base, "pi-roam-packages"), "1.0.0", undefined),
+		contracts: new ContractPackages({ store: join(base, "pi-roam-packages"), npm: undefined }),
 		policy: { admin: [], admits: () => true },
 		roots: [],
 		piFile: join(server.dataDir, "pi.json"),
@@ -79,7 +76,7 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 	// No device policy source here: nothing linked provisionally, nothing for the candidate check to judge.
 	const check = async () => ({ refused: new Map<string, string>(), required: [] });
 	await sources.prepare(
-		{ switches: new Map(), sources: made.app ?? [], records: made.records ?? [] },
+		{ switches: new Map(), sources: [], records: made.records ?? [] },
 		config.piConfig,
 		check,
 		context,
@@ -116,49 +113,6 @@ async function listInFile(server: TestServer, sources: readonly string[], more: 
 	await config.reconcile(context);
 }
 
-describe("a Pi Roam package a plugin was written for", () => {
-	it("is fetched after a start that couldn't have it, and its plugin rolled out then", async () => {
-		const registry = await npmRegistry(["1.12.0"], temp);
-		after(() => registry.close());
-		const pinned = { devDependencies: { "@earendil-works/pi-roam": "1.12.0" } };
-		const files = { ...plugin("acme.pinned"), "package.json": JSON.stringify(pinned) };
-		const { source } = await gitRepository("pinned", files, temp);
-		const base = await temp();
-		const packages = join(base, "pi-roam-packages");
-		const options = (): Partial<SourcesOptions> => ({
-			version: "1.12.0",
-			root: join(base, "links"),
-			copies: join(base, "copies"),
-			npm: nodeNpm(),
-			contracts: new ContractPackages(packages, "1.12.0", nodeNpm()),
-			contractsAgainMs: 100,
-		});
-		const first = await standIn({ options: options() });
-		await first.sources.startupChange().publish(context);
-		const added = staged(await first.sources.stage(source, undefined, context));
-		await first.sources.submit([{ kind: "add", staged: added, turnOn: [] }], context);
-		const { app, records } = await first.store.readSources({}, context);
-		await rm(packages, { recursive: true });
-		registry.down();
-		const rolledOut = Promise.withResolvers<readonly string[]>();
-		const changes = {
-			change: async (change: PublishChange, ctx: Context) =>
-				rolledOut.resolve((await change.publish(ctx)).published),
-		};
-		const second = await standIn(
-			{ options: options(), app, records, changes: changes as unknown as PluginChanges },
-			first.server,
-		);
-		await second.sources.startupChange().publish(context);
-		const [lacking] = (await listing(second.sources)).sources;
-		assert.ok(lacking?.state.kind === "failed" && lacking.state.why.includes("Pi tries again by itself"));
-		registry.up();
-		assert.deepEqual(await rolledOut.promise, [added.link]);
-		assert.equal((await listing(second.sources)).sources[0]?.state.kind, "ready");
-		assert.ok(existsSync(join(packages, "1.12.0", "package.json")));
-	});
-});
-
 describe("the sweep and staging", () => {
 	it("a copy is kept from the start's sweep from the moment its folder is made", async () => {
 		const scripts = await temp();
@@ -169,7 +123,7 @@ describe("the sweep and staging", () => {
 		await writeFile(
 			packer,
 			[
-				'import { existsSync, writeFileSync } from "node:fs";',
+				'import { writeFileSync } from "node:fs";',
 				`writeFileSync(${JSON.stringify(fetching)}, "");`,
 				`const wait = setInterval(() => { if (existsSync(${JSON.stringify(resume)})) { clearInterval(wait); process.exit(1); } }, 10);`,
 			].join("\n"),

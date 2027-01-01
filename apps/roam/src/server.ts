@@ -6,7 +6,7 @@
 import { chmod, lstat, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, hostname, userInfo } from "node:os";
-import { dirname, extname, join } from "node:path";
+import { dirname, extname, join, sep } from "node:path";
 import {
 	type Address,
 	type AdmitSelf,
@@ -127,7 +127,7 @@ import {
 } from "./files.ts";
 import { HOME_SCREEN_HEAD } from "./home-screen-head.ts";
 import { HOST_PACKAGES } from "./host-packages.ts";
-import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.ts";
+import { CHECKOUT, PLUGIN_API_FILES, PLUGIN_HOSTS, pluginApi, ROOT, WEB_ENTRY } from "./install.ts";
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, INSTALLABLE_SCRIPT, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import type { ListenHost } from "./listen-hosts.ts";
@@ -146,7 +146,7 @@ import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { pluginRolloutFacet } from "./plugin-rollout-server.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
-import { ContractPackages } from "./plugin-sources/contract-package.ts";
+import { type ContractPackages, contractPackagesIn } from "./plugin-sources/contract-package.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { pluginStateReport } from "./plugin-state-report.ts";
@@ -247,8 +247,9 @@ export type ServerOptions = {
 	 */
 	readonly hostExports?: HostExports;
 	/**
-	 * The API plugins build against (`PLUGIN_API` unless given): where `@earendil-works/pi-roam/v1/<plugin>` contracts
-	 * come from. A test server whose built-in plugins are a copy gives one whose contracts are the copy's.
+	 * The API plugins build against: where `@earendil-works/pi-roam/v1/<plugin>` contracts come from. Unless given, each
+	 * plugin's from the Pi Roam it was written for (`plugin-sources/contract-package.ts`). A test server gives this Pi
+	 * Roam's, or a copy's whose built-in plugins are a copy.
 	 */
 	readonly api?: AppApi;
 	/**
@@ -410,6 +411,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// A root that is another's folder refuses the start here, with its place and why (`UntrustedFolder`).
 		await rootSet.resolve(context);
 		const storeFile = join(dataDir, "server", "store.sqlite");
+		const contracts = contractPackagesIn(dataDir, (line) => options.onError({ kind: "sources", error: line }));
 		// The plugin sources' links made to match the records before discovery (read below Chord: the store is closed).
 		const sources = new SourcesBase({
 			root: sourcesRoot,
@@ -419,7 +421,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			kinds: Object.keys(KINDS),
 			hostPackages: HOST_PACKAGES,
 			npm: nodeNpm(),
-			contracts: new ContractPackages(join(dataDir, "pi-roam-packages"), options.version, nodeNpm()),
+			contracts,
 			// The device policy's sources and its gate on the owner's.
 			policy: sourcesInput(policy),
 			config: reader,
@@ -587,7 +589,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 							? roots
 							: roots.map((root) => (root.path === options.fixedBuiltIns ? { ...root, installed: true } : root)),
 					select: hook.select,
-					api: options.api ?? PLUGIN_API,
+					api: options.api ?? pluginApi(contracts.packageFor),
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
 					publicPath: `${WEB_PREFIX}assets/`,
@@ -940,6 +942,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		answering.host = host;
 		// Nobody waits for it, and it never fails.
 		void sweepCache(dirs.cache, own.context.abortSignal);
+		keepContracts(contracts, plugins, changes, own.context).catch((error: unknown) => {
+			if (own.context.abortSignal?.aborted !== true) reportError("pi-roam: plugins' contracts", error, own.context);
+		});
 		return {
 			dataDir,
 			port: listening.port,
@@ -955,6 +960,30 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		await close(context);
 		throw error;
 	}
+}
+
+/**
+ * Keeps the Pi Roam packages plugins were written for (`contract-package.ts`) until `own` ends: those no plugin here
+ * needs any more go; one a build lacked is fetched once it can be, and the plugins that lacked it checked again.
+ */
+async function keepContracts(
+	contracts: ContractPackages,
+	plugins: ObservedPlugins,
+	changes: PluginChanges,
+	own: Context,
+): Promise<void> {
+	const all = () => {
+		const { plugins: chosen, excluded, shadowed } = plugins.discovery;
+		const found = [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];
+		// Pi Roam's own take their contracts from it.
+		return found.filter(({ dir }) => !dir.startsWith(`${PLUGIN_API_FILES.dir}${sep}`));
+	};
+	await contracts.sweep(all());
+	await contracts.keepFetching(async (repositories) => {
+		// Chord names the plugin: its Chord name enters Pi Roam here.
+		for (const { name, root, repo } of all())
+			if (repositories.has(repo)) await changes.recheck({ plugin: name as PluginPath, root }, own);
+	}, own);
 }
 
 /**

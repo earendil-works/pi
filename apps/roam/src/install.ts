@@ -147,8 +147,13 @@ export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
 	conditions: ["source"],
 };
 
-/** Pi Roam's API as plugin builds take it (`PLUGIN_API_FILES`). */
+/** Pi Roam's API as plugin builds take it (`PLUGIN_API_FILES`): a plugin with no Pi Roam of its own gets this one's contracts. */
 export const PLUGIN_API: AppApi = { ...API, files: PLUGIN_API_FILES };
+
+/** `PLUGIN_API`, each plugin's contracts from the Pi Roam `packageFor` names for it: what a server builds with. */
+export function pluginApi(packageFor: NonNullable<AppApi["files"]>["packageFor"]): AppApi {
+	return { ...API, files: { ...PLUGIN_API_FILES, packageFor } };
+}
 
 /** Pi Roam's version: its `package.json`'s. */
 export function version(): string {
