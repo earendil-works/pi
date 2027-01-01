@@ -56,6 +56,8 @@ import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { InstallAnswerV1, PluginDetailsV1, SourcePreviewV1 } from "./answers-v1.ts";
 import { controlPlugin } from "./plugin.ts";
 
+// What plugins written for 1.12.0 get under the names without `V1` (`moved.json`).
+export { InstallAnswerV1, PluginDetailsV1, PreviewPluginV1, SourcePreviewV1 } from "./answers-v1.ts";
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
@@ -503,6 +505,18 @@ export const SOURCE_METHODS = {
 	setAutomatic: method(obj({ on: bool() }), obj({})),
 } as const;
 
+/** The plugin sources' methods as version 1 has them (see `SOURCE_METHODS`). */
+export const SOURCE_METHODS_V1 = {
+	lookUp: method(LOOK_UP, SourcePreviewV1),
+	cancel: SOURCE_METHODS.cancel,
+	install: method(INSTALL, InstallAnswerV1),
+	removeSource: SOURCE_METHODS.removeSource,
+	update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
+	retrySource: SOURCE_METHODS.retrySource,
+	checkUpdates: SOURCE_METHODS.checkUpdates,
+	setAutomatic: SOURCE_METHODS.setAutomatic,
+} as const;
+
 /**
  * The owner's live view of plugins, for the owner only (the things plugin's `admitOwner`): `status` the chip's (a
  * small value, the same while nothing it says changes); `plugins` the plugin folders with their manifests, verdicts and
@@ -525,7 +539,7 @@ export const SOURCE_METHODS = {
  * `changes` reads what an Apply would take now (the Plugins page's "What changed"), each change `toApply` counts once
  * (`ApplyChange`). The source methods (`SOURCE_METHODS`) pass to the sources object's.
  */
-const ControlPluginsV1 = controlPlugin.remote("plugins", {
+export const ControlPluginsV1 = controlPlugin.remote("plugins", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -558,15 +572,8 @@ const ControlPluginsV1 = controlPlugin.remote("plugins", {
 		/** The plugin's topics after `after` (`null`: from the first), `TOPICS_PAGE` at a time, each as `TopicRow`. */
 		topics: method(obj({ ...ROW_KEY, after: union([nul(), str()]) }), obj({ topics: arr(TopicRow), more: bool() })),
 		switch: method(SwitchRequest, SwitchedAnswer),
-		lookUp: method(LOOK_UP, SourcePreviewV1),
-		install: method(INSTALL, InstallAnswerV1),
-		removeSource: SOURCE_METHODS.removeSource,
-		update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
-		retrySource: SOURCE_METHODS.retrySource,
-		checkUpdates: SOURCE_METHODS.checkUpdates,
-		setAutomatic: SOURCE_METHODS.setAutomatic,
+		...SOURCE_METHODS_V1,
 		recheck: method(PluginRowKey, RecheckAnswer),
-		cancel: SOURCE_METHODS.cancel,
 		changes: method(obj({}), arr(ApplyChange)),
 	},
 });

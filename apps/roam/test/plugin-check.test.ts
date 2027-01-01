@@ -120,7 +120,13 @@ describe("pi-roam plugin check", () => {
 			],
 			[
 				withPackage(plugin(), (pkg) => delete pkg.devDependencies),
-				/^warning package\.json: devDependencies has no @earendil-works\/pi-roam/,
+				/^warning package\.json: devDependencies has no @earendil-works\/pi-roam: write the exact version/,
+			],
+			[
+				withPackage(plugin(), (pkg) => {
+					pkg.devDependencies = { "@earendil-works/pi-roam": "^1.12.0" };
+				}),
+				/^warning package\.json: devDependencies has "\^1\.12\.0" for @earendil-works\/pi-roam: write the exact/,
 			],
 			[
 				withPackage(plugin(), (pkg) => {

@@ -1,0 +1,7 @@
+{
+	"name": "acme.needs",
+	"version": "1.0.0",
+	"title": "Needs",
+	"description": "What a plugin of this Pi lacks.",
+	"requires": ["acme.nowhere"]
+}

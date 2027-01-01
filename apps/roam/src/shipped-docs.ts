@@ -60,7 +60,7 @@ export const SHIPPED_DOCS: readonly ShippedDoc[] = [
 			summary:
 				"What each release of Pi Roam changed, newest first, and what broke: who is hit, what they see and what to " +
 				"change, with code before and after. Read it when you update a plugin to a newer Pi Roam, or when something " +
-				"stopped working after an update: the Breaking Changes of every version above the one you come from. A " +
+				"stopped working after an update: Breaking Changes and Changed of every version above the one you come from. A " +
 				"version is a section (`outline: true` lists them); `[Unreleased]` is what has no version yet.",
 		},
 	},

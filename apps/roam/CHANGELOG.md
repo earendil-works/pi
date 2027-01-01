@@ -42,16 +42,7 @@
   thingHarness(self, ToolsKind, (things) => managedHeld(things));
   ```
 
-- Whoever can see a machine sees its open port forwards and their public links, in its Settings, also where the port forward tools are disabled: they hold only the agents' switches now. To hide forwards from somebody, take away their access to the machine. In `/v1/ports`, `PortsKind` (version 2) lost people's `open`, `setPublic`, `close` and its `manage` tick, and `ForwardsOn` (version 2) its `forwards` parameter; it has the three methods, for an owner with Use on the machine. Version 1 of either isn't served. Code that used the old ones fails to compile and, run as it is, never gets its hold:
-
-  ```tsx
-  // Before
-  const forwards = useHeld(ForwardsOn, { workspace, forwards: portsThing, machine }, ["status", "forwards"]);
-  await ports.can.manage?.open({ machine, port: 3000 }, ctx); // `ports`: PortsKind, held
-  // After
-  const forwards = useHeld(ForwardsOn, { workspace, machine }, ["status", "forwards"]);
-  if (forwards.kind === "ready") await forwards.held.plain.open({ port: 3000 }, ctx);
-  ```
+- Whoever can see a machine sees its open port forwards and their public links, in its Settings, also where the port forward tools are disabled: they hold only the agents' switches now. To hide forwards from somebody, take away their access to the machine.
 
 - `AgentConversation` (`/v1/sessions`) gives system messages without their text, in `view` and `entries`, to every reader: `content` is empty, `sections` is gone, and `emptied.chars` says how long the text was. A plugin that read the prompt there gets an empty text. Read it on the session's worker, where entries are whole, and don't pass it on to people who only have Read:
 
@@ -63,20 +54,6 @@
   const conversation = await open!.durable.root(ctx);
   const { items } = await conversation.entries({ order: "ascending" }, 100, undefined, ctx);
   const prompts = items.filter(SystemEntry.is);
-  ```
-
-- `ControlPlugins` (`/v1/control`) is at version 2 (version 1 is still served, but a plugin gets the running Pi's contract when it is built): `update` may ask before it does more than update its source, and `PluginDetails` has `lacking` (a `PluginNeed` each: missing, off or too old, and where it comes from) instead of `needs`, which now reads `undefined`. `PreviewPlugin`'s requirements can also be `added` or `updated`:
-
-  ```ts
-  // Before
-  const { needs } = await plugins.details(key, ctx);
-  const { sources } = await plugins.update({ source }, ctx);
-  // After
-  const needs = (await plugins.details(key, ctx)).lacking.map(({ plugin }) => plugin);
-  const answer = await plugins.update({ source }, ctx);
-  if (answer.kind === "updated") show(answer.changed.sources, answer.notes);
-  // It would install, update or remove other plugins too: show `answer.why` and `answer.preview`, then
-  else await plugins.install({ ticket: answer.preview.ticket, turnOn: [] }, ctx);
   ```
 
 - The agents' `pi__control__plugins__update` answers `{ kind: "updated", changed, notes }`, and `pi__control__plugins__remove` refuses to remove a source while other plugins need its plugins. Scripts and skills that call them change:
@@ -100,7 +77,7 @@
   export const DiceToolsKind = dicePlugin.thing("tools", toolSwitches(SWITCHES, "Dice tools"));
   ```
 
-- `SignIns` (`/v1/server/sign-in`, version 2 now; a plugin with its own copy of version 1 is served as before) has two more methods, `providerOf` and `named`. Only code that serves `SignIns` itself is hit (another sign-in plugin, a test's stand-in), not code that calls it: built with its own copy of version 1, every call the base makes to `SignIns` fails; rebuilt, it no longer compiles without them. Likewise `ServerRuntime` has `nameLinks`, `ApplyResult` has `manifests` and `PluginListRow` has `lacking`, for a test that makes those values by hand:
+- `SignIns` (`/v1/server/sign-in`, version 2 now; plugins written for 1.12 and older ask for version 1 and are served as before) has two more methods, `providerOf` and `named`. Only code that serves `SignIns` itself is hit (another sign-in plugin, a test's stand-in), not code that calls it: every call the base makes to version 1 fails; developed with this version, it no longer compiles without them. Likewise `ServerRuntime` has `nameLinks`, `ApplyResult` has `manifests` and `PluginListRow` has `lacking`, for a test that makes those values by hand:
 
   ```ts
   // Before
@@ -161,6 +138,7 @@
 
 ### Added
 
+- Added contracts as the plugin knows them: a plugin written for an earlier Pi Roam gets the contracts and schemas of that version under the names it imports, and the running Pi translates. So that it knows the version, name the exact one you develop with in `devDependencies` (`"@earendil-works/pi-roam": "1.13.0"`, as `pi-roam plugin new` writes it); `pi-roam plugin check` warns without it. Without one a Pi takes the lockfile's, else the lowest version your range admits. See [When Pi Roam is updated under your plugin](docs/writing-plugins.md#7-data-changes-after-shipping-and-a-new-pi-roam)
 - Added `requiresFrom` to `plugin.json`: where the plugins of `requires` come from (`{ "acme.votes": { "source": "npm:@acme/votes", "atLeast": "1.2.0" } }`; an npm package or a git repository, a branch if you name one, never a version, range, tag or commit). Installing a plugin installs what it requires and updates what is too old, with one yes for all of it or nothing, and an update brings what its new version requires. A name in `requires` without a source works as before. Pi Roam 1.12.0 and older warn about the field and install the plugin alone. See [I want my plugin to bring the plugins it needs](docs/recipes.md#i-want-my-plugin-to-bring-the-plugins-it-needs)
 - Added what a plugin lacks to its page, `pi-roam plugin list` and the agents' list: each required plugin that is missing, off or too old, with Install where its source is known. Removing a plugin others need asks first
 - Added `--yes` to `pi-roam plugin update`, for an update that installs, updates or removes other plugins; without it the command shows them and asks once
@@ -200,6 +178,42 @@
 - Added this changelog to the docs the agents read, as `pi:changelog`, a section per version: ask an agent to update a plugin to a newer Pi Roam and it finds there what broke and what to change
 
 ### Changed
+
+- These names mean something newer for plugins developed with this Pi Roam. Plugins written for 1.12 and older keep what they had, and the older one stays there under the second name, for a plugin that raises its dev dependency and still needs it, in its own stored data for example ([When other plugins use yours](docs/plugins.md#when-other-plugins-use-yours)):
+
+  | Import | Name | The older one |
+  | --- | --- | --- |
+  | `/v1` | `PluginManifest`, `PluginRow` | `PluginManifestV1`, `PluginRowV1` |
+  | `/v1/control` | `ControlPlugins`, `InstallAnswer`, `PluginDetails`, `PreviewPlugin`, `SourcePreview`, `SOURCE_METHODS` | `ControlPluginsV1`, `InstallAnswerV1`, `PluginDetailsV1`, `PreviewPluginV1`, `SourcePreviewV1`, `SOURCE_METHODS_V1` |
+  | `/v1/ports` | `ForwardsOn` | `ForwardsOnV1` |
+  | `/v1/prompt` | `AgentsFilesKind`, `SkillsKind`, `TemplatesKind` | `AgentsFilesKindV1`, `SkillsKindV1`, `TemplatesKindV1` |
+  | `/v1/public-address` | `PublicAddressKind` | `PublicAddressKindV1` |
+  | `/v1/server/sign-in` | `SignIns` | `SignInsV1` |
+  | `/v1/sessions` | `SessionDefaultsKind` | `SessionDefaultsKindV1` |
+
+- `ControlPlugins` (`/v1/control`) is at version 2 for plugins developed with this Pi Roam; those written for 1.12 and older keep version 1. `update` may ask before it does more than update its source, and `PluginDetails` has `lacking` (a `PluginNeed` each: missing, off or too old, and where it comes from) instead of `needs`. `PreviewPlugin`'s requirements can also be `added` or `updated`. Once you raise your dev dependency:
+
+  ```ts
+  // Before
+  const { needs } = await plugins.details(key, ctx);
+  const { sources } = await plugins.update({ source }, ctx);
+  // After
+  const needs = (await plugins.details(key, ctx)).lacking.map(({ plugin }) => plugin);
+  const answer = await plugins.update({ source }, ctx);
+  if (answer.kind === "updated") show(answer.changed.sources, answer.notes);
+  // It would install, update or remove other plugins too: show `answer.why` and `answer.preview`, then
+  else await plugins.install({ ticket: answer.preview.ticket, turnOn: [] }, ctx);
+  ```
+
+- `ForwardsOn` (`/v1/ports`) takes `{ workspace, machine }` without the port forwards thing, and opens, makes public and closes forwards too, for an owner with Use on the machine, for plugins developed with this Pi Roam; those written for 1.12 and older keep theirs. Once you raise your dev dependency:
+
+  ```tsx
+  // Before
+  const forwards = useHeld(ForwardsOn, { workspace, forwards: portsThing, machine }, ["status", "forwards"]);
+  // After
+  const forwards = useHeld(ForwardsOn, { workspace, machine }, ["status", "forwards"]);
+  if (forwards.kind === "ready") await forwards.held.plain.open({ port: 3000 }, ctx);
+  ```
 
 - A widget fills its pane; the bar with its version and errors is gone. Every version is still stored, and an address naming one shows it
 - Tool sets are named as such: Documentation tools (was Docs), Subagent tools (Subagents), Agent to agent tools (Agent to agent), Places and things tools (Places and things), Port forward tools (Port forwards). A Pi that exists keeps the names its things have

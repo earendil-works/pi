@@ -6,8 +6,8 @@ import { arr, int, lit, nul, obj, oneOf, opt, type Static, str, union } from "@e
 import { PluginName } from "./ids.ts";
 import { pluginNameMax } from "./plugin.ts";
 
-/** A plugin's manifest as the base read it (`plugin.json`): defaults applied, a shipped plugin's version Pi Roam's. */
-export const PluginManifest = obj({
+/** What every manifest says. */
+const MANIFEST = {
 	name: PluginName,
 	version: str(),
 	title: str(),
@@ -15,6 +15,14 @@ export const PluginManifest = obj({
 	// A name of Pi Roam's icon set, or null (none, or an unknown name: a warning).
 	icon: union([str(), nul()]),
 	requires: arr(PluginName),
+};
+
+/** `PluginManifest` as 1.12.0 released it: plugins written for it, which may store it, get this one (`moved.json`). */
+export const PluginManifestV1 = obj({ ...MANIFEST, default: oneOf("on", "off") });
+
+/** A plugin's manifest as the base read it (`plugin.json`): defaults applied, a shipped plugin's version Pi Roam's. */
+export const PluginManifest = obj({
+	...MANIFEST,
 	// Where plugins of `requires` come from, in the file's order; absent when it says none. `source` is the request an
 	// install fetches (npm or git), `atLeast` the lowest version (of its manifest) that will do.
 	requiresFrom: opt(arr(obj({ plugin: PluginName, source: str(), atLeast: opt(str()) }))),

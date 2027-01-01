@@ -15,6 +15,10 @@ npm run test:page
 `npm run test:page` runs the view in a page of a real browser: it needs Chrome or Chromium (`CHROMIUM_BIN` names one it
 doesn't find by itself).
 
+`package.json` names one exact version of `@earendil-works/pi-roam` in `devDependencies`: a newer Pi gives this plugin the
+contracts of that version. Raise it with `npm install --save-dev --save-exact @earendil-works/pi-roam@<version>`, then run the
+check and the tests, also when a bot proposes it (`pi:writing-plugins` §7).
+
 ## Tools for agents
 
 The starter has none. Give them through a set (a kind made with `toolSwitches`), so each place decides which of them its

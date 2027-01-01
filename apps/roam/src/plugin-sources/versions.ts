@@ -19,6 +19,11 @@ export function peerRangeFits(range: string, version: string): boolean {
 	return semver.satisfies(version, range, { includePrerelease: true });
 }
 
+/** Whether `request` (a dependency's in a `package.json`) is one exact version, no range. */
+export function exactVersion(request: string): boolean {
+	return semver.valid(request) !== null;
+}
+
 /**
  * Whether a plugin's manifest version `version` is `atLeast` or newer. A manifest's version is any text: one like `1.2`
  * is read as `1.2.0`, one that names no version is never new enough.

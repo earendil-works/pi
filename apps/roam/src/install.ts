@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { AppApi, HostResolution } from "@earendil-works/chord/plugins";
 import { API } from "./app.ts";
+import { releaseContracts } from "./release-contracts.ts";
 import type { Checkout } from "./start-check.ts";
 
 /** Pi Roam's files. */
@@ -145,6 +146,7 @@ export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
 	dir: REAL_ROOT,
 	modules: ["server", "worker", "web", "web/kit", "testing", "testing/component", "testing/register"],
 	conditions: ["source"],
+	releaseOf: releaseContracts(join(REAL_ROOT, "moved.json")),
 };
 
 /** Pi Roam's API as plugin builds take it (`PLUGIN_API_FILES`). */
