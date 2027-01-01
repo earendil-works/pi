@@ -67,7 +67,8 @@ jobs:
   # Pi Roam's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen
   # (2026-12-14): plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
   # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
-  # (catalogs), and the entry points export exactly what they pin (entry-points). Pi Roam needs Node 26.
+  # (catalogs), the entry points export exactly what they pin (entry-points), and plugins built against the newest
+  # release keep working (released-contracts). Pi Roam needs Node 26.
   pi-roam-checks:
     runs-on: ubuntu-latest
     steps:
@@ -97,6 +98,7 @@ jobs:
           plugins/translations/test/catalogs.test.ts test/entry-points.test.ts
           test/testing-register.test.ts test/plugin-api-boundary.test.ts test/plugin-kit.test.ts
           test/plugin-scaffold.test.ts test/plugin-check.test.ts test/plugin-commands.test.ts
+          test/contract-breaks.test.ts test/type-shapes.test.ts test/released-contracts.test.ts
           plugins/control/test/new-plugin.test.ts
 
       # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated

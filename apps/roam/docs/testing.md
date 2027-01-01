@@ -522,6 +522,22 @@ session with its side views, the start screen, home, every listed app, the Setti
 The built-in plugins' three lanes (`test/hot-swap-*.test.ts`) run in the whole suite, and before landing only for a
 change to how plugins load, build and apply (`HOT_SWAP` in `scripts/test-changes.ts`).
 
+## Plugins built against the newest release
+
+`test/released-contracts.test.ts` holds Pi Roam's own contracts to the newest release's: what a plugin built against it
+uses still fits ([process.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/process.md), "What plugins
+use"). It reads every contract file and entry point, runs each facet's setup to see which versions are served, and asks
+TypeScript for the types of registry entries and component props. About 5 seconds, no server, no page, no network.
+
+- **What the release had** is in `test/released-contracts.json`. The release script writes it in the release commit
+  (`npm run contracts:write`), so from then on the test compares with that release. It refuses to be
+  written twice for one version: that would take your change for released. A release made on another branch (a hotfix)
+  wrote its own: take the file from its tag.
+- **When it fails** it names the break, where it is and what to do instead: put the released version back, add the next one
+  with `evolve`, name the old one in `accepts`. A break Mario agreed to gets a line in the test's `DECIDED`, under the
+  release it breaks from, with the reason. A new release starts an empty list.
+- **What counts as a break** is in `test/contract-breaks.test.ts`, each rule on a contract of its own.
+
 ## Footguns
 
 **An element in a comparing assertion** takes the machine's memory instead of failing. `assert.equal` and `deepEqual`

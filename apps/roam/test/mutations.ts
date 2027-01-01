@@ -3959,6 +3959,46 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (false)\n\t\t\treturn",
 		tests: ["test/plugin-sources/install-server.test.ts"],
 	},
+	{
+		rule: "a released version of a built-in's contract is served",
+		file: "plugins/sessions/defaults.ts",
+		find: "		accepts: { 1: {} },\n",
+		replace: "",
+		tests: ["test/released-contracts.test.ts"],
+		fails: "pi.sessions.defaults v1: no longer served",
+	},
+	{
+		rule: "a registry's entries stay as the release's plugins give them",
+		file: "plugins/home/contract.web.ts",
+		find: 'readonly slot: "tile";',
+		replace: 'readonly slot: "tile";\n\treadonly order: number;',
+		tests: ["test/released-contracts.test.ts"],
+		fails: "HomePart.order is new and required",
+	},
+	{
+		rule: "a released contract version changed in place is a break",
+		file: "scripts/contracts/contract-breaks.ts",
+		find: "now !== was.versions[version]",
+		replace: "false",
+		tests: ["test/contract-breaks.test.ts"],
+		fails: "pi.voice v1: changed in place",
+	},
+	{
+		rule: "a registry's older version is served by both mappings, not by one",
+		file: "scripts/contracts/contracts-now.ts",
+		find: '(contribution !== undefined || entry === "never")',
+		replace: "true",
+		tests: ["test/contract-breaks.test.ts"],
+		fails: "Expected values to be strictly deep-equal",
+	},
+	{
+		rule: "what a plugin's function is handed is judged the other way round",
+		file: "scripts/contracts/shape-breaks.ts",
+		find: "this.breaks(was, is, OTHER[side],",
+		replace: "this.breaks(was, is, side,",
+		tests: ["test/contract-breaks.test.ts"],
+		fails: "Entry(argument 1).b is new and required",
+	},
 ];
 
 await mutate(MUTATIONS);

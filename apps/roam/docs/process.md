@@ -59,8 +59,15 @@ of texts.
 - Look before you push: the declarations of what you changed against the newest release's
   (`git diff v<x.y.z> -- apps/roam/src/api apps/roam/plugins/<plugin>/contract*.ts` and the files those export from), and
   who uses it (the built-ins, the recipes, the published plugins).
+- **A test holds part of it:** `test/released-contracts.test.ts` compares every contract, registry and component token the
+  contract files and entry points export with the newest release's. It fails for a released version that changed in place
+  or is served no more, a registry's entry or value and a component's props that no longer fit, and says what to do
+  instead. It can't see the rest of the table, so look yourself for: a tick's rungs, a kind's `input` field made required,
+  a default, a hook no longer called; an exported function's or named context's type, an exported schema or type gone; a
+  member gone from a type of Chord, Durable or React (`HttpContribution`'s `hosts`), which it knows by name alone.
 
 **If it must break,** ask Mario first, with whom it hits and why no additive way does ("A question for Mario", below).
+Where the test fails for it, its line goes into the test's list `DECIDED` with the reason, beside the changelog's entry.
 
 **The changelog** is `apps/roam/CHANGELOG.md`, its format and rules the root `AGENTS.md`'s ("Changelog"). Every change people
 or plugin authors notice gets its entry under `## [Unreleased]` in the same commit; tests, refactorings and docs get none.
@@ -138,7 +145,7 @@ Reviewers read and probe; they don't rerun the suite ("Review"). Every command i
 | every commit | `npm run check` at the repository root (the pre-commit hook runs it: hooks stay on, never `--no-verify`); it includes Pi Roam's check, `cd apps/roam && npm run check` (which type-checks `bench/**` and every component test: one beside a page test of its name is `<name>.component.test.tsx`, as the api-surface test holds, since TypeScript drops an `x.test.tsx` beside an `x.test.ts`), the change's minimal set of test files |
 | after landing | nothing: wait for GitHub's "CI" on your commit; its reds fixed forward or reverted |
 | before landing, a change many tests depend on (the base, the harness, the test tools, the runner) | the whole suite on GitHub from a branch: `gh workflow run pi-roam-tests.yml --ref <branch>` |
-| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, every text translated |
+| landing, after the rebase, the gating tests (fast, no browser) | `npm test -- test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts test/entry-points.test.ts test/radius-boundary.test.ts test/released-contracts.test.ts plugins/translations/test/catalogs.test.ts`: what a plugin may import, every mutation rule's `find` still in its file, no element in a comparing assertion, the entry points' names, Radius named only by its plugin, plugins built against the newest release keep working, every text translated |
 | an interface's new version | every reader of the interface moves to it in the same change, not only its implementers (target-api §7) |
 | a change to a flow (what a person does, step by step) | the Linear issue that owns the flow first, for the decisions already taken there |
 | something plugins or agents can use was added, changed or removed | its changelog entry ("What plugins use"); the docs probe ("Review") |

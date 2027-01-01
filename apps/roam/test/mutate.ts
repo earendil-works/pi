@@ -11,7 +11,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { cp, readFile, writeFile } from "node:fs/promises";
+import { cp, readFile, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTestTemp } from "../scripts/test-temp.ts";
@@ -62,6 +62,8 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 		for (const config of ["tsconfig.json", "tsconfig.base.json"]) {
 			await cp(fileURLToPath(new URL(`../../../${config}`, import.meta.url)), join(copy.app, "../..", config));
 		}
+		// The contracts' gate reads Chord's own record of a contract's versions, by its path.
+		await symlink(fileURLToPath(new URL("../../../packages", import.meta.url)), join(copy.app, "../../packages"));
 		survived = await survivors(copy.app, mutations);
 	} finally {
 		await copy.remove();

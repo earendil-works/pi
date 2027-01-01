@@ -327,6 +327,11 @@ console.log("Building packages...");
 run("npm run build:offline");
 console.log();
 
+// What plugins are built against from this release on: later changes are held to it (test/released-contracts.test.ts).
+console.log("Writing down what Pi Roam's plugins are built against...");
+run("npm run contracts:write --workspace apps/roam");
+console.log();
+
 console.log("Checking the packed coding-agent consumer install...");
 run("npm run check:package-install");
 console.log();

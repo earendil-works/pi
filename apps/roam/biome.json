@@ -43,6 +43,7 @@
 			"docs/recipes/**",
 			"*.json",
 			"!package-lock.json",
+			"!test/released-contracts.json",
 			"!!examples"
 		]
 	}
