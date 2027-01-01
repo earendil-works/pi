@@ -23,7 +23,8 @@ import { BY } from "./world-page.tsx";
 async function opened(text: string, as: "participant" | "viewer" = "participant") {
 	const page = await componentPage({
 		as,
-		builtIns: ["things"],
+		// The layout plugin serves the registry the recipe's item in a tab's menu goes to.
+		builtIns: ["things", "layout"],
 		facets: [{ name: "rc-pad", facet: padWeb }],
 	});
 	const pad = { workspace: page.team, thing: await padSaying(page, text) };
