@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { it } from "node:test";
 import { contractsNow } from "../scripts/contracts/contracts-now.ts";
 import { releasedDeclarations } from "../scripts/contracts/released-packages.ts";
+import { type ServedNow, servedBreaks } from "../scripts/contracts/served.ts";
 import { type ContractBreak, contractBreaks } from "../src/plugin-kit/contracts/contract-breaks.ts";
 import type { PluginContracts } from "../src/plugin-kit/contracts/contracts.ts";
 import { haveReleased, RELEASED } from "./released-package.ts";
@@ -31,7 +32,7 @@ const now = contractsNow();
 /** The newest release's contracts, as its release commit wrote them. */
 const released = JSON.parse(
 	readFileSync(new URL("./released-contracts.json", import.meta.url), "utf8"),
-) as PluginContracts & { readonly release: string; readonly releases: readonly string[] };
+) as PluginContracts & { readonly release: string; readonly served: Readonly<Record<string, ServedNow>> };
 
 it("compares with the newest release: the one whose version Pi Roam has", () => {
 	const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -52,7 +53,7 @@ it("breaks no plugin built against the newest release, but for what was decided"
 	assert.deepEqual(mended, [], "no break any more: take it off DECIDED and out of CHANGELOG.md");
 });
 
-for (const release of released.releases)
+for (const [release, then] of Object.entries(released.served)) {
 	it(`serves what the contract files of ${release} ask for, as a plugin written for it has them`, async (t) => {
 		const missing = await haveReleased(release).then(
 			() => undefined,
@@ -63,22 +64,23 @@ for (const release of released.releases)
 			return t.skip("not on npm yet");
 		if (missing !== undefined) throw missing;
 		const { serves, contracts } = await now;
-		const wrong: string[] = [];
-		for (const { at, kind, name, version, fingerprint } of await releasedDeclarations(join(RELEASED, release))) {
+		const declarations = await releasedDeclarations(join(RELEASED, release));
+		// Where its own Pi Roam served each, then as its files declare them on today's base.
+		const wrong = [...servedBreaks(then, serves, new Set(declarations.map(({ name }) => name)))];
+		for (const { at, kind, name, version, fingerprint } of declarations) {
 			const declared = contracts[name];
-			const versions = serves.registries[name] ?? (declared?.kind === "registry" ? [declared.version] : []);
+			const hosts = Object.values(serves);
 			const served =
 				kind === "registry"
-					? versions.includes(version)
+					? hosts.some(({ registries }) => registries[name]?.[version] !== undefined)
 					: kind === "interface"
 						? declared?.kind === "object" && declared.versions[version] === fingerprint
-						: serves.objects[name]?.some(
-								(each) => each.version === version && each.fingerprint === fingerprint,
-							) === true;
+						: hosts.some(({ objects }) => objects[name]?.[version] === fingerprint);
 			if (!served) wrong.push(`${at}: ${kind} ${name} v${version} ${fingerprint ?? ""} isn't served`);
 		}
 		assert.ok(wrong.length === 0, [`Plugins written for ${release} break by this:`, ...wrong].join("\n- "));
 	});
+}
 
 /** What the author of `breaks` reads. */
 function told(breaks: readonly ContractBreak[]): string {

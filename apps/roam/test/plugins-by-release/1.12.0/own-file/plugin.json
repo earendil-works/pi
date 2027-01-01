@@ -1,0 +1,6 @@
+{
+	"name": "acme.own-file",
+	"version": "1.0.0",
+	"title": "Own file",
+	"description": "Reads a file of its own on the server and in a worker."
+}
