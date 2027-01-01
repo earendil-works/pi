@@ -692,7 +692,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			s.hidden = element.clientHeight === 0;
 			s.fallback = !ANCHORS;
 			// One of the two keeps the reader's row, never both.
-			if (s.fallback) element.style.overflowAnchor = "none";
+			if (s.fallback) {
+				element.style.overflowAnchor = "none";
+				// It turns from one end to the other, a flex container on both (`plain-list.module.css`).
+				element.dataset.turns = "";
+			}
 			// It starts on its end unless rows at the end grow already (`turn`).
 			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
