@@ -1266,6 +1266,20 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/tab-items.test.tsx`],
 		fails: '"Share…"',
 	},
+	{
+		rule: "a thing's row in the sidebar has Share only where its kind is shared on its own",
+		file: `${C}/rail-model.ts`,
+		find: "if (row.shares && inputs.sharedAlone(row.thingKind))",
+		replace: "if (row.shares)",
+		tests: MODEL,
+	},
+	{
+		rule: "a thing's row in the sidebar has Share only for who may share it there",
+		file: `${C}/rail-model.ts`,
+		find: "if (row.shares && inputs.sharedAlone(row.thingKind))",
+		replace: "if (inputs.sharedAlone(row.thingKind))",
+		tests: MODEL,
+	},
 ];
 
 await mutate(MUTATIONS);

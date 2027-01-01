@@ -7952,15 +7952,19 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   | 20 | New in W… | A place. |
   | 30 | Rename | In place, in the sheet's head on a phone or a rename-only `RowSheet` on a desktop. |
   | 40 | Move… | Never for a thing the reader isn't let in on. |
-  | 60 | Share… | A place. |
-  | 65 | Disable here or Enable here | A thing from above. |
-  | 90 | Settings | |
+  | 45 | Disable here or Enable here | A thing from above. |
+  | 60 | Share… | A place the reader may share; a thing they may share there (its row's `shares`) whose kind is shared on its own (its face's `share`). |
+  | 65 | Settings | |
+
+  Every menu of a thing or a place keeps this order: the ways in (Pin, Open, New), what changes it (Rename, Move…,
+  Override here, Disable here), then Share…, Settings and plugins' items, and last, apart, Archive and Delete… (a tab's:
+  Close and its siblings).
 
   At slot 2 the reader's own mark `Pinned` decides: Unpin if the reader pinned the session, otherwise Pin
-  ("Sessions in lists" below). At slot 65, Disable here on an `override` kind disables every one of that kind from
+  ("Sessions in lists" below). At slot 45, Disable here on an `override` kind disables every one of that kind from
   above (section 14). The row kind's `CodingRailRows` actions and each applicable `CodingRailActions` item sit among
   the base items by `order`. A tie puts the base item first, then the kind's own actions, then the rest in plugin
-  order. The usual slots are 70-89, after Share and before Settings. Last and apart (`RowMenu`'s `end`) come
+  order. The usual slots are 70-89, after Share and Settings. Last and apart (`RowMenu`'s `end`) come
   Archive (a place or session) and Delete… in the danger colour (`ConfirmSheet`).
   Archive is last, next to Delete…, as in every other
   harness's menu (Pine, bb, DeepSeek, T3 Code): it takes the row out of the list at once with no undo (it comes back

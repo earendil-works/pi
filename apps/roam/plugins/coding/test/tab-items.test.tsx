@@ -5,6 +5,7 @@
 // address stays, and Back returns to the tab; on a phone the sheet of tabs closes first. Settings is the session's
 // Settings tab, at the thing where it is seen from. Under both the conversation stays the same element. Who may not share
 // what a tab shows has Settings alone; a side view has neither, nor has a session's frame placed by another app.
+// A thing's row in the sidebar has the same two, in the same order, in its own menu.
 
 // roam-test: plugins test/plugins/chrome-kinds
 
@@ -21,7 +22,7 @@ import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import tabMenu from "../../../test/plugins/tab-menu/web.tsx";
 import { absent, gone, here, present } from "../../../test/world-page.tsx";
-import { addView, pathTo, press } from "./app-page.ts";
+import { addView, openRail, pathTo, press } from "./app-page.ts";
 
 const SHARE = "[data-tab-action='pi.coding.tab-share']";
 const SETTINGS = "[data-tab-action='pi.coding.tab-settings']";
@@ -142,6 +143,29 @@ for (const viewport of [DESKTOP, PHONE]) {
 				else await page.user.keyboard("{Escape}");
 				await gone("[data-things-row-sheet], [data-pane-menu][data-open]");
 			}
+			assert.deepEqual(page.errors, []);
+		});
+	});
+}
+
+for (const viewport of [DESKTOP, PHONE]) {
+	const form = viewport.phone ? "phone" : "desktop";
+	describe(`a thing's row in the sidebar (${form})`, () => {
+		it(`has Share… and Settings in a tab's order, before Delete, sharing the thing alone (${form})`, async () => {
+			const { page, roadmap } = await opened(viewport);
+			await openRail(page, viewport);
+			const row = await present(`[data-coding-thing='${roadmap}']`);
+			if (viewport.phone) await page.user.click(row.parentElement!.querySelector("[data-coding-more]")!);
+			else await page.user.click(row, "right");
+			const menu = await present("[data-coding-menu-sheet], [data-coding-context-menu][data-open]");
+			await waitFor(() =>
+				assert.deepEqual(
+					[...menu.querySelectorAll("[data-coding-action]")].map((item) => item.textContent),
+					["Rename", "Move…", "Share…", "Settings", "Delete…"],
+				),
+			);
+			await press(page, "[data-coding-action='pi.coding.share']");
+			await waitFor(async () => assert.equal(await shareTitle(), "Share Roadmap"));
 			assert.deepEqual(page.errors, []);
 		});
 	});

@@ -667,7 +667,7 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   place's, which keeps its fold as its lead: the model's `RowLook.lead` says which.
 - **A menu item:** contribute `{ id, title, order, icon?, appliesTo?, run }` to `CodingRailActions` for rows of any
   kind. Put a kind's own items in its `CodingRailRows` entry. `order` places items among the base items, from
-  Pin or Unpin at 2 to Settings at 90. Slots 70-89 fall between Share and Settings. Archive and Delete… always
+  Pin or Unpin at 2 to Settings at 65. Slots 70-89 come after Share and Settings. Archive and Delete… always
   end the menu, apart from the other items because neither can be undone.
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **An item in the menu of an open tab** is the pane grid's, not the rail's: `TabMenuActions` (`/v1/web/layout`), its entry
