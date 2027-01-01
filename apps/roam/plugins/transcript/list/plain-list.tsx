@@ -326,6 +326,21 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.kept = s.kept.map((row) => ({ ...row, below: row.below + grown }));
 	}, [setHeld]);
 
+	/**
+	 * At rest at position 0 with content hanging past it, where the browser lets nobody scroll on into it (its scroll
+	 * height leaves it out: Chromium, as CSS has it; WebKit counts it): it comes back into reach, the reader's row in its
+	 * place, with one write.
+	 */
+	const reachOn = useCallback(() => {
+		const element = scroller.current;
+		const s = state.current;
+		if (element === null || held(element) === 0 || s.owner.kind !== "place" || gestured()) return;
+		if (element.scrollHeight >= content.current!.offsetHeight || element.scrollTop < -AT_END) return;
+		const top = element.scrollTop - held(element);
+		setHeld(0);
+		write(top);
+	}, [gestured, setHeld, write]);
+
 	/** Draws from row `at` on (1 or less: every row, the edge first), from the next render on. */
 	const drawFrom = useCallback((at: number) => {
 		state.current.cut = at <= 1 ? undefined : indexRef.current.anchors[at];
@@ -346,21 +361,24 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [gestured, setHeld, write]);
 
 	/** `owner` moves the scroll position from now on. */
-	const own = useCallback((owner: Owner) => {
-		const s = state.current;
-		if (s.owner === owner) return;
-		if (s.owner.kind === "glide") s.owner.glide.stop();
-		s.owner = owner;
-		// The rows read for another owner, or before the list moved by one, are no longer where the reader is.
-		s.kept = [];
-		if (owner.kind === "place") readKept();
-		if (owner.kind === "end" || owner.kind === "glide") setAway(false);
-		else if (owner.kind !== "reveal") {
-			setAway(true);
-			clearTimeout(s.stay);
-			setStaying(false);
-		}
-	}, [readKept]);
+	const own = useCallback(
+		(owner: Owner) => {
+			const s = state.current;
+			if (s.owner === owner) return;
+			if (s.owner.kind === "glide") s.owner.glide.stop();
+			s.owner = owner;
+			// The rows read for another owner, or before the list moved by one, are no longer where the reader is.
+			s.kept = [];
+			if (owner.kind === "place") readKept();
+			if (owner.kind === "end" || owner.kind === "glide") setAway(false);
+			else if (owner.kind !== "reveal") {
+				setAway(true);
+				clearTimeout(s.stay);
+				setStaying(false);
+			}
+		},
+		[readKept],
+	);
 
 	/**
 	 * Whether the list may ask for earlier entries now (`reading`: the reader scrolls): a visit's message placed first,
@@ -633,8 +651,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		s.steps = 0;
 		if (s.owner.kind === "end") pin();
+		else reachOn();
 		check();
-	}, [check, pin]);
+	}, [check, pin, reachOn]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -811,6 +830,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (!ours) {
 			hold();
 			readKept();
+			reachOn();
 		}
 		if (bouncedBack) s.gesture?.rested();
 		check(reader && element.dataset.restoring === undefined && s.owner.kind !== "glide");

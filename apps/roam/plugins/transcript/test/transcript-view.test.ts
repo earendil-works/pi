@@ -2127,8 +2127,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.page.browser.wait(`${rows} > ${drawn}`);
 					await rested(w);
 					assert.equal(await read<number>(w, "window.scrollWrites"), 0, "no position written");
+					// Chromium stops at what hangs past the end: it comes into reach as the scroll rests, for the next turn.
 					await wheel(w.page.browser, 100_000);
-					await w.page.browser.wait(`!(${TO_END_SHOWN}) && ${hangs} === 0`);
+					await w.page.browser.wait(`${hangs} === 0`);
+					await wheel(w.page.browser, 100_000);
+					await w.page.browser.wait(`!(${TO_END_SHOWN})`);
 					assert.equal((await rested(w)).atEnd, true, "at the answer's end");
 				} finally {
 					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
