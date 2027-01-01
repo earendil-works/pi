@@ -1,5 +1,5 @@
-// What other plugins' server code adds to the voice: sounds it can play. A registry has no `evolve` and no fingerprint:
-// each version is declared whole, the older one kept as it was released.
+// What other plugins' server code adds to the voice, sounds it can play, and what it asks of it: how a text is said. A
+// registry has no `evolve` and no fingerprint: each version is declared whole, the older one kept as it was released.
 import { voicePlugin } from "./plugin.ts";
 
 /** A sound as 1.5.0 released it: its name and its file's address. */
@@ -13,3 +13,15 @@ export type Sound = SoundV1 & { readonly seconds: number; readonly loops?: boole
 
 /** Released with 1.6.0: a sound says how long it is, a reader finds one by its name. */
 export const Sounds = voicePlugin.registry<readonly Sound[], ReadonlyMap<string, Sound>>("sounds", { version: 2 });
+
+/** What the voice makes of a text. These are the running voice's functions, whatever plugin asks. */
+export type VoiceText = {
+	/** `text` as the voice says it: without the addresses in it. */
+	spoken(of: { readonly text: string }): string;
+};
+
+/**
+ * What the voice makes of a text, for other plugins' server code (see the type). Read `.value` at each call: a function
+ * kept from it is the old one once the voice is updated.
+ */
+export const VoiceText = voicePlugin.registry<never, VoiceText>("text", { version: 1 });

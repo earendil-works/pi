@@ -151,32 +151,55 @@ a component test, `componentPage` from `/v1/testing/component` (`test/counter-vi
 
 ## 7. Data changes after shipping, and a new Pi Roam
 
-**When Pi Roam is updated under your plugin,** the plugin stays as it is. A Pi builds it with its own, newer files and
-gives it the contracts and schemas of the version in its `devDependencies` (`"@earendil-works/pi-roam": "1.13.0"`, one
-exact version): `ControlPlugins` keeps the methods and answers you wrote against, and a Pi schema you store stays the
-one you stored. Functions, components and hooks are the running Pi's, which change by adding wherever they can. Where a
-release breaks something, its changelog, `pi:changelog` (`CHANGELOG.md`), says who is hit and shows the change as code
-before and after, under "Breaking Changes".
+**When Pi Roam is updated under your plugin,** the plugin stays as it is. Its imports come in two halves:
 
-**The exact version matters.** With a range, a Pi takes your contracts from the version in your repository's lockfile,
-which npm doesn't publish, else from the lowest version the range admits: what works for you then fails for others. With
-no version at all your plugin gets the running Pi's newest, and breaks when a name moves. Write it in the `package.json`
-your plugin's dependencies come from; in a repository of several plugins the top one will do. A change in a lockfile alone
-counts after the next edit of the code or a restart of Pi.
+| You import | A Pi gives your plugin | After an update |
+| --- | --- | --- |
+| a built-in plugin's contracts: `/v1/<plugin>`, `/v1/server/<plugin>`, `/v1/worker/<plugin>`, `/v1/web/<plugin>` | the files of the Pi Roam you wrote it with, functions and hooks too, built into your plugin | the same ones; they ask the running Pi for the versions they know, and it serves each since 1.12.0 |
+| `/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, `/v1/web/kit`, React and the other host packages | the running Pi's | newer ones, which only grow |
 
-**To use something newer,** read "Breaking Changes" and "Changed" of every version above the one you built against, up to
-the one you move to: names that mean something newer now are under "Changed", each with the name the older one has now
-(`PluginDetailsV1`). Then
+Where a release breaks something all the same, its changelog, `pi:changelog` (`CHANGELOG.md`), says under "Breaking
+Changes" who is hit and shows the change as code, before and after.
+
+**Name the Pi Roam you write it with, exactly,** in `devDependencies`: `"@earendil-works/pi-roam": "1.13.0"`, no range. It
+is the one you type-check against, from your `node_modules`. On other people's Pis that folder isn't there: Pi reads the
+version and gets the package from npm, once for all plugins. If you write
+
+- a range, or only the peer range, it takes the version in your repository's lockfile, which npm doesn't publish, else the
+  lowest the range admits: what works for you then fails for others;
+- none, or one before 1.12.0, it takes 1.12.0;
+- a newer one than runs there, it takes the running one's contracts, as your peer range says the plugin works with it.
+
+The plugin's page under Plugins says which it has. In a repository of several plugins the top `package.json` will do. A
+change of a lockfile alone counts after the next edit of the code or a restart of Pi.
+
+**To use something newer, raise both numbers:**
 
 ```sh
 npm install --save-dev --save-exact @earendil-works/pi-roam@1.13.0   # without --save-exact npm writes a range
 npm run check && npm test
 ```
 
-and raise the peer range to it. From then on your plugin gets that version's contracts, on every Pi, so a raise is a change
-of your code like any other: one a bot proposes (Dependabot, Renovate) needs the type check and the tests before it is
-merged. A Pi schema in your contract or your stored data may be another one now: `pi:plugins` §6, "When other plugins use
-yours", shows what to write then.
+and `"@earendil-works/pi-roam": "^1.13.0"` in `peerDependencies`. With a lower one, people on an older Pi Roam are offered
+your update, and there it doesn't build: a name you now import isn't in theirs. The type check finds each name that is
+gone or takes something else; "Breaking Changes" and "Changed" of every version between your old one and the new one say
+what to write instead. A raise is a change of your code like any other: one a bot proposes (Dependabot, Renovate) needs the
+check and the tests before it is merged. Does your contract or your stored data hold a schema of Pi's? It may be another
+one in the newer version: `pi:plugins` §6, "When other plugins use yours", "A schema of somebody else's".
+
+**Functions that come from a registry are the running Pi's,** whatever version you wrote your plugin with: who may use a
+machine (`MachineRules`), which of its files someone reaches (`PlaceRules`). Read `.value` at each call:
+
+```ts
+import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
+
+// in a method, a tool or `making`: `ctx` is the call's
+const rules = await ctx.registry(MachineRules);
+await rules.value.check({ workspace, machine, caller }, ctx); // right: throws unless they may
+const { check } = rules.value; // wrong to keep: after an update it is the old one
+```
+
+More, also for an admission and a page: `pi:plugins` §6, "Functions the running plugin hands out".
 
 Once a version ran somewhere, its stored data changes only by a version and a migration, with a test that opens the old
 store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after it shipped".

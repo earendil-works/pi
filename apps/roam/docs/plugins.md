@@ -228,7 +228,7 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   `@earendil-works/pi-roam/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
   `.web.ts`: only that facet's part):
   the shared names from the one, the facet's from the other (`import { Machine } from
-  "@earendil-works/pi-roam/v1/environments"`, `import { checkMachine } from "@earendil-works/pi-roam/v1/server/environments"`).
+  "@earendil-works/pi-roam/v1/environments"`, `import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments"`).
   Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
   Elanor, Marked, Elanor's Markdown, Elanor's Base UI parts), never as dependencies; any other path of a host package
@@ -528,7 +528,7 @@ kind's own Settings part (`useLockedFields(kind, thing)`), with the lock's words
 
 - **No access check** in `implement`: what is not granted does not exist on the object. Only a method naming
   *another* thing (a machine) checks the caller there: `givesTo(self, workspace, caller)` or `things.answerOf(…)`; a
-  machine's files for a person through `pi.files`' `placeAccess`, `foldersNow` and `reachablePath` (recipe "I want my
+  machine's files for a person through `PlaceRules` (`/v1/server/files`; recipe "I want my
   plugin to work on a machine for a person"), never `reachMachine` before them.
 - **Shared connections stay shared** (the store or a host-lifetime object); a native is owned with `self.open(open,
   close)` (`runner/server.ts`).
@@ -669,9 +669,8 @@ releases what it opened, once.
 
 ## 6. Versions and migrations
 
-**A newer Pi Roam under your plugin:** what broke, and what to change, is in Pi Roam's own changelog, `pi:changelog`
-(`CHANGELOG.md` in its package folder), under each version's "Breaking Changes", and names that moved under "Changed". How to move: [writing-plugins.md](writing-plugins.md)
-§7.
+**A newer Pi Roam under your plugin** changes nothing in it: it keeps the built-in plugins' contract files of the Pi Roam
+you wrote it with. How to move to newer ones: [writing-plugins.md](writing-plugins.md) §7.
 
 Stored data starts at version 1 with Pi Roam's first release. From then on every change to it (a table, a `json`
 column, a document, a kind's ticks or input) bumps its version, with a migration and a test that opens the old store;
@@ -688,7 +687,7 @@ release keeps serving the ones before it:
   added a member: without the entry, `accepts: { 1: {} }`, version 1 isn't served.
 - The whole of it, from version 1 to 3, with code and the other kinds of contract: the recipe "I want to change a
   contract other plugins use" ([recipes.md](recipes.md)).
-- What else your contract files export (registries, components, schemas, helpers) changes by other rules: "When other
+- What else your contract files export (registries, components, schemas, functions) changes by other rules: "When other
   plugins use yours", below.
 - **Data is carried forward**, by migrations, never back: once a newer version ran, an older one refuses the store. That
   is why no install ever goes back to an older version for a plugin that asks for one.
@@ -701,17 +700,96 @@ a new major version. A plugin that needs something new of yours says so with `at
 
 ### When other plugins use yours
 
-How each thing your contract files export may change, once released:
+A plugin carries your contract files as they were at the version it pinned, functions too, and runs beside your newest
+one. So whatever it meets in your running plugin carries a version, or never changes. How each thing your contract files
+export may change, once released:
 
 | What | May change by | Who notices a change in place |
 | --- | --- | --- |
 | a contract or a kind | its next version (`evolve`), the older one kept in the file unedited and named in `accepts`: recipes "I want to change a contract other plugins use", "I want to change a kind after it shipped". Other params: a contract of another name beside it, both served | Chord: whoever has the older one is refused, and the Pi's log says so |
 | an interface others' kinds implement | never: what is new goes into an interface of its own | the Pi's log: readers of the newer version no longer find kinds of the older |
-| a schema on its own | never: a new shape gets a new name | Chord, in an importer's table, once they raise their pin |
-| a registry | optional fields of an entry; else its next version, mapped both ways | nobody |
-| a component token | optional props; else a new token beside it | nobody |
-| a helper function or hook | never what one does: another name | nobody |
+| a schema, an id, a constant on its own | never: a new shape gets a new name | Chord, in an importer's table, once they raise their pin |
+| a registry | optional fields of an entry or a value; else its next version, mapped both ways | nobody |
+| a component token, a named context | optional props or fields; else a new token beside it | nobody |
+| a function or hook | freely: who has the old one keeps it. What the old one reaches in your running plugin stays | nobody, until they raise their pin |
 | behaviour, a default, a tool's name or answer | with a changelog entry, under a new major version | nobody |
+
+A name you take out of a contract file is gone for whoever raises their pin, and for nobody else. Put it into your
+`CHANGELOG.md`, with what to write instead as code, before and after.
+
+**A function or hook** in a contract file is built into every importer. Good for what fills your registry, makes a
+declaration, calls a contract you export, or only computes. It reaches nothing of your plugin that you don't export: what
+it reaches, a hidden contract, a context's name, a stored text's format, you could never change again, and nobody would see
+why. Not good for three things:
+
+- **it draws:** export a component token, so that people see the running plugin's look;
+- **it decides who may do or see something;**
+- **a mistake in it must be mended for everybody** (what hides keys in a log, what a kept format means).
+
+For the last two, the running plugin hands the function out (below).
+
+A contract file only declares. Do nothing in it when it is loaded: whoever imports one name of it loads all of it.
+
+### Functions the running plugin hands out
+
+A registry nobody adds to (`never`), whose value is functions. They run in your plugin as it is now, for plugins built
+long ago too, and the registry's version says what they take and give:
+
+```ts
+// rc-voice/contract.server.ts
+/** What the voice makes of a text. These are the running voice's functions, whatever plugin asks. */
+export type VoiceText = {
+	/** `text` as the voice says it: without the addresses in it. */
+	spoken(of: { readonly text: string }): string;
+};
+export const VoiceText = voicePlugin.registry<never, VoiceText>("text", { version: 1 });
+
+// rc-voice/server.ts
+host.serve(VoiceText, { compose: () => VOICE_TEXT }); // VOICE_TEXT: the functions, rc-voice/voice-text.ts
+```
+
+Whoever calls them reads `.value` at each call. A function kept in a variable is the old one after your next update:
+
+```ts
+import { VoiceText } from "@acme/voice/contract.server";
+
+// In a call: a method, a tool, `making`. Without the voice the call waits, a minute at most, then fails (`unavailable`).
+const voice = await ctx.registry(VoiceText);
+voice.value.spoken({ text });
+
+// In an object or an admission. Without the voice the whole object waits: for what it can't do anything without.
+const voice = self.registry(VoiceText);
+return self.derive([voice], ([now]) => now.spoken({ text })); // made anew when the voice is updated
+```
+
+On a page `useRegistry(Registry)` gives the value itself, `undefined` while the plugin isn't there (`MeAddress` of
+`/v1/web/chrome`). Work that has only a `Context`, a timer or a watcher, asks in `host.root(async (ctx) => …, context)`.
+
+What makes such a function last:
+
+- **One object in, by names, then `ctx`:** a new optional name breaks nobody.
+- **One call, one answer.** Don't hand out a value the caller has to hand back: an answer about one person, given back with
+  another's name, would let that one in, and it type-checks. `MachineRules` (`/v1/server/environments`) is the model:
+  `check({ workspace, machine, caller }, ctx)`, never "first get the answer, then ask with it".
+- **Say what a caller does without your plugin.** Whoever may not ask who is let in lets nobody in.
+- **A function more** goes beside the others, in the same version. Another shape is the next version, and `value` says what
+  older plugins get:
+
+  ```ts
+  // `VoiceTextV1`: what the type `VoiceText` said in version 1, kept as it was
+  export type VoiceTextV2 = { spoken(of: { readonly text: string }): { readonly text: string; readonly links: number } };
+  export const VoiceText = voicePlugin.registry<never, VoiceTextV2>("text", { version: 2 });
+  // in server.ts
+  host.serve(VoiceText, {
+  	compose: () => VOICE_TEXT,
+  	accepts: { 1: { value: (now): VoiceTextV1 => ({ spoken: (of) => now.spoken(of).text }) } },
+  });
+  ```
+
+A registry is read on the host that serves it. For data, and for a call from another host (a page or a worker asks the
+server), use a contract. Test: `rc-voice/test/voice-text.test.ts`, the voice updated under a plugin that asks it.
+
+### Schemas, registries, components
 
 **A schema** others import may be in their tables. One that changed, also by an optional field, is another definition of
 their version 1: once they raise their pin, their table doesn't open until they write a migration.
@@ -722,19 +800,38 @@ export const Line = obj({ text: str(), voice: opt(str()) });                  //
 export const TimedLine = obj({ text: str(), voice: opt(str()), at: int() }); // the new shape, a name of its own
 ```
 
-**A Pi schema inside your own contract or table** is part of it, and raising your Pi Roam dev dependency may change which
-one its name gives you. `pi:changelog` lists those that moved under "Changed", with the name the older one has now. Then
-your version 1 takes the older one by that name, and version 2 the new one:
+**A schema of somebody else's** inside your own contract or table is part of it. Raise the version you build against, of
+Pi Roam or of another plugin, and its name may give you another shape; the changelog says so. Then your version 1 keeps
+the old one, copied from the version you come from, and version 2 takes the new one:
 
 ```ts
+import { PluginDetails } from "@earendil-works/pi-roam/v1/control";
+
+/** `PluginDetails` as Pi Roam 1.12.0 had it: what the stored rows hold. */
+const DetailsV1 = obj({
+	warnings: arr(str()),
+	requires: arr(PluginName),
+	needs: arr(PluginName),
+	neededBy: arr(PluginName),
+	docs: obj({ readme: bool(), changelog: bool() }),
+	folder: str(),
+});
 const RowsV1 = keptPlugin.table("rows", {
 	version: 1,
-	columns: { id: str(), manifest: json(PluginManifestV1, { version: 1 }) }, // it said PluginManifest before the raise
+	columns: { id: str(), details: json(DetailsV1, { version: 1 }) }, // it said PluginDetails before the raise
 	key: ["id"],
 });
 const Rows = evolveTable(RowsV1, (t) =>
-	// It only gained an optional field: every old cell fits.
-	t.json("manifest", json(PluginManifest, { version: 2, migrate: (old) => old as PluginManifest })),
+	t.json(
+		"details",
+		json(PluginDetails, {
+			version: 2,
+			migrate: (old) => {
+				const { needs: _needs, ...kept } = old as Static<typeof DetailsV1>;
+				return { ...kept, lacking: [], writtenFor: null };
+			},
+		}),
+	),
 );
 ```
 
@@ -779,15 +876,7 @@ function Chip({ voice }: { readonly voice: VoiceId }) {
 }
 ```
 
-**A helper** in your contract files differs from Pi Roam's own. Pi's are always the running Pi's; yours are bundled into each
-importer as they were at its pin. Best export none. One you do export may use your contracts and registries, nothing else
-of your plugin: it runs beside every later version of it. It keeps doing what it did; something else is another name:
-
-```ts
-// contract.server.ts: what a plugin that pinned 1.5.0 calls for good
-export const soundV1 = (name: string, url: string): SoundV1 => ({ name, url });                                  // stays
-export const timedSound = (name: string, url: string, seconds: number): Sound => ({ name, url, seconds }); // new
-```
+A named context (`namedContext`) is the same: one name, no version, so its value only gains optional fields.
 
 **Behaviour, defaults and tool names** nobody can adapt: agents' scripts and people's habits hold them. Say what changed in
 `CHANGELOG.md` under a new major version. Nothing stops a Pi from installing it: no plugin can ask for "below 2.0.0".
@@ -799,7 +888,8 @@ doesn't compare with your last published version yet; that is planned.
 
 **When you use another plugin:**
 
-- Pin the contract you know exactly: `npm install --save-exact @acme/voice@1.6.0`, a git source by a tag or commit.
+- Pin the contract you know exactly: `npm install --save-exact @acme/voice@1.6.0`, a git source by a tag or commit. You keep
+  that version's contract files, its functions too, until you raise it.
 - What is installed is another question: `requires`, and `requiresFrom` with `atLeast`, at least the version you pinned
   (the recipe "I want my plugin to bring the plugins it needs").
 - It can still be missing, off, or newer than you know. What your `requires` names, hold on the page with `required: true`;
@@ -1073,7 +1163,7 @@ Under `apps/roam/plugins/`.
 - **tools**: `contract.ts` (`CodingToolsKind`: a switch as state, `disabled`, Read for all, Use for agents, Edit per
   party, `seed`, `override`), `server.ts` (`CodingToolsStore`, a store keyed by the thing, `making` and `deleted`).
 - **environments**: `contract.ts` (`Machine`, an interface; `ThisDevice`, a kind implementing it),
-  `contract.server.ts` (`machineAnswer`, `checkMachine`: a cross-plugin rule), `machines.ts` (`serveMachines`, constant
+  `contract.server.ts` (`MachineRules`, a registry of functions: a cross-plugin rule, `machine-rules.ts`), `machines.ts` (`serveMachines`, constant
   admissions over `givesTo`), `keeper.ts` (`Keeper`: native connections
   shared by every caller, kept and dropped by entry identity, callers waiting as removable waiters).
 - **secrets**: `contract.server.ts` (`withSecret`: plaintext zeroed in `finally`), `server.ts` (`put`, `recoverWrites`:

@@ -29,61 +29,73 @@ that can grow that way. The impact assessment goes into the question to the revi
 
 ### What plugins use
 
-Plugins are written by people we don't know, on the Pi Roam they had. An installed one is built again with the running
-Pi's files and never type-checked there. Contracts and schemas it gets as its own release had them, as long as they are
-listed (`moved.json`, below); code (functions, components, hooks) is always today's: what no longer fits shows as
-`undefined`, a refused call or a part that stays empty, in front of a person who changed nothing. So all of this is API:
+Plugins are written by people we don't know, on the Pi Roam they had. An installed one is built again by each newer Pi and
+never type-checked there. What no longer fits shows as `undefined`, a refused call or a part that stays empty, in front of
+a person who changed nothing. What it imports of ours comes in two halves, and each asks something else of you:
+
+| It imports | It gets | So we |
+| --- | --- | --- |
+| a built-in plugin's contract files: `/v1/<plugin>`, `/v1/<facet>/<plugin>` | the files of the release it was written for, 1.12.0 at least, their functions too ([base.md](base.md), "The Pi Roam a plugin was written for") | may change the files, but serve for good what any release's files ask for, by name and version |
+| the base's entry points: `/v1`, `/v1/server`, `/v1/worker`, `/v1/web`, `/v1/web/kit`, `/v1/testing…`, and React, Elanor and the other host packages | the running Pi's | let them only grow: no export gone, types too, no more required arguments, the same answer to the same call, a schema never changed |
+
+So all of this is API:
 
 | What | Breaking, for example |
 | --- | --- |
-| `/v1*`, the testing entry points too: every export, its type and what it does | a required argument; a union with one more answer where authors switch on it; a narrower parameter type |
-| the built-in plugins' contract files (`/v1/<plugin>`, `/v1/<facet>/<plugin>`): objects, interfaces, schemas, message keys | a member removed, renamed or answering another shape; a new member whoever serves the contract must have |
+| the entry points: every export, its type and what it does | a required argument; a union with one more answer where authors switch on it; a narrower parameter type |
+| what the contract files declare: objects, interfaces, registries, at the versions released, **also those no file exports but an exported function reaches** (`own*.ts`, a store's `local`) | a released version edited in place; one that leaves `accepts`; a hidden contract no longer served |
 | kinds: members, ticks with their rungs and `gives`, `make`, `placeAtLeast`, `input`, `seed`, and which places a thing reaches | a tick that asks a higher rung; a thing that comes down to fewer places |
-| registries and their entries' shape; when a handler, hook or part is called, and with what | an entry field that becomes required; a hook no longer called |
-| component tokens, their props, and where and when they are drawn; named contexts | a required new prop for who draws it, a prop no longer given to who replaces it, a place no longer drawn |
+| registries' entries; when a handler, hook or part is called, and with what | an entry field that becomes required; a hook no longer called |
+| component tokens, their props, and where and when they are drawn; named contexts (`namedContext`), exported or not | a required new prop for who draws it, a prop no longer given to who replaces it, a place no longer drawn |
+| what two copies hand each other outside any contract: stored entries and marks, drags and copies, DOM events with their `data-*`, page slots' keys, files | another format under the same name |
 | names and answers of the agents' tools, kind, entry and namespace names: scripts, skills and gates are written against them | another answer shape; a tool that now refuses |
 | stored data, `plugin.json`, `pi.json` and the other config files, the command's `--json` | a store, a manifest or a file that no longer opens |
 | the wire and addresses: `/x/<plugin>/`, `/_pi-roam/`, a view's and an app's piece of the address | a link people saved that opens nothing |
 | what the shipped docs name: `data-*` attributes, CSS variables, the shared tsconfig and Biome rules | an attribute gone; a rule that fails an author's check |
 
-Not API: `own*.ts`, a plugin's other files, `src/` beyond `src/api/`, class names and attributes no doc names, the wording
-of texts.
+Not API: a plugin's other files, what of `own*.ts` no exported function reaches, `src/` beyond `src/api/`, class names and
+attributes no doc names, the wording of texts.
 
-**Change it without breaking it.**
+**Change it without breaking it.** For contract files [plugins.md](plugins.md) §6, "When other plugins use yours", holds for
+the built-ins too: how each kind of export changes, and which functions may be in there. On top of it:
 
 - Add: an optional prop, field or argument, a new export, a new member, the old behaviour as the default.
-- A versioned contract (an object, a kind, an interface) changes by its next version, made with `evolve`, and its server
-  names every older one in `accepts`, also when a member was only added: [plugins.md](plugins.md) §6, "Your contracts
-  have users", holds for the built-ins too. **Keep the older one exported under a name of its own and list it** in
-  `apps/roam/moved.json` under the newest release: a plugin written for that release or an older one gets it under the
-  name it knows, as do the schemas and groups of schemas that changed with it, which it may store.
+- **A released version is never edited again,** also not by an optional field. The next one is made with `evolve`, its
+  server names every older one in `accepts`, and the older declaration stays in the plugin for that, unexported: a plugin
+  that asks for it brings its own copy.
 
   ```ts
-  // contract.ts: ControlPlugins was version 1 in 1.12
-  export const ControlPluginsV1 = controlPlugin.remote("plugins", { version: 1, /* never edited again */ });
+  // contract.ts: ControlPlugins was version 1 in 1.12.0
+  const ControlPluginsV1 = controlPlugin.remote("plugins", { version: 1, /* never edited again */ });
   export const ControlPlugins = evolve(ControlPluginsV1, (e) => e.result("details", PluginDetails));
-  // moved.json
-  "1.12": { "./v1/control": { "ControlPlugins": "ControlPluginsV1", "PluginDetails": "PluginDetailsV1" } }
+  // server: host.serve(ControlPlugins, …, { accepts: { 1: { methods: { details: { result: detailsV1 } } } } })
   ```
 
-- **The changelog lists each moved name** under "Changed", with the name the older one has now: an author who raises the
-  version looks there.
 - New params can't be mapped: the new object gets a wire name of its own, the old one stays served beside it
   (`ForwardsOn`: `pi.ports.machine-forwards-on` beside `pi.ports.forwards-on`).
 - An interface plugins implement never moves: its old version alone would hide their kinds from today's readers. What is
   new is a member our side takes as maybe missing, or an interface of its own.
-- Nothing moves in a patch release: a plugin is known by its minor one (`1.12`).
-- Keep the old name or shape beside the new one, calling it, and say in its doc comment what to use.
+- **A function that decides who may do something, or whose mistakes must be mended for everybody, is not in a contract
+  file:** a registry hands out the running plugin's (`MachineRules`, `PlaceRules`).
+- **A contract file only declares.** A build leaves out those a plugin uses no name of: what one did when it was loaded would
+  silently not happen (`test/contract-files-declare.test.ts`).
+- **A name that leaves a contract file** breaks nobody at the update, and everybody who used it when they raise their
+  version. So it is a break to decide (below), rarely worth it. Keep it beside the new one, and say in its doc comment what
+  to use. In an entry point a name never leaves.
 - Look before you push: the declarations of what you changed against the newest release's
   (`git diff v<x.y.z> -- apps/roam/src/api apps/roam/plugins/<plugin>/contract*.ts` and the files those export from), and
   who uses it (the built-ins, the recipes, the published plugins).
-- **A test holds part of it:** `test/released-contracts.test.ts` asks today's files, through `moved.json`, for every name of
-  every release since 1.12 (`test/released-names/`), deep: the same contract at the same version and fingerprint, the same
-  schema, and the contract served. It compares registries' entries and values and components' props with the newest
-  release's. It says what to do instead. Plugins written for a release, kept unchanged in `test/plugins-by-release/`, run
-  in `test/plugins-by-release.test.ts`: add one for what a hash can't say. It can't see the rest of the table, so look yourself for: a tick's rungs, a kind's `input` field made required,
-  a default, a hook no longer called; an exported function's or named context's type, an exported schema or type gone; a
-  member gone from a type of Chord, Durable or React (`HttpContribution`'s `hosts`), which it knows by name alone.
+
+**Tests hold part of it** ([testing.md](testing.md), "Plugins built against the newest release"). `test/released-contracts.test.ts` loads the
+contract files of every release since 1.12.0, as npm has them, on today's base and asks for all they declare, hidden ones
+too: the same versions and fingerprints, served on the host that served them. Entries and values of registries, components'
+props and named contexts it compares with the newest release's, by type. `test/released-formats.test.ts` has 1.12.0's code
+read what today's writes, and the other way round. `test/plugins-by-release/` holds plugins of a release, unchanged,
+run on today's Pi: add one for what a hash can't say. Each says what to do instead.
+
+No test sees the rest, so look yourself for: a tick's rungs, a kind's `input` field made required, a default, a hook no
+longer called; an exported function's type, an exported type gone; a member gone from a type of Chord, Durable or React
+(`HttpContribution`'s `hosts`), which the tests know by name alone.
 
 **If it must break,** ask Mario first, with whom it hits and why no additive way does ("A question for Mario", below).
 Where the test fails for it, its line goes into the test's list `DECIDED` with the reason, beside the changelog's entry.
