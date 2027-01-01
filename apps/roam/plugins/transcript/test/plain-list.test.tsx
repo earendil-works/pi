@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { SETTLE_MS } from "../list/gesture.ts";
 import { PlainList } from "../list/plain-list.tsx";
 
 /** A row of the list. */
@@ -143,6 +144,84 @@ describe("the transcript's list", () => {
 		frame();
 		frame();
 		assert.deepEqual(seen(), ["edge", "b", "c", "d"]);
+	});
+
+	// WebKit reports a scroll position past the top, then zero while the trackpad still sends momentum. At rest
+	// three ten-row steps fit before a paint. A new wheel in the first microtask must find them already put back.
+	it("waits out a bounce during a run, then draws above and keeps the row in one write before the next wheel", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const rows = ["edge", ...Array.from({ length: 60 }, (_, i) => String(i))].map((key) => ({ key }));
+		let asked = false;
+		let resumedAt: number | undefined;
+		const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+		const earlier = () => {
+			if (asked) return;
+			asked = true;
+			queueMicrotask(() => {
+				wheel();
+				resumedAt = row.getBoundingClientRect().top;
+			});
+		};
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={rows}
+					renderRow={({ key }) => <div style={{ height: 150.046875 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier
+					growing
+					onEarlier={earlier}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		assert.equal(getComputedStyle(scroller).overflowAnchor, "none");
+		const row = scroller.querySelector<HTMLElement>('[data-row-key="30"]')!;
+		const count = () => scroller.querySelectorAll("[data-row-key]").length;
+		assert.equal(count(), 31);
+		// Chromium has no rubber band. Report its position ourselves, and count only the list's writes.
+		const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+		let rubber = -82;
+		let writes = 0;
+		Object.defineProperty(scroller, "scrollTop", {
+			get: () => (rubber < 0 ? rubber : own.get!.call(scroller)),
+			set: (top: number) => {
+				writes++;
+				own.set!.call(scroller, top);
+			},
+		});
+		// Fire the quiet timer once, with the position stationary but still past the edge.
+		const start = window.setTimeout;
+		let quiet: (() => void) | undefined;
+		t.mock.method(window, "setTimeout", (run: () => void, ms?: number, ...args: unknown[]) => {
+			if (ms === SETTLE_MS) quiet = run;
+			return start(run, ms, ...args);
+		});
+		wheel();
+		own.set!.call(scroller, 0);
+		scroller.dispatchEvent(new Event("scroll"));
+		const first = quiet;
+		assert.ok(first);
+		first();
+		assert.notEqual(quiet, first, "still in the rubber band, the quiet starts again");
+		rubber = 0;
+		scroller.dispatchEvent(new Event("scroll"));
+		assert.equal(asked, false, "crossing the top is not rest");
+		const before = row.getBoundingClientRect().top;
+		wheel();
+		await waitFor(() => assert.ok(resumedAt !== undefined, "the next wheel arrived"));
+		assert.equal(count(), 61, "the whole step before the next wheel");
+		assert.equal(writes, 1, "one correction, not one per ten rows");
+		assert.ok(Math.abs(resumedAt! - before) <= 0.5, "no accumulated rounding");
 	});
 
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list

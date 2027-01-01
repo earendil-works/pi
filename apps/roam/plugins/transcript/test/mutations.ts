@@ -116,8 +116,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/plain-list.tsx`,
-		find: '\t\t\t\tif (s.owner.kind === "end") pin();\n\t\t\t\telse keepRow();\n\t\t\t}',
-		replace: "\t\t\t\tkeepRow();\n\t\t\t}",
+		find: '\t\t\t\tif (s.owner.kind === "end") pin();\n\t\t\t}\n\t\t\tkeepRow(check);',
+		replace: "\t\t\t}\n\t\t\tkeepRow(check);",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
