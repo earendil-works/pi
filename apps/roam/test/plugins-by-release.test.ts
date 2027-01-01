@@ -1,17 +1,16 @@
-// Plugins written for an earlier release work unchanged (`src/release-contracts.ts`): each in
+// Plugins written for an earlier release work unchanged (`src/plugin-sources/contract-package.ts`): each in
 // `plugins-by-release/<release>/`, as its author published it then, built and run by today's Pi Roam. They are never
 // edited: one that stops working is a break of ours.
 
 import assert from "node:assert/strict";
-import { cp } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner, type TestServer, testPlugin, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { AtServer, AtWorker } from "./plugins-by-release/1.12.0/everywhere/contract.ts";
 import { Needs } from "./plugins-by-release/1.12.0/needs/contract.ts";
+import { installed } from "./written-for.ts";
 
 let t: TestServer | undefined;
 
@@ -38,7 +37,7 @@ it("1.12.0: a plugin's server and worker ask for the sign-ins and session defaul
 	const client = await t.client(await owner(t, context), context);
 	assert.equal(await (await client.get(AtServer, {}, context)).asked({}, context), "SignIns 1: null");
 	const session = ids.session("s1");
-	const worker = await testPlugin(folder("1.12.0/everywhere"), { kind: "worker", session }, context);
+	const worker = await testPlugin(join(t.userRoot, "everywhere"), { kind: "worker", session }, context);
 	try {
 		const asked = await worker.host.root(
 			async (ctx) => (await ctx.get(AtWorker, { session })).asked({}, ctx),
@@ -50,15 +49,10 @@ it("1.12.0: a plugin's server and worker ask for the sign-ins and session defaul
 	}
 });
 
-/** The plugin in folder `name` of `plugins-by-release/`. */
-function folder(name: string): string {
-	return fileURLToPath(new URL(`./plugins-by-release/${name}`, import.meta.url));
-}
-
 /** A server with the plugin in folder `name` of `plugins-by-release/` put in its plugin folder and applied. */
 async function withPlugin(name: string): Promise<TestServer> {
 	const server = await testServer({}, context);
-	await cp(folder(name), join(server.userRoot, basename(name)), { recursive: true });
+	await installed(name, server.userRoot, server.dataDir);
 	const { stopped, record } = await server.apply(context);
 	assert.equal(stopped, undefined);
 	assert.ok(record.steps.every(({ hosts }) => hosts.every((host) => host.kind !== "failed")));

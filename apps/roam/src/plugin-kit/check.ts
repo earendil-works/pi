@@ -277,7 +277,7 @@ async function checkPackage(
 
 /**
  * A warning unless `pkg`, or the workspace's `topPkg`, develops with one exact version of Pi Roam: a Pi gives the plugin
- * its contracts as that version had them (`release-contracts.ts`), and a range says only the lowest. Files (`file:`)
+ * the contract files of that version (`plugin-sources/contract-package.ts`), and a range says only the lowest. Files (`file:`)
  * stay for a plugin under development against a checkout.
  */
 function checkWrittenFor(

@@ -830,7 +830,7 @@ export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugi
 export {
 	MANIFEST_BOUNDS,
 	PluginManifest,
-	PluginManifestV1,
+	PluginManifestV2,
 	PluginOrigin,
 	PluginText,
 	UnshownWhy,
@@ -852,7 +852,7 @@ export {
 	PluginOnOff,
 	PluginRow,
 	PluginRowKey,
-	PluginRowV1,
+	PluginRowV2,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,

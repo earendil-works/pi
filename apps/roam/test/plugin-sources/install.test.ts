@@ -9,9 +9,9 @@ import { describe, it } from "node:test";
 import {
 	type Artifact,
 	BACKGROUND_CONTEXT as context,
-	type PluginManifest,
+	type PluginManifestV2,
 	type PluginName,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSourceKey,
 	type PluginSwitch,
 	withCancel,
@@ -31,7 +31,7 @@ import type { Staged, StageResult } from "../../src/plugin-sources/staging.ts";
 type Needs = Readonly<Record<string, string | { readonly source: string; readonly atLeast: string } | null>>;
 
 /** The manifest of plugin `name` at `version`, requiring `needs`. */
-function manifest(name: string, version: string, needs: Needs): PluginManifest {
+function manifest(name: string, version: string, needs: Needs): PluginManifestV2 {
 	const requiresFrom = Object.entries(needs).flatMap(([plugin, from]) =>
 		from === null ? [] : [{ plugin: plugin as PluginName, ...(typeof from === "string" ? { source: from } : from) }],
 	);
@@ -55,7 +55,7 @@ function read(source: string): { readonly key: PluginSourceKey; readonly request
 }
 
 /** npm source `source` staged at `version`, holding `manifests`. */
-function staged(source: string, version: string, ...manifests: readonly PluginManifest[]): Staged {
+function staged(source: string, version: string, ...manifests: readonly PluginManifestV2[]): Staged {
 	const { key, request } = read(source);
 	const link = symlinkName(key);
 	return {
@@ -135,7 +135,7 @@ function pi(fields: {
 			},
 		),
 	);
-	const plugin = (name: string): PluginRow | undefined => {
+	const plugin = (name: string): PluginRowV2 | undefined => {
 		const found = here[name];
 		if (found === undefined) return undefined;
 		// The fields an install reads of a row.
@@ -144,7 +144,7 @@ function pi(fields: {
 			dir: `/plugins/${name}`,
 			origin: found.origin ?? "yours",
 			manifest: manifest(name, found.version, found.needs ?? {}),
-		} as unknown as PluginRow;
+		} as unknown as PluginRowV2;
 	};
 	const now: InstalledNow = {
 		plugin,

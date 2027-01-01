@@ -9,7 +9,7 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { FetchRefused, fetchPlugin, type Plugin } from "@earendil-works/chord/plugins";
 import {
 	type Artifact,
-	type PluginManifest,
+	type PluginManifestV2,
 	type PluginName,
 	type PluginOrigin,
 	type PluginSourceKey,
@@ -47,7 +47,7 @@ export type StagedPlugin = {
 	readonly dir: string;
 	/** Its facet kinds as discovery found them, sorted. */
 	readonly facets: readonly string[];
-	readonly manifest: PluginManifest;
+	readonly manifest: PluginManifestV2;
 	readonly requires: readonly PluginName[];
 	/**
 	 * Chord's record of it as discovered under its final name (its root a scratch one: the base's check puts its own).

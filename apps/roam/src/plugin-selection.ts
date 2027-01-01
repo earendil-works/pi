@@ -11,11 +11,11 @@ import { realpath } from "node:fs/promises";
 import type { Context } from "@earendil-works/chord/context";
 import type { Discovery, Plugin } from "@earendil-works/chord/plugins";
 import {
-	type PluginManifest,
+	type PluginManifestV2,
 	type PluginName,
 	type PluginOrigin,
 	type PluginPath,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSwitch,
 	type PluginVerdict,
 	shadowedInStack,
@@ -73,7 +73,7 @@ export type CandidateRead = {
 /** A candidate judged: its manifest (`null`: none read whole), the manifest's warnings, the verdict, the name it claims. */
 export type FolderVerdict = {
 	readonly candidate: CandidateRead;
-	readonly manifest: PluginManifest | null;
+	readonly manifest: PluginManifestV2 | null;
 	readonly warnings: readonly string[];
 	readonly verdict: PluginVerdict;
 	/**
@@ -87,7 +87,7 @@ export type FolderVerdict = {
 export type SelectionSnapshot = {
 	readonly discovery: Discovery;
 	readonly verdicts: readonly FolderVerdict[];
-	readonly rows: readonly PluginRow[];
+	readonly rows: readonly PluginRowV2[];
 	readonly locations: ReadonlyMap<Plugin, PluginLocation>;
 };
 
@@ -402,7 +402,7 @@ function shadowedVerdict(candidate: CandidateRead, by: string, candidates: reado
  * Whether `row` is a copy Chord shadowed in a stack (`discovery.shadowed`: never handed to the selection's hook, so no
  * choice of Chord's names it), not one rule 5a shadowed by its manifest's name.
  */
-export function shadowedByChord(row: Pick<PluginRow, "plugin" | "verdict">): boolean {
+export function shadowedByChord(row: Pick<PluginRowV2, "plugin" | "verdict">): boolean {
 	const { verdict } = row;
 	return verdict.kind === "shadowed" && shadowedInStack(row.plugin, verdict.by);
 }
@@ -425,7 +425,7 @@ function refusedFor(reason: string, read: ReadManifest): Pick<FolderVerdict, "ma
 }
 
 /** A manifest as far as it was read, with its warnings (`null`: none read whole). */
-type ReadManifest = { readonly manifest: PluginManifest | null; readonly warnings: readonly string[] };
+type ReadManifest = { readonly manifest: PluginManifestV2 | null; readonly warnings: readonly string[] };
 
 /** No manifest read: one value. */
 const NOTHING_READ: ReadManifest = { manifest: null, warnings: [] };
@@ -441,7 +441,7 @@ function lastPart(name: PluginName): string {
  * nobody fills its place in the selection's hook), else on by default. The selection's hook replaces a chosen row's
  * with the switch the rule gives it (`src/selection-hook.ts`).
  */
-function rowOf({ candidate, manifest, warnings, verdict }: FolderVerdict): PluginRow {
+function rowOf({ candidate, manifest, warnings, verdict }: FolderVerdict): PluginRowV2 {
 	const { plugin, root, docs } = candidate;
 	return {
 		// The discovery names the plugins it found: a plugin's Chord name enters Pi Roam here.

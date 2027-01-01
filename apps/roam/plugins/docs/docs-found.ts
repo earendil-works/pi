@@ -8,9 +8,9 @@ import {
 	ChordError,
 	type Context,
 	invalid,
-	type PluginManifest,
+	type PluginManifestV2,
 	type PluginName,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginText,
 	type UnshownWhy,
 } from "@earendil-works/pi-roam/v1";
@@ -41,7 +41,7 @@ import { DOCS_LIST, DOCS_READ } from "./tool-names.ts";
 export type ReadArgs = { readonly doc: DocId; readonly section?: string; readonly part?: number };
 
 /** The plugins as the docs see them: the rows and lookups, and each chosen row's state on the Plugins page. */
-export type FoundPlugins = { readonly rows: PluginRows; stateOf(row: PluginRow): PluginEntryState };
+export type FoundPlugins = { readonly rows: PluginRows; stateOf(row: PluginRowV2): PluginEntryState };
 
 /**
  * Lists the docs: the base's in their reading order, then every chosen plugin whose name starts with `prefix` (all
@@ -131,7 +131,7 @@ async function rowOf(found: Found, stat: FileStat, work: boolean, context: Conte
 }
 
 /** A chosen plugin: its row and its manifest. */
-type Chosen = { readonly row: PluginRow; readonly manifest: PluginManifest };
+type Chosen = { readonly row: PluginRowV2; readonly manifest: PluginManifestV2 };
 
 /**
  * The chosen plugins (on or off; refused and shadowed folders have no name of their own) whose name starts with
@@ -170,13 +170,13 @@ async function pluginDocs(plugins: FoundPlugins, chosen: Chosen, work: boolean, 
 }
 
 /** A plugin's README: its id the plugin's name, its title and summary the manifest's (bounded as `SUMMARY_CHARS`). */
-function readmeDoc(manifest: PluginManifest, location: PluginLocation): Found {
+function readmeDoc(manifest: PluginManifestV2, location: PluginLocation): Found {
 	const named = { title: manifest.title, summary: manifest.description };
 	return fileDoc(manifest.name as string as DocId, location, { kind: "readme" }, named);
 }
 
 /** A plugin's topic `topic`: `<name>:<topic>`. */
-function topicDoc(manifest: PluginManifest, location: PluginLocation, topic: string): Found {
+function topicDoc(manifest: PluginManifestV2, location: PluginLocation, topic: string): Found {
 	return fileDoc(`${manifest.name}:${topic}` as DocId, location, { kind: "topic", topic }, undefined);
 }
 

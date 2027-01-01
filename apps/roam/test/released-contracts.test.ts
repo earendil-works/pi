@@ -9,13 +9,12 @@
 // tick's rungs, a default, when something is drawn.
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { type ContractBreak, contractBreaks } from "../scripts/contracts/contract-breaks.ts";
 import { contractsNow, type PluginContracts } from "../scripts/contracts/contracts-now.ts";
-import { type ReleasedNames, releasedNames } from "../scripts/contracts/released-names.ts";
-import { type Moved, movedSince, releasesOf } from "../src/release-contracts.ts";
+import type { ReleasedNames } from "../scripts/contracts/released-names.ts";
+import { RELEASES, releasedDeclarations } from "../scripts/contracts/released-packages.ts";
 
 /**
  * The breaks decided on since a release, by that release: each by its key, as the test names it, with why no additive
@@ -27,8 +26,7 @@ const DECIDED: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 /** This checkout's contracts, read once. */
 const now = contractsNow();
 
-/** The names that moved since each release (`src/release-contracts.ts`), and what all of them stood for in it. */
-const moved = JSON.parse(readFileSync(new URL("../moved.json", import.meta.url), "utf8")) as Moved;
+/** What every name of release `release` stood for in it. */
 const namesOf = (release: string) =>
 	JSON.parse(readFileSync(new URL(`./released-names/${release}.json`, import.meta.url), "utf8")) as ReleasedNames;
 
@@ -56,68 +54,38 @@ it("breaks no plugin built against the newest release, but for what was decided"
 	assert.deepEqual(mended, [], "no break any more: take it off DECIDED and out of CHANGELOG.md");
 });
 
-it("gives a plugin written for an earlier release every name as that release had it, and serves its contracts", async () => {
-	const { serves, contracts } = await now;
-	const today = await releasedNames({ dir: fileURLToPath(new URL("..", import.meta.url)), compiled: false });
-	const wrong: string[] = [];
-	// The names kept of each release say which there are: one missing in moved.json would be taken for the next.
-	const kept = readdirSync(new URL("./released-names/", import.meta.url)).map((file) => file.replace(/\.json$/, ""));
-	assert.deepEqual(
-		[...releasesOf(moved)].sort(),
-		kept.sort(),
-		"moved.json has every release since 1.12, one nothing moved after too",
-	);
-	for (const release of releasesOf(moved)) {
-		const since = movedSince(moved, release);
-		for (const [subpath, names] of Object.entries(namesOf(release)))
-			for (const [name, then] of Object.entries(names)) {
-				const listed = since[subpath]?.[name];
-				// Given up, as decided: the changelog says it. Not while something newer has the name: a plugin would get it.
-				if (listed === null) {
-					if (today[subpath]?.[name] !== undefined)
-						wrong.push(`${release} ${subpath} ${name}: given up, and there`);
-					continue;
-				}
-				const at = listed ?? name;
-				const stands = today[subpath]?.[at];
-				const where = `${release} ${subpath} ${name}${at === name ? "" : ` (${at})`}`;
-				if (then.startsWith("interface ")) {
-					if (stands !== then || listed !== undefined) wrong.push(`${where}: ${IMPLEMENTED}`);
-					continue;
-				}
-				if (stands !== then) wrong.push(`${where}: was ${then}, is ${stands ?? "gone"}. ${KEPT}`);
-				const [, wire, version, fingerprint] = /^contract (\S+) v(\d+) (\S+)$/.exec(then) ?? [];
-				if (wire === undefined || contracts[wire]?.kind !== "object" || serves.objects[wire] === undefined)
-					continue;
-				if (
-					!serves.objects[wire].some(
-						(each) => String(each.version) === version && each.fingerprint === fingerprint,
-					)
-				)
-					wrong.push(`${where}: ${wire} v${version} ${fingerprint} isn't served: name it in \`accepts\``);
-			}
-	}
-	assert.ok(wrong.length === 0, ["Plugins written for an earlier release break by this:", ...wrong].join("\n- "));
-});
+for (const release of RELEASES)
+	it(`serves every contract and registry that ${release}'s files ask for, as they make them on today's base`, async () => {
+		const { serves, contracts } = await now;
+		const then = Object.values(namesOf(release)).flatMap((names) => Object.values(names));
+		const wrong: string[] = [];
+		for (const { at, exported, kind, name, version, fingerprint } of await releasedDeclarations(release)) {
+			const line = `${kind === "interface" ? "interface " : ""}contract ${name} v${version} ${fingerprint}`;
+			// What a base module makes of the same file changed: an exported schema, or what `plugin()` or `obj()` answer.
+			if (exported && kind !== "registry" && !then.includes(line) && DRIFTED[`${release} ${name}`] === undefined)
+				wrong.push(
+					`${at}: ${line} is another declaration than it was: a base module or a schema it exports changed`,
+				);
+			const declared = contracts[name];
+			const served =
+				kind === "registry"
+					? (serves.registries[name] ?? [declared?.kind === "registry" ? declared.version : version]).includes(
+							version,
+						)
+					: kind === "interface"
+						? declared?.kind === "object" && declared.versions[version] === fingerprint
+						: serves.objects[name]?.some(
+								(each) => each.version === version && each.fingerprint === fingerprint,
+							) === true;
+			if (!served) wrong.push(`${at}: ${kind} ${name} v${version} ${fingerprint ?? ""} isn't served`);
+		}
+		assert.ok(wrong.length === 0, ["Plugins written for an earlier release break by this:", ...wrong].join("\n- "));
+	});
 
-it("says in the changelog which names moved, each with the name the older one has now", () => {
-	const changelog = readFileSync(new URL("../CHANGELOG.md", import.meta.url), "utf8");
-	const silent = Object.values(moved)
-		.flatMap((release) => Object.values(release))
-		.flatMap((names) => Object.entries(names))
-		.filter(
-			([name, now]) => !changelog.includes(`\`${name}\``) || (now !== null && !changelog.includes(`\`${now}\``)),
-		);
-	assert.deepEqual(silent, [], "list each under Changed: an author who raises the version looks there");
-});
-
-/** What to do about a name that stands for something else. */
-const KEPT =
-	"Keep what it was, exported under a name of its own (`ControlPluginsV1`), and list it in moved.json under the newest release";
-
-/** What to do about an interface: its older version alone would hide the plugins implementing it from today's readers. */
-const IMPLEMENTED =
-	"plugins' kinds implement this interface, so its name may not move: put what is new beside it (a member today's readers take as maybe missing, or an interface of its own), or make every reader take the older version first, then list it";
+/** What 1.11.0's files no longer make as it released them, by release and name: 1.12.0 changed base schemas in them. */
+const DRIFTED: Readonly<Record<string, string>> = {
+	"1.11.0 pi.control.plugins": "`PluginMarks`, `ApplyRecord` and `Rollout` of `/v1`",
+};
 
 /** What the author of `breaks` reads. */
 function told(breaks: readonly ContractBreak[]): string {

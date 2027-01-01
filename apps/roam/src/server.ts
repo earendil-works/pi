@@ -146,6 +146,7 @@ import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { pluginRolloutFacet } from "./plugin-rollout-server.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
+import { contractPackages } from "./plugin-sources/contract-package.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { pluginStateReport } from "./plugin-state-report.ts";
@@ -418,6 +419,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			kinds: Object.keys(KINDS),
 			hostPackages: HOST_PACKAGES,
 			npm: nodeNpm(),
+			contracts: contractPackages(dataDir, join(ROOT, "released"), nodeNpm(), (line) =>
+				options.onError({ kind: "sources", error: line }),
+			),
 			// The device policy's sources and its gate on the owner's.
 			policy: sourcesInput(policy),
 			config: reader,

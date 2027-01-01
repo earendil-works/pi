@@ -2,7 +2,7 @@
 // are judged by (plugins.md §1, "The manifest"): what the selection, the scaffold and `pi-roam plugin check` share. The
 // files' bytes come from the shared reader (`plugin-files.ts`), bounded there; this module judges their text.
 
-import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigin } from "@earendil-works/pi-roam/v1";
+import { MANIFEST_BOUNDS, type PluginManifestV2, type PluginName, type PluginOrigin } from "@earendil-works/pi-roam/v1";
 import { arr, map, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
 import semver from "semver";
 import { kebabPart, pluginNameProblem } from "./api/v1/shared/plugin.ts";
@@ -10,7 +10,7 @@ import { fixedSource, parseSource, requestOf } from "./plugin-sources/source.ts"
 
 /** A manifest's text as read: its manifest with warnings, or why it is refused and the name it says, if any. */
 export type ManifestRead =
-	| { readonly kind: "read"; readonly manifest: PluginManifest; readonly warnings: readonly string[] }
+	| { readonly kind: "read"; readonly manifest: PluginManifestV2; readonly warnings: readonly string[] }
 	| { readonly kind: "refused"; readonly error: string; readonly name: PluginName | undefined };
 
 /** What the name check of a maker found: the name it declares, or why it isn't judged. */
@@ -82,7 +82,7 @@ function readFields(
 	piRoamVersion: string,
 	warnings: string[],
 ):
-	| { readonly kind: "read"; readonly fields: Omit<PluginManifest, "name"> }
+	| { readonly kind: "read"; readonly fields: Omit<PluginManifestV2, "name"> }
 	| { readonly kind: "refused"; readonly error: string } {
 	const version = versionOf(fields.version, origin, piRoamVersion, warnings);
 	if (version.kind === "refused") return version;
@@ -173,7 +173,7 @@ function requiresOf(value: unknown): Field<PluginName[]> {
 }
 
 /** Where a required plugin comes from, as the manifest says it. */
-type RequirementSource = NonNullable<PluginManifest["requiresFrom"]>[number];
+type RequirementSource = NonNullable<PluginManifestV2["requiresFrom"]>[number];
 
 /**
  * Where the plugins of `requires` come from: an object of `{ source, atLeast? }` by plugin name, each name one of
@@ -212,7 +212,7 @@ function requiresFromOf(
 }
 
 /** Whether two manifests say the same of where their required plugins come from, in the same order. */
-export function sameRequiresFrom(a: PluginManifest, b: PluginManifest): boolean {
+export function sameRequiresFrom(a: PluginManifestV2, b: PluginManifestV2): boolean {
 	const [x, y] = [a.requiresFrom ?? [], b.requiresFrom ?? []];
 	return (
 		x.length === y.length &&

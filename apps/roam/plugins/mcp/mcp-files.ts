@@ -27,6 +27,8 @@ const FilesManage = mcpPlugin.thingValue(McpFilesKind, "files-manage", manageVal
 export function serveMcpFiles(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, McpFilesKind, {
 		values: [FilesManage],
+		// Version 2 only added the switch whether agents here can change it: nothing to map.
+		accepts: { 1: {} },
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpFilesStore, {});
 			const credentials = self.get(McpFileCredentials, {});

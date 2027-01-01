@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/chord";
 import { ConfigSource } from "./config-layer.ts";
 import { EpochMs, PluginName, PluginPath, SessionId } from "./ids.ts";
-import { PluginManifest, PluginManifestV1, PluginOrigin } from "./plugin-manifest.ts";
+import { PluginManifest, PluginManifestV2, PluginOrigin } from "./plugin-manifest.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -225,10 +225,10 @@ export type PluginVerdict = Static<typeof PluginVerdict>;
  * (`null`: none could be read whole), the manifest's warnings, which of README and CHANGELOG it has, the selection's
  * verdict and its switch (`null`: refused or shadowed, nothing to switch).
  */
-export const PluginRow = obj(rowWith(PluginManifest));
+export const PluginRowV2 = obj(rowWith(PluginManifestV2));
 
-/** `PluginRow` as 1.12.0 released it, with that manifest: plugins written for it get this one (`moved.json`). */
-export const PluginRowV1 = obj(rowWith(PluginManifestV1));
+/** A plugin folder's row as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginRowV2`. */
+export const PluginRow = obj(rowWith(PluginManifest));
 
 /** A row's fields, its manifest's schema `manifest`. */
 function rowWith<M extends Schema>(manifest: M) {
@@ -247,8 +247,8 @@ function rowWith<M extends Schema>(manifest: M) {
 	};
 }
 
-/** A plugin the last discovery found (see `PluginRow`). */
-export type PluginRow = Static<typeof PluginRow>;
+/** A plugin the last discovery found (see `PluginRowV2`). */
+export type PluginRowV2 = Static<typeof PluginRowV2>;
 
 /** A path discovery reported (not a plugin, or a plugin left out), its root, and why. */
 export const ProblemRow = obj({ path: str(), root: str(), error: str() });

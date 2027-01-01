@@ -3,7 +3,7 @@
 // a mistake. Chord carries no names of absent plugins, so Pi Roam filters its own reporters (the server's, each
 // worker's, the page's) by the names of the plugins the installed discovery excluded.
 
-import type { HostError, PluginName, PluginRow } from "@earendil-works/pi-roam/v1";
+import type { HostError, PluginName, PluginRowV2 } from "@earendil-works/pi-roam/v1";
 import { switchedOff } from "./api/v1/shared/plugin-state.ts";
 
 /**
@@ -28,7 +28,7 @@ export function aboutExcluded(error: HostError, excluded: ReadonlySet<PluginName
  * sorted: what the hosts' reporters filter by and what `OffPlugins` tells the pages. A refused folder or a shadowed
  * copy is no plugin turned off.
  */
-export function excludedNames(rows: readonly PluginRow[]): PluginName[] {
+export function excludedNames(rows: readonly PluginRowV2[]): PluginName[] {
 	const off: PluginName[] = [];
 	for (const row of rows)
 		if (row.verdict.kind === "chosen" && row.manifest !== null && switchedOff(row.switch))

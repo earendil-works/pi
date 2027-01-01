@@ -28,7 +28,7 @@ import {
 	isChordError,
 	type JsonValue,
 	type PluginMarks,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSourceKey,
 	type PluginsPolicy,
 	until,
@@ -130,7 +130,7 @@ function withSources<T>(work: (sources: Awaited<ReturnType<typeof held>>, ctx: R
 }
 
 /** A chosen plugin row of folder `plugin` under link `link`, its manifest naming `name` requiring `requires`. */
-function pluginRow(link: string, name: string, requires: readonly string[] = []): PluginRow {
+function pluginRow(link: string, name: string, requires: readonly string[] = []): PluginRowV2 {
 	return {
 		plugin: ids.pluginPath(link),
 		root: "/sources",

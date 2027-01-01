@@ -65,7 +65,7 @@ export const SomeSwitches = obj({
  * folder, each by its switch (all on unless set). Read gives the switches (people see them, the agents get the files);
  * Edit changes them (`set`), a person's at Editor, the agents' only at Admin (it changes what agents get). The plugin
  * seeds one in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`: Override here).
- * Version 1: plugins written for 1.12.0 get it as `AgentsFilesKind` (`moved.json`).
+ * Version 1, as 1.12.0 released it, served still: never edited.
  */
 export const AgentsFilesKindV1 = promptPlugin.thing("agents-files", {
 	version: 1,
@@ -133,7 +133,7 @@ export const SomeSkillsSwitches = obj({ user: opt(bool()), project: opt(bool()) 
  * Skills: while the agents hold one with Read, the skills its switches turn on are listed in their prompt (see the
  * file's head). Read gives the switches; Edit sets some (`set`), a person's at Editor, the agents' only at Admin. Seeded
  * in Pi; a nearer one, made as Edit says, replaces it for its subtree (`override`).
- * Version 1: plugins written for 1.12.0 get it as `SkillsKind` (`moved.json`).
+ * Version 1, as 1.12.0 released it, served still: never edited.
  */
 export const SkillsKindV1 = promptPlugin.thing("skills", {
 	version: 1,
@@ -190,7 +190,7 @@ export const SomeTemplatesSwitches = obj({ user: opt(bool()), project: opt(bool(
  * Prompt templates: the templates its switches turn on are offered where the agents work (see the file's head). Read
  * gives the switches; Edit sets some (`set`), a person's at Editor, the agents' only at Admin. Seeded in Pi; a nearer
  * one, made as Edit says, replaces it for its subtree (`override`).
- * Version 1: plugins written for 1.12.0 get it as `TemplatesKind` (`moved.json`).
+ * Version 1, as 1.12.0 released it, served still: never edited.
  */
 export const TemplatesKindV1 = promptPlugin.thing("templates", {
 	version: 1,

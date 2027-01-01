@@ -12,7 +12,7 @@ import type {
 	HostFailures,
 	PluginMarks,
 	PluginName,
-	PluginRow,
+	PluginRowV2,
 	PluginSourceKey,
 	PluginsPolicy,
 	PluginVerdict,
@@ -245,7 +245,7 @@ describe("the chip's status", () => {
 });
 
 /** Folder `plugin` of root `root`, judged `verdict`, its manifest naming `acme.<plugin>` with `warnings`. */
-function folder(plugin: string, root: string, verdict: PluginVerdict, warnings: string[] = []): PluginRow {
+function folder(plugin: string, root: string, verdict: PluginVerdict, warnings: string[] = []): PluginRowV2 {
 	return {
 		plugin: ids.pluginPath(plugin),
 		root,
