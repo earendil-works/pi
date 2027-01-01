@@ -293,6 +293,8 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - Added what a plugin lacks to its page, `pi-roam plugin list` and the agents' list: each required plugin that is missing, off or too old, with Install where its source is known. Removing a plugin others need asks first
 - Added `--yes` to `pi-roam plugin update`, for an update that installs, updates or removes other plugins; without it the command shows them and asks once
 - Added a warning to `pi-roam plugin check` for another author's plugin in `requires` without a source
+- Added a warning to `pi-roam plugin check` where the peer range of `@earendil-works/pi-roam` admits an older version than the one in `devDependencies`: an older Pi Roam builds the plugin with its own contract files, which lack what came since
+- Added `prepublishOnly` to the `package.json` `pi-roam plugin new` writes: `npm publish` runs the check and the server tests first
 - Added seven tool sets, each with a switch per tool, seeded at Global with every tool on: Document tools, Widget tools, Board tools, Session tools, Project tools, Instructions tools and MCP server tools. A place can switch tools off, override the set or disable it; the tools keep their names
 - Added the switch "Agents in here can change this" to session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` and the public address. Off, agents in the place don't get the tools that change it
 - Added a machine's port forwards to its Settings: open, make public or private, copy and close them there
@@ -316,7 +318,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - Added "Add to home screen" on phones and "Open Pi as an app" on computers, in Your settings and under You in Global's Settings: a button for the browser's own prompt, else where its menu has it; an iPhone gets the steps
 - Added a page that puts Pi on an iPhone's or iPad's home screen as an icon that signs itself in the first time it is opened, as a sign-in of its own in your list. An icon that is signed out leads back to that page in Safari, in place of asking for a sign-in link
 - Added `HOME_SCREEN_PATH` and `HOME_SCREEN_START` (`/v1`), that page's address and the name of an icon's start, and `AddToHomeScreen` (`/v1/web/sign-in`), what leads there on Pi's page
-- Added `useDeviceWay` and `isPhoneWay` (`/v1/web/chrome`): whether and how Pi goes onto the device the page shows on; `ThisDeviceSection`, that section of the person's own settings (`meRoute`); and `AddToHomeScreenIcon` (`/v1/web`; `add_to_home_screen` in `plugin.json`)
+- Added `useDeviceWay` and `isPhoneWay` (`/v1/web/chrome`): whether and how Pi goes onto the device the page shows on; `ThisDeviceSection`, that section of the person's own settings (an address of `MeAddress`); and `AddToHomeScreenIcon` (`/v1/web`; `add_to_home_screen` in `plugin.json`)
 - Added `Translations` on the server: a plugin that makes a page there can draw it in the reader's language, with the catalogs contributed from `server.ts`
 - Added `PluginNeed`, `RequirementSource` and `WrittenFor` (`/v1`); `versionAtLeast`, `ServerRuntime.nameLinks(names)`, `ServerRuntime.plugins.writtenFor(key)` and `PluginRows.requiresFrom` (`/v1/server`)
 - Added Grok 5 Beta to xAI's models, for teams with enterprise beta access

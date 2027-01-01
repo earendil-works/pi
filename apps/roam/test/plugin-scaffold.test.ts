@@ -163,6 +163,7 @@ describe("the files", () => {
 		assert.deepEqual(published.peerDependencies, { "@earendil-works/pi-roam": "^1.12.0" });
 		assert.equal(published.devDependencies["@earendil-works/pi-roam"], "1.12.0");
 		assert.equal(published.overrides, undefined);
+		assert.equal(published.scripts.prepublishOnly, "npm run check && npm test");
 		const release: PiRoamSource = {
 			kind: "release",
 			root: APP,
