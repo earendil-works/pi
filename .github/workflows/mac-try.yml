@@ -1,102 +1,50 @@
-# Throwaway (branch mac-try-1.13): the unsigned Mac app a keyless run of pi-roam-mac-release.yml built, signed ad hoc, tried
-# as a person would start it, and kept as an artifact for three days. No key, no environment; it publishes nothing.
+# Throwaway (branch mac-try-1.13): what the first window of the 1.13.0 Mac app shows over two minutes, beside 1.12.0's, each
+# in a home of its own. No key, no environment; it publishes nothing. (The commit before made the trial's zip.)
 name: mac-try
 on:
   push:
     branches: [mac-try-1.13]
 permissions: {}
-env:
-  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-  RUN: "53213940566"
-  COMMIT: 1058b1d899658e2b5be1dc9cc2caea39b5f3911f
-  PI_VARIANT: dev
 jobs:
-  try:
+  look:
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 25
     permissions:
-      contents: read
       actions: read
     steps:
-      - name: Checkout the trial's scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: try
-          sparse-checkout: .github/mac-try
-          persist-credentials: false
-      - name: Checkout the app's commit
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: pi
-          ref: ${{ env.COMMIT }}
-          persist-credentials: false
-      - name: Download the unsigned app
+      - name: Both apps
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name == "Pi-Roam-Dev-unsigned.zip") | .id')
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/app.zip"
-          cd pi/apps/roam-mac
-          ./scripts/app-zip.sh unpack "$RUNNER_TEMP/app.zip" "$(shasum -a 256 "$RUNNER_TEMP/app.zip" | cut -d' ' -f1)" "$RUNNER_TEMP/app"
-      - name: Sign the app ad hoc
-        run: pi/apps/roam-mac/scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam Dev.app"
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: 26.15.1
-          package-manager-cache: false
-      - name: Install the checkout
-        working-directory: pi
-        run: npm ci --ignore-scripts
-      - name: Run the app's Pi
-        run: pi/apps/roam-mac/scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam Dev.app"
-      - name: Pack the trial
+          mkdir -p "$HOME/a" && cd "$HOME/a"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/53215276560/artifacts" --jq '.artifacts[] | select(.name == "Pi-Roam-1.13-try.zip") | .id')
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > new.zip && ditto -x -k new.zip .
+          curl -fsSL -o old.dmg https://dl.earendil.com/pi-roam-mac/stable/files/Pi-Roam-202612251826.dmg
+          hdiutil attach -nobrowse -quiet -mountpoint "$HOME/a/old" old.dmg && ditto "old/Pi Roam.app" "Pi Roam.app"
+          xattr -cr "Pi Roam.app" "Pi 1.13 try"
+      - name: Look at each
         run: |
-          folder="$RUNNER_TEMP/out/Pi 1.13 try"
-          mkdir -p "$folder"
-          ditto "$RUNNER_TEMP/app/Pi Roam Dev.app" "$folder/Pi Roam Dev.app"
-          cp try/.github/mac-try/*.command "$folder/"
-          ditto -c -k --norsrc --keepParent "$folder" "$RUNNER_TEMP/Pi-Roam-1.13-try.zip"
-          ls -l "$RUNNER_TEMP/Pi-Roam-1.13-try.zip" && shasum -a 256 "$RUNNER_TEMP/Pi-Roam-1.13-try.zip"
-      # Another Pi listens on 8799, as the person's own does. The zip is marked as a browser marks a download.
-      - name: Start it as a person would
-        run: |
-          mkdir -p "$HOME/Downloads" && cd "$HOME/Downloads"
-          cp "$RUNNER_TEMP/Pi-Roam-1.13-try.zip" .
-          python3 -m http.server 8799 --bind 127.0.0.1 > /dev/null 2>&1 & other=$!
-          ls -la "$HOME/Library/Application Support/Pi" "$HOME/.config/pi" 2>&1 | head -5 || true
-          ditto -x -k Pi-Roam-1.13-try.zip .
-          find "Pi 1.13 try" -exec xattr -w com.apple.quarantine "0083;00000000;Chrome;" {} +
-          bash "Pi 1.13 try/start.command"
-          home="$HOME/pi-1.13-try"
-          port=$(sed 's/[^0-9]//g' "$home/.config/pi/server/default/pi.json")
-          for _ in $(seq 1 120); do
-            [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")" = 200 ] && up=yes && break
-            sleep 2
-          done
-          screencapture -x "$RUNNER_TEMP/screen.png" || true
-          pgrep -fl "Pi Roam Dev" | head -5
-          echo "its Pi on $port: ${up:-NOT UP}"; cat "$home/Library/Logs/Pi/pis/default/"*.log 2>/dev/null | head -20 || true
-          echo "the real home:"; ls -la "$HOME/Library/Application Support/Pi" "$HOME/.config/pi" 2>&1 | head || true
-          [ "${up:-}" = yes ]
-          [ ! -e "$HOME/Library/Application Support/Pi/pis" ]
-          sleep 15; screencapture -x "$RUNNER_TEMP/screen2.png" || true
-          osascript -e 'quit app id "com.earendil.pi-roam.dev"' || pkill -f "Pi Roam Dev" || true
-          bash "Pi 1.13 try/remove.command"
-          [ ! -e "$home" ] && ! curl -s -m 3 -o /dev/null "http://127.0.0.1:$port/"
-          kill "$other"
-      - name: Upload the trial
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Pi-Roam-1.13-try.zip
-          path: ${{ runner.temp }}/Pi-Roam-1.13-try.zip
-          archive: false
-          retention-days: 3
-          if-no-files-found: error
+          cd "$HOME/a"; mkdir -p "$RUNNER_TEMP/screens"
+          look() {
+            name=$1 app=$2 id=$3 port=$4 home=$HOME/$1
+            mkdir -p "$home/.config/pi/server/default" && chmod 700 "$home" && (umask 077 && echo "{\"port\":$port}" > "$home/.config/pi/server/default/pi.json")
+            open -n --env "CFFIXED_USER_HOME=$home" "$app"
+            for _ in $(seq 1 90); do [ "$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")" = 200 ] && break; sleep 1; done
+            for at in 010 020 040 060 090 120; do
+              while [ "$SECONDS" -lt $((start + 10#$at)) ]; do sleep 1; done
+              screencapture -x "$RUNNER_TEMP/screens/$name-$at.png"
+            done
+            osascript -e 'tell application "System Events" to key code 49' || echo "no key"
+            sleep 6; screencapture -x "$RUNNER_TEMP/screens/$name-key.png"
+            log show --last 4m --style compact --predicate "subsystem BEGINSWITH '$id'" 2>/dev/null | tail -25 | cut -c1-220 || true
+            osascript -e "quit app id \"$id\"" > /dev/null 2>&1 || true; sleep 2; pkill -f "$app/Contents/MacOS" || true; pkill -f "$home" || true; sleep 3
+          }
+          SECONDS=0; start=0; look new "Pi 1.13 try/Pi Roam Dev.app" com.earendil.pi-roam.dev 9113
+          start=$SECONDS; look old "Pi Roam.app" com.earendil.pi-roam 9112
       - name: Upload the screens
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: screens
-          path: ${{ runner.temp }}/screen*.png
+          path: ${{ runner.temp }}/screens
           retention-days: 3
