@@ -332,8 +332,12 @@ export interface PromptOptions {
 	expandPromptTemplates?: boolean;
 	/** Image attachments */
 	images?: ImageContent[];
-	/** When streaming, how to queue the message: "steer" (interrupt) or "followUp" (wait). Required if streaming. */
-	streamingBehavior?: "steer" | "followUp";
+	/**
+	 * When streaming, how to deliver the message. "steer" delivers after the current turn's tool
+	 * calls finish, "followUp" waits until the agent stops, "interrupt" aborts the active run and
+	 * starts a new run with this message. Required if streaming.
+	 */
+	streamingBehavior?: "steer" | "followUp" | "interrupt";
 	/** Source of input for extension input event handlers. Defaults to "interactive". */
 	source?: InputSource;
 	/** Internal hook used by RPC mode to observe how an accepted prompt was dispatched. Not called if the prompt is rejected. */
@@ -2206,7 +2210,7 @@ export class AgentSession {
 		text: string,
 		images: ImageContent[] | undefined,
 		source: InputSource,
-		streamingBehavior?: "steer" | "followUp",
+		streamingBehavior?: "steer" | "followUp" | "interrupt",
 	): Promise<{ text: string; images: ImageContent[] | undefined } | undefined> {
 		if (!this._extensionRunner.hasHandlers("input")) {
 			return { text, images };
@@ -2286,11 +2290,22 @@ export class AgentSession {
 			prepared = await this._preparePrompt(text, options);
 			if (!prepared) return;
 			// A prompt sent while a run streams is queued into it, without requiring a model and auth.
-			if (this.isStreaming) {
+			// "interrupt" is the exception: it stops the run and starts a new one, so it needs model and auth.
+			if (this.isStreaming && options?.streamingBehavior === "interrupt") {
+				await this._validateModelAndAuth();
+				await this.abort();
+				// A prompt racing the abort may have started a run; queue instead of double-running.
+				if (this.isStreaming) {
+					await this._queueSteer(prepared.text, prepared.images);
+					preflightResult?.("queued");
+					return;
+				}
+			} else if (this.isStreaming) {
 				await this._queuePrompt(prepared.text, prepared.images, options);
 				return;
+			} else {
+				await this._validateModelAndAuth();
 			}
-			await this._validateModelAndAuth();
 		} finally {
 			this._promptPreflightCount--;
 		}
@@ -2371,7 +2386,7 @@ export class AgentSession {
 	): Promise<void> {
 		if (!options?.streamingBehavior) {
 			throw new Error(
-				"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+				"Agent is already processing. Specify streamingBehavior ('steer', 'followUp', or 'interrupt') to deliver the message.",
 			);
 		}
 		if (options.streamingBehavior === "followUp") {
@@ -2502,6 +2517,23 @@ export class AgentSession {
 		options?: { source?: InputSource },
 	): Promise<QueuedInputDisposition> {
 		return this._queueUserInput(text, images, "followUp", options?.source ?? "interactive");
+	}
+
+	/**
+	 * Stop the active run (aborting in-flight tool calls) and start a new run with this message.
+	 * When the agent is idle this is equivalent to prompt(). Expands skill commands and prompt
+	 * templates. Errors on extension commands. Steering and follow-up messages queued before the
+	 * interrupt stay queued and are delivered during the new run.
+	 * @param images Optional image attachments to include with the message
+	 * @param options Input source; defaults to interactive
+	 * @throws Error if text is an extension command
+	 */
+	async interrupt(text: string, images?: ImageContent[], options?: { source?: InputSource }): Promise<void> {
+		await this.prompt(text, {
+			images,
+			streamingBehavior: "interrupt",
+			source: options?.source ?? "interactive",
+		});
 	}
 
 	/**
@@ -2643,15 +2675,15 @@ export class AgentSession {
 
 	/**
 	 * Send a user message to the agent. Always triggers a turn.
-	 * When the agent is streaming, use deliverAs to specify how to queue the message.
+	 * When the agent is streaming, use deliverAs to specify how to deliver the message.
 	 *
 	 * @param content User message content (string or content array)
-	 * @param options.deliverAs Delivery mode when streaming: "steer" or "followUp"
+	 * @param options.deliverAs Delivery mode when streaming: "steer", "followUp", or "interrupt"
 	 * @param options.expandPromptTemplates Whether to dispatch extension commands and expand skill commands and prompt templates. Default: false.
 	 */
 	async sendUserMessage(
 		content: string | (TextContent | ImageContent)[],
-		options?: { deliverAs?: "steer" | "followUp"; expandPromptTemplates?: boolean },
+		options?: { deliverAs?: "steer" | "followUp" | "interrupt"; expandPromptTemplates?: boolean },
 	): Promise<void> {
 		// Normalize content to text string + optional images
 		let text: string;

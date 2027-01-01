@@ -1125,9 +1125,10 @@ pi.on("input", async (event, ctx) => {
   // event.text - raw input (before skill/template expansion)
   // event.images - attached images, if any
   // event.source - "interactive" (typed), "rpc" (API), or "extension" (via sendUserMessage)
-  // event.streamingBehavior - "steer" | "followUp" | undefined
-  //   undefined when idle, "steer" for mid-stream interrupts,
-  //   "followUp" for messages queued until the agent finishes
+  // event.streamingBehavior - "steer" | "followUp" | "interrupt" | undefined
+  //   undefined when idle, "steer" for mid-stream queueing,
+  //   "followUp" for messages queued until the agent finishes,
+  //   "interrupt" for messages that abort the active run and start a new one
 
   // Transform: rewrite input before expansion
   if (event.text.startsWith("?quick "))
@@ -1674,6 +1675,7 @@ pi.sendUserMessage("/review src/index.ts", { expandPromptTemplates: true });
 - `deliverAs` - Required when agent is streaming:
   - `"steer"` - Queues the message for delivery after the current assistant turn finishes executing its tool calls
   - `"followUp"` - Waits for agent to finish all tools
+  - `"interrupt"` - Aborts the active run (in-flight tool calls are cancelled) and starts a new run with the message
 - `expandPromptTemplates` - Dispatch extension commands and expand skill commands and prompt templates. Defaults to `false`.
 
 When not streaming, the message is sent immediately and triggers a new turn. When streaming without `deliverAs`, the message is rejected and Pi reports an extension error.

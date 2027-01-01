@@ -138,7 +138,7 @@ describe("AgentSession concurrent prompt guard", () => {
 
 		// Second prompt should reject
 		await expect(session.prompt("Second message")).rejects.toThrow(
-			"Agent is already processing. Specify streamingBehavior ('steer' or 'followUp') to queue the message.",
+			"Agent is already processing. Specify streamingBehavior ('steer', 'followUp', or 'interrupt') to deliver the message.",
 		);
 
 		// Cleanup

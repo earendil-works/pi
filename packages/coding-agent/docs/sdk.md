@@ -65,7 +65,7 @@ After a runtime replacement, subscriptions belong to the old `AgentSession` and 
 
 A prompt sent while the session is already streaming must specify whether it should steer the current run or follow it. Calling `prompt()` without that choice rejects rather than guessing. This also applies to prompts sent while the session is idle: if another prompt starts a run while this one runs its `input` handlers or auth checks, for example two `prompt()` calls in the same tick, it is queued into that run or rejected the same way.
 
-A steering message enters after the current assistant turn and its tool calls. A follow-up enters after the current run finishes its pending work. `steer()` and `followUp()` expose those behaviors directly and return `"queued"` if the input was queued (including after an extension transformed it), or `"handled"` if an extension consumed it.
+A steering message enters after the current assistant turn and its tool calls. A follow-up enters after the current run finishes its pending work. An interrupt (`interrupt()`, or `prompt()` with `streamingBehavior: "interrupt"`) aborts the active run — in-flight tool calls are cancelled — and starts a new run with the message. Messages already queued for steering or follow-up stay queued and are delivered during the new run. `steer()` and `followUp()` return `"queued"` if the input was queued (including after an extension transformed it), or `"handled"` if an extension consumed it.
 
 `abort()` stops the active operation and waits for the session to become idle. `waitForIdle()` waits without aborting it.
 

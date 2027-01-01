@@ -198,7 +198,7 @@ export class RpcClient {
 	async prompt(
 		message: string,
 		images?: ImageContent[],
-		streamingBehavior?: "steer" | "followUp",
+		streamingBehavior?: "steer" | "followUp" | "interrupt",
 	): Promise<PromptDisposition> {
 		const response = await this.send({ type: "prompt", message, images, streamingBehavior });
 		return this.getData<{ disposition: PromptDisposition }>(response).disposition;

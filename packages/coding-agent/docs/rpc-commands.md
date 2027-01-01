@@ -25,6 +25,7 @@ With images:
 
 - `"steer"`: Queue the message while the agent is running. It is delivered after the current assistant turn finishes executing its tool calls, before the next LLM call.
 - `"followUp"`: Wait until the agent finishes. Message is delivered only when agent stops.
+- `"interrupt"`: Abort the active run immediately (in-flight tool calls are cancelled) and start a new run with this message. Previously queued steering and follow-up messages stay queued and are delivered during the new run.
 
 If the agent is streaming and no `streamingBehavior` is specified, the command returns an error.
 
