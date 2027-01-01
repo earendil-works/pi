@@ -487,8 +487,9 @@ from where it was): there no row is skipped, the browser's anchoring is off on t
 stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
 position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
 earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on and until the last letter shows and the answer's foot is drawn (`growing`), so the answer growing below
-the reader moves nothing, rows above then drawn only at rest.
+run goes on and until the last letter of its text shows and the answer's foot is drawn (`growing`), so the answer
+growing below the reader moves nothing, rows above then drawn only at rest. A text that starts to appear outside a
+run doesn't turn the list (`written-in.tsx`).
 A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
 rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
 bounced back (`list/gesture.ts`). The list turns at rest. The steps drawn above at rest are committed together with
