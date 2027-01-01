@@ -13,6 +13,8 @@
 //   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links
 //   (each settled on its own, beside the page's files), so one visit starts offline with its colours and layout; a font
 //   file is kept once a page loaded it through the worker (from the second load on).
+// - on Android, where the installed app lives under a prefix (`src/api/v1/shared/app-prefix.ts`): the page under it as at
+//   its own address, and a top-level load that would leave it sent on under it (`takenForApp`).
 // - everything else (the base hash, the WebSocket, uploads, routes): the network, untouched.
 //
 // Pi Roam serves no source modules either: every file of the web bundle it keeps is content-named, and the page is
@@ -27,6 +29,12 @@ const SHELL = `${PREFIX}shell`;
 const BUNDLE = "/_chord/web/";
 /** The server's current base hash: always the network's. */
 const BASE = "/_chord/web/base";
+// The installed app's prefix on Android, which the server takes off an app page's path and a plugin's.
+const APP = "/pwa";
+// Whether the installed app lives there in this browser. In every other one the worker takes what it took before.
+const hasPrefix = () => /Android.* Chrome\//.test(self.navigator.userAgent);
+// An empty cache, there once the app started in this browser.
+const APP_STARTED = `${PREFIX}started`;
 const PAGE_WAIT = 3000;
 const VERSIONS = 2;
 
@@ -159,8 +167,50 @@ async function dropOldCaches() {
 
 self.addEventListener("activate", (event) => event.waitUntil(Promise.all([self.clients.claim(), dropOldCaches()])));
 
+/** Whether `path` lies under the installed app's prefix. */
+const isInApp = (path) => path === APP || path.startsWith(`${APP}/`);
+
+/**
+ * Takes the top-level loads the installed app's prefix is about, answering whether `event` is one. An app page under the
+ * prefix is the page's. One outside it, and a plugin's page asked for by a page, may belong under it (`loadForApp`).
+ */
+function takenForApp(event) {
+	const { clientId, request } = event;
+	const url = new URL(request.url);
+	if (request.mode !== "navigate" || request.destination !== "document" || url.origin !== self.location.origin)
+		return false;
+	const isApp = isInApp(url.pathname);
+	const isPageLoad = request.method === "GET" && isPage(isApp ? url.pathname.slice(APP.length) || "/" : url.pathname);
+	if (isApp && isPageLoad) {
+		// Android's `start_url`.
+		if (url.pathname === `${APP}/`) event.waitUntil(caches.open(APP_STARTED));
+		event.respondWith(page(event));
+		return true;
+	}
+	if (isApp || !(isPageLoad || (clientId !== "" && url.pathname.startsWith("/x/")))) return false;
+	event.respondWith(loadForApp(event, url, isPageLoad));
+	return true;
+}
+
+// A load outside the prefix. The app's window shows a browser's bar for one outside its scope, so a load made by a page
+// under the prefix (a plugin's page following an absolute link, sending a form, setting `location`) goes on under it. An
+// app page asked for from elsewhere (a link in another app, whose tab may show another site, or the end of a sign-in,
+// whose pages have no address under the prefix) does once the app started here: Chrome opens the app for a redirect into its scope, and in a
+// tab the page takes the prefix off again. 307 keeps the method and the body.
+async function loadForApp(event, url, isPageLoad) {
+	const from = event.clientId === "" ? undefined : await self.clients.get(event.clientId);
+	const at = from && new URL(from.url).pathname;
+	const isForApp =
+		at === undefined || at.startsWith("/_")
+			? isPageLoad && (await caches.has(APP_STARTED).catch(() => false))
+			: isInApp(at);
+	if (isForApp) return Response.redirect(new URL(`${APP}${url.pathname}${url.search}`, url), 307);
+	return isPageLoad ? page(event) : fetch(event.request);
+}
+
 self.addEventListener("fetch", (event) => {
 	const request = event.request;
+	if (hasPrefix() && takenForApp(event)) return;
 	if (request.method !== "GET") return;
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;

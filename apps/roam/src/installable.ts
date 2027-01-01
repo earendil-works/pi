@@ -6,6 +6,7 @@
 
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { APP_PREFIX, CHROMIUM_ON_ANDROID } from "./api/v1/shared/app-prefix.ts";
 import { ROOT } from "./install.ts";
 import type { PageAsset } from "./server.ts";
 
@@ -28,9 +29,19 @@ const shown = (path: string, file: string, mime: string): InstallableFile => ({
 	asset: { mime, cacheControl: A_DAY, disposition: "inline" },
 });
 
+/** The manifest: the app is the whole Pi, its scope every path. */
+const MANIFEST = "/manifest.webmanifest";
+
+/**
+ * The manifest of Chromium on Android (`INSTALLABLE_SCRIPT`): the same app (its `id`) living under `APP_PREFIX`. There,
+ * and nowhere else, no page under an installed app's scope can be installed, which would keep every plugin from having
+ * an app of its own.
+ */
+const ANDROID_MANIFEST = "/manifest-android.webmanifest";
+
 /** The installable app's files. */
 const FILES: readonly InstallableFile[] = [
-	shown("/manifest.webmanifest", "manifest.webmanifest", "application/manifest+json"),
+	shown(MANIFEST, "manifest.webmanifest", "application/manifest+json"),
 	shown("/icons/favicon.svg", "icons/favicon.svg", "image/svg+xml"),
 	shown("/icons/apple-touch-icon.png", "icons/apple-touch-icon.png", "image/png"),
 	shown("/icons/icon-192.png", "icons/icon-192.png", "image/png"),
@@ -53,6 +64,9 @@ const FILES: readonly InstallableFile[] = [
 export async function installableFiles(): Promise<ReadonlyMap<string, PageAsset>> {
 	const files = new Map<string, PageAsset>();
 	for (const { path, file, asset } of FILES) files.set(path, { ...asset, bytes: await readFile(join(PUBLIC, file)) });
+	const { bytes, ...asset } = files.get(MANIFEST)!;
+	const android = { ...JSON.parse(bytes.toString()), start_url: `${APP_PREFIX}/`, scope: `${APP_PREFIX}/` };
+	files.set(ANDROID_MANIFEST, { ...asset, bytes: Buffer.from(JSON.stringify(android)) });
 	return files;
 }
 
@@ -72,6 +86,17 @@ export const INSTALLABLE_HEAD: readonly string[] = [
 	'<meta name="mobile-web-app-capable" content="yes">',
 	'<meta name="apple-mobile-web-app-capable" content="yes">',
 ];
+
+/**
+ * Run in the head right after `INSTALLABLE_HEAD`, before the browser reads the manifest's link: points Chromium on
+ * Android at its own, by the browser alone, so a link to an address under the prefix moves no other system's app there.
+ * In the page, not by the server: so the page is one for every browser, as the service worker keeps it, and it is told
+ * what the server isn't (`navigator.platform`): an app that got the other manifest with "Desktop site" on would move to
+ * its scope at the next update, and back with that off.
+ */
+export const INSTALLABLE_SCRIPT =
+	`if (${CHROMIUM_ON_ANDROID}.test(navigator.userAgent + " " + navigator.platform)) ` +
+	`document.querySelector('link[rel="manifest"]').href = "${ANDROID_MANIFEST}?v=1";`;
 
 /**
  * The CSP sources the installable app needs on the page: its manifest, and its service worker (`/sw.js`, outside the

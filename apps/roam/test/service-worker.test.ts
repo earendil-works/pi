@@ -6,6 +6,11 @@
 //   more), checked side by side for route.test.ts's addresses and more, a modal route in the query read by neither;
 //   sign-in links, plugin routes, the installable files, other paths, non-GET   requests, other origins and frames are
 //   the network's, untouched;
+// - in Chromium on Android, where the installed app lives under a prefix: an app page there is one; a top-level load out
+//   of it by a page under it goes on under it, its method and query kept; an app page asked for from elsewhere (another
+//   app, another site, a sign-in page) does once the app started there, also with a failing storage answered in place; a
+//   tab's loads stay the tab's; the base's own routes never get an address under it. In every other browser no load goes
+//   another way for it, whoever makes it;
 // - only an app page (ok, basic, HTML, naming its base bundle) is kept, each condition on its own;
 // - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
 // - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
@@ -21,10 +26,12 @@ import { beforeEach, describe, it } from "node:test";
 import { setImmediate as turn } from "node:timers/promises";
 import { routeOf } from "../src/api/v1/web/route.ts";
 import {
+	ANDROID,
 	appPage,
 	file,
 	keptIn,
 	navigation,
+	ORIGIN,
 	subresource,
 	typed,
 	type WorkerScope,
@@ -144,6 +151,88 @@ describe("app pages", () => {
 			"another origin's file",
 		);
 		assert.equal(sw.fetch({ ...navigation("/"), destination: "iframe" }).answer, undefined, "a frame");
+	});
+});
+
+describe("the installed app's prefix on Android", () => {
+	beforeEach(() => {
+		sw = workerScope(ANDROID);
+		serving("v1");
+		sw.answer("/pwa/", appPage("v1"));
+		sw.answer("/pwa/w/pi/f", appPage("v1"));
+	});
+
+	/** Where a load of `path` by the page at `from` (none: no page's) is sent on to; `undefined`: nowhere else. */
+	async function sentTo(path: string, from?: string, method = "GET"): Promise<string | undefined> {
+		const { answer, done } = sw.fetch({ ...navigation(path), method }, from);
+		const response = await answer;
+		await done;
+		if (response === undefined || response.status < 300 || response.status > 399) return undefined;
+		return `${response.status} ${response.headers.get("location")?.replace(ORIGIN, "")}`;
+	}
+
+	it("an app page under it comes from the network, the kept one offline", async () => {
+		assert.match(await (await opened("/pwa/w/pi/f")).text(), /base\.v1\.js/, "the network's");
+		sw.fail("/pwa/");
+		assert.match(await (await opened("/pwa/")).text(), /base\.v1\.js/, "the kept one");
+		for (const path of ["/pwa/x/acme.polls/", "/pwa/_pi-roam/sign-in/owner/", "/pwax", "/pwa/sw.js"])
+			assert.equal(sw.fetch(navigation(path), "/pwa/").answer, undefined, `${path} is the network's`);
+	});
+
+	it("a page's load out of it goes on under it, its method kept", async () => {
+		const from = "/pwa/x/acme.polls/";
+		assert.equal(await sentTo("/x/acme.polls/next?a=1", from), "307 /pwa/x/acme.polls/next?a=1", "a link stays");
+		assert.equal(await sentTo("/x/acme.polls/vote", from, "POST"), "307 /pwa/x/acme.polls/vote");
+		assert.equal(await sentTo("/", from), "307 /pwa/");
+		assert.deepEqual(sw.fetched, [], "nothing is asked of the server twice");
+		assert.equal(sw.fetch(navigation("/_pi-roam/sign-in/owner/"), from).answer, undefined, "no address under it");
+	});
+
+	it("a load by a page outside it stays outside", async () => {
+		await opened("/pwa/");
+		sw.fetched.length = 0;
+		assert.equal(await sentTo("/x/acme.polls/next", "/x/acme.polls/"), undefined, "a tab stays a tab");
+		assert.equal(await sentTo("/x/acme.polls/vote", "/x/acme.polls/", "POST"), undefined);
+		assert.equal(await sentTo("/w/pi/f", "/pwax"), undefined, "the prefix is a whole segment");
+		assert.deepEqual(sw.fetched, ["/x/acme.polls/next", "/x/acme.polls/vote", "/w/pi/f"], "the network's answers");
+	});
+
+	it("an app page asked for from elsewhere goes under it once the app started; a plugin's page never", async () => {
+		const elsewhere = [undefined, "https://other.test/post", "/_pi-roam/sign-in/owner/"];
+		for (const from of elsewhere) assert.equal(await sentTo("/w/pi/f", from), undefined, `no app yet: ${from}`);
+		await opened("/pwa/");
+		for (const from of elsewhere)
+			assert.equal(await sentTo("/w/pi/f?a=b", from), "307 /pwa/w/pi/f?a=b", `opens the app: ${from}`);
+		assert.equal(
+			sw.fetch(navigation("/x/acme.polls/")).answer,
+			undefined,
+			"a plugin's own app starts outside the prefix",
+		);
+		assert.equal(await sentTo("/x/acme.polls/", "https://other.test/post"), undefined);
+	});
+
+	it("a storage that fails keeps no page from loading", async () => {
+		sw.caches.has = async () => {
+			throw new Error("no caches");
+		};
+		assert.match(await (await opened("/w/pi/f")).text(), /base\.v1\.js/);
+	});
+});
+
+describe("every other browser", () => {
+	it("has no load go another way for the prefix, whoever makes it", async () => {
+		serving("v1");
+		await opened("/");
+		for (const from of ["", "/", "/x/acme.polls/", "/pwa/", "/pwa/x/acme.polls/", "https://other.test/"])
+			for (const path of ["/x/acme.polls/", "/pwa", "/pwa/", "/pwa/w/pi/f", "/pwa/x/acme.polls/", "/_pi-roam/a"]) {
+				assert.equal(sw.fetch(navigation(path), from).answer, undefined, `${path} by ${from} is the network's`);
+				assert.equal(sw.fetch({ ...navigation(path), method: "POST" }, from).answer, undefined);
+			}
+		for (const from of ["", "/", "/pwa/", "https://other.test/"]) {
+			const { answer } = sw.fetch(navigation("/w/pi/f"), from);
+			assert.equal((await answer)?.status, 200, "no Android, no app to open");
+		}
+		assert.equal(await sw.caches.has("pi-roam-app-started"), false);
 	});
 });
 

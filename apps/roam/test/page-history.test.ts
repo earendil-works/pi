@@ -10,8 +10,9 @@
 // asked, so Forward comes back, else replaces in place, never off the site, decided on the entry the page is at when it
 // is made, nothing where it decides none; the owner never traverses to another document's entry (one from before a
 // reload): a way back and a replace repeating that entry replace in place, no load; a replace's address made from the
-// entry it is made on reads the entry a traversal on its way lands on, and its state is told that address; one owner
-// per window, gone with it.
+// entry it is made on reads the entry a traversal on its way lands on, and its state is told that address; in the
+// installed app's window every entry it writes lies under the app's prefix, in a tab and in an app that started outside
+// it none, and every address it takes or gives has none; one owner per window, gone with it.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,6 +20,7 @@ import { historyOf, PageHistory, type Replacement } from "../src/api/v1/web/page
 import { pageOf } from "../src/api/v1/web/route.ts";
 import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected } from "./until.ts";
+import { ANDROID } from "./worker-scope.ts";
 
 const plain = () => ({});
 
@@ -336,5 +338,81 @@ describe("each window's history owner", () => {
 		const refs = [new WeakRef(window), new WeakRef(historyOf(window))];
 		window = undefined;
 		assert.ok(await collected(refs), "the owner outlives its window");
+	});
+});
+
+describe("the installed app's prefix", () => {
+	/** A window in `displayMode` (an app's unless said), in Chrome on Android, whose document loaded at `url`. */
+	function loadedAt(
+		url: string,
+		displayMode = "standalone",
+		userAgent = ANDROID,
+	): { window: RecordedWindow; history: PageHistory } {
+		const window = new RecordedWindow([{ url }]);
+		window.displayMode = displayMode;
+		window.navigator = { userAgent, platform: "Linux x86_64" };
+		return { window, history: new PageHistory(window) };
+	}
+
+	it("the app's window writes every entry under it and is told addresses without it", () => {
+		const { window, history } = loadedAt("/pwa/");
+		const told: string[] = [];
+		history.replace((here) => {
+			told.push(here);
+			return { url: "/?app=a", state: {} };
+		});
+		history.push("/w/pi?app=a", plain);
+		history.pushStack(plain, { made: () => {}, notMade: () => {} });
+		history.replace((here) => {
+			told.push(here);
+			return { url: "/at/w/s1", state: {} };
+		});
+		assert.deepEqual(window.urls(), ["/pwa/?app=a", "/pwa/w/pi?app=a", "/pwa/at/w/s1"]);
+		assert.deepEqual(told, ["/", "/w/pi?app=a"], "the addresses told have no prefix");
+	});
+
+	it("an app's window in full screen as it loads is the app's too", () => {
+		const { window, history } = loadedAt("/pwa/", "fullscreen");
+		history.push("/w/pi", plain);
+		assert.deepEqual(window.urls(), ["/pwa/", "/pwa/w/pi"]);
+	});
+
+	it("finds the entry it is at and the one below it by their addresses without it", async () => {
+		const { window, history } = loadedAt("/pwa/w/a");
+		history.push("/w/a", plain);
+		assert.deepEqual(window.urls(), ["/pwa/w/a"], "where the page is already: renewed, no entry");
+		history.push("/w/b", plain);
+		history.backTo(() => ({ url: "/w/a", state: {} }));
+		await turn();
+		assert.equal(window.index, 0, "back to the entry below, no replace");
+	});
+
+	it("a tab writes none, also loaded under it; nor does an app that started outside it, or a frame", () => {
+		const tab = loadedAt("/pwa/w/pi", "browser");
+		tab.history.replace((here) => ({ url: here, state: {} }));
+		assert.deepEqual(tab.window.urls(), ["/w/pi"], "a tab's address is the page's");
+		const other = loadedAt("/w/pi?app=window");
+		other.history.push("/w/pi/a", plain);
+		assert.deepEqual(
+			other.window.urls(),
+			["/w/pi?app=window", "/w/pi/a"],
+			"another app's window stays where it started",
+		);
+		const desktop = loadedAt(
+			"/pwa/w/pi",
+			"standalone",
+			"Mozilla/5.0 (X11; Linux x86_64) Chrome/161.0.0.0 Safari/537.36",
+		);
+		desktop.history.replace((here) => ({ url: here, state: {} }));
+		assert.deepEqual(desktop.window.urls(), ["/w/pi"], "an app on a desktop takes it off: its scope is the whole Pi");
+		const refused = loadedAt("/pwa/_pi-roam/invite/inv.s3cret", "browser");
+		refused.history.replace((here) => ({ url: here, state: {} }));
+		assert.deepEqual(refused.window.urls(), ["/pwa/_pi-roam/invite/inv.s3cret"], "never the address that answers");
+		const framed = new RecordedWindow([{ url: "/pwa/w/pi" }]);
+		framed.displayMode = "standalone";
+		framed.navigator = { userAgent: ANDROID, platform: "Linux armv81" };
+		Object.assign(framed, { top: {} });
+		new PageHistory(framed).push("/w/pi/a", plain);
+		assert.deepEqual(framed.urls(), ["/pwa/w/pi", "/w/pi/a"]);
 	});
 });

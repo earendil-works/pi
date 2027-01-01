@@ -65,6 +65,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | hold | what a component's `useHeld` (or `useThing`, `useWorkspace`, …) answers: `loading`, `unavailable`, `failed` or `ready` with its `held` | outcome, ref state |
 | held | the object a ready hold gives page code: `data` (the members `read` names), `can` (a snapshot per granted tick), `plain` | ref (the raw reference stays inside the base) |
 | read | the state members a holder or a registration names: what its hold follows and what `held.data` has | follow (Chord's word, inside the base) |
+| installed app | Pi's page, or a plugin's own page with a manifest, added to a home screen or a desktop by the browser (page.md "Installable and offline"). Always "installed app" or "app on a home screen": a bare app draws the main area (`appView`) | PWA (but in `/pwa`, the prefix of Pi's own on Android), home-screen app, WebAPK |
 | page slot | state a plugin keeps for the page's life, per part, across a plugin reload (`pageSlot`) | page state, store |
 | registration fields | `id`, `component`, `icon`; a part as `{ component, read? }`; an entry a place registry draws at its place as `{ slot, part, order?, component }` (page.md, "Extending the page: three mechanisms") | `view`, `app`, `View`, `Icon` |
 | mention type | what a mention can name, declared once by its owner (`defineMentionType`): `pi.mentions.party`, a thing kind's | |

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { APP_PREFIX } from "../src/api/v1/shared/app-prefix.ts";
 
 describe("the installable app", () => {
 	let t: TestServer;
@@ -22,6 +23,7 @@ describe("the installable app", () => {
 	it("serves its files to anyone, each with its type and Cache-Control", async () => {
 		const expected: readonly (readonly [string, string, string])[] = [
 			["/manifest.webmanifest", "application/manifest+json", "public, max-age=86400"],
+			["/manifest-android.webmanifest", "application/manifest+json", "public, max-age=86400"],
 			["/icons/favicon.svg", "image/svg+xml", "public, max-age=86400"],
 			["/icons/apple-touch-icon.png", "image/png", "public, max-age=86400"],
 			["/icons/icon-192.png", "image/png", "public, max-age=86400"],
@@ -45,6 +47,51 @@ describe("the installable app", () => {
 			/sandbox/,
 			"the worker is served without a sandbox",
 		);
+	});
+
+	it("serves the page's and the plugins' paths under the installed app's prefix too, and nothing else", async () => {
+		const page = await (await get("/w/pi")).text();
+		const isPage = async (path: string) => {
+			const response = await get(path);
+			const html = await response.text();
+			return (
+				response.status === 200 && html.replaceAll(/nonce="[^"]*"/g, "") === page.replaceAll(/nonce="[^"]*"/g, "")
+			);
+		};
+		for (const path of ["", "/", "/-/x", "/w/pi", "/at/w/pi"]) assert.ok(await isPage(APP_PREFIX + path), path);
+		// An address the page finds nothing at: each has one address of its own, where its route answers.
+		for (const path of [
+			"/_pi-roam/invite/",
+			"/_pi-roam/sign-in/owner/",
+			"/%5Fpi-roam/invite/",
+			"/%255Fpi-roam/invite/",
+			"/_PI-ROAM/invite/",
+			"//_pi-roam/invite/",
+			"/x/../_pi-roam/invite/",
+			"/x/%2e%2e/%5Fpi-roam/invite/",
+			"/_p4/invite/",
+			"/_p4/sign-in/owner/",
+			"/%78/acme.polls/",
+			"/icons/icon-192.png",
+			"/sw.js",
+			"/_chord/web/base",
+		])
+			assert.ok(await isPage(APP_PREFIX + path), `${path} reaches no route there`);
+		const invite = await (await get("/_pi-roam/invite/")).text();
+		assert.ok(invite.includes("<form id=join"), "the invite page at its own address");
+		for (const path of ["/_pi-roam/invite/", "/_pi-roam/sign-out", "/_p4/sign-in/owner/"]) {
+			const posted = await fetch(`http://127.0.0.1:${t.port}${APP_PREFIX}${path}`, { method: "POST", body: "{}" });
+			assert.equal(posted.status, 404, `no post reaches ${path} there`);
+		}
+	});
+
+	it("gives Android the same app under the prefix, and everybody else the whole Pi", async () => {
+		const read = async (path: string) => (await get(path)).json();
+		const everywhere = await read("/manifest.webmanifest");
+		const android = await read("/manifest-android.webmanifest");
+		assert.deepEqual([everywhere.start_url, everywhere.scope], ["/", "/"]);
+		assert.deepEqual(android, { ...everywhere, start_url: `${APP_PREFIX}/`, scope: `${APP_PREFIX}/` });
+		assert.equal(android.id, "/", "one app: a phone that has it updates it");
 	});
 
 	it("names the app in its manifest, with icons that load at their sizes", async () => {

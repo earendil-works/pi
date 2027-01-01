@@ -90,6 +90,7 @@ import {
 import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
 import { acceptInstalls } from "./accepted-installs.ts";
+import { APP_PATHS, APP_PREFIX } from "./api/v1/shared/app-prefix.ts";
 import { mintedFolder, type PersonId } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
@@ -125,7 +126,7 @@ import {
 } from "./files.ts";
 import { HOST_PACKAGES } from "./host-packages.ts";
 import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.ts";
-import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
+import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, INSTALLABLE_SCRIPT, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import type { ListenHost } from "./listen-hosts.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
@@ -505,6 +506,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{
 				listen,
 				closeTimeout: HTTP_CLOSE_MS,
+				mirror: { prefix: APP_PREFIX, covers: APP_PATHS },
 				links: {
 					path: "/chord",
 					opened: (request, authenticated, closeLink) => {
@@ -1329,6 +1331,7 @@ function pageHtml(nonce: string, assets: PageAssets, head: string): string {
 		"<title>Pi Roam</title>",
 		`<script nonce="${nonce}">${head}</script>`,
 		...INSTALLABLE_HEAD,
+		`<script nonce="${nonce}">${INSTALLABLE_SCRIPT}</script>`,
 		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",

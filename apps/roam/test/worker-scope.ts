@@ -56,6 +56,10 @@ class MemoryCaches {
 		return [...this.named.keys()];
 	}
 
+	async has(name: string): Promise<boolean> {
+		return this.named.has(name);
+	}
+
 	async delete(name: string): Promise<boolean> {
 		return this.named.delete(name);
 	}
@@ -97,8 +101,14 @@ export type WorkerScope = {
 	activate(): Promise<boolean>;
 	/** Whether the worker asked to take over at once (`skipWaiting`). */
 	skippedWaiting(): boolean;
-	/** Dispatches a fetch of `request`: the answer promise (none if the worker left it alone) and its work's end. */
-	fetch(request: WorkerRequest): { readonly answer: Promise<Response> | undefined; readonly done: Promise<void> };
+	/**
+	 * Dispatches a fetch of `request`, made by the page at `from`, a path or another site's URL (none: no page's, a link
+	 * in another app or an address typed): the answer promise (none if the worker left it alone) and its work's end.
+	 */
+	fetch(
+		request: WorkerRequest,
+		from?: string,
+	): { readonly answer: Promise<Response> | undefined; readonly done: Promise<void> };
 	/** The kept page's text, if one is kept. */
 	shell(): Promise<string | undefined>;
 };
@@ -156,8 +166,11 @@ export function typed(response: Response, type: ResponseType): Response {
 /** The worker's source. */
 const SOURCE = await readFile(new URL("../src/web/public/sw.js", import.meta.url), "utf8");
 
-/** Starts the worker in a scope of its own. */
-export function workerScope(): WorkerScope {
+/** Chrome's on Android, where the installed app lives under a prefix. */
+export const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36";
+
+/** Starts the worker in a scope of its own, in the browser `userAgent` names (none: on no Android). */
+export function workerScope(userAgent = ""): WorkerScope {
 	const caches = new MemoryCaches();
 	const answers = new Map<string, Answer>();
 	const fetched: string[] = [];
@@ -183,8 +196,11 @@ export function workerScope(): WorkerScope {
 			claim: async () => {
 				claimed = true;
 			},
+			// A page's client id here is where it is; the worker finds only pages of its own origin.
+			get: async (id: string) => (id.startsWith("/") ? { url: `${ORIGIN}${id}` } : undefined),
 		},
 		location: new URL(`${ORIGIN}/sw.js`),
+		navigator: { userAgent },
 		caches,
 		fetch: network,
 		setTimeout: (run: (...args: unknown[]) => void, delay: number, ...args: unknown[]) => {
@@ -235,7 +251,7 @@ export function workerScope(): WorkerScope {
 			await dispatch("activate", {}).done;
 			return claimed;
 		},
-		fetch: (request) => dispatch("fetch", { request }),
+		fetch: (request, from = "") => dispatch("fetch", { request, clientId: from }),
 		shell: async () => (await caches.named.get("pi-roam-app-shell")?.match("/"))?.text(),
 	};
 }

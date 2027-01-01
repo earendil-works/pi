@@ -124,6 +124,32 @@
   messages: { /* … */ } satisfies Partial<MessagesOf<typeof messages>>,
   ```
 
+- In Pi's app on the home screen of an Android phone, a plugin's own full page (an HTML route, `/x/<plugin>/…`) is at `/pwa/x/<plugin>/…`. Its routes still see `/x/<plugin>/…`, its links, forms and redirects work as they are, and nothing changes in a browser, on an iPhone or on a desktop. A page whose script reads its path from `location.pathname`, or whose route sets a cookie without `Path=/`, stops working there; so does code in Pi's own page that compares `location.pathname` itself (giving it to `navigate` works). In Chrome on Android a route sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for a page another page opens. In Pi's page ask the new `useRoute()` or `currentAddress()` (`/v1/web`); in a page of your own take the prefix off, which works on 1.12.0 too, and give a cookie `Path=/`:
+
+  ```ts
+  // Before
+  const marked = location.pathname; // in Pi's page
+  const room = location.pathname.slice("/x/acme.polls/".length); // in a page of your own
+  headers["Set-Cookie"] = `poll=${id}; HttpOnly`; // or with Path=/x/acme.polls
+  // After
+  const marked = currentAddress(); // with the query
+  const room = location.pathname.replace(/^\/pwa(?=\/)/, "").slice("/x/acme.polls/".length);
+  headers["Set-Cookie"] = `poll=${id}; Path=/; HttpOnly`;
+  ```
+
+- Notifications from a plugin's own push worker (one registered under `/x/<plugin>/`) come from Chrome instead of Pi's app once Pi is installed on an Android phone, and not at all where Android doesn't allow Chrome to notify. A press that opens one of Pi's addresses with `clients.openWindow` shows a Chrome tab, no longer the app. Asked for in a tab of Chrome while the app is installed, the permission is denied without a question. Nothing changes on other systems. Until the plugin is updated, allow Chrome's notifications in Android's settings. In the app, register the worker under the app's prefix, make its push subscription there and drop the old one:
+
+  ```ts
+  // Before
+  await navigator.serviceWorker.register("/x/acme.polls/worker.js"); // in Pi's page
+  await clients.openWindow(`/at/w/${session}`); // in the worker
+  // After: with "/pwa" in Pi's app on Android
+  const isInApp = location.pathname.startsWith("/pwa/");
+  await navigator.serviceWorker.register(`${isInApp ? "/pwa" : ""}/x/acme.polls/worker.js`);
+  const isOfApp = new URL(registration.scope).pathname.startsWith("/pwa/"); // in the worker
+  await clients.openWindow(`${isOfApp ? "/pwa" : ""}/at/w/${session}`);
+  ```
+
 ### Added
 
 - Added `requiresFrom` to `plugin.json`: where the plugins of `requires` come from (`{ "acme.votes": { "source": "npm:@acme/votes", "atLeast": "1.2.0" } }`; an npm package or a git repository, a branch if you name one, never a version, range, tag or commit). Installing a plugin installs what it requires and updates what is too old, with one yes for all of it or nothing, and an update brings what its new version requires. A name in `requires` without a source works as before. Pi Roam 1.12.0 and older warn about the field and install the plugin alone. See [I want my plugin to bring the plugins it needs](docs/recipes.md#i-want-my-plugin-to-bring-the-plugins-it-needs)
@@ -168,6 +194,7 @@
 - Where a kind has both a part and tools of its own, the part's `description` is its namespace's line in the prompt, not the one given to `thingTools`
 - While another host holds a Pi's Radius server (a copied installation, for example), its link waits up to 5 minutes between tries, and as long as Radius asks, at most an hour
 - `click` of the browser in tests waits until its target stands still, and `user.clear` until a click would reach the field
+- Changed where Pi's app on an Android home screen lives: under `/pwa/`, no longer at the whole address. A phone that has it updates it by itself, without a question, usually within a day or two while it charges on Wi-Fi. Until Pi was opened once after that, Chrome's menu can go on saying a plugin's app is already installed. Links from other apps open Pi's app in Chrome 158 and newer, a tab in older versions. If a proxy in front of your Pi blocks or protects paths, give it the same rules under `/pwa/`; Pi's sign-in and invites (`/_pi-roam/…`) have one address as before
 
 ### Fixed
 

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-own-pages",
+	"version": "0.0.0",
+	"title": "Own pages",
+	"description": "A test plugin serving full pages of its own."
+}

@@ -10193,6 +10193,10 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   network, the last copy when it fails (the install keeps the stylesheets, so one visit starts offline with its
   colours). Sign-in links, plugin routes and the base hash are the network's. Offline, the page starts from the worker
   and the chrome says it is offline; back online, a page whose base is outdated reloads, as always.
+  On Android the installed app's scope is `/pwa/`, under which the server answers the page's and the plugins' paths too:
+  its window shows both, while `/x/<plugin>/…` stays free for an installable app of a plugin's own, which Chrome there
+  refuses under an installed app's scope. Nothing but that window's history writes the prefix; everywhere else the app is
+  the whole Pi, and nothing is another for it ([page.md](page.md) "Installable and offline").
 - **Phone** (below 48rem of the viewport): one row, as the desktop's: an app's items and ⋯ (a sheet) where it gives any
   (the coding app's ☰), the Plugins chip compact, the connection only while not connected, the account as an icon
   linking to the person's own modal route (its phone form: the person and the sections' groups as rows, Sign out below

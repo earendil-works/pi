@@ -8,6 +8,7 @@ import { defineRegistry } from "@earendil-works/chord";
 import { useRegistry } from "@earendil-works/chord/react";
 import { useCallback } from "react";
 import { sameTarget } from "../../../things/target-key.ts";
+import { pageAddress } from "../shared/app-prefix.ts";
 import type { ModalRouteId } from "../shared/ids.ts";
 import { currentAddress, modalRoutePath, navigate, pageOf, reactivateScreen, routeOf, useAddress } from "./route.ts";
 
@@ -43,7 +44,8 @@ export function useModalRouteHref(): (modalRoute: ModalRouteId, piece?: readonly
 }
 
 /**
- * The address `url` names, when the page can show it: an http(s) URL on the page's own `origin`, its path and query; or
+ * The address `url` names, when the page can show it: an http(s) URL on the page's own `origin`, its path and query (the
+ * installed app's prefix left out: an address copied out of its window); or
  * one under `base` (a link base, `null`: none), what follows the base at a segment boundary (nothing is `/`) and its
  * query; the fragment dropped, nothing decoded. `undefined` for any other URL, one that does not parse, and an address
  * that is not one local path (`//host/…`) or that the router does not read (`/x/<plugin>/…`, `/_pi-roam/…`,
@@ -62,7 +64,11 @@ export function ownAddress(url: string, origin: string, base: string | null, her
 	// A `blob:` or `javascript:` URL may carry the page's origin; only http(s) names an address.
 	if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
 	const address =
-		parsed.origin === origin ? parsed.pathname + parsed.search : base === null ? undefined : underBase(parsed, base);
+		parsed.origin === origin
+			? pageAddress(parsed.pathname + parsed.search)
+			: base === null
+				? undefined
+				: underBase(parsed, base);
 	// `routeOf` reads its text against an origin of its own: `//host/x` would name another host's path there.
 	if (address === undefined || address.startsWith("//")) return undefined;
 	if (routeOf(address).kind !== "unknown") return address;

@@ -40,6 +40,10 @@ type Traversal = { readonly timer: ReturnType<typeof setTimeout>; readonly abort
 
 /** The recorded window (see the file's head). */
 export class RecordedWindow implements HistoryWindow {
+	/** Its own top: no frame. */
+	readonly top: unknown = this;
+	/** Its display mode: a tab's, until a test says an app's (`standalone`, `fullscreen`). */
+	displayMode = "browser";
 	readonly entries: Entry[];
 	index: number;
 	/** Every call the owner made, in order: `pushState`, `replaceState`, `traverseTo <key>`. */
@@ -126,6 +130,13 @@ export class RecordedWindow implements HistoryWindow {
 			if (at !== -1) listeners.splice(at, 1);
 		},
 	} satisfies RecordedNavigation;
+
+	/** Its browser: no Chromium on Android, until a test says so. */
+	navigator = { userAgent: "Node", platform: "Linux x86_64" };
+
+	matchMedia(query: string): { readonly matches: boolean } {
+		return { matches: query === `(display-mode: ${this.displayMode})` };
+	}
 
 	/**
 	 * A document loaded on `entries[index]`, by the navigation `activation` names (by default none: a fresh load), each

@@ -1004,7 +1004,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 ## Installable and offline
 
 The page is an app a phone or a desktop installs, and it starts without the network (target-api §21, "The chrome").
-The base does all of it; a plugin does nothing for it.
+The base does all of it; a plugin does nothing for it. An app of a plugin's own beside it is a recipe: "I want my
+plugin to be an app on a phone, beside Pi" ([recipes.md](recipes.md)).
 
 | What | Where |
 | --- | --- |
@@ -1012,23 +1013,78 @@ The base does all of it; a plugin does nothing for it.
 | the head's manifest, icons and bar colours | `INSTALLABLE_HEAD`, in `pageHtml` (`src/server.ts`) |
 | the CSP letting the page load the manifest and register the worker | `INSTALLABLE_CSP` (`manifest-src`, `worker-src`), the base's page facet |
 | the registration | `src/web/page.tsx` |
+| the prefix the installed app lives under on Android | `APP_PREFIX`, `APP_PATHS` (`src/api/v1/shared/app-prefix.ts`): the server's `mirror` (`src/server.ts`), the head's `INSTALLABLE_SCRIPT`, `src/api/v1/web/app-address.ts`, the worker's `takenForApp` |
+
+**On Android the installed app lives under `/pwa/`; everywhere else it is the whole Pi.** An app's scope is one prefix.
+Chrome on Android offers no install for a page under an installed app's scope, and shows a bar with the address for a
+load outside it. With the scope `/` no plugin could have an app of its own on a phone that has Pi's; with a narrower one
+(`/w/`) Pi's other pages and the plugins' would show the bar. Safari and Firefox have no such rule, and their
+worker could not keep a window under a prefix (they don't tell it which page a load comes from). Chrome on a desktop offers no install for such a page by itself either while Pi's app is installed (its
+prompt asks for the scope too, measured in 161), but it installs one a person asks for, as it did before; it shows no
+bar that would need the prefix, so it stays as it was. So they all get the manifest with `start_url` and `scope` `/`, and
+no address, load or history of theirs is another for what follows. On Android:
+
+- **The manifest** is `/manifest-android.webmanifest`: the same app (`id` `/`, so a phone that has it updates it), its
+  `start_url` and `scope` `/pwa/`. A script in the head points the page's link at it before the browser reads it
+  (`INSTALLABLE_SCRIPT`), by the browser alone (`CHROMIUM_ON_ANDROID`); the page itself is one for every browser. It knows
+  Chrome on Android also with "Desktop site" on, where the browser says it runs on Linux: otherwise the app would move to
+  the other scope and back with that switch. The worker's own `navigator` says Android in both.
+- **The server answers the page's and the plugins' paths under `/pwa` too**, `/pwa/x/<plugin>/…` as `/x/<plugin>/…`. Chord
+  takes the prefix off before admission (`mirror`, Chord's design §23), so no route, wrap or check by path sees it; a
+  redirect to such a path answers under it. **Everything else has one address:** the base's routes (`/_pi-roam/`, `/_p4/`),
+  the link and the page's code (`/chord`, `/_chord/`), the files. `/pwa/_pi-roam/…`, in any spelling, is an address the
+  page finds nothing at. That is what keeps the checks by path true that refuse a link to a sign-in or an invite: a deep
+  link's at the server (`pageRoute`, `src/things/pi-relays.ts`) and in the Mac app (`DeepLink.checkRoute`), the route
+  either desktop app loads again after a sign-in (`PageRoute.isRoute`; `WindowMachine.Known` with
+  `PageSignIn.OwnPrefixes`; the host bridge's `known` in `spec/reference-window.ts`), the one Radius's shell asks for
+  after a sign-in (`plugins/sign-in/relayed.ts`), and what Radius lets a joiner ask (`#markOf`,
+  `plugins/radius/remote-link.ts`: the path as sent, so nothing under `/pwa`). A path added to `APP_PATHS` gets a second
+  address in all of them.
+- **Only the app's window writes the prefix.** A document that loaded under it, in an app's window on Android and no
+  frame, writes its history under it (`writtenPrefix`). A tab at such an address writes the page's own, as does an app on
+  another system, so a link with the prefix heals; so does any app's window on Android that started outside it (an app of
+  a plugin's that shows Pi's page). An address the server doesn't answer under the prefix (`/pwa/_pi-roam/…`) stays as it
+  is: the page reads the same list (`pageAddress`, `APP_PATHS`). Whatever reads the address reads it without the prefix
+  (`currentAddress`, `useRoute`, what a `Replacement` is told), and links are written without it, so a copied link is
+  everyone's. Where a plugin's code read `location` itself and hands that on, the prefix is taken off too (`navigate`,
+  `redirect`, `routeOf`, a link's `href`).
+- **The worker keeps the window there.** A top-level load of an app page or a plugin's, made by a page under the prefix,
+  is answered with a redirect under it (307: the method and the body stay), so a plugin's page with absolute links,
+  forms and `location.assign` stays in the window. What leaves it, and shows the bar: Back to a plugin's page from
+  another site, a `history.pushState` to an address outside the prefix once Android ends the app, and the sign-in's
+  pages until the sign-in leads back. A new window (`target="_blank"`, `window.open`) has the bar in any installed app,
+  whatever its scope.
+- **A link in another app** opens Pi's app though it names no prefix: once the app started in that browser, the worker
+  redirects an app page asked for from outside Pi under the prefix, and Chrome (158 and newer) opens the app for it. An
+  older Chrome, or one whose app was removed, shows a tab, where the page takes the prefix off again; a reload of that
+  tab is redirected again, so it loses what its history entry held (an open sheet, a list's end). A link on another site,
+  followed in a tab, stays in the tab, as it did with the scope `/`. A plugin's `/x/…` is never redirected from outside:
+  an app of its own may start there.
+- **Notifications** go by the scope of the worker that shows them: one registered under `/x/<plugin>/` is outside the app,
+  so they are Chrome's (none where Android doesn't allow Chrome to notify), and `clients.openWindow` of an address without
+  the prefix opens a tab, which the worker's redirect doesn't turn into the app (measured in 149 and 159). A worker
+  registered under `/pwa/x/<plugin>/` is the app's. Pi's page shows none of its own. In a tab beside the installed app
+  Chrome denies the permission unasked.
+- **A tab on Android** has its page's loads of app pages and plugins' pages answered through the worker, which passes them
+  on: a plugin's route sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for them, as for an app Chrome launches.
 
 The worker (`src/web/public/sw.js`) takes the base bundle's file as its version marker and has a rule for the
 stylesheets and fonts the page links outside the bundle. What it keeps, by request:
 
 | Request | Rule |
 | --- | --- |
-| a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query) | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
+| a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query); on Android each under `/pwa` too | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
 | `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
-| everything else: `/_pi-roam/…` (and the old `/_p4/…`), a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched |
+| everything else: `/_pi-roam/…` (and the old `/_p4/…`), a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched (on Android a plugin's page loaded by a page: above) |
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
 A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a
 chunk the page never loaded online is not there offline. A changed worker reaches the
 browser with the next page (`/sw.js` is `no-cache`); a new base reaches it through the page's check of the base
 hash, which reloads it. Behind a proxy that asks for credentials, let the installable files through: Chrome fetches the
-manifest without them, and iOS fetches the touch icon on its own.
+manifest without them, and iOS fetches the touch icon on its own. A proxy whose rules go by path applies those
+for an app page or a plugin's to `/pwa/…` too (Pi Roam's `README.md`).
 
 ## Back and history
 
@@ -1172,7 +1228,8 @@ is denied, Back returning.
 
 **Where the page is:** `useRoute()` in a component, `currentAddress()` in code outside React (both `/v1/web`), never
 `location.pathname`, `location.href` or `document.URL`. The browser's address is the page's own business: how it spells
-it can change, and these two go on answering the page's address, which every link and `navigate` takes.
+it can change (in the installed app on Android it has a prefix), and these two go on answering the page's address, which
+every link and `navigate` takes.
 
 ```tsx
 // Before
@@ -1187,7 +1244,8 @@ const back = currentAddress(); // path and query, for a later `navigate(back)` o
 `route.kind` is `"home"`, `"target"` (the full address), `"at"` (an arrival address, a moment before the full one) or
 `"unknown"`; `route.target` is a workspace, or a thing, person or group in one. What a view needs of its own piece is
 its `ViewRoute`, not this. An HTML page a plugin serves itself (`/x/<plugin>/…`) has none of Pi's code: let its route
-write into the page what its script needs, or read `location.search`. `pi-roam plugin check` warns about the three in
+write into the page what its script needs, or read `location.search`; for its path it takes the prefix off
+(`location.pathname.replace(/^\/pwa(?=\/)/, "")`). `pi-roam plugin check` warns about the three in
 a plugin's page code.
 
 **Links and moves to a target are `useLinks()`**, by the target's ids and where it should go:

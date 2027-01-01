@@ -15,6 +15,7 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { sameTarget } from "../../../things/target-key.ts";
 import { VIEW_ID_PATTERN } from "../index.ts";
+import { pageAddress } from "../shared/app-prefix.ts";
 import type { GroupId, ModalRouteId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
 import { isTextField } from "./key-dispatch.ts";
 import { type HistoryWindow, historyOf } from "./page-history.ts";
@@ -170,11 +171,12 @@ export function useAddress(): string {
 }
 
 /**
- * The address the page is at: its path and query, the modal route among them. What code outside React asks instead of
- * `location` (the page's one reader of it), and what `navigate` takes back; a component's is `useRoute`.
+ * The address the page is at: its path and query, the modal route among them, without the installed app's prefix. What
+ * code outside React asks instead of `location` (the page's one reader of it), and what `navigate` takes back; a
+ * component's is `useRoute`.
  */
 export function currentAddress(): string {
-	return location.pathname + location.search;
+	return pageAddress(location.pathname + location.search);
 }
 
 /** The page's part of the address the page is at. */
@@ -208,7 +210,7 @@ export function pageOf(at: string): string {
 
 /** `at` (a path and its query) as a route; its modal route is no part of it. */
 export function routeOf(at: string): Route {
-	const url = new URL(at, "http://page");
+	const url = new URL(pageAddress(at), "http://page");
 	const segments = segmentsOf(url.pathname);
 	if (segments === undefined) return UNKNOWN;
 	// Whether the address names a choice is read off the query as it is; only the id is minted from a valid value.
@@ -608,10 +610,12 @@ const MODAL = "modal";
 type AddressParts = { readonly page: string; readonly modalRoute: string | undefined };
 
 /**
- * `at` (a path and its query) as its two parts (of two modal routes' fields, the first). Split before anything is
+ * `address` (a path and its query) as its two parts (of two modal routes' fields, the first). Split before anything is
  * decoded: a decoded value would read an escaped `/` (`%2F`) as a segment's end.
  */
-function addressParts(at: string): AddressParts {
+function addressParts(address: string): AddressParts {
+	// What a plugin read off `location` in the installed app's window has its prefix.
+	const at = pageAddress(address);
 	const start = at.indexOf("?");
 	if (start === -1) return { page: at, modalRoute: undefined };
 	let modalRoute: string | undefined;

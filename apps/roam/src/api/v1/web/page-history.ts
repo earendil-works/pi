@@ -19,10 +19,13 @@
 //
 // `pushState` and `replaceState` fire the Navigation API's events synchronously, so callbacks are collected and called
 // once the outermost operation has written all its state, also when it threw: a callback starts from a coherent state.
-// Each is called on its own (a throw is reported). The owner takes the window it works on, so tests give it a recorded
-// one. Browser only.
+// Each is called on its own (a throw is reported). In the installed app's window the browser's entries lie under its
+// prefix (`app-address.ts`): the owner writes it and reads past it, so every address it takes or gives is the page's.
+// The owner takes the window it works on, so tests give it a recorded one. Browser only.
 
 import { BACKGROUND_CONTEXT, reportError } from "../index.ts";
+import { pageAddress } from "../shared/app-prefix.ts";
+import { type AppWindow, writtenPrefix } from "./app-address.ts";
 
 /** What the owner uses of the page's Navigation API. */
 export type HistoryNavigation = {
@@ -54,7 +57,7 @@ export type EntryChange = { readonly navigationType: string | null; readonly fro
  * What the owner and the sheets use of the page's window: its history, its navigation, and its `popstate` (a traversal
  * WebKit tells a cross-origin frame by `popstate` alone, no `currententrychange`).
  */
-export type HistoryWindow = {
+export type HistoryWindow = AppWindow & {
 	readonly history: Pick<History, "state" | "pushState" | "replaceState">;
 	readonly navigation: HistoryNavigation;
 	addEventListener(type: "popstate", listener: () => void): void;
@@ -103,6 +106,8 @@ const OWN = Symbol("pi.history");
  */
 export class PageHistory {
 	readonly #window: HistoryWindow;
+	/** What goes before each address it writes (`writtenPrefix`), the same for the document's life. */
+	readonly #prefix: string;
 	/** The moves asked while a traversal of the owner's is on its way. */
 	#waiting: Move[] = [];
 	#traversing = false;
@@ -113,6 +118,8 @@ export class PageHistory {
 
 	constructor(window: HistoryWindow) {
 		this.#window = window;
+		const loaded = window.navigation.currentEntry?.url;
+		this.#prefix = writtenPrefix(window, loaded ? new URL(loaded, "http://page").pathname : "");
 		window.navigation.addEventListener("navigate", (event) =>
 			this.operation(() => {
 				// The person moved: what waited was asked of the page they left.
@@ -164,7 +171,7 @@ export class PageHistory {
 	#isHere(url: string): boolean {
 		const current = this.#window.navigation.currentEntry?.url;
 		if (current === null || current === undefined) return false;
-		const here = new URL(current, "http://page");
+		const here = pageUrl(current);
 		return sameAddress(new URL(url, here), here);
 	}
 
@@ -255,7 +262,7 @@ export class PageHistory {
 			case "push": {
 				const state = move.state(history.state);
 				try {
-					history.pushState(state, "", move.url);
+					history.pushState(state, "", move.url === undefined ? undefined : this.#prefix + move.url);
 				} catch (error) {
 					if (move.told !== undefined) this.later(move.told.notMade);
 					refused(error);
@@ -292,7 +299,7 @@ export class PageHistory {
 	#replace(url: string, state: object): void {
 		const below = this.#below(url);
 		try {
-			this.#window.history.replaceState(state, "", url);
+			this.#window.history.replaceState(state, "", this.#prefix + url);
 		} catch (error) {
 			refused(error);
 			return;
@@ -322,14 +329,14 @@ export class PageHistory {
 		if (current === null || current.url === null) return undefined;
 		const below = navigation.entries()[current.index - 1];
 		if (below === undefined || below.url === null || !below.sameDocument) return undefined;
-		return { key: below.key, url: new URL(below.url, new URL(current.url, "http://page")) };
+		return { key: below.key, url: pageUrl(below.url, current.url) };
 	}
 
 	/** The current entry's address: its path and query (none before the page has an entry: `""`). */
 	#here(): string {
 		const url = this.#window.navigation.currentEntry?.url;
 		if (url === null || url === undefined) return "";
-		const here = new URL(url, "http://page");
+		const here = pageUrl(url);
 		return here.pathname + here.search;
 	}
 
@@ -381,6 +388,13 @@ function renewal(url: string, state: EntryState): Replacement {
  */
 function refused(error: unknown): void {
 	reportError("pi-roam web: the browser refused a history write", error, BACKGROUND_CONTEXT);
+}
+
+/** An entry's address `url` as the page spells it (`pageAddress`), at `base` where it names no origin. */
+function pageUrl(url: string, base = "http://page"): URL {
+	const at = new URL(url, new URL(base, "http://page"));
+	at.pathname = pageAddress(at.pathname);
+	return at;
 }
 
 /** Whether `a` and `b` are one address of the page: the same origin, path and query (a fragment aside). */

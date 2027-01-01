@@ -340,4 +340,14 @@ describe("a step to the arrival address the page is at", () => {
 		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back on the page's entry"));
 		assert.equal(drew.screen, screen, "the same screen");
 	});
+
+	it("a step to an address with the installed app's prefix goes to the page's own", async () => {
+		const { page } = await opened();
+		// Plugins' page code keeps what it read off `location` and navigates to it later: in the app's window under it.
+		navigate("/pwa/w/pi/other?app=x-test.app");
+		await waitFor(() => assert.equal(here(), "/w/pi/other?app=x-test.app"));
+		redirect(`/pwa${PAGE}`);
+		await waitFor(() => assert.equal(here(), PAGE));
+		void page;
+	});
 });

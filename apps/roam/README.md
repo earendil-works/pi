@@ -96,6 +96,9 @@ What that means for the setup:
   `proxy_set_header Host $http_host`, `proxy_http_version 1.1` and the `Upgrade` and `Connection` headers.
 - The hop from the proxy to Pi is clear text, sign-in tokens included: keep it on a private network or a tunnel
   (WireGuard, SSH), never across one others can read.
+- The page's and the plugins' addresses also answer with `/pwa` in front (`/pwa/x/<plugin>/…` is `/x/<plugin>/…`: where
+  the app on an Android phone lives). A proxy that blocks or protects one of them has to do the same for it under
+  `/pwa`. Pi's own (`/_pi-roam/…`: sign-in, invites) have one address.
 - A host name is no secret and no access control: anyone who reaches the port skips the proxy and whatever it checks
   (a login, a client certificate, a rate limit). Firewall the port to the proxy.
 

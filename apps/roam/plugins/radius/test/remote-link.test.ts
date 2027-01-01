@@ -81,6 +81,15 @@ describe("whose channels", () => {
 		);
 		assert.equal(grant.kind === "response" && grant.status, 200, "a join grant under the join prefix");
 	});
+
+	it("serves the owner the installed app's prefix, and lets a joiner in by no address under it", async () => {
+		await w.online();
+		const app = await w.relay.http({ method: "GET", path: "/pwa/" });
+		assert.equal(app.kind === "response" && app.status, 200, "the installed app's start");
+		// The join prefix is judged on the path as it was sent: a second spelling gives no one more.
+		const joiner = await w.relay.http({ method: "GET", path: `/pwa${INVITE_PATH}inv.s3cret` }, { joining: true });
+		assert.equal(joiner.kind === "closed" && joiner.code, 1008);
+	});
 });
 
 describe("holding the server", () => {

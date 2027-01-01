@@ -350,6 +350,16 @@ describe("the modal route's part of the address", () => {
 	});
 });
 
+describe("an address read off `location` in the installed app's window", () => {
+	it("is the page's address, its prefix no part of it", () => {
+		for (const address of ["/", "/-/x?app=pi.notes.app", "/w/pi/f/-/n1?view=v", "/at/w/s1?from=pi.coding.app"]) {
+			assert.deepEqual(routeOf(`/pwa${address}`), routeOf(address), address);
+			assert.equal(pageOf(`/pwa${address}`), pageOf(address), address);
+		}
+		assert.equal(pageOf("/pwa/w/pi?app=a.b&modal=pi.chrome.me"), "/w/pi?app=a.b");
+	});
+});
+
 describe("the base's segments", () => {
 	it("reserves t, p, g, settings and -, and takes view and app ids of a plugin name's characters", () => {
 		assert.deepEqual([...RESERVED_SEGMENTS].sort(), ["-", "g", "p", "settings", "t"]);

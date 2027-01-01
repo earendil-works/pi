@@ -654,7 +654,10 @@ reach an error, log or state. Tests assert the code and the key.
 Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
 handler answers an `HttpResponse` (`json`, `bytes`, `error`). A plugin's routes live under `/x/<name>/`
 (`/x/pi.markdown-documents/save`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_pi-roam/` (and
-under the old `/_p4/` too, `install.md`, "Open"). A route
+under the old `/_p4/` too, `install.md`, "Open"). A full page of a route's shows in Pi's installed app on Android
+under the prefix `/pwa` (`/pwa/x/<name>/…`), which the route never sees and its script does: take no path from
+`location.pathname`, and give a cookie `Path=/` (without one a browser takes the page's path, prefix and all;
+[page.md](page.md) "Installable and offline"). A route
 about a thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out
