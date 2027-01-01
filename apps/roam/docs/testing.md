@@ -527,21 +527,30 @@ change to how plugins load, build and apply (`HOT_SWAP` in `scripts/test-changes
 `test/released-contracts.test.ts` holds Pi Roam's own contracts to the newest release's: what a plugin built against it
 uses still fits ([process.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/process.md), "What plugins
 use"). It reads every contract file and entry point, runs each facet's setup to see which versions are served, and asks
-TypeScript for the types of registry entries and component props. About 5 seconds, no server, no page, no network.
+TypeScript for the types of registry entries and component props. Then it loads the contract files of every release
+since 1.12.0, as npm has them, on today's base, and asks for all they declare, as an old plugin does. About 5 seconds,
+no server, no page.
 
 - **What the release had** is in `test/released-contracts.json`. The release script writes it in the release commit
   (`npm run contracts:write`), so from then on the test compares with that release. It refuses to be
   written twice for one version: that would take your change for released. A release made on another branch (a hotfix)
   wrote its own: take the file from its tag.
-- **What every name stood for** in each release since 1.12 is in `test/released-names/<release>.json`, written with it, and
-  kept for good. A plugin written for a release must get each as it was, through `moved.json`.
+- **What each release served**, on the server, in a worker and on the page, is in the same file (`served`) and stays there
+  for good: by the providers its facets set up, so a registry that is only still exported is a break.
+- **A release's own package** is fetched from npm once per checkout, into `node_modules/.cache/pi-roam-released`, by
+  the code that fetches it for a plugin. After that no test asks the network. A test that needs one calls `haveReleased`
+  (`test/released-package.ts`) first; a test of a source that needs npm itself asks a registry of its own
+  (`test/plugin-sources/npm-registry.ts`).
+- **Contract files only declare:** `test/contract-files-declare.test.ts`. A build leaves out the ones a plugin doesn't use.
 - **When it fails** it names the break, where it is and what to do instead: put the released version back, add the next one
   with `evolve`, name the old one in `accepts`. A break Mario agreed to gets a line in the test's `DECIDED`, under the
   release it breaks from, with the reason. A new release starts an empty list.
 - **What counts as a break** is in `test/contract-breaks.test.ts`, each rule on a contract of its own.
 - **Plugins of a release, unchanged:** `test/plugins-by-release/<release>/<name>/`, each whole as its author published it
-  (never edited, formatted or type-checked), put into a server's plugin folder and applied by
-  `test/plugins-by-release.test.ts`.
+  (never edited, formatted or type-checked), put into a server's plugin folder with that release's package in its
+  `node_modules`, and applied by `test/plugins-by-release.test.ts`.
+- **Which contracts a plugin under test gets:** those of its own `node_modules`, else the running Pi Roam's. With
+  `testServer({ writtenFor: true })` it gets those of the Pi Roam it was written for, as on a person's Pi.
 
 ## Footguns
 

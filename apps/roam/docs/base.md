@@ -446,6 +446,32 @@ with the names of `OffPlugins` (`src/web/quiet-reports.ts`: the two reports held
 start and after each loss of the link, then judged; a hold that fails or ends reports what it held). A name a plugin
 serves outside its own prefix stays reported.
 
+**The Pi Roam a plugin was written for** (`src/plugin-sources/contract-package.ts`, `ContractPackages`): a plugin's
+imports of built-in plugins' contracts (`/v1/<plugin>`, `/v1/<facet>/<plugin>`) come from the Pi Roam package in its own
+`node_modules`, as any other package's would. Where it has none, Chord's build asks (`AppApi.files.packageFor`) and gets
+the version the plugin was written for: the exact one in `devDependencies`, else a lockfile's, else the lowest the
+development range admits, else the peer range's; the package's own say first, then that of those above it in its
+repository, and for an installed dependency that of what it is installed for. Below 1.12.0 it is 1.12.0, and so it is for
+a plugin that names none. One rule for a plugin Pi fetched, one in a folder and a package installed for one; nothing is
+written into any. The entry points (`/v1`, `/v1/server`, `/v1/web`, …), React and every other host package are the running
+Pi's always, and Pi Roam's own plugins take their contracts from the package they lie in.
+
+- **Kept** once per version in `<data>/pi-roam-packages/<version>/`: npm's whole package, its scripts never run, its
+  dependencies left out (a contract file imports the host's modules and its own package's files alone). Fetched aside and
+  renamed, so a folder there is whole. A version no plugin needed for 60 days goes at a start.
+- **Fetched before it is needed:** an install before it is answered (one that can't have it is refused with npm's reason,
+  the version that runs stays); `pi-roam restart` before it stops the server it replaces, at most a minute, so an update
+  by the installer, the Mac app or a checkout has what its plugins need. Only for plugins whose files import a contract.
+- **Missing at a build** (a Pi started without a network after an update from 1.12.0, a data folder restored without
+  it): one attempt of 20 seconds, then that facet fails with why, on the plugin's row, in `pi-roam start` and in the log.
+  Never another version instead. Everything else runs. Check again and Apply ask anew, and Pi does by itself after a
+  minute, later each time, ten minutes at most, and checks the plugins again that lacked it (`keepFetching`).
+- **npm in a fetched copy** runs without Pi Roam among its development dependencies (`withoutPiRoam`): it would look up
+  that version although it leaves it out, refuse one it never had (1.10.0), and write a lockfile naming another. The
+  author's `package.json` and lockfile are put back.
+- **Shown:** `ServerRuntime.plugins.writtenFor(key)`, in a plugin's details: the version, where it is from, and what its
+  author should do.
+
 **Plugin sources** (`src/plugin-sources/`): what people write as a source (`source.ts`: the grammar, the lossless
 request, keys, labels, symlink names; `placeSource`: a folder source placed at its real path, the one its key,
 request and label are made of, for a request, a staging and each `pi.json` generation's entries alike; a folder that
