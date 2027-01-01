@@ -276,6 +276,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${beforeHan(LIST.format(names))}僅透過此連結加入，將從此 Pi 移除，其登入也會結束。`,
 		open: "開啟",
+		settings: "設定",
 		hideHere: "在此停用",
 		kindLivesIn: (kind: string, place: string) => `${kind} · 位於${afterHan(place)}`,
 		livesIn: (place: string) => `位於${afterHan(place)}`,

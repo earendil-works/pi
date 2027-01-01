@@ -82,7 +82,7 @@ describe("a blocked thing", () => {
 			await page.user.click(await present(`${FACE} [data-things-row-more="${docs}"]`));
 			await present(`${actions} [data-things-row-delete="${docs}"]`);
 			if (!viewport.phone) {
-				assert.equal(document.querySelector(actions)?.textContent, "Delete", "only the action in the menu");
+				assert.equal(document.querySelector(actions)?.textContent, "SettingsDelete…", "no reason in the menu");
 				await go({ probe: "settings-thing", w: page.pi, params: { t: docs } });
 			}
 			const note = await present(viewport.phone ? actions : '[data-things-manage-note="blocked"]');

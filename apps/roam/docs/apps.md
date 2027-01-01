@@ -434,7 +434,8 @@ on a phone.
 A host that names the target itself (a session's pane, by its tab) draws `<Settings target={target} titled="host" />`:
 no head, so no Rename row either.
 A thing's row on a place's face and New here open the thing's Settings; the row's ⋯ opens its sheet, where Open is a
-separate action for its content.
+separate action for its content, beside Share… and the plugins' items of the rail's rows (`CodingRailActions`,
+`CodingRailRows`' `actions`), which so reach a thing with things hidden in the rail too.
 
 On desktop, Global Settings opens a thing's Settings face to the right of the Things list. Each pane scrolls
 independently, and the list keeps its open groups. On phones and in narrow windows, the thing's Settings face

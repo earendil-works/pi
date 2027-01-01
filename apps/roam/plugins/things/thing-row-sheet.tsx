@@ -1,4 +1,6 @@
-// Actions for a thing row in Settings: an anchored menu on desktop or a row sheet on phones.
+// Actions for a thing row in Settings: an anchored menu on desktop or a row sheet on phones. Their order is that of
+// every menu of a thing or a place: the way in (Open); what changes it (Rename, Move…, Override here, Disable here);
+// what every menu has (Share…, Settings, the plugins' items, `row-plugin-items.ts`); and at the end, apart, Delete.
 
 import type {
 	ConfigLayer,
@@ -15,13 +17,17 @@ import {
 	ChevronRightIcon,
 	DeleteIcon,
 	EditIcon,
+	ManageDialog,
 	Menu,
 	MoveDialog,
 	MoveUpIcon,
+	PersonAddIcon,
 	RowList,
 	RowSheet,
+	SettingsIcon,
 	useAction,
 	useKindIcon,
+	useLinks,
 	useMessages,
 	useMessageText,
 	useNames,
@@ -30,15 +36,18 @@ import {
 	useWorkspace,
 	VisibilityOffIcon,
 } from "@earendil-works/pi-roam/v1/web";
+import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { ThingPages, useOpenThing, WorkspacePages } from "@earendil-works/pi-roam/v1/web/kit";
-import { type ComponentType, Fragment, type ReactElement, useMemo, useState } from "react";
+import { type ComponentType, Fragment, type ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import type { LockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
 import { page } from "./page-messages.ts";
 import { type SheetActions, useSheetActions } from "./row-actions.ts";
+import { useRowPluginItems } from "./row-plugin-items.ts";
 import { ConfirmSheet } from "./row-sheet.tsx";
 import styles from "./rows.module.css";
+import { SETTINGS } from "./settings-up.tsx";
 import { INFO } from "./workspace-info.ts";
 
 type RowScope = {
@@ -49,14 +58,17 @@ type RowScope = {
 	readonly from: string;
 };
 
-type RowDialog = "rename" | "move" | "delete" | "override";
-type RowAction = RowDialog | "hide" | "view";
+type RowDialog = "rename" | "share" | "move" | "delete" | "override";
+type RowAction = RowDialog | "settings" | "hide" | "view";
 type RowItem = {
-	readonly id: RowAction;
+	/** What it does: one of the row's own actions, or a plugin's. */
+	readonly does: RowAction | RailAction;
+	readonly id: string;
 	readonly Icon: ComponentType;
 	readonly label: string;
-	readonly shown: boolean;
 	readonly danger?: boolean;
+	/** A call: the menu stays open until it is done, and says why it is refused. */
+	readonly calls?: boolean;
 	readonly disabled?: boolean;
 };
 
@@ -95,6 +107,8 @@ function useThingRowActions({ workspace, row, locked, destination, from }: RowSc
 	const names = useNames();
 	const icon = useKindIcon();
 	const openThing = useOpenThing();
+	const links = useLinks();
+	const text: (message: MessageData) => string = useMessageText();
 	const held = useWorkspace(workspace, NO_READ);
 	const ready = held.kind === "ready" ? held.held : undefined;
 	const rename = ready?.can.rename;
@@ -104,6 +118,15 @@ function useThingRowActions({ workspace, row, locked, destination, from }: RowSc
 	const shows = useSheetActions(workspace, asked, destination, locked)(row);
 	const action = useAction(ready);
 	const name = names.thing(row.kind, row.name);
+	const plugins = useRowPluginItems(workspace, row, name);
+	// A call answering once its menu is gone closes none opened since.
+	const open = useRef(false);
+	useEffect(() => {
+		open.current = true;
+		return () => {
+			open.current = false;
+		};
+	}, []);
 	const kind = names.kind(row.kind);
 	const here = row.from === null;
 	const line = here
@@ -113,45 +136,63 @@ function useThingRowActions({ workspace, row, locked, destination, from }: RowSc
 		: name === kind
 			? t("fromPlace", from)
 			: t("kindFrom", kind, from);
+	const own = (does: RowAction, shown: boolean, Icon: ComponentType, label: string, more?: Partial<RowItem>) =>
+		shown ? [{ does, id: does, Icon, label, ...more }] : [];
+	const calls = { calls: true, disabled: action.pending };
+	// In the order of every such menu (see the file's head).
 	const items: readonly RowItem[] = [
-		{ id: "view", Icon: ChevronRightIcon, label: t("open"), shown: shows.open },
-		{ id: "rename", Icon: EditIcon, label: t("rename"), shown: shows.rename },
-		{ id: "move", Icon: MoveUpIcon, label: t("moveOpen"), shown: shows.move },
-		{ id: "override", Icon: EditIcon, label: t("overrideHere"), shown: shows.override },
-		{ id: "delete", Icon: DeleteIcon, label: t("delete"), shown: shows.remove, danger: true },
-		{
-			id: "hide",
-			Icon: VisibilityOffIcon,
-			label: t("hideHere"),
-			shown: shows.hide && hide !== undefined,
-			danger: true,
-			disabled: action.pending,
-		},
+		...own("view", shows.open, ChevronRightIcon, t("open")),
+
+		...own("rename", shows.rename, EditIcon, t("rename")),
+		...own("move", shows.move, MoveUpIcon, t("moveOpen")),
+		...own("override", shows.override, EditIcon, t("overrideHere")),
+		...own("hide", shows.hide && hide !== undefined, VisibilityOffIcon, t("hideHere"), calls),
+
+		...own("share", shows.share, PersonAddIcon, t("shareCommand")),
+		...own("settings", true, SettingsIcon, t("settings")),
+		...(plugins?.actions ?? []).map((does) => ({
+			does,
+			id: does.id,
+			Icon: does.icon ?? NoIcon,
+			label: text(does.title),
+			...calls,
+		})),
+
+		...own("delete", shows.remove, DeleteIcon, t("deleteOpen"), { danger: true }),
 	];
-	const choose = (id: RowAction, close: () => void, showDialog: (dialog: RowDialog) => void) => {
-		switch (id) {
+	const call = async (run: (ctx: Context) => Promise<unknown>, close: () => void) => {
+		const { kind } = await action.run(run);
+		if (kind === "done" && open.current) close();
+	};
+	const choose = ({ does }: RowItem, close: () => void, showDialog: (dialog: RowDialog | "settings") => void) => {
+		switch (does) {
 			case "view":
 				openThing(workspace, row.thing, row);
 				break;
 			case "hide":
-				if (hide !== undefined)
-					void action.run(async (ctx) => {
-						await hide.hideThing({ thing: row.thing, shown: false }, ctx);
-						close();
-					});
+				if (hide !== undefined) void call((ctx) => hide.hideThing({ thing: row.thing, shown: false }, ctx), close);
+				break;
+			case "rename":
+			case "move":
+			case "override":
+			case "share":
+			case "settings":
+			case "delete":
+				showDialog(does);
 				break;
 			default:
-				showDialog(id);
+				if (plugins !== undefined) void call((ctx) => does.run(plugins.rail, ctx, links), close);
 		}
 	};
 	return {
 		choose,
 		error: action.error,
 		Icon: icon(row.kind),
-		items: items.filter((item) => item.shown),
+		items,
 		line,
 		name,
 		shows,
+		openSettings: () => links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS),
 		onRename:
 			shows.rename && rename !== undefined
 				? (next: string, ctx: Context) => rename.renameThing({ thing: row.thing, name: next }, ctx)
@@ -195,22 +236,23 @@ function ThingRowMenuItems({
 	readonly onDialog: (dialog: RowDialog) => void;
 	readonly scope: RowScope;
 }) {
-	const { choose, error, items } = useThingRowActions(scope);
-	const firstDanger = items.find((item) => item.danger);
+	const { choose, error, items, openSettings } = useThingRowActions(scope);
 	return (
 		<Menu.Group>
-			{items.map(({ id, Icon, label, disabled, danger }) => (
-				<Fragment key={id}>
-					{id === firstDanger?.id && id !== items[0]?.id ? <Menu.Separator /> : null}
+			{items.map((item, index) => (
+				<Fragment key={item.id}>
+					{item.danger && index > 0 ? <Menu.Separator /> : null}
 					<Menu.Item
-						className={danger ? styles.dangerMenuItem : undefined}
-						closeOnClick={id !== "hide"}
-						disabled={disabled}
-						icon={<Icon />}
-						onClick={() => choose(id, close, onDialog)}
-						{...{ [`data-things-row-${id}`]: scope.row.thing }}
+						className={item.danger ? styles.dangerMenuItem : undefined}
+						closeOnClick={item.calls !== true}
+						disabled={item.disabled}
+						icon={<item.Icon />}
+						onClick={() =>
+							choose(item, close, (shown) => (shown === "settings" ? openSettings() : onDialog(shown)))
+						}
+						{...dataOf(item, scope.row)}
 					>
-						{label}
+						{item.label}
 					</Menu.Item>
 				</Fragment>
 			))}
@@ -219,19 +261,36 @@ function ThingRowMenuItems({
 	);
 }
 
-/** A phone drawer for the row, or the focused action picked from the desktop menu. */
+/** An item's hook: its action's name on the row's thing, a plugin's by its id. */
+function dataOf({ does, id }: RowItem, { thing }: ManagedRow): Readonly<Record<`data-${string}`, string>> {
+	return typeof does === "string" ? { [`data-things-row-${does}`]: thing } : { "data-things-row-action": id };
+}
+
+/** No icon, its room kept: a menu's words start at one edge. */
+function NoIcon() {
+	return null;
+}
+
+/**
+ * A phone drawer for the row, or the focused action picked from the desktop menu. Share… and Settings close the drawer
+ * first and open once it ended, as from a rail row: Back or Close is the place's Settings again, not the drawer.
+ */
 export function ThingRowSheet({
 	onClose,
 	only,
 	...scope
 }: RowScope & { readonly onClose: () => void; readonly only?: RowDialog }) {
-	const { choose, error, Icon, items, line, name, shows, onRename, remove } = useThingRowActions(scope);
+	const { choose, error, Icon, items, line, name, shows, onRename, openSettings, remove } = useThingRowActions(scope);
 	const note = useThingRowNote(scope, shows);
-	const [open, setOpen] = useState<Exclude<RowDialog, "rename">>();
-	if (only !== undefined && only !== "rename") {
+	const [open, setOpen] = useState<Exclude<RowDialog, "rename" | "share">>();
+	// Asked for in the drawer, opened once it ended.
+	const asked = useRef<"share" | "settings">(undefined);
+	const [sharing, setSharing] = useState(false);
+	const alone = sharing ? "share" : only;
+	if (alone !== undefined && alone !== "rename") {
 		return (
 			<ThingRowDialog
-				dialog={only}
+				dialog={alone}
 				name={name}
 				onClose={onClose}
 				onDone={onClose}
@@ -247,7 +306,14 @@ export function ThingRowSheet({
 			Icon={Icon}
 			line={line}
 			note={only === undefined ? note?.text : undefined}
-			onClose={onClose}
+			onClose={() => {
+				if (asked.current === "share") {
+					setSharing(true);
+					return;
+				}
+				onClose();
+				if (asked.current === "settings") openSettings();
+			}}
 			onRename={onRename}
 			rename={only === "rename" ? "only" : undefined}
 			title={name}
@@ -256,18 +322,24 @@ export function ThingRowSheet({
 				only === "rename" ? null : (
 					<>
 						<RowList>
-							{items.map(({ id, Icon, label, danger, disabled }) => (
+							{items.map((item) => (
 								<ActionRow
-									danger={danger}
-									data={{ [`data-things-row-${id}`]: scope.row.thing }}
-									disabled={disabled}
-									Icon={Icon}
-									key={id}
-									label={label}
+									danger={item.danger}
+									data={dataOf(item, scope.row)}
+									disabled={item.disabled}
+									Icon={item.Icon}
+									key={item.id}
+									label={item.label}
 									onChoose={() =>
-										choose(id, close, (dialog) => (dialog === "rename" ? rename() : setOpen(dialog)))
+										choose(item, close, (shown) => {
+											if (shown === "rename") rename();
+											else if (shown === "share" || shown === "settings") {
+												asked.current = shown;
+												close();
+											} else setOpen(shown);
+										})
 									}
-									plain={!danger}
+									plain={!item.danger}
 								/>
 							))}
 						</RowList>
@@ -319,6 +391,8 @@ function ThingRowDialog({
 	// closed when the offer comes back.
 	if (!(dialog === "delete" ? shows.remove : shows[dialog])) return null;
 	switch (dialog) {
+		case "share":
+			return <ManageDialog onClose={onClose} thing={row.thing} workspace={workspace} />;
 		case "move":
 			return (
 				<MoveDialog

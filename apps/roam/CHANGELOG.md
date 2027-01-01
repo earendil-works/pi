@@ -223,6 +223,7 @@
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` files and the public address are at version 2: their kinds have `disabled` and `switchTool` as well. Code that uses version 1's members works unchanged
 - Global's Settings list Sign in another device and Sign-ins under You, beside Profile and Preferences
+- A thing's ⋯ in a place's Settings has Share… (for who may share the thing), Settings and the items plugins add to things in the sidebar (`CodingRailActions`, a kind's own in `CodingRailRows`), which so show there too. Disable here stands beside Rename and Move…, no longer in red at the end: that is Delete's place alone
 - Chrome on Android shows no bar of its own that offers to install Pi: the button in the settings opens the same prompt
 - A link from Sign in another device, opened on an iPhone, leads to the page that puts Pi on its home screen once it signed the phone in; Continue to Pi is there too. Elsewhere it opens Pi as before
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"

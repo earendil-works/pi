@@ -280,6 +280,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`${LIST.format(names)}은(는) 이 링크로만 참여했으므로 이 Pi에서 제거되고 로그인이 종료됩니다.`,
 		open: "열기",
+		settings: "설정",
 		hideHere: "여기서 비활성화",
 		kindLivesIn: (kind: string, place: string) => `${kind} · ${place}에 있음`,
 		livesIn: (place: string) => `${place}에 있음`,

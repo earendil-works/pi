@@ -8575,12 +8575,15 @@ Manage (`codingManage`: a thing has a rail row only with things shown, so its fa
    another row shares, ignoring case, ends with its kind's title (a document "plan" beside a board
    "Plan"). Which groups are open is the
    face's own state: not stored, not in the address, gone when the face goes. A thing's row opens the thing's
-   Settings face (through the view host, one history step); its ⋯ opens its sheet: Open for content, then what the
-   reader may do here (Rename, Move…, Delete; from above: Override here for an `override` kind `makes` offers here,
-   Disable here, its note saying what hiding does: for an `override` kind in the kind's words, `thingPage`'s
-   `hiddenLine`, since it hides the kind from above there and below). A row the reader isn't let in on opens the
+   Settings face (through the view host, one history step); its ⋯ opens its sheet, each item where the reader may do it
+   here: Open for content; what changes the thing (Rename, Move…; from above: Override here for an `override` kind
+   `makes` offers here, Disable here, its note saying what hiding does: for an `override` kind in the kind's words,
+   `thingPage`'s `hiddenLine`, since it hides the kind from above there and below); Share… (`ManageDialog`, for whoever
+   may share the thing here, from above too, where its own Settings face has Share, `thingPage`'s `face`), Settings, and
+   the plugins' items on things in the coding app's rail (`CodingRailActions`, the kind's own in `CodingRailRows`), by
+   their order; last and apart, Delete… A row the reader isn't let in on opens the
    thing's Settings face too (its head, the 🔒 line of a fixed one, Share and Manage where they apply); its ⋯ shows only
-   where its sheet holds an action for the reader (Delete, Override here, Disable here), so a fixed thing only
+   where its sheet holds an action for the reader besides Settings (Share…, Delete, Override here, Disable here), so a fixed thing only
    agents are let in on has none. At Pi, owners see the `PiSettings` rows of `slot: "things"` after the
    thing rows. **+ New here** ends the list, then
    **Inherit things**, then **Disabled here** with a count: each thing disabled from above, with Enable for a Hide

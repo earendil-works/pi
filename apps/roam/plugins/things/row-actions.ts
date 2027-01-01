@@ -4,7 +4,7 @@
 
 import { type KindView, type ManagedRow, mayMake, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useRegistry, useWatch, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
+import { ThingPages, useThingFaces } from "@earendil-works/pi-roam/v1/web/kit";
 import { useCallback } from "react";
 import type { LockedSeeds } from "./file-policy-lines.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -15,6 +15,11 @@ export type SheetActions = {
 	readonly open: boolean;
 	/** Rename (let in, living here, the workspace's Rename). */
 	readonly rename: boolean;
+	/**
+	 * Share… (the reader may share it here, also one from above: its row's `shares`), where the kind's Settings face has
+	 * Share: a configuration kind is shared through its place.
+	 */
+	readonly share: boolean;
 	/** Move… (let in, living here, neither fixed nor kept, the workspace's Move, its row's `places`). */
 	readonly move: boolean;
 	/** Override here (from above, shown, an `override` kind the reader's `makes` offers here). */
@@ -40,6 +45,7 @@ export function useSheetActions(
 	locked: LockedSeeds,
 ): (row: ManagedRow) => SheetActions {
 	const pages = useRegistry(ThingPages);
+	const faces = useThingFaces();
 	const held = useWorkspace(workspace, NO_READ);
 	const can = held.kind === "ready" ? held.held.can : undefined;
 	const kinds = useKindsData(KINDS)?.kinds;
@@ -53,6 +59,7 @@ export function useSheetActions(
 			return {
 				open: row.letIn && (destination === "view" || (pages?.get(row.kind)?.value.views.length ?? 0) > 0),
 				rename: here && row.letIn && rename,
+				share: row.shares && faces(row.kind).share,
 				// A move changes who gets the thing: only who may share it moves it (`moveThing`'s check).
 				move: here && !row.fixed && row.kept === null && row.letIn && row.shares && move && row.places,
 				override: overridable(row, kinds) && makes !== undefined && mayMake(makes, { name: row.kind }),
@@ -60,7 +67,7 @@ export function useSheetActions(
 				hide: !here && hide && row.places && locked !== "loading" && !locked.has(row.thing),
 			};
 		},
-		[destination, pages, kinds, makes, rename, move, hide, locked],
+		[destination, pages, faces, kinds, makes, rename, move, hide, locked],
 	);
 }
 

@@ -303,6 +303,7 @@ export const catalog = {
 		revokeGoesLine: (names: readonly string[]) =>
 			`Seul ce lien a fait entrer ${LIST.format(names)} : ${names.length === 1 ? "cette personne est retirée" : "ces personnes sont retirées"} de ce Pi et ${names.length === 1 ? "ses" : "leurs"} connexions prennent fin.`,
 		open: "Ouvrir",
+		settings: "Paramètres",
 		hideHere: "Désactiver ici",
 		kindLivesIn: (kind: string, place: string) => `${kind} · se trouve dans ${place}`,
 		livesIn: (place: string) => `se trouve dans ${place}`,

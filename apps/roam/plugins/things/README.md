@@ -43,8 +43,9 @@ or withdraw requests. The same roles decide for them as for people on these page
 
 - **Settings**: in the coding app the rail's gear (Global's Settings) or a row's ⋯ Settings, or the command menu's
   Open settings for what is shown. A section without the tick it needs is read only, never hidden. A thing's row
-  opens its Settings; its ⋯ offers Open, Rename, Move…, Delete, and for a thing from above Override here or Disable
-  here. **Enable** in Disabled here brings it back. The link with a left chevron opens the named parent's Settings.
+  opens its Settings; its ⋯ offers Open, Rename, Move… (for a thing from above Override here or Disable here), Share…
+  for who may share it, Settings, what plugins add to things in the sidebar, and Delete… **Enable** in Disabled here
+  brings it back. The link with a left chevron opens the named parent's Settings.
 - **Share**: from Settings, a row's ⋯ Share…, or the command menu's Share…. Press a party to change their Role (the
   four rungs or Use inherited; a plugin's roles as checks under it), read why they have it (the row that decides it
   and who set it), or remove them (Remove from here; Not here for a role from above). An owner also gets Make owner
