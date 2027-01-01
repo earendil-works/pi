@@ -5,7 +5,8 @@
 // host's; else at the Pi's public base, `usePublicHref`), on the clipboard, for any target, offered once the page
 // knows that origin (the menu, open meanwhile, offers it then: it lists the handlers anew at each change). Share…
 // opens the target's Share in its sheet (`ManageDialog`, as the rail's Share… and a row's sheet open it), for a place
-// but Global (its people are the owners' overviews) or a thing;
+// but Global (its people are the owners' overviews) or a thing, only where those menus have it: the reader may share the
+// place, or the thing there, and its kind is shared on its own (its face's `share`);
 // it opens from this component's state once the handler ran, and a pick in the command menu closes the menu before it
 // runs the handler, so Share's sheet opens after the menu's closed and never closes with it. Copy invite link… answers
 // a menu page of the roles a link may give (the invite sheet's four rungs); a pick makes an invite link with the
@@ -26,17 +27,20 @@ import {
 	command,
 	GroupIcon,
 	LinkIcon,
+	locatedThing,
 	ManageDialog,
 	PersonAddIcon,
 	type Target,
 	useAction,
 	useCommand,
 	useLinks,
+	useLocate,
 	useMessages,
 	usePublicHref,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import { CommandGroup, CommandItem, useCommandMenuQuery } from "@earendil-works/pi-roam/v1/web/commands";
+import { useThingFaces } from "@earendil-works/pi-roam/v1/web/kit";
 import { useState } from "react";
 import { LINK_VALID_MS, linkUses } from "./invite-dialog.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -82,6 +86,10 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 	const share = hold.kind === "ready" ? hold.held.can.share : undefined;
 	const thing = target.kind === "thing" ? target.thing : undefined;
 	const shared = target.kind === "thing" || (target.kind === "workspace" && target.workspace !== PI_WORKSPACE);
+	// The view this acts on shows the thing, so the page holds where it is already.
+	const row = locatedThing(useLocate(target.kind === "thing" ? target : undefined));
+	const faces = useThingFaces();
+	const mayShare = target.kind === "thing" ? row?.shares === true && faces(row.kind).share : share !== undefined;
 	// Offered once the Pi's public base is known (`usePublicHref`): before, a link could name the page's local address.
 	useCommand(
 		CopyLink,
@@ -92,7 +100,7 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 					return copying.run(() => navigator.clipboard.writeText(href));
 				},
 	);
-	useCommand(ShareTarget, shared ? () => setSharing(true) : undefined);
+	useCommand(ShareTarget, shared && mayShare ? () => setSharing(true) : undefined);
 	useCommand(
 		CopyInviteLink,
 		shared && share !== undefined

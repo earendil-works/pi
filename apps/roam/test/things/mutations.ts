@@ -10481,6 +10481,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [WORKSPACE_CHANGES],
 		fails: "a scope per call",
 	},
+	{
+		rule: "the command menu offers Share… only where the reader may share what is shown",
+		file: "plugins/things/target-commands.tsx",
+		find: "useCommand(ShareTarget, shared && mayShare ?",
+		replace: "useCommand(ShareTarget, shared ?",
+		tests: ["plugins/things/test/target-commands.test.tsx"],
+		fails: "no Share on the place",
+	},
 ];
 
 await mutate(MUTATIONS);
