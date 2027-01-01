@@ -29,7 +29,7 @@ import {
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 import { SignIns } from "../contract.server.ts";
-import { signInOf } from "../contract.ts";
+import { signInOf } from "../own.ts";
 
 let server: TestServer;
 let browser: Browser;

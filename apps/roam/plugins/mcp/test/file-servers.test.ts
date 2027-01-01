@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { Machine, plainFetch } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -547,7 +547,7 @@ describe("a server by URL", () => {
 
 	it("doesn't run while its key is taken by a Settings server, and runs again once it isn't", async () => {
 		const http = await httpMcp();
-		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		files.attachFetcher(() => ({ fetch: () => fetch }));
 		try {
 			files.take([]);
 			await machineFile({ web: { url: http.url } });
@@ -568,7 +568,7 @@ describe("a server by URL", () => {
 	it("starts none before the Settings servers' keys are known: none reached, no token asked", async () => {
 		const http = await httpMcp();
 		let asked = 0;
-		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		files.attachFetcher(() => ({ fetch: () => fetch }));
 		files.attachAuth({
 			token: async () => {
 				asked++;
@@ -597,7 +597,7 @@ describe("a server by URL", () => {
 
 	it("counts a key given twice once: the set [A, A] no longer replaces B", async () => {
 		const http = await httpMcp();
-		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		files.attachFetcher(() => ({ fetch: () => fetch }));
 		try {
 			files.take([]);
 			await machineFile({ a: { url: `${http.url}?a` }, b: { url: `${http.url}?b` } });
@@ -621,7 +621,7 @@ describe("a server by URL", () => {
 		const http = await httpMcp();
 		http.requireBearer("t-1");
 		let token: string | undefined;
-		files.attachFetcher(() => ({ fetch: () => plainFetch }));
+		files.attachFetcher(() => ({ fetch: () => fetch }));
 		files.attachAuth({
 			token: async () => (token === undefined ? { kind: "signIn" } : { kind: "token", token }),
 			unauthorized: async () => ({ kind: "signIn" }),

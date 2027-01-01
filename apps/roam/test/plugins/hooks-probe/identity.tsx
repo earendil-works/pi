@@ -120,7 +120,6 @@ import {
 	useViewOrder,
 } from "@earendil-works/pi-roam/v1/web/kit";
 import { usePaneShown } from "@earendil-works/pi-roam/v1/web/layout";
-import { useSessionFileServerNames } from "@earendil-works/pi-roam/v1/web/mcp";
 import { type ListGroup, type ListSource, useReportedList } from "@earendil-works/pi-roam/v1/web/mentions";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useModelNotice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
@@ -134,12 +133,7 @@ import {
 	useSessionAgent,
 	useSessionPreset,
 } from "@earendil-works/pi-roam/v1/web/sessions";
-import {
-	useMarkRead,
-	useModelChoice,
-	useOpenConversation,
-	useSessionSide,
-} from "@earendil-works/pi-roam/v1/web/transcript";
+import { useMarkRead, useOpenConversation, useSessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { BellKind, Flag, messages, Places } from "./contract.ts";
 import { hooksProbePlugin } from "./plugin.ts";
@@ -326,7 +320,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useMe: () => useMe(),
 	useMessageText: () => useMessageText(),
 	useMessages: () => useMessages(messages),
-	useModelChoice: () => useModelChoice(null, undefined, undefined),
 	useModelNotice: () => useModelNotice(undefined, undefined),
 	useMove: ({ moved }) => useMove(moved),
 	useMoveRead: ({ moved, w }) => useMoveRead(moved, w),
@@ -389,7 +382,6 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	useRoute: () => useRoute(),
 	useScreenId: () => useScreenId(),
 	useSessionAgent: ({ session }) => useSessionAgent(session, []),
-	useSessionFileServerNames: ({ session, w }) => useSessionFileServerNames(session === w ? undefined : session),
 	useSessionModels: ({ w }) => useSessionModels(w, "new"),
 	useSessionPreset: ({ session }) => useSessionPreset(session, onMove),
 	useSelection: ({ w }) => useSelection(Places, { workspace: w }),

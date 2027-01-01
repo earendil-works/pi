@@ -21,9 +21,10 @@ import {
 	type ServerRuntime,
 } from "@earendil-works/pi-roam/v1/server";
 import type { MachineConnection, MachineConnector, MachineHost } from "./contract.server.ts";
-import { plainFetch, ThisDevice } from "./contract.ts";
+import { ThisDevice } from "./contract.ts";
 import { keptTerminals } from "./kept-terminals.ts";
 import { type LocalMode, thisDeviceEnvs } from "./local-mode.ts";
+import { plainFetch } from "./own.ts";
 
 /** The server's values This device's host takes: Pi's data and state directories (hidden) and the home folder. */
 type DevicePaths = Pick<ServerRuntime, "dataDir" | "stateDir" | "home">;

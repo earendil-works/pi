@@ -40,13 +40,6 @@ export function useTitleRowRegion(element: HTMLElement | null): void {
 	useLayoutEffect(() => (row === null || element === null ? undefined : row.take(element)), [row, element]);
 }
 
-/** How much of `free` lies within `left`..`right`, in pixels. */
-export function freeWithin(free: readonly RowSpan[], left: number, right: number): number {
-	let width = 0;
-	for (const span of free) width += Math.max(0, Math.min(span.right, right) - Math.max(span.left, left));
-	return width;
-}
-
 /** The widest of `free` within `left`..`right`, cut to them; `undefined` where none of it lies there. */
 export function widestFree(free: readonly RowSpan[], left: number, right: number): RowSpan | undefined {
 	let widest: RowSpan | undefined;

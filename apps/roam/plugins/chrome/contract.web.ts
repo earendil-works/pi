@@ -13,7 +13,7 @@ export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";
 export { type DeviceWay, isPhoneWay, useDeviceWay } from "./this-device.ts";
-export { freeWithin, type RowSpan, type TitleRow, useTitleRow, useTitleRowRegion, widestFree } from "./title-row.ts";
+export { type RowSpan, type TitleRow, useTitleRow, useTitleRowRegion, widestFree } from "./title-row.ts";
 
 /** The plugin's names on the page: its component tokens, its modal route. */
 const chromeWeb = plugin("pi.chrome");

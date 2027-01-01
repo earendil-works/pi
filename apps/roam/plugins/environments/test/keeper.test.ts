@@ -8,7 +8,7 @@
 // looked) or goes (uninstalled), and at the keeper's end (the environments plugin reloaded, the server closing); a
 // connect in flight when its connection is dropped is closed when it resolves, never kept, and its callers are refused
 // at the drop. Another kind's connector changing keeps it. Nothing happens for a machine with none, and a dropped
-// connection is let go (GC), and so is a replaced connector while the keeper lives. A machine's home (`machineHome`,
+// connection is let go (GC), and so is a replaced connector while the keeper lives. A machine's home (the keeper's `home`,
 // the keeper's `home`) is its kept host's. A second contribution to `MachineConnections` is reported, the keeper's
 // kept. A machine its judgement holds back (`ThingBlocks`: here its place archived, gone to server code) is never
 // reached: its connection closes, a connect under way is abandoned, a reach is refused, and once it is let in the next
@@ -24,11 +24,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
+	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
+	type PiRoamPrincipal,
 	plugin,
 	until,
+	type WorkspaceId,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { makeThing, OneThing, ThingBlocks, Things } from "@earendil-works/pi-roam/v1/server";
@@ -45,11 +48,11 @@ import {
 	type MachineHost,
 	MachineHosts,
 	machineGone,
-	machineHome,
 	reachMachine,
 	reconnectMachine,
 } from "../contract.server.ts";
 import { Machine, type MachineId, ThisDevice } from "../contract.ts";
+import { MachineKeeper } from "../own.server.ts";
 import environmentsServer from "../server.ts";
 
 /** The environments plugin as a test host loads it. */
@@ -601,18 +604,22 @@ describe("a reach waiting for the machine's judgement", () => {
 	});
 });
 
-describe("a machine's home (machineHome)", () => {
+/** What 1.12.0's `machineHome` does. */
+const homeOf = async (workspace: WorkspaceId, machine: MachineId, ctx: Ctx<PiRoamPrincipal>) =>
+	(await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
+
+describe("a machine's home (the keeper's `home`, which plugins built on 1.12.0 ask)", () => {
 	it("is its host's, through the kept connection; none for a thing that is no machine; a failed connect rejects", async () => {
 		await asServer(async (ctx) => {
 			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
-			assert.equal(await machineHome(pi, box, ctx), BOX_HOME, "the box's home");
-			assert.equal(await machineHome(pi, ids.thing("no-such-thing", Machine), ctx), null);
+			assert.equal(await homeOf(pi, box, ctx), BOX_HOME, "the box's home");
+			assert.equal(await homeOf(pi, ids.thing("no-such-thing", Machine), ctx), null);
 		});
 		assert.equal(boxes.connects, 1, "one connect: the keeper's, kept");
 		await asServer((ctx) => reconnectMachine(box, ctx));
 		boxes.failing = true;
 		await assert.rejects(
-			asServer(async (ctx) => void (await machineHome(await (await ctx.get(Things, {})).pi({}, ctx), box, ctx))),
+			asServer(async (ctx) => void (await homeOf(await (await ctx.get(Things, {})).pi({}, ctx), box, ctx))),
 			/the box can't be reached/,
 		);
 	});

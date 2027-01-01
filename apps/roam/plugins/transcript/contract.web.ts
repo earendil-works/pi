@@ -55,7 +55,6 @@ export { preHoldSessionComposer } from "./composer-ahead.ts";
 // A session marked read up to the newest answer a view shows (the reader's `ReadAt`; the mark only rises).
 export { useMarkRead } from "./mark-read.ts";
 // The same optimistic model pick wherever a view can change a conversation's model.
-export { type ModelSetter, useModelChoice } from "./model-choice.ts";
 
 /**
  * What a transcript shows and reports: a session's conversation, and `onShown`, called with the newest answer's time

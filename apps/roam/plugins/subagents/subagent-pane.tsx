@@ -19,7 +19,7 @@ import {
 	TranscriptDock,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { revealKey, SubagentAddress, SubagentReveal } from "./contract.web.ts";
+import { SubagentAddress, SubagentReveal } from "./contract.web.ts";
 import styles from "./subagents.module.css";
 
 /** The tab's piece: the subagent's conversation, checked (the address is a trust boundary). */
@@ -48,7 +48,7 @@ export function SubagentPaneView({ session, route }: SidePartProps<ConversationK
 	const quote = useCallback((quoted: Quote) => composer.current?.quote(quoted), []);
 	const pickModel = useCallback(() => composer.current?.pickModel(), []);
 	const address = useContext(SubagentAddress);
-	const [reveal] = usePageSlot(SubagentReveal, revealKey(session, conversation));
+	const [reveal] = usePageSlot(SubagentReveal, `${session}:${conversation}`);
 	const screen = useScreenId();
 	const legacy = address === undefined && reveal?.screen === screen ? reveal : undefined;
 	const revealEntry = address?.conversation === conversation ? address.entry : legacy?.entry;

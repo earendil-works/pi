@@ -57,9 +57,6 @@ export const Machine = environmentsPlugin.interface("machine", {
  */
 export type MachineFetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
-/** The plain fetch as a `MachineFetch` (This device's, the server's own), called without a receiver. */
-export const plainFetch: MachineFetch = (input, init) => fetch(input, init);
-
 /** A machine's id: a thing of any kind implementing `pi.environments.machine`. */
 export type MachineId = IdOf<typeof Machine>;
 

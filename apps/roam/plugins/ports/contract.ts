@@ -173,15 +173,6 @@ export const PortsKind = portsPlugin.thing("forwards", {
 export type PortsId = IdOf<typeof PortsKind>;
 export const PortsId = str<PortsId>();
 
-/** The published list. Params are part of object identity: changing them needs another wire name. */
-export const ForwardsOnV1 = portsPlugin.remote("forwards-on", {
-	version: 1,
-	params: { workspace: WorkspaceId, forwards: PortsId, machine: MachineId },
-	hostAddress: () => Server(),
-	admission: obj({ kind: KindName }),
-	state: { status: ForwardStatus, forwards: listOf(Forward) },
-});
-
 /**
  * Machine `machine`'s forwards, live, for a person who sees the machine at `workspace` (the machine rule: Use or Read on
  * it there), whatever port forward tools the place has: whether it can forward now (`status`) and its forwards, a whole

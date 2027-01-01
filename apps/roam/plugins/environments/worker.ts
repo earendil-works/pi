@@ -45,7 +45,7 @@ import {
 	shownText,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Machine, type MachineFetch, plainFetch, ThisDevice } from "./contract.ts";
+import { Machine, type MachineFetch, ThisDevice } from "./contract.ts";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
@@ -59,6 +59,7 @@ import {
 	MachineUploads,
 } from "./contract.worker.ts";
 import { localMode, thisDeviceEnvs } from "./local-mode.ts";
+import { plainFetch } from "./own.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** A machine the agent holds, of any kind. */

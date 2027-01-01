@@ -36,7 +36,7 @@ export const HostsChange = obj({ add: opt(Hosts), remove: opt(Hosts) });
  * admits beside them, sorted), and the change of its own.
  * Version 1, as 1.12.0 released it, served still: never edited.
  */
-export const PublicAddressKindV1 = publicAddressPlugin.thing("address", {
+const PublicAddressKindV1 = publicAddressPlugin.thing("address", {
 	version: 1,
 	placeAtLeast: { people: editor, agents: admin },
 	seed: { name: "Public address", input: {} },

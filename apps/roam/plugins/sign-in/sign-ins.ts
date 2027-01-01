@@ -60,8 +60,8 @@ import {
 import { carryOverPending, RestoreCarryOvers, restoreCarryOver } from "@earendil-works/pi-roam/v1/server/backup";
 import { carriedWait } from "./carried-wait.ts";
 import { RelayedIdentities, SignIns, type UrlTokenLasts } from "./contract.server.ts";
-import { signInOf } from "./contract.ts";
 import { nameIssued } from "./names.ts";
+import { signInOf } from "./own.ts";
 import { OWNER } from "./owner.ts";
 import { peopleRows } from "./people-rows.ts";
 import { signInPlugin } from "./plugin.ts";

@@ -6,8 +6,7 @@
 // Edit, Sign in while it asks for one, Sign in again and Sign out (of its key) while one is kept; a server a Settings
 // server replaces says so. At a project it shows only the note and the switches, no servers
 // (`files-page.test.ts` moved it, ERNDL-1768). The part in a browser on the real server: `files-page.test.ts`.
-// The session's Settings overview reads the same array of names while the report stays the same. Source switches
-// write independently, unlike a make form's checkboxes. Rejected entries expand beside the list without navigating.
+// Source switches write independently, unlike a make form's checkboxes. Rejected entries expand beside the list without navigating.
 // roam-test: server plugins/mcp/test/mcp-service.ts
 
 import assert from "node:assert/strict";
@@ -20,11 +19,9 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage, ComponentPageOptions } from "@earendil-works/pi-roam/v1/testing/component";
 import { type MakeState, useLocate, useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { useLayoutEffect } from "react";
 import { homeFolder } from "../../../test/component-world.node.ts";
 import { BY, gone, present, worldPage } from "../../../test/world-page.tsx";
 import type { McpTool } from "../contract.ts";
-import { useSessionFileServerNames } from "../contract.web.ts";
 import { type FileStatus, McpFileStatus } from "../file-status.ts";
 import { type McpFilesId, McpFilesKind } from "../files-kind.ts";
 import { McpFilesMake, McpFilesSettings } from "../files-settings.tsx";
@@ -255,28 +252,6 @@ describe("the MCP files' sheets", () => {
 });
 
 describe("the MCP files' servers on the page", () => {
-	it("keeps the names array across renders and updates it with the session's report", async () => {
-		const world = await opened();
-		const { page } = world;
-		await world.reports(placed(world, ["a", "b"]));
-		let names: readonly string[] | undefined;
-		function Names({ step }: { readonly step: number }) {
-			const current = useSessionFileServerNames(sessionOf(world.session));
-			useLayoutEffect(() => {
-				names = current;
-			});
-			return <output>{step}</output>;
-		}
-		page.render(<Names step={1} />);
-		await waitFor(() => assert.deepEqual(names, ["a", "b"]));
-		const first = names;
-		page.render(<Names step={2} />);
-		await page.screen.findByText("2");
-		assert.equal(names, first, "the same names array while the status stays");
-		await world.reports(placed(world, ["b"]));
-		await waitFor(() => assert.deepEqual(names, ["b"]));
-	});
-
 	it("renders only the server that changed, and in its sheet only the tool that changed", async () => {
 		const world = await opened();
 		const { page, files, session } = world;

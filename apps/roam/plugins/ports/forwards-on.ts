@@ -27,17 +27,10 @@ import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAccess } from "@earendil-works/pi-roam/v1/server/environments";
 import { ForwardCarriers } from "./contract.server.ts";
-import {
-	Forward,
-	ForwardStatus,
-	ForwardsOn,
-	ForwardsOnV1,
-	type MachineForwards,
-	type PortsId,
-	PortsKind,
-} from "./contract.ts";
+import { Forward, ForwardStatus, ForwardsOn, type MachineForwards, type PortsId, PortsKind } from "./contract.ts";
 import { carrierFor } from "./machine-carrier.ts";
 import { messages } from "./messages.ts";
+import { ForwardsOnV1 } from "./own.ts";
 import { ownerOf } from "./owner.ts";
 import { portsPlugin } from "./plugin.ts";
 

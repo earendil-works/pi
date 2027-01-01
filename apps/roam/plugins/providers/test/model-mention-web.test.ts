@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { BROWSER_SKIP, ids, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { byRank } from "@earendil-works/pi-roam/v1/web/mentions";
+import { byRank } from "../../../test/by-rank.ts";
 import { closing, MENTION_LOOKS, type MentionsWorld, mentionsWorld, pick } from "../../../test/mentions-world.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import type { ModelInfo, ProviderRows } from "../contract.ts";
