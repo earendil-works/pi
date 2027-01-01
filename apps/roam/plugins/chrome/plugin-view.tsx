@@ -628,6 +628,8 @@ function WrittenForLines({ writtenFor }: { readonly writtenFor: NonNullable<Plug
 				return [t("writtenForInstalled", version), ...(names === null ? [] : [t("writtenForOther", names)])];
 			case "none":
 				return [t("writtenForNone", version)];
+			case "running":
+				return [t("writtenForNewer", version, names ?? "")];
 			case "package.json":
 				return [names === null ? t("writtenForNamed", version) : t("writtenForEarly", version, names)];
 			case "lockfile":

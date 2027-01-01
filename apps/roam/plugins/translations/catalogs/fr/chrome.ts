@@ -187,6 +187,8 @@ export const catalog = {
 			`Il ne l’indique pas et reçoit donc les contrats de Pi Roam ${version}. Son package.json devrait nommer la version pour laquelle il est écrit`,
 		writtenForEarly: (version: string, named: string) =>
 			`Pi Roam ${named}. Il reçoit les contrats de ${version}, les plus anciens disponibles`,
+		writtenForNewer: (version: string, named: string) =>
+			`Pi Roam ${named}, plus récent que celui-ci. Il reçoit les contrats de cette version, ${version}`,
 		writtenForOther: (named: string) => `Son package.json nomme ${named} : lancez npm install dans son dossier`,
 		changelog: "Journal des modifications",
 		topics: "Sujets",

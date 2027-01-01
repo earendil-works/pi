@@ -167,6 +167,8 @@ export const catalog = {
 			`지정되지 않아 Pi Roam ${version}의 계약을 사용합니다. package.json에 작성 기준 버전을 적어야 합니다`,
 		writtenForEarly: (version: string, named: string) =>
 			`Pi Roam ${named}. 가장 오래된 ${version}의 계약을 사용합니다`,
+		writtenForNewer: (version: string, named: string) =>
+			`Pi Roam ${named}, 이 버전보다 새롭습니다. 이 버전 ${version}의 계약을 사용합니다`,
 		writtenForOther: (named: string) => `package.json은 ${named}을(를) 지정합니다. 폴더에서 npm install을 실행하세요`,
 		changelog: "변경 로그",
 		topics: "주제",

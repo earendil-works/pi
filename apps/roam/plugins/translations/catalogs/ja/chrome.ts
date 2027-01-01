@@ -169,6 +169,8 @@ export const catalog = {
 			`指定がないため、Pi Roam ${version}のコントラクトを使います。package.jsonに対象のバージョンを書いてください`,
 		writtenForEarly: (version: string, named: string) =>
 			`Pi Roam ${named}。利用できる最も古い${version}のコントラクトを使います`,
+		writtenForNewer: (version: string, named: string) =>
+			`Pi Roam ${named}（このバージョンより新しい）。このバージョン${version}のコントラクトを使います`,
 		writtenForOther: (named: string) =>
 			`package.jsonは${named}を指定しています。フォルダーでnpm installを実行してください`,
 		changelog: "変更履歴",

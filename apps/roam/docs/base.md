@@ -452,7 +452,9 @@ imports of built-in plugins' contracts (`/v1/<plugin>`, `/v1/<facet>/<plugin>`) 
 the version the plugin was written for: the exact one in `devDependencies`, else a lockfile's, else the lowest the
 development range admits, else the peer range's; the package's own say first, then that of those above it in its
 repository, and for an installed dependency that of what it is installed for. Below 1.12.0 it is 1.12.0, and so it is for
-a plugin that names none. One rule for a plugin Pi fetched, one in a folder and a package installed for one; nothing is
+a plugin that names none. Above the running one it is the running one's, from the running package: the plugin's range says
+it works here, and it would ask for versions this Pi doesn't serve. An installed Pi Roam is also its own version's package;
+a checkout isn't, as its files have moved on since the version it says. One rule for a plugin Pi fetched, one in a folder and a package installed for one; nothing is
 written into any. The entry points (`/v1`, `/v1/server`, `/v1/web`, …), React and every other host package are the running
 Pi's always, and Pi Roam's own plugins take their contracts from the package they lie in.
 

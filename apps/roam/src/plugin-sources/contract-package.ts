@@ -3,7 +3,8 @@
 // gets the version its `package.json` names (`writtenFor`). One rule for a fetched plugin, a plugin in a folder and a
 // package installed for one. Each version is npm's whole package, fetched once into a folder of this Pi
 // (`<data>/pi-roam-packages/<version>`), its scripts never run and its dependencies left out: what a build reads of it
-// imports itself and the running Pi's modules alone. Nothing is ever written into a plugin.
+// imports itself and the running Pi's modules alone. Nothing is ever written into a plugin. A version above the running
+// one gives the running one's.
 //
 // A version is there before it is needed: an install fetches it before it answers, `pi-roam restart` before it stops
 // the server it replaces. One that isn't there when a build needs it is fetched then, in one short attempt: a build
@@ -16,6 +17,7 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { fetchPlugin, installedPackage, type PackageAnswer, type PackageAsked } from "@earendil-works/chord/plugins";
 import { awaitWithContext, BACKGROUND_CONTEXT, sleep, type WrittenFor } from "@earendil-works/pi-roam/v1";
 import semver from "semver";
+import { INSTALLED, PLUGIN_API_FILES, version as piRoamVersion } from "../install.ts";
 import { nodeNpm, npmReason } from "./commands.ts";
 import { PI_ROAM_PACKAGE } from "./versions.ts";
 
@@ -35,8 +37,15 @@ export type PluginAt = {
 /** A version builds lack: the repositories that need it, why, and whether a person has asked for it since (`askAgain`). */
 type Lacking = { readonly repositories: Set<string>; error: ContractsMissing; asked: boolean };
 
+/**
+ * The Pi Roam that runs: its version and its package's real directory; `shipped` unless it is a checkout, whose files
+ * may have moved on since the version it says.
+ */
+export type RunningPackage = { readonly version: string; readonly dir: string; readonly shipped: boolean };
+
 /** How the packages are kept and fetched. */
 export type ContractPackagesOptions = {
+	readonly running: RunningPackage;
 	/** The folder of the versions, each in one named by it. */
 	readonly store: string;
 	/** How npm runs (`[node, npm-cli.js]`); undefined where this Pi has none. */
@@ -64,8 +73,9 @@ export class ContractPackages {
 
 	/** The package for the files of a plugin's folder, as a build asks (`ApiFiles.packageFor`): see the file's head. */
 	readonly packageFor = async (asked: PackageAsked): Promise<PackageAnswer> => {
-		const { version, by } = await contractsOf(asked);
-		if (by === "node_modules") return { kind: "found", dir: asked.installed!.dir };
+		const { version, from } = await this.#contractsOf(asked);
+		if (from !== "store")
+			return { kind: "found", dir: from === "running" ? this.#options.running.dir : asked.installed!.dir };
 		if (this.has(version)) return this.#found(version);
 		const missing = (error: ContractsMissing): PackageAnswer => ({ kind: "missing", why: error.message });
 		let lacking = this.#lacking.get(version);
@@ -104,8 +114,8 @@ export class ContractPackages {
 		const seen = new Set<string>();
 		const need = async (from: string, repository: string) => {
 			const installed = await installedPackage(from, repository, PI_ROAM_PACKAGE);
-			const { version, by } = await contractsOf({ from, repository, installed });
-			if (by !== "node_modules") needed.add(version);
+			const { version, from: where } = await this.#contractsOf({ from, repository, installed });
+			if (where === "store") needed.add(version);
 		};
 		for (const { facets, repo: own, root } of plugins) {
 			const pending = Object.values(facets);
@@ -257,6 +267,36 @@ export class ContractPackages {
 		return { kind: "found", dir };
 	}
 
+	/** What the plugin in folder `dir` of `repository` gets, for a person: `names` also where it names one and has another. */
+	async shown(dir: string, repository: string): Promise<WrittenFor> {
+		const installed = await installedPackage(dir, repository, PI_ROAM_PACKAGE);
+		const { from: _from, ...found } = await this.#contractsOf({ from: dir, repository, installed });
+		if (found.by !== "node_modules") return found;
+		const named = await namedBy(chainOf(dir, repository));
+		return named?.exact === true && named.version !== found.version ? { ...found, names: named.version } : found;
+	}
+
+	/**
+	 * The Pi Roam whose contracts the files of a folder get (the file's head), given what their `node_modules` have, and
+	 * where that package is. Never a newer one than runs: a plugin that says it works here works with what this Pi has,
+	 * and would ask it for versions it doesn't serve. The running one is here already, where it is what npm has of it.
+	 */
+	async #contractsOf({
+		from,
+		repository,
+		installed,
+	}: PackageAsked): Promise<WrittenFor & { readonly from: "node_modules" | "running" | "store" }> {
+		const { running } = this.#options;
+		const has = installed !== undefined && semver.valid(installed.version) !== null && !early(installed.version);
+		const wants: WrittenFor = has
+			? { version: installed.version, by: "node_modules", names: null }
+			: await writtenFor(from, repository);
+		if (semver.gt(wants.version, running.version))
+			return { version: running.version, by: "running", names: wants.version, from: "running" };
+		if (has) return { ...wants, from: "node_modules" };
+		return { ...wants, from: running.shipped && wants.version === running.version ? "running" : "store" };
+	}
+
 	#missing(version: string, why: string): ContractsMissing {
 		return new ContractsMissing(`Pi Roam ${version}, which it was written for, can't be had from npm (${why})`);
 	}
@@ -266,9 +306,10 @@ export class ContractPackages {
 	}
 }
 
-/** The packages of the Pi whose data is in `dataDir`, fetched with Node's own npm; `log` as in the options. */
+/** The packages of this Pi Roam with its data in `dataDir`, fetched with Node's own npm; `log` as in the options. */
 export function contractPackagesIn(dataDir: string, log?: (line: string) => void): ContractPackages {
 	return new ContractPackages({
+		running: { version: piRoamVersion(), dir: PLUGIN_API_FILES.dir, shipped: INSTALLED },
 		store: join(dataDir, "pi-roam-packages"),
 		npm: nodeNpm(),
 		...(log === undefined ? {} : { log }),
@@ -285,22 +326,6 @@ const AGAIN_MAX_MS = 10 * 60_000;
 
 /** How long a version no plugin needs any more is kept. */
 const UNUSED_MS = 180 * 24 * 60 * 60_000;
-
-/** The Pi Roam whose contracts the files of a folder get (the file's head), given what their `node_modules` have. */
-async function contractsOf({ from, repository, installed }: PackageAsked): Promise<WrittenFor> {
-	if (installed !== undefined && semver.valid(installed.version) !== null && !early(installed.version))
-		return { version: installed.version, by: "node_modules", names: null };
-	return writtenFor(from, repository);
-}
-
-/** What the plugin in folder `dir` of `repository` gets, for a person: `names` also where it names one and has another. */
-export async function contractsShown(dir: string, repository: string): Promise<WrittenFor> {
-	const installed = await installedPackage(dir, repository, PI_ROAM_PACKAGE);
-	const found = await contractsOf({ from: dir, repository, installed });
-	if (found.by !== "node_modules") return found;
-	const named = await namedBy(chainOf(dir, repository));
-	return named?.exact === true && named.version !== found.version ? { ...found, names: named.version } : found;
-}
 
 /**
  * The Pi Roam the package of folder `from` was written for, in the repository `repository`: the exact version it
