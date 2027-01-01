@@ -153,7 +153,7 @@
           "source": {
             "type": "string",
             "pattern": "^(npm:|git:|https://|ssh://|[^/\\\\@:\\s]+@[^/\\\\@:\\s]+:)",
-            "description": "Its npm package or git repository, as `pi-roam plugin install` takes it (npm:@acme/votes, git:github.com/acme/votes@v2)."
+            "description": "Its npm package or git repository, without a version (npm:@acme/votes, git:github.com/acme/votes, or a branch: git:github.com/acme/votes@next)."
           },
           "atLeast": {
             "type": "string",

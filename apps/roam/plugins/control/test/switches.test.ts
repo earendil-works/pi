@@ -135,8 +135,8 @@ describe("what a plugin needs", () => {
 		const row = rows.rows.find(({ plugin }) => plugin === "lonely")!;
 		const details = await plugins.details({ plugin: row.plugin, root: row.root }, context);
 		assert.deepEqual(
-			[listed.find(({ name }) => name === "acme.lonely")?.needs, details.needs, row.needs],
-			[["acme.missing"], ["acme.missing"], 1],
+			[listed.find(({ name }) => name === "acme.lonely")?.needs, details.lacking, row.needs],
+			[["acme.missing"], [{ plugin: "acme.missing", state: "missing", source: null, atLeast: null }], 1],
 			"one rule: missing is needed",
 		);
 	});

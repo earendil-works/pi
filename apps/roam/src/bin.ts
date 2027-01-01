@@ -85,7 +85,14 @@ import { preRenameHeld, stopPreRename } from "./pre-rename.ts";
 import { renamedEnvWarnings } from "./renamed-env.ts";
 import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
-import { changeCommand, installCommand, rowsCommand, type SourcePi } from "./source-command.ts";
+import {
+	installCommand,
+	removeCommand,
+	retryCommand,
+	rowsCommand,
+	type SourcePi,
+	updateCommand,
+} from "./source-command.ts";
 import { watchStalls } from "./stall-watch.ts";
 import { commandStartCheck } from "./start-check.ts";
 import { lastStartFailure, START_FILE, type StartFailure, startFailureLines } from "./start-result.ts";
@@ -146,9 +153,10 @@ Commands:
              a git URL, or a folder, with the plugins it requires that say where they come from. It shows all it found
              and asks once (--yes: doesn't, taking all of it; without a terminal --yes is needed); all of it or
              nothing; exit 1 when it didn't install and roll out
-  plugin remove <source> | update [<source>] | retry <source>
+  plugin remove <source> | update [<source>] [--yes] | retry <source>
              Remove an added source (its plugins stop, their data stays); update one source, or every source with an
-             update; try a source's install or link again. Exit 1 when it didn't go through
+             update (one that brings, updates or takes away other plugins shows them and asks once; --yes: doesn't);
+             try a source's install or link again. Exit 1 when it didn't go through
   plugin check-updates | sources [--json]
              Every plugin source with its version and state; check-updates asks each source's registry or remote
              first (reads only)
@@ -187,7 +195,7 @@ Options:
                 a stopped one
   --json        For paths, list, plugin check, plugin list, plugin check-updates and plugin sources: print JSON
   --only        For plugin off|on: switch the named plugins alone, none that needs them or that they need
-  --yes         For plugin install: install without asking
+  --yes         For plugin install and plugin update: do it without asking
   --name <name>, --description <text>, --title <text>, --release <folder>
                 For plugin new: the plugin's name (acme.reading-list), what it does, its title (default from the name),
                 a local release to depend on
@@ -1294,17 +1302,22 @@ function pluginVerb(name: string | undefined): PluginVerb | undefined {
 				run: async ([source = ""], flags) => installCommand(source, flags.yes === true, await sourcePi(flags)),
 			};
 		case "remove":
+			return {
+				args: { min: 1, max: 1 },
+				flags: ["pi", "dir"],
+				run: async ([source = ""], flags) => removeCommand(source, await sourcePi(flags)),
+			};
 		case "retry":
 			return {
 				args: { min: 1, max: 1 },
 				flags: ["pi", "dir"],
-				run: async ([source], flags) => changeCommand(`plugin-${name}`, source, await sourcePi(flags)),
+				run: async ([source = ""], flags) => retryCommand(source, await sourcePi(flags)),
 			};
 		case "update":
 			return {
 				args: { min: 0, max: 1 },
-				flags: ["pi", "dir"],
-				run: async ([source], flags) => changeCommand("plugin-update", source, await sourcePi(flags)),
+				flags: ["pi", "dir", "yes"],
+				run: async ([source], flags) => updateCommand(source, flags.yes === true, await sourcePi(flags)),
 			};
 		case "check-updates":
 		case "sources":

@@ -1,7 +1,8 @@
 // The commands plugin sources run (npm, git, tar), bounded: each in a process group of its own (POSIX; its process tree
 // on Windows), killed whole at its deadline or when the caller's context aborts, and awaited before the call settles,
 // so a copy is deleted only once nothing writes into it. A failure is told in Pi Roam's words; what the command printed
-// (its end, stripped of terminal controls) goes to the server's log only, never to an answer.
+// (its end, stripped of terminal controls) goes to the server's log only, but for npm's reason when installing a
+// plugin's dependencies fails (`npmReason`): only the person who reads it can mend that.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -142,6 +143,44 @@ export function shown(text: string): string {
 	// biome-ignore lint/suspicious/noControlCharactersInRegex: the controls are what is stripped.
 	return text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]|\u001b[@-_]|[\u0000-\u0008\u000b-\u001f\u007f]/g, "");
 }
+
+/** The most lines and characters of npm's reason an answer shows. */
+const REASON_LINES = 4;
+const REASON_LENGTH = 400;
+
+/**
+ * Why npm failed, from what it printed (`output`): its first telling error lines in one, without its prefixes, its
+ * codes, what it always adds and any credential of a URL (npm hides most itself); undefined when it printed none.
+ */
+export function npmReason(output: string): string | undefined {
+	const said = shown(output)
+		.split("\n")
+		.flatMap((line) => /^npm (?:error|ERR!) (.*)$/.exec(line.trimEnd())?.[1] ?? []);
+	// npm starts its lines with the code's word: `404` for E404, `notarget` for ETARGET, `enoent` for ENOENT.
+	const code = said.find((line) => line.startsWith("code "))?.slice("code ".length) ?? "";
+	const words = [code, code.slice(1), "notarget"].map((word) => word.toLowerCase());
+	const lines = said
+		.map((line) =>
+			words.includes(line.split(" ")[0]?.toLowerCase() ?? "")
+				? line.slice(line.indexOf(" ") + 1 || line.length)
+				: line,
+		)
+		.filter((line) => line.trim() !== "" && !NPM_ASIDE.test(line.trimStart()))
+		.slice(0, REASON_LINES)
+		.map((line) =>
+			line
+				.trim()
+				.replace(/\/\/[^/\s@]+@/g, "//")
+				.replace(/\.$/, ""),
+		);
+	if (lines.length === 0) return undefined;
+	const text = lines.map((line, at) => (at === lines.length - 1 || line.endsWith(":") ? line : `${line};`)).join(" ");
+	return text.length <= REASON_LENGTH ? text : `${text.slice(0, REASON_LENGTH - 1)}…`;
+}
+
+/** What npm says beside its reason: its code, the command it ran, where its log is, a tree's indented or placed rows. */
+const NPM_ASIDE =
+	/^(?:code |command |path |errno |syscall |This is related|While resolving|\S+@"[^"]*" from the root|node_modules\/|\/|A complete log|For a full report|In most cases|Note that)/;
 
 /**
  * Returns `[node, npm-cli.js]` from Node's own distribution, or undefined if it ships no npm.

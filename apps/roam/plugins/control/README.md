@@ -45,8 +45,8 @@ at each call:
   owner's report. Nothing of a credential is shown.
 - `list({})`: every plugin as `pi-roam plugin list --json` prints it: `name`, `title`, `description`, `origin`
   (earendil, installed, yours), `switch` (`required`; `free`; `locked` and by what), `state` (off, off_pending,
-  on_pending, loaded, changed, failed, needs_install, refused, refused_running, shadowed), `requires` and `needs`
-  (those of them off).
+  on_pending, loaded, changed, failed, needs_install, refused, refused_running, shadowed), `requires`, `needs` (those of
+  them missing, off or too old) and `lacking` (what each of those lacks, and where to install a missing one from).
 - `switch({ plugins, on, others? })`: turns plugins on or off, as the Plugins page's switch and `pi-roam plugin on|off`,
   rolled out to the server, every worker and the pages. Refused whole for a required, locked or unknown plugin, and for
   one other plugins need (off) or needing plugins that are off (on): name them too, or send `others: "leave"`. A
@@ -62,9 +62,11 @@ at each call:
   `switched`); any other name refuses the install. With it come the plugins it requires that its `plugin.json` gives a
   source for (`requiresFrom`): one that isn't here is installed, one too old updated, all of it or nothing; the answer's
   `with` names each with its outcome and plugins, `notes` what was removed, stays off or came on: tell the person both.
-- `remove({ source })`: removes a source added here (one in `pi.json` is the file's to edit; the device policy's can't
-  be): its plugins stop, their data stays. `update({ source? })`: to what the last check found, or every source with
-  an update. `retry({ source })`: the install or link again (it fetches, installs and rolls out code).
+- `remove({ source, anyway? })`: removes a source added here (one in `pi.json` is the file's to edit; the device policy's
+  can't be): its plugins stop, their data stays. Refused, naming them, while other plugins need its own: ask the person,
+  then send `anyway: true`. `update({ source? })`: to what the last check found, or every source with
+  an update, with what the new version requires, as an install: tell the person what `changed.sources` and `notes` say.
+  `retry({ source })`: the install or link again (it fetches, installs and rolls out code).
 - `new({ folder, name, description, title? })`: writes a plugin repository into a new folder on the server's machine
   (plugin.json, a starter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config) and installs it
   as a folder source, as `pi-roam plugin new`. Answers `{ kind: "made", folder, files, install, lines, failed }`, or

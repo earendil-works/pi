@@ -211,6 +211,20 @@ What each helper sets up. Its options and what it answers are in its doc comment
 | `kindE2E(edited, ctx, plugins?, options?)` | `test/things/kind-e2e.ts` | `testServer` with copies of the plugins to edit and apply |
 | `worldPage(options, tree)`, `codingPage(options, tree)` | `test/world-page.tsx`, `test/coding-page.tsx` | a component's page over places, things and roles made first; the coding app around it, with sessions |
 
+**A plugin that requires another.** A test's server refuses to start without a plugin the tested one requires ("acme.lab
+requires acme.voice, which isn't installed"), so load it too, from where npm put it: it is a dependency of your
+`package.json`, or a dev dependency where you import nothing of it (`"@acme/voice": "github:acme/voice#v0.4.0"`).
+
+```ts
+const t = await testServer({ plugins: [ROOT, "node_modules/@acme/voice"] }, context);
+```
+
+In a component test, a line after its head comment (folders from the working directory):
+
+```ts
+// roam-test: plugins node_modules/@acme/voice
+```
+
 A link to a thing or a place leads to its arrival address (`/at/…`), from which the app goes on to the full one. A page
 drawn with `probe` stays at the first: a case that needs the second uses the real app.
 
@@ -240,7 +254,8 @@ contract's importers. A plugin put into `server.userRoot` loads at the next `app
 use `ServerRuntime`'s `plugins.change` (`test/plugin-changes.test.ts`).
 
 **An apply in a test.** Finish writing the edit, call `apply(ctx)` once, and check each step's `failed`
-(`plugins/control/test/plugins-e2e.test.ts`). On a busy machine a plugin nobody edited can count as changed: a case that
+(`record.steps.flatMap(({ hosts }) => hosts)`, each host's `failed`; `plugins/control/test/plugins-e2e.test.ts`). The
+folders in `plugins` are linked, not copied, so an edit there counts; a test edits a copy, put into `server.userRoot`. On a busy machine a plugin nobody edited can count as changed: a case that
 counts what an apply would take settles the server first (`nothingToApply`, `plugins/chrome/test/plugins-case.node.ts`).
 By default a test server doesn't compare the base's files; a test about "restart needed" passes `bases: "recorded"`. A
 real Restart checks the checkout's build, and refuses one older than the sources: `npm run build` first.

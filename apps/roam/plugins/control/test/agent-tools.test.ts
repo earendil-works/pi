@@ -72,7 +72,6 @@ import { folders, gitRepository, plugin as pluginFiles, write } from "../../../t
 import { manifestOf, pluginFile } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { warmWorkers } from "../../../test/worker-cache.ts";
-import { AgentPluginsV1 } from "../agent-contract.ts";
 
 /** The control plugin's folder: its worker facet is the session's. */
 const CONTROL = fileURLToPath(new URL("../", import.meta.url));
@@ -203,6 +202,19 @@ describe("the agents' apply, restart and config", () => {
 		assert.ok(applied.kind === "applied" && applied.plugins.includes("edited (edited)"), JSON.stringify(applied));
 		assert.deepEqual(applied.record.restartNeeded, []);
 		assert.equal(await applyStatus(), "ok", "an apply that failed nowhere is no error");
+		// The Game lab, ERNDL-2015: only its plugin.json edited, and the answer said nothing had changed.
+		const manifest = { ...(JSON.parse(manifestOf("edited")) as object), version: "1.1.0" };
+		await writeFile(join(t.userRoot, "edited", "plugin.json"), JSON.stringify(manifest));
+		const alone = (await script("return await tools.pi__control__plugins__apply({});")) as {
+			plugins: string[];
+			manifests: string[];
+		};
+		assert.deepEqual([alone.plugins, alone.manifests], [[], ["edited"]]);
+		// Astra 3, ERNDL-2015's last round: with code that doesn't build beside it, the answer said "no code".
+		await writeFile(join(t.userRoot, "edited", "plugin.json"), manifestOf("edited"));
+		await writeFile(join(t.userRoot, "edited", "server.ts"), SERVER_BROKEN);
+		const broken = (await script("return await tools.pi__control__plugins__apply({});")) as typeof alone;
+		assert.deepEqual(broken.manifests, ["edited"]);
 		await edit(SERVER_BROKEN);
 		const failed = (await script(`
 			const { record } = await tools.pi__control__plugins__apply({});
@@ -340,31 +352,29 @@ describe("the agents' apply, restart and config", () => {
 		});
 	});
 
-	// Astra 10, ERNDL-2015: an older tool installed the second plugin too, and its answer named the first alone.
-	it("refuses an older tool's install that would bring others along, saying what to do first; installs one alone", async (test) => {
+	it("removes no source other plugins need, saying who, unless told to anyway", async (test) => {
 		const { temp, clean } = folders();
 		test.after(clean);
-		const needed = await gitRepository("older-needed", pluginFiles("ana.older-needed"), temp);
-		const folder = join(t.dataDir, "..", "older-needing");
-		const manifest = JSON.parse(pluginFiles("ana.older-needing")["plugin.json"] ?? "{}") as object;
-		const requiresFrom = { "ana.older-needed": { source: needed.source } };
+		const needed = await gitRepository("kept-needed", pluginFiles("ana.kept-needed"), temp);
+		const folder = join(t.dataDir, "..", "kept-needing");
+		const manifest = JSON.parse(pluginFiles("ana.kept-needing")["plugin.json"] ?? "{}") as object;
+		const requiresFrom = { "ana.kept-needed": { source: needed.source } };
 		await write(folder, {
-			...pluginFiles("ana.older-needing"),
-			"plugin.json": JSON.stringify({ ...manifest, requires: ["ana.older-needed"], requiresFrom }),
+			...pluginFiles("ana.kept-needing"),
+			"plugin.json": JSON.stringify({ ...manifest, requires: ["ana.kept-needed"], requiresFrom }),
 		});
-		const install = (source: string) =>
-			t.host.root(
-				async (ctx) => (await ctx.get(AgentPluginsV1, { session: h.session })).install({ source }, ctx),
-				context,
-				{ principal: { kind: "worker", session: h.session } },
-			);
-		const refused = await install(folder);
-		assert.match(
-			refused.kind === "refused" ? refused.why : refused.kind,
-			new RegExp(`first install ${needed.source} \\(ana\\.older-needed\\), then this one$`),
-		);
-		assert.equal((await install(needed.source)).kind, "installed");
-		assert.equal((await install(folder)).kind, "installed", "what it needs is here now");
+		const { refused, removed } = (await script(`
+			await tools.pi__control__plugins__install({ source: ${JSON.stringify(folder)} });
+			const source = ${JSON.stringify(needed.source)};
+			const refused = await tools.pi__control__plugins__remove({ source });
+			const removed = await tools.pi__control__plugins__remove({ source, anyway: true });
+			return { refused: refused.sources[0].outcome, removed: removed.sources[0].outcome.kind };
+		`)) as { refused: { kind: string; why: string }; removed: string };
+		assert.deepEqual(refused, {
+			kind: "refused",
+			why: "ana.kept-needing needs ana.kept-needed: ask the person, then send anyway: true",
+		});
+		assert.equal(removed, "removed");
 	});
 
 	it("makes a new plugin in a new folder and installs it as a folder source; refuses a taken folder, name or plugin root", async () => {

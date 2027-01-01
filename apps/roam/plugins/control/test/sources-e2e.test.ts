@@ -267,8 +267,41 @@ describe("pi-roam plugin remove", () => {
 });
 
 describe("Update all", () => {
-	// Astra, ERNDL-1737 final review (9): each update was judged alone against the names the other gives up.
-	it("judges its updates as one batch: one giving up a name another takes in the same batch", async () => {
+	// Astra 2, ERNDL-2015's last round: the refusal of the first stood beside its update, and the command failed.
+	it("says only that a source was updated, where a later one's update took it along", async () => {
+		const files = (plugins: Readonly<Record<string, Record<string, string>>>) => ({
+			"package.json": JSON.stringify({ chord: { plugins: Object.keys(plugins) } }),
+			...Object.fromEntries(
+				Object.entries(plugins).flatMap(([folder, each]) =>
+					Object.entries(each).map(([path, text]) => [`${folder}/${path}`, text]),
+				),
+			),
+		});
+		const home = await gitRepository("new-home", files({ home: plugin("probe.home") }), temp);
+		const old = await gitRepository(
+			"old-home",
+			files({ old: plugin("probe.old"), mover: plugin("probe.mover") }),
+			temp,
+		);
+		// Listed in this order: the new home is looked at first, and refused while the old one has the plugin.
+		for (const { source } of [home, old]) await command("plugin-install", { kind: "source", source, turnOn: [] });
+		await home.commit(files({ home: plugin("probe.home", "2.0.0"), mover: plugin("probe.mover", "2.0.0") }));
+		const needing = JSON.parse(plugin("probe.old", "2.0.0")["plugin.json"] ?? "{}") as object;
+		const requiresFrom = { "probe.mover": { source: home.source } };
+		const manifest = JSON.stringify({ ...needing, requires: ["probe.mover"], requiresFrom });
+		await old.commit(files({ old: { ...plugin("probe.old"), "plugin.json": manifest } }));
+		const plugins = await owned();
+		await plugins.checkUpdates({}, context);
+		const said = await command<{ failed: boolean; sources: { source: string; outcome: { kind: string } }[] }>(
+			"plugin-update",
+			{ may: "yes" },
+		);
+		const ours = said.sources.filter(({ source }) => [home.source, old.source].includes(source));
+		assert.deepEqual(ours.map(({ outcome }) => outcome.kind).sort(), ["updated", "updated"], JSON.stringify(said));
+		assert.equal(said.failed, false);
+	});
+
+	it("updates each on its own; one that would take a plugin away is left, named with why", async () => {
 		const alpha = await gitRepository("alpha", plugin("probe.alpha"), temp);
 		const beta = await gitRepository("beta", plugin("probe.beta"), temp);
 		for (const { source } of [alpha, beta]) {
@@ -276,18 +309,16 @@ describe("Update all", () => {
 			assert.equal(installed.kind, "installed", JSON.stringify(installed));
 		}
 		await alpha.commit(plugin("probe.gamma", "2.0.0"));
-		await beta.commit(plugin("probe.alpha", "2.0.0"));
+		await beta.commit(plugin("probe.beta", "2.0.0"));
 		const plugins = await owned();
-		const checked = await plugins.checkUpdates({}, context);
-		assert.deepEqual(
-			checked.flatMap(({ update }) => (update === null ? [] : [update.result.kind])),
-			["available", "available"],
-		);
+		await plugins.checkUpdates({}, context);
 		const updated = await plugins.update({}, context);
-		assert.deepEqual(
-			updated.sources.map(({ outcome }) => outcome.kind),
-			["updated", "updated"],
-			JSON.stringify(updated.sources),
-		);
+		assert.ok(updated.kind === "updated");
+		const outcomeOf = (source: string) => updated.changed.sources.find((each) => each.source === source)?.outcome;
+		assert.equal(outcomeOf(beta.source)?.kind, "updated");
+		assert.deepEqual(outcomeOf(alpha.source), {
+			kind: "refused",
+			why: "its update also removes probe.alpha: update it by itself to see all it does",
+		});
 	});
 });

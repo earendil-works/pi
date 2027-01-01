@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.voice",
+	"version": "1.6.0",
+	"title": "Voice",
+	"description": "Speaks texts for other plugins: a contract that changed twice and still serves everyone built against it.",
+	"icon": "bolt"
+}

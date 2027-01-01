@@ -56,6 +56,7 @@ export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugin
 			},
 			stage: async () => ({ kind: "refused", why: CHANGES_NOTHING }),
 			stageInstall: async () => ({ kind: "refused", why: CHANGES_NOTHING }),
+			stageUpdate: async () => ({ kind: "refused", why: CHANGES_NOTHING }),
 			install: () => Promise.reject(new Error(CHANGES_NOTHING)),
 			submit: () => Promise.reject(new Error(CHANGES_NOTHING)),
 			discard: async () => {},

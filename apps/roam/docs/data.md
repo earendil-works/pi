@@ -190,7 +190,7 @@ const Count = counterPlugin.thingValue(CounterKind, "count", {
 /** Version 2: the text becomes a title and a body; Write is renamed Edit. */
 export const NoteKind = NoteKindV1.evolve(
 	(e) => e.state("text", obj({ title: str(), body: str() })).renameTick("write", "edit"),
-	{ ticks: { edit: { atLeast: participant } } },
+	{ atLeast: { edit: participant } },
 );
 
 thingServer(host, NoteKind, {
@@ -203,8 +203,10 @@ thingServer(host, NoteKind, {
 - The edits are Chord's member and tick edits (design §27); the things data that changes with them goes in `data`
   (`for` and `atLeast` of a tick, `make`, `input`, `summary`).
 - Nothing stored names a tick (roles are rows of rungs, target §11), so tick edits need no mapping.
-- `accepts` maps, per older version, each member changed or removed since (state and results current to old,
-  arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version.
+- `accepts` names each older version still served, and maps each member changed or removed since (state and results
+  current to old, arguments old to current, a removed method's `{ call }`), or `"refuse"`s that version. One it doesn't
+  name isn't served, also when members were only added: `accepts: { 1: {} }`. Who depends on it: [plugins.md](plugins.md)
+  §6, "Your contracts have users".
 - A plain member becoming given (or the reverse), or a params change, is a new history base: holders of the old one
   wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
 - A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
@@ -214,11 +216,25 @@ thingServer(host, NoteKind, {
 
 ## A contract's version
 
-A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
-`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping a store's
-local contract migrates no version, and a table changed beside it still needs `evolveTable`. A registry's `version` is
-the same kind of bump: a value whose shape changes (a field renamed, a required one added) is a new version, so a reader
-or contributor built against the old one is never bound.
+A `local` or `remote` contract's `version` is the wire's: a member change is its next version, `evolve(V1, (e) => …)`
+with `accepts` where its server serves it; holders of an old one not served, or of a contract whose `version` was only
+bumped, wait `contract_mismatch`. Nothing stored migrates with it: bumping a store's
+local contract migrates no version, and a table changed beside it still needs `evolveTable`.
+
+| Edit in `evolve(V1, (e) => e. …)` | What the server's `accepts: { 1: { … } }` maps |
+| --- | --- |
+| `addMethod(name, args, result)`, `addState(name, schema)`, `addEvent(name, schema)` | nothing: `accepts: { 1: {} }` |
+| `args(name, args)`, `result(name, result)`, `method(name, args, result)` for both | `methods: { [name]: { args: (old) => …, result: (current) => … } }`, those that changed; also a new optional argument: `args: (old) => old` |
+| `removeMethod(name)` | `methods: { [name]: { call: (args, ctx, current) => … } }`, its old arguments to its old result, or `"refuse"` |
+| `state(name, schema)`, `event(name, schema)` | `state: { [name]: (current) => … }`, `events: { [name]: (current) => … }` |
+| `removeState(name)` | `state: { [name]: (current) => … }`, `current` the values of all the state members there are now, or `"refuse"` |
+| `removeEvent(name)` | nothing: nobody gets it any more |
+
+A `"refuse"` cuts the whole version off, for everybody built against it. A worked contract over three versions: the
+recipe "I want to change a contract other plugins use" ([recipes.md](recipes.md)).
+
+A registry's `version` is the same kind of bump: a value whose shape changes (a field renamed, a required one added) is a
+new version, and a reader or contributor built against the old one is bound only where the registry's `accepts` maps it.
 
 ## The test every change needs
 

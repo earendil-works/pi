@@ -8,7 +8,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { Reply, ServerAnswer, ServerRequest } from "../src/local-socket.ts";
-import { changeCommand, installCommand, rowsCommand, type SourcePi } from "../src/source-command.ts";
+import {
+	installCommand,
+	removeCommand,
+	retryCommand,
+	rowsCommand,
+	type SourcePi,
+	updateCommand,
+} from "../src/source-command.ts";
 
 /** A stand-in Pi answering each command by name; every request asked, and every question put. */
 function standIn(answers: Readonly<Record<string, JsonValue>>, fields: Partial<SourcePi> = {}) {
@@ -52,6 +59,7 @@ const PREVIEW = {
 			requires: [{ name: "pi.files", state: "on" }],
 		},
 	],
+	replaces: null,
 	with: [],
 	offered: [],
 	warnings: [],
@@ -186,16 +194,73 @@ describe("pi-roam plugin install", () => {
 describe("pi-roam plugin remove, update, retry", () => {
 	it("prints the change's lines and exits 1 when it failed; the source sent as written, with the working folder", async () => {
 		const failedChange = { kind: "changed", lines: ["pending npm:@acme/polls: restart"], failed: true };
-		const { pi, asked } = standIn({ "plugin-remove": failedChange, "plugin-update": { lines: [], failed: false } });
-		assert.deepEqual(await changeCommand("plugin-remove", "npm:@acme/polls", pi), {
+		const { pi, asked } = standIn({ "plugin-remove": failedChange, "plugin-retry": { lines: [], failed: false } });
+		assert.deepEqual(await removeCommand("npm:@acme/polls", pi), {
 			output: "pending npm:@acme/polls: restart\n",
 			code: 1,
 		});
-		assert.deepEqual(await changeCommand("plugin-update", undefined, pi), { output: "", code: 0 });
+		assert.deepEqual(await retryCommand("npm:@acme/polls", pi), { output: "", code: 0 });
 		assert.deepEqual(
 			asked.map((request) => (request.kind === "command" ? request.args : undefined)),
-			[{ source: "npm:@acme/polls", base: "/home/ana/code" }, {}],
+			[
+				{ source: "npm:@acme/polls", base: "/home/ana/code", ask: true },
+				{ source: "npm:@acme/polls", base: "/home/ana/code" },
+			],
 		);
+	});
+
+	it("asks before it removes what others need; a script's removal goes through, as it did", async () => {
+		const source = { source: "npm:@acme/polls", base: "/home/ana/code" };
+		for (const yes of [true, false]) {
+			const { pi, asked } = standIn({}, { confirm: async () => yes });
+			const answers = [
+				{ kind: "asks", lines: ["acme.charts needs acme.polls"] },
+				{ kind: "changed", lines: ["removed"], failed: false },
+			];
+			const ask: SourcePi["ask"] = async (_dataDir, request) => {
+				asked.push(request);
+				return { kind: "answered", answer: { kind: "answer", value: answers[asked.length - 1]! } };
+			};
+			const run = await removeCommand("npm:@acme/polls", { ...pi, ask });
+			assert.equal(run.output, yes ? "removed\n" : "not removed\n");
+			const sent = asked.map((request) => (request.kind === "command" ? request.args : undefined));
+			assert.deepEqual(sent, yes ? [{ ...source, ask: true }, source] : [{ ...source, ask: true }]);
+		}
+		const script = standIn({ "plugin-remove": { lines: [], failed: false } }, { interactive: false });
+		await removeCommand("npm:@acme/polls", script.pi);
+		assert.deepEqual(script.asked[0]?.kind === "command" && script.asked[0].args, source);
+	});
+
+	it("updates in one go what needs no more, asks with the preview of one that does, and never without a terminal", async () => {
+		const updated = { kind: "changed", lines: ["updated"], failed: false };
+		const args = ({ asked }: ReturnType<typeof standIn>) =>
+			asked.map((request) => (request.kind === "command" ? [request.name, request.args] : []));
+		const plain = standIn({ "plugin-update": updated });
+		assert.deepEqual(await updateCommand(undefined, false, plain.pi), { output: "updated\n", code: 0 });
+		assert.deepEqual([args(plain), plain.questions], [[["plugin-update", { may: "ask" }]], []]);
+		const source = { source: "npm:@acme/polls", base: "/home/ana/code" };
+		const yes = standIn({ "plugin-update": updated });
+		await updateCommand("npm:@acme/polls", true, yes.pi);
+		const script = standIn({ "plugin-update": updated }, { interactive: false });
+		await updateCommand("npm:@acme/polls", false, script.pi);
+		assert.deepEqual(args(yes), [["plugin-update", { ...source, may: "yes" }]]);
+		assert.deepEqual(args(script), [["plugin-update", source]]);
+		const asks = {
+			kind: "asks",
+			why: "its update also installs acme.ink",
+			preview: { ...PREVIEW, replaces: { ...PREVIEW.artifact, version: "1.0.0" } },
+		};
+		for (const [answer, output, then] of [
+			[true, "installed npm:@acme/polls 1.2.0\n", ["plugin-install", { kind: "ticket", ticket: "t1", turnOn: [] }]],
+			[false, "not updated\n", ["plugin-cancel", { ticket: "t1" }]],
+		] as const) {
+			const asking = standIn(
+				{ "plugin-update": asks, "plugin-install": INSTALLED, "plugin-cancel": {} },
+				{ confirm: async () => answer },
+			);
+			assert.equal((await updateCommand("npm:@acme/polls", false, asking.pi)).output, output);
+			assert.deepEqual(args(asking)[1], then);
+		}
 	});
 });
 

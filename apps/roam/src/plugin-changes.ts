@@ -53,6 +53,7 @@ import type { AppliedIdentity, AppliedPlugins } from "./applied-plugins.ts";
 import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
 import { type CaptureRefusal, capture, targetWords, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
+import { sameManifest } from "./observed-plugins.ts";
 import type { PluginRows } from "./plugin-rows.ts";
 import {
 	chosenPlugins,
@@ -90,6 +91,15 @@ export type FileTurn = {
 
 /** What an answer says of the change itself: the switches it wrote, each source's outcome. */
 type Answered = { readonly switched: PluginOnOff[]; readonly sources: SourceOutcomeEntry[] };
+
+/** The plugins chosen before and after an apply whose manifest changed with it. */
+function changedManifests(before: PluginRows, after: PluginRows): PluginName[] {
+	return after.all.flatMap(({ verdict, manifest }) => {
+		if (verdict.kind !== "chosen" || manifest === null) return [];
+		const earlier = before.byName(manifest.name)?.manifest ?? null;
+		return earlier === null || sameManifest(earlier, manifest) ? [] : [manifest.name];
+	});
+}
 
 /** The base's changes of what runs, one at a time. */
 export class PluginChanges {
@@ -165,12 +175,13 @@ export class PluginChanges {
 	apply(context: Context): Promise<ApplyResult> {
 		return awaitWithContext(
 			this.#turn(async (loaded) => {
+				const before = loaded.rows();
 				const applied = await loaded.applying.apply(context);
 				this.#delivered(applied);
 				this.#pay(applied, loaded, ALL_OWED);
 				// The evidence is the base's: plugin code gets the result alone.
 				const { evidence: _evidence, ...result } = applied;
-				return result;
+				return { ...result, manifests: changedManifests(before, loaded.rows()) };
 			}, context),
 			context,
 		);

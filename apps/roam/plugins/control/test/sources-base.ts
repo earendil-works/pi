@@ -12,6 +12,7 @@ import type {
 	SourceChange,
 	SourcesListing,
 	Staged,
+	StagedInstall,
 	StageResult,
 	Submitted,
 } from "@earendil-works/pi-roam/v1/server";
@@ -115,6 +116,8 @@ export class SourcesBase {
 	readonly brings = new Map<string, readonly RequiredSource[]>();
 	/** What an install notes of what comes with it. */
 	notes: readonly string[] = [];
+	/** The plugins the staged updates take away. */
+	gone: readonly PluginName[] = [];
 	/** What a check of a source answers: by the source. */
 	readonly checks = new Map<string, UpdateCheck>();
 	readonly asked: {
@@ -153,14 +156,22 @@ export class SourcesBase {
 		},
 		stageInstall: async (request, ctx) => {
 			const asked = await this.sources.stage(request, undefined, ctx);
-			if (asked.kind !== "staged") return asked;
-			const required = this.brings.get(request) ?? [];
-			const sources = [asked, ...required.map(({ staged }) => staged)];
-			return { kind: "install", asked, required, sources, offered: asked.offered, switches: [], notes: this.notes };
+			return asked.kind === "staged" ? this.#whole(asked, undefined) : asked;
 		},
-		install: async ({ asked, required }, turnOn) => {
+		stageUpdate: async (source, target, ctx) => {
+			const listing = this.listing.value;
+			const listed = listing.kind === "ready" ? listing.sources.find((each) => each.source === source) : undefined;
+			if (listed === undefined) return { kind: "refused", why: `${source} is not listed` };
+			const asked = await this.sources.stage(listed.request, target, ctx);
+			if (asked.kind !== "staged") return asked;
+			if (JSON.stringify(asked.artifact) !== JSON.stringify(listed.running))
+				return this.#whole(asked, listed.running);
+			await this.sources.discard(asked, ctx);
+			return { kind: "current" };
+		},
+		install: async ({ asked, from, required }, turnOn) => {
 			const changes: readonly SourceChange[] = [
-				{ kind: "add", staged: asked, turnOn },
+				from === undefined ? { kind: "add", staged: asked, turnOn } : { kind: "update", staged: asked },
 				...required.map(({ kind, staged }) =>
 					kind === "add" ? { kind, staged, turnOn: [] } : ({ kind, staged } as const),
 				),
@@ -180,6 +191,22 @@ export class SourcesBase {
 			return this.checks.get(source) ?? { kind: "current" };
 		},
 	};
+
+	/** `asked` (an update's, of a source running `from`) as an install with what the test says it brings. */
+	#whole(asked: Staged, from: StagedInstall["from"]): StagedInstall {
+		const required = this.brings.get(asked.request) ?? [];
+		return {
+			kind: "install",
+			asked,
+			from,
+			required,
+			sources: [asked, ...required.map(({ staged }) => staged)],
+			gone: from === undefined ? [] : this.gone,
+			offered: asked.offered,
+			switches: [],
+			notes: this.notes,
+		};
+	}
 
 	/** The change queue's `change` (`ServerRuntime.plugins.change`): recorded; a switch delivered as asked. */
 	readonly change = async (change: PluginChange): Promise<ChangeAnswer> => {

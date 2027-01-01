@@ -456,3 +456,18 @@ export const RecheckAnswer = union([
 
 /** Check again, answered (see `RecheckAnswer`). */
 export type RecheckAnswer = Static<typeof RecheckAnswer>;
+
+/**
+ * A requirement that doesn't run as a plugin needs it: missing, off, or older than the version asked for (`atLeast`,
+ * `null`: any); with where the plugin's manifest says it comes from (`null`: it doesn't), as an install takes it
+ * (`request`) and as people read it (`label`).
+ */
+export const PluginNeed = obj({
+	plugin: PluginName,
+	state: oneOf("missing", "off", "old"),
+	source: union([nul(), obj({ request: str(), label: str() })]),
+	atLeast: union([nul(), str()]),
+});
+
+/** A requirement that doesn't run as a plugin needs it (see `PluginNeed`). */
+export type PluginNeed = Static<typeof PluginNeed>;

@@ -501,7 +501,7 @@ function samePlugin(a: PluginRow, b: PluginRow): boolean {
 }
 
 /** Whether two manifests are the same, field by field. */
-function sameManifest(a: PluginManifest | null, b: PluginManifest | null): boolean {
+export function sameManifest(a: PluginManifest | null, b: PluginManifest | null): boolean {
 	if (a === null || b === null) return a === b;
 	return (
 		a.name === b.name &&

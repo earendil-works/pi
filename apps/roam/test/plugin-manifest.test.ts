@@ -188,19 +188,19 @@ describe("readManifest's requiresFrom", () => {
 
 	it("reads where required plugins come from: each source as its lossless request, with the lowest version if given", () => {
 		const requiresFrom = {
-			"acme.votes": { source: "https://github.com/acme/votes.git@v2", atLeast: "2.0.0-beta.1" },
+			"acme.votes": { source: "https://github.com/acme/votes.git@next", atLeast: "2.0.0-beta.1" },
 		};
 		const read = readManifest(manifest({ requires, requiresFrom }), "installed", ROAM);
 		assert.ok(read.kind === "read", JSON.stringify(read));
 		assert.deepEqual(read.warnings, []);
 		assert.deepEqual(read.manifest.requires, requires);
 		assert.deepEqual(read.manifest.requiresFrom, [
-			{ plugin: "acme.votes", source: "git:https://github.com/acme/votes@v2", atLeast: "2.0.0-beta.1" },
+			{ plugin: "acme.votes", source: "git:https://github.com/acme/votes@next", atLeast: "2.0.0-beta.1" },
 		]);
-		const npm = { "acme.votes": { source: "npm:@acme/votes@^2" } };
+		const npm = { "acme.votes": { source: "npm:@acme/votes" } };
 		const plain = readManifest(manifest({ requires, requiresFrom: npm }), "installed", ROAM);
 		assert.deepEqual(plain.kind === "read" && plain.manifest.requiresFrom, [
-			{ plugin: "acme.votes", source: "npm:@acme/votes@^2" },
+			{ plugin: "acme.votes", source: "npm:@acme/votes" },
 		]);
 	});
 
@@ -233,9 +233,19 @@ describe("readManifest's requiresFrom", () => {
 			[{ "acme.votes": {} }, `"acme.votes": source: ${written}`],
 			[{ "acme.votes": { source: "@acme/votes" } }, `"acme.votes": source: ${written}`],
 			[{ "acme.votes": { source: "~/code/votes" } }, `"acme.votes": source: ${written}`],
+			// Mario, ERNDL-2015: the newest wins, so a fixed version would only make conflicts.
+			...["npm:@acme/votes@1.2.0", "npm:@acme/votes@^1", "npm:@acme/votes@next"].map((fixed): [unknown, string] => [
+				{ "acme.votes": { source: fixed } },
+				'"acme.votes": source: takes no version, range or tag: the newest is installed, "atLeast" says the lowest that will do',
+			]),
+			...["git:g.test/votes@tags/v1", `git:g.test/votes@${"a".repeat(40)}`].map((fixed): [unknown, string] => [
+				{ "acme.votes": { source: fixed } },
+				`"acme.votes": source: takes no tag or commit: a branch's newest is installed, "atLeast" says the lowest version that will do`,
+			]),
 			[{ "acme.votes": { source: "https://ann:tok@github.com/acme/votes" } }, `"acme.votes": source: ${written}`],
-			[{ "acme.votes": { source, atLeast: "^2" } }, '"acme.votes": atLeast: not a version (1.2.0)'],
-			[{ "acme.votes": { source, atLeast: 2 } }, '"acme.votes": atLeast: not a version (1.2.0)'],
+			[{ "acme.votes": { source, atLeast: "1.4" } }, '"acme.votes": atLeast: not a full version (1.2.0)'],
+			[{ "acme.votes": { source, atLeast: "^2" } }, '"acme.votes": atLeast: not a full version (1.2.0)'],
+			[{ "acme.votes": { source, atLeast: 2 } }, '"acme.votes": atLeast: not a full version (1.2.0)'],
 		];
 		for (const [requiresFrom, error] of cases)
 			assert.equal(refusal(manifest({ requires, requiresFrom })).error, `plugin.json: requiresFrom: ${error}`);

@@ -115,6 +115,65 @@ describe("the Plugins page's plugin sources", () => {
 		await says("[data-chrome-plugin-view]", "1.3.0");
 	});
 
+	it("shows what an update brings along and asks once for all of it; Back updates nothing", async () => {
+		const votes = await repository({ "plugin.json": manifest("votes"), "server.ts": "SERVER" });
+		const requiresFrom = { "acme.votes": { source: votes } };
+		const { page, source, next } = await opened({
+			moves: { "quiz/plugin.json": manifest("quiz", { version: "1.3.0", requires: ["acme.votes"], requiresFrom }) },
+		});
+		const press = async () => {
+			await page.loaded();
+			await page.user.click(await present('[data-chrome-source-act="update"]'));
+			return await present(`[data-chrome-add-plugin-preview="${source}"]`);
+		};
+		const said = (await press()).textContent ?? "";
+		for (const words of [
+			"updated from",
+			`to ${next}`,
+			"Requires acme.votes (installed with it)",
+			"Comes with it",
+			votes,
+		])
+			assert.ok(said.includes(words), `${words}: ${said}`);
+		await back();
+		await gone("[data-chrome-add-plugin-preview]");
+		assert.deepEqual(callsOf(page, "install"), []);
+		await press();
+		const go = await present("[data-chrome-add-plugin-install]");
+		assert.equal(go.textContent, "Update");
+		await page.user.click(go);
+		await gone("[data-chrome-add-plugin-preview]");
+		await says("[data-chrome-source-label]", next);
+		await says("[data-chrome-plugin-view]", "1.3.0");
+	});
+
+	it("says where a missing requirement comes from in the plugin's view, and installs it from there", async () => {
+		const votes = await repository({ "plugin.json": manifest("votes"), "server.ts": "SERVER" });
+		await rootFiles({
+			"charts/plugin.json": manifest("charts", {
+				requires: ["acme.votes", "acme.nowhere"],
+				requiresFrom: { "acme.votes": { source: votes } },
+			}),
+			"charts/server.ts": SERVER,
+		});
+		await applied();
+		const page = await pluginsApp({ address: viewAt(pluginNamed("acme.charts")) });
+		await says('[data-chrome-plugin-names="missing"]', votes);
+		await says('[data-chrome-plugin-names="missing"]', "acme.nowhere");
+		assert.equal(
+			document.querySelectorAll("[data-chrome-plugin-install]").length,
+			1,
+			"no source: nothing to install",
+		);
+		await page.loaded();
+		await page.user.click(await present('[data-chrome-plugin-install="acme.votes"]'));
+		// Looked up at once, its text in the field.
+		await present(`[data-chrome-add-plugin-preview="${votes}"]`);
+		await page.user.click(await present("[data-chrome-add-plugin-install]"));
+		await gone('[data-chrome-plugin-install="acme.votes"]');
+		await says('[data-chrome-plugin-names="missing"]', "acme.nowhere");
+	});
+
 	it("names an installed plugin's source on its row in Yours, before its description", async () => {
 		const { source } = await opened({ address: LIST });
 		await says('li:has([data-chrome-plugin$="/quiz"])', `${source} · What quiz does`);
@@ -149,7 +208,11 @@ describe("the Plugins page's plugin sources", () => {
 		await page.user.click(await present('[data-chrome-source-act="remove"]'));
 		const confirm = await present(`[data-chrome-source-remove-confirm="${source}"]`);
 		assert.ok(confirm.textContent?.includes(`Remove ${source}?`), confirm.textContent ?? "");
-		assert.match(confirm.textContent ?? "", /Its plugins stop \(Quiz and Stats\); their data stays\./);
+		assert.match(
+			confirm.textContent ?? "",
+			/Its plugins stop \(Quiz and Stats\); their data stays\. acme\.charts needs acme\.quiz\./,
+			"who needs it, before it goes",
+		);
 		await page.user.click(await present("[data-things-confirm-go]"));
 		await waitFor(() => assert.equal(here(), LIST));
 		assert.deepEqual(callsOf(page, "removeSource"), [{ method: "removeSource", args: { source } }]);

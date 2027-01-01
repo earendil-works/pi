@@ -1,8 +1,8 @@
 // The plugins as `pi-roam plugin list` and the agents' `list` tool show them (target §21, "On and off"): each listed
 // plugin by its name, with its switch and its state by the Plugins page's one rule (`judgedRows`), what it requires and
-// which of those are off; and the lines the command prints, with each plugin's source (a plugin source's label) and
-// version. Read once per call from the base's views. And a switch's answer with each switched plugin's state after it
-// (`switchedAnswer`), by the same rule.
+// what those that are missing, off or too old lack; and the lines the command prints, with each plugin's source (a
+// plugin source's label) and version. Read once per call from the base's views. And a switch's answer with each
+// switched plugin's state after it (`switchedAnswer`), by the same rule.
 
 import {
 	type ChangeAnswer,
@@ -10,12 +10,13 @@ import {
 	configSourceText,
 	type FollowAttach,
 	type PluginName,
+	type PluginNeed,
 	type PluginSwitch,
 } from "@earendil-works/pi-roam/v1";
 import type { PluginListAnswer, PluginListRow, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { STATE_WORDS } from "./answer.ts";
 import type { PluginEntryState, SwitchedAnswer } from "./contract.ts";
-import { type JudgedRow, judgedRows } from "./plugin-states.ts";
+import { type JudgedRow, judgedRows, labelOf } from "./plugin-states.ts";
 
 /** Every listed plugin (a row with a manifest) as the command and the tool show it, by name, with its lines. */
 export async function pluginList(runtime: ServerRuntime, context: Context): Promise<PluginListAnswer> {
@@ -35,7 +36,8 @@ export async function pluginList(runtime: ServerRuntime, context: Context): Prom
 				switch: current,
 				state: state.kind,
 				requires: [...requires],
-				needs,
+				needs: needs.map(({ plugin }) => plugin),
+				lacking: needs,
 			},
 			state,
 			shown: { source: labels.get(row.plugin.split("/")[0] ?? "") ?? "", version: row.manifest.version },
@@ -87,7 +89,7 @@ async function judgedNow(runtime: ServerRuntime, context: Context): Promise<Judg
 		now(view.owed, context),
 		now(view.projection, context),
 	]);
-	return judgedRows(view.rows().all, { marks, failures, applied, owed, projection });
+	return judgedRows(view.rows().all, { marks, failures, applied, owed, projection }, labelOf(view.sources));
 }
 
 /** The value `attach` follows now, read once. */
@@ -104,7 +106,9 @@ type Shown = { readonly source: string; readonly version: string };
 /** One plugin's line: where it comes from, its name, its position, its source and version, and how it stands. */
 function lineOf(row: PluginListRow, state: PluginEntryState, shown: Shown): string {
 	const position = row.switch === null ? state.kind : positionOf(row.switch);
-	const notes = [lockOf(row.switch), stateText(state)].filter((note) => note !== undefined);
+	// One that is off needs nothing now: turning it on says what it needs.
+	const needs = row.switch !== null && positionOf(row.switch) === "off" ? [] : row.lacking.map(needText);
+	const notes = [lockOf(row.switch), stateText(state), ...needs].filter((note) => note !== undefined);
 	return [
 		row.origin.padEnd(10),
 		row.name.padEnd(24),
@@ -115,6 +119,21 @@ function lineOf(row: PluginListRow, state: PluginEntryState, shown: Shown): stri
 	]
 		.join(" ")
 		.trimEnd();
+}
+
+/** What a requirement lacks, in words, with the way out. */
+export function needText({ plugin, state, source, atLeast }: PluginNeed): string {
+	const newer = atLeast === null ? "" : ` ${atLeast} or newer`;
+	switch (state) {
+		case "missing":
+			return source === null
+				? `needs ${plugin}, not installed`
+				: `needs ${plugin}${newer}, not installed (pi-roam plugin install ${source.request})`;
+		case "off":
+			return `needs ${plugin}, off`;
+		case "old":
+			return `needs ${plugin}${newer}: update it`;
+	}
 }
 
 /** A switch's position in a word or two. */

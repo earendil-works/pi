@@ -6,7 +6,7 @@ import { MANIFEST_BOUNDS, type PluginManifest, type PluginName, type PluginOrigi
 import { arr, map, obj, oneOf, opt, type Schema, str } from "@earendil-works/pi-schema";
 import semver from "semver";
 import { kebabPart, pluginNameProblem } from "./api/v1/shared/plugin.ts";
-import { parseSource, requestOf } from "./plugin-sources/source.ts";
+import { fixedSource, parseSource, requestOf } from "./plugin-sources/source.ts";
 
 /** A manifest's text as read: its manifest with warnings, or why it is refused and the name it says, if any. */
 export type ManifestRead =
@@ -177,8 +177,9 @@ type RequirementSource = NonNullable<PluginManifest["requiresFrom"]>[number];
 
 /**
  * Where the plugins of `requires` come from: an object of `{ source, atLeast? }` by plugin name, each name one of
- * `requires`, each source an npm package or a git repository (a folder is the author's own machine's), kept as its
- * lossless request; an entry's unknown field warns. A source's text is never quoted: it may hold a credential.
+ * `requires`, each source an npm package or a git repository (a folder is the author's own machine's) without a version
+ * (`fixedSource`), kept as its lossless request; an entry's unknown field warns. A source's text is never quoted: it
+ * may hold a credential.
  */
 function requiresFromOf(
 	value: unknown,
@@ -197,10 +198,12 @@ function requiresFromOf(
 			return refused(`${quoted(name)}: not { "source": …, "atLeast": … }`);
 		const { source, atLeast, ...others } = entry as Readonly<Record<string, unknown>>;
 		const spec = typeof source === "string" ? parseSource(source, undefined) : undefined;
-		if (spec === undefined || spec.kind === "refused" || spec.kind === "dir")
+		if (typeof source !== "string" || spec === undefined || spec.kind === "refused")
 			return refused(`${quoted(name)}: source: write npm:<package>, git:<host>/<path> or a git URL`);
+		const fixed = fixedSource(source, spec);
+		if (fixed !== undefined) return refused(`${quoted(name)}: source: ${fixed}`);
 		if (atLeast !== undefined && (typeof atLeast !== "string" || semver.valid(atLeast) !== atLeast))
-			return refused(`${quoted(name)}: atLeast: not a version (1.2.0)`);
+			return refused(`${quoted(name)}: atLeast: not a full version (1.2.0)`);
 		for (const key of Object.keys(others))
 			warnings.push(`requiresFrom: ${quoted(name)}: unknown field ${quoted(key)}`);
 		sources.push({ plugin, source: requestOf(spec), ...(atLeast === undefined ? {} : { atLeast }) });
@@ -502,7 +505,7 @@ export const PluginManifestFile = obj({
 				source: str({
 					pattern: REMOTE_SOURCE_PATTERN,
 					description:
-						"Its npm package or git repository, as `pi-roam plugin install` takes it (npm:@acme/votes, git:github.com/acme/votes@v2).",
+						"Its npm package or git repository, without a version (npm:@acme/votes, git:github.com/acme/votes, or a branch: git:github.com/acme/votes@next).",
 				}),
 				atLeast: opt(
 					str({ pattern: VERSION_PATTERN, description: "The lowest version of it that will do (1.2.0)." }),

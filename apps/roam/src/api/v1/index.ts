@@ -845,6 +845,7 @@ export {
 	FailedPlugin,
 	HostFailures,
 	PluginMarks,
+	PluginNeed,
 	PluginOnOff,
 	PluginRow,
 	PluginRowKey,

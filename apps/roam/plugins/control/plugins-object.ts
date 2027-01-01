@@ -32,7 +32,7 @@ import {
 	type SwitchProjection,
 	statPluginFile,
 } from "@earendil-works/pi-roam/v1/server";
-import { installAnswerV1, previewV1 } from "./answers-v1.ts";
+import { detailsV1, installAnswerV1, previewV1, updateV1 } from "./answers-v1.ts";
 import {
 	ControlPlugins,
 	FailingOrder,
@@ -45,7 +45,16 @@ import {
 } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import { switchedAnswer } from "./plugin-list.ts";
-import { applyChangesOf, entryRows, failingRows, needsOf, pluginsStatus, toApplyOf } from "./plugin-states.ts";
+import {
+	applyChangesOf,
+	entryRows,
+	failingRows,
+	labelOf,
+	needsOf,
+	pluginsStatus,
+	type SourceLabel,
+	toApplyOf,
+} from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
 import { SourcesObject } from "./sources-object.ts";
 
@@ -145,7 +154,7 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 					switchedAnswer(runtime.value, await runtime.value.plugins.change({ kind: "switch", request }, ctx), ctx),
 				recheck: (key, ctx) => runtime.value.plugins.recheck(key, ctx),
 				more: (ctx) => plugins.more(ctx),
-				details: async (key) => detailsOf(view().rows(), key, projection.value),
+				details: async (key) => detailsOf(view().rows(), key, projection.value, labelOf(view().sources)),
 				file: async ({ file, ...key }, ctx) => {
 					const location = locationOf(view().rows(), key);
 					// A topic is one the plugin lists, checked before anything is read.
@@ -162,6 +171,7 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 				install: (args, ctx) => sources.install(args, ctx),
 				removeSource: (args, ctx) => sources.removeSource(args, ctx),
 				update: (args, ctx) => sources.update(args, ctx),
+				neededBy: (args, ctx) => sources.neededBy(args, ctx),
 				retrySource: (args, ctx) => sources.retrySource(args, ctx),
 				checkUpdates: (args, ctx) => sources.checkUpdates(args, ctx),
 				setAutomatic: (args, ctx) => sources.setAutomatic(args, ctx),
@@ -169,7 +179,16 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 		},
 		{
 			admit: admitOwner,
-			accepts: { 1: { methods: { lookUp: { result: previewV1 }, install: { result: installAnswerV1 } } } },
+			accepts: {
+				1: {
+					methods: {
+						lookUp: { args: (old) => old, result: previewV1 },
+						install: { result: installAnswerV1 },
+						update: { args: (old) => old, result: (answer) => updateV1(answer) },
+						details: { result: detailsV1 },
+					},
+				},
+			},
 		},
 	);
 }
@@ -196,7 +215,12 @@ function locationOf(rows: PluginRows, key: PluginRowKey): PluginLocation {
  * One plugin's details (see `PluginDetails`): who requires it is the snapshot's index of dependents, never a walk; what
  * of its requirements don't run with it by the projection's switches, as the page's rows show them.
  */
-function detailsOf(rows: PluginRows, key: PluginRowKey, projection: SwitchProjection): PluginDetails {
+function detailsOf(
+	rows: PluginRows,
+	key: PluginRowKey,
+	projection: SwitchProjection,
+	label: SourceLabel,
+): PluginDetails {
 	const row = rowOf(rows, key);
 	// Only a chosen row holds its name: a refused or shadowed copy saying it is no one's requirement.
 	const name = row.verdict.kind === "chosen" ? row.manifest?.name : undefined;
@@ -204,11 +228,16 @@ function detailsOf(rows: PluginRows, key: PluginRowKey, projection: SwitchProjec
 	return {
 		warnings: [...row.warnings],
 		requires: [...(row.manifest?.requires ?? [])],
-		needs: needsOf(row, (required) => {
-			const holder = rows.byName(required);
-			// The holder's switch as the projection shows it, as the page's rows do.
-			return holder === undefined ? undefined : (shown.get(required) ?? holder.switch);
-		}),
+		lacking: needsOf(
+			row,
+			(required) => {
+				const holder = rows.byName(required);
+				if (holder === undefined) return undefined;
+				// The holder's switch as the projection shows it, as the page's rows do.
+				return { switch: shown.get(required) ?? holder.switch, version: holder.manifest?.version ?? "" };
+			},
+			label,
+		),
 		neededBy: name === undefined ? [] : [...rows.neededBy(name)],
 		docs: row.docs,
 		folder: row.dir,

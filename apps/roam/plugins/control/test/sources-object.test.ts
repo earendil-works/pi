@@ -444,8 +444,9 @@ describe("a lookup and its install", () => {
 		});
 	});
 
-	it("a base from before the restart refuses a lookup and an install, saying to restart", async () => {
-		const { stageInstall: _stageInstall, install: _install, ...older } = base.sources;
+	it("a base from before the restart refuses a lookup, an install and an update, saying to restart", async () => {
+		const { stageUpdate: _stageUpdate, ...older } = base.sources;
+		base.list([listedSource("npm:old")]);
 		w = await reopened(older as SourcesBase["sources"]);
 		await withSources(async (sources, ctx) => {
 			for (const answer of [
@@ -453,22 +454,8 @@ describe("a lookup and its install", () => {
 				await sources.add({ source: POLLS, turnOn: [] }, ctx),
 			])
 				assert.match(answer.kind === "refused" ? answer.why : answer.kind, /still runs the old one: restart it/);
-		});
-	});
-
-	it("an install asked for alone is refused when it would bring others along, saying what to do first", async () => {
-		const { asked, votes, newer } = bringing();
-		await withSources(async (sources, ctx) => {
-			const answer = await sources.add({ source: POLLS, turnOn: [], alone: true }, ctx);
-			assert.deepEqual(answer, {
-				kind: "refused",
-				why:
-					"npm:@acme/polls needs other plugins that this session's older tool can't say it installs: first install " +
-					"npm:votes (acme.votes), update npm:base (acme.base), then this one",
-			});
-			assert.deepEqual([base.asked.submits, base.asked.discards], [[], [asked, votes, newer]]);
-			base.brings.clear();
-			assert.equal((await sources.add({ source: POLLS, turnOn: [], alone: true }, ctx)).kind, "installed");
+			const updated = await sources.update({ source: "npm:old" as PluginSourceKey }, ctx);
+			assert.match(JSON.stringify(updated), /still runs the old one: restart it/);
 		});
 	});
 
@@ -551,6 +538,10 @@ describe("removal, update and retry", () => {
 			};
 		};
 		await withSources(async (sources, ctx) => {
+			// Asked first, for the question before the removal.
+			assert.deepEqual(await sources.neededBy({ source: KEY }, ctx), [
+				{ plugin: "ana.mine", requires: "acme.polls" },
+			]);
 			const removed = await sources.removeSource({ source: KEY }, ctx);
 			assert.deepEqual(removed.neededBy, [{ plugin: "ana.mine", requires: "acme.polls" }]);
 			outcome = "refused";
@@ -574,6 +565,127 @@ describe("removal, update and retry", () => {
 		});
 	});
 
+	/** Polls and Votes, listed at 1.0.0, both with an update known; what Polls' brings where a case says so. */
+	const twoUpdates = () => {
+		const VOTES = "npm:@acme/votes";
+		const next = (name: string, version: string) =>
+			({ kind: "available", to: { kind: "npm", name, version }, blocked: null }) as const;
+		base.list([listedSource(POLLS), listedSource(VOTES)]);
+		base.checks.set(POLLS, next("@acme/polls", "1.3.0"));
+		base.checks.set(VOTES, next("@acme/votes", "1.1.0"));
+		const [polls, votes] = [
+			stagedSource(POLLS, "1.3.0", "acme.polls", ["acme.votes"]),
+			stagedSource(VOTES, "1.1.0", "acme.votes"),
+		];
+		base.stagings.set(POLLS, polls);
+		base.stagings.set(VOTES, votes);
+		return {
+			polls,
+			votes,
+			ink: { kind: "add", staged: stagedSource("npm:@acme/ink", "1.0.0", "acme.ink") } as const,
+		};
+	};
+
+	it("an update that brings others asks with its preview, which install takes; told yes it does it and says so", async () => {
+		const { polls, ink } = twoUpdates();
+		base.brings.set(POLLS, [ink]);
+		base.notes = ["acme.ink is off by default: turned on with this install"];
+		await withSources(async (sources, ctx) => {
+			await sources.checkUpdates({}, ctx);
+			const asked = await sources.update({ source: KEY }, ctx);
+			assert.ok(asked.kind === "asks", JSON.stringify(asked));
+			assert.equal(asked.why, "its update also installs acme.ink");
+			assert.deepEqual(asked.preview.replaces, { kind: "npm", name: "@acme/polls", version: "1.0.0" });
+			assert.deepEqual(
+				asked.preview.with.map(({ source, replaces }) => [source, replaces]),
+				[["npm:@acme/ink", null]],
+			);
+			assert.deepEqual(base.asked.submits, [], "nothing without a yes");
+			assert.equal((await sources.install({ ticket: asked.preview.ticket, turnOn: [] }, ctx)).kind, "installed");
+			const whole = [
+				{ kind: "update", staged: polls },
+				{ kind: "add", staged: ink.staged, turnOn: [] },
+			];
+			assert.deepEqual(base.asked.submits, [whole]);
+			const done = await sources.update({ source: KEY, yes: true }, ctx);
+			assert.ok(done.kind === "updated");
+			assert.deepEqual(base.asked.submits, [whole, whole]);
+			assert.deepEqual(
+				done.changed.sources.map(({ source }) => source),
+				[POLLS, "npm:@acme/ink"],
+			);
+			assert.deepEqual(done.notes, base.notes);
+		});
+	});
+
+	// Astra, ERNDL-2015 second part (6): a failed update said what it would have removed and turned on.
+	it("an update says what it did only once it went through, also one that needed no yes", async () => {
+		twoUpdates();
+		base.notes = ["acme.needy, which is here, needs acme.polls 3.0.0 or newer: this installs 1.3.0"];
+		const applied = base.answer;
+		await withSources(async (sources, ctx) => {
+			for (const fails of [true, false]) {
+				base.answer = (changes) => {
+					const answer = applied(changes);
+					if (!fails) return answer;
+					const outcome = { kind: "failed", why: "npm install failed" } as const;
+					return { ...answer, changes: answer.changes.map((each) => ({ ...each, outcome })) };
+				};
+				const said = await sources.update({ source: KEY }, ctx);
+				assert.deepEqual(said.kind === "updated" && said.notes, fails ? [] : base.notes);
+			}
+		});
+	});
+
+	it("updates of every source leave the one that needs a yes, saying why, and keep no copy of it", async () => {
+		const { votes, polls, ink } = twoUpdates();
+		base.brings.set(POLLS, [ink]);
+		await withSources(async (sources, ctx) => {
+			await sources.checkUpdates({}, ctx);
+			const answer = await sources.update({}, ctx);
+			assert.ok(answer.kind === "updated");
+			assert.deepEqual(base.asked.submits, [[{ kind: "update", staged: votes }]]);
+			assert.deepEqual(answer.changed.sources.find(({ source }) => source === POLLS)?.outcome, {
+				kind: "refused",
+				why: "its update also installs acme.ink: update it by itself to see all it does",
+			});
+			assert.deepEqual(base.asked.discards, [polls, ink.staged]);
+		});
+	});
+
+	it("an update that only takes a plugin away asks too", async () => {
+		twoUpdates();
+		base.gone = [ids.plugin("acme.extra")];
+		await withSources(async (sources, ctx) => {
+			const asked = await sources.update({ source: KEY }, ctx);
+			assert.equal(asked.kind === "asks" && asked.why, "its update also removes acme.extra");
+		});
+	});
+
+	// Astra, ERNDL-2015 second part (8): the Install of a missing plugin installed whatever its source held by now.
+	it("a lookup for a plugin is refused where the source doesn't hold it, also one that is here already", async () => {
+		const polls = stagedSource(POLLS, "1.3.0", "acme.polls");
+		base.stagings.set(POLLS, polls);
+		const [held, other] = [ids.plugin("acme.polls"), ids.plugin("acme.other")];
+		await withSources(async (sources, ctx) => {
+			assert.equal((await sources.lookUp({ source: POLLS, holds: held }, ctx)).kind, "ready");
+			assert.deepEqual(await sources.lookUp({ source: POLLS, holds: other }, ctx), {
+				kind: "refused",
+				why: `${POLLS} doesn't hold acme.other`,
+			});
+			assert.equal(base.asked.discards.at(-1), polls, "nothing of it kept");
+			base.list([listedSource(POLLS)]);
+			await eventually(
+				() => sources.list({}, ctx),
+				(rows) => rows.length === 1,
+			);
+			assert.deepEqual(await sources.lookUp({ source: POLLS, holds: other }, ctx), {
+				kind: "refused",
+				why: `${POLLS} is a plugin source already, without acme.other: update it`,
+			});
+		});
+	});
+
 	// Opus, ERNDL-1737 5a/5b review (M3): an update of one source with no fresh check result did nothing.
 	it("an update of one source with no update known resolves it now: newer submitted, the same discarded, pinned none", async () => {
 		base.list([listedSource(POLLS)]);
@@ -589,7 +701,7 @@ describe("removal, update and retry", () => {
 			const same = stagedSource(POLLS, "1.0.0", "acme.polls");
 			base.stagings.set(POLLS, same);
 			const answer = await sources.update({ source: KEY }, ctx);
-			assert.deepEqual(answer.sources, []);
+			assert.deepEqual(answer.kind === "updated" && answer.changed.sources, []);
 			assert.equal(base.asked.submits.length, 1);
 			assert.deepEqual(base.asked.discards, [same]);
 			// Pinned: nothing to follow, nothing fetched.
@@ -614,7 +726,7 @@ describe("removal, update and retry", () => {
 		await withSources(async (sources, ctx) => {
 			await sources.checkUpdates({}, ctx);
 			const answer = await sources.update({ source: KEY }, ctx);
-			assert.equal(answer.sources[0]?.outcome.kind, "refused");
+			assert.equal(answer.kind === "updated" && answer.changed.sources[0]?.outcome.kind, "refused");
 			assert.deepEqual([base.asked.submits, base.asked.discards], [[], [staged]]);
 		});
 	});

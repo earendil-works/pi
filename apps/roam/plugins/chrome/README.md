@@ -63,7 +63,9 @@ also gives the page its theme, language and text size.
     new).
   - Add plugin: an npm package (`npm:…`), a git repository (`git:…` or a URL) or a folder on the server's machine;
     Look up previews it without running anything, with what comes with it (the plugins it requires that say where they
-    come from), then Install installs all of it or nothing, turning on what it requires that is off.
+    come from), then Install installs all of it or nothing, turning on what it requires that is off. An update that
+    needs more plugins, updates another or takes one away shows the same list and asks once; any other is one press.
+    A plugin's page says what it needs and lacks, with Install for a missing one whose source it knows.
   - Check for updates, and Check automatically.
 - **Policy** (owners, This Pi → Policy): what the config files' `kinds` entries do, read only: per layer (device
   policy, then this Pi's `pi.json`) the file, its problems, each entry's values and locks and how they apply, and its

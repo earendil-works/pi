@@ -46,7 +46,7 @@ import {
 	type SourceRecordBootstrap,
 } from "../selection-store.ts";
 import { type CandidateChange, judgeCandidates, type RequiredCheck } from "./candidates.ts";
-import { CommandFailed, shown } from "./commands.ts";
+import { CommandFailed, npmReason, shown } from "./commands.ts";
 import {
 	completeCopies,
 	convergeLinks,
@@ -105,7 +105,7 @@ import {
 	samePreview,
 	wholeOutcomes,
 } from "./publication.ts";
-import { mergeRecords, withoutRevision } from "./records.ts";
+import { mergeRecords, sameArtifact, withoutRevision } from "./records.ts";
 import { parseSource, placeSource, requestOf, sourceKey, sourceLabel, symlinkName } from "./source.ts";
 import {
 	discardCopy,
@@ -152,6 +152,15 @@ export type PluginSources = {
 	 * the update of each that is here and too old; what `install` takes. Refused or failed as a whole: nothing kept.
 	 */
 	stageInstall(request: string, context: Context): Promise<StagedInstallResult>;
+	/**
+	 * Inert, as `stageInstall`: the update of the listed `source` (to exactly `target`, else its newest now) with what its
+	 * new version requires; `current` when that runs already.
+	 */
+	stageUpdate(
+		source: PluginSourceKey,
+		target: Artifact | undefined,
+		context: Context,
+	): Promise<StagedInstallResult | { readonly kind: "current" }>;
 	/**
 	 * Submits a staged install, all of it or nothing: one source that is refused, or whose dependencies or link fail,
 	 * leaves none installed or updated, each source's outcome saying why. The one exception: a link that failed when the
@@ -721,9 +730,29 @@ export class SourcesBase implements PluginSources {
 
 	async stageInstall(request: string, context: Context): Promise<StagedInstallResult> {
 		const asked = await this.#staged(request, undefined, context);
+		return asked.kind === "staged" ? this.#stagedWhole(asked, undefined, context) : asked;
+	}
+
+	async stageUpdate(
+		source: PluginSourceKey,
+		target: Artifact | undefined,
+		context: Context,
+	): Promise<StagedInstallResult | { readonly kind: "current" }> {
+		const view = this.#viewOf(source);
+		if (view === undefined) return { kind: "refused", why: `${source} is not listed` };
+		const from = view.mayRun ?? null;
+		const asked = await this.#staged(view.request, target, context);
 		if (asked.kind !== "staged") return asked;
+		if (from === null || !sameArtifact(asked.artifact, from)) return this.#stagedWhole(asked, from, context);
+		await this.discard(asked, context);
+		return { kind: "current" };
+	}
+
+	/** `asked` (an update's, of a source running `from`) with all it brings along. */
+	#stagedWhole(asked: Staged, from: StagedInstall["from"], context: Context): Promise<StagedInstallResult> {
 		return stageInstall(
 			asked,
+			from,
 			{
 				now: async (ctx) => this.#installedNow(await this.#bound().discovered(ctx)),
 				stage: (each, ctx) => this.#staged(each, undefined, ctx),
@@ -747,12 +776,7 @@ export class SourcesBase implements PluginSources {
 						row.root === root &&
 						row.manifest?.name === manifest?.name,
 				)?.manifest ?? undefined,
-			under: (link) =>
-				rows().all.flatMap(({ plugin, manifest, verdict }) =>
-					verdict.kind === "chosen" && manifest !== null && (plugin === link || plugin.startsWith(`${link}/`))
-						? [manifest.name]
-						: [],
-				),
+			chosen: rows().all.filter(({ verdict }) => verdict.kind === "chosen"),
 			switchOf: switches(),
 			refusal: (staged) => this.#stagedRefusal(staged, discovered.candidates),
 			list: this.#list,
@@ -1235,8 +1259,11 @@ export class SourcesBase implements PluginSources {
 		} catch (error) {
 			// Stopped by its caller: no failed attempt, nothing to remember (the caller discards the batch's copies).
 			if (context.abortSignal?.aborted === true) throw error;
-			const why = `${label}: installing its dependencies failed`;
-			this.#log(`plugin sources: ${why}: ${error instanceof Error ? error.message : String(error)}`);
+			const said = error instanceof Error ? error.message : String(error);
+			const names = staged.plugins.map(({ manifest }) => manifest.name).join(", ");
+			this.#log(`plugin sources: ${label}: installing its dependencies failed: ${said}`);
+			const reason = installFailure(error, said);
+			const why = `${label}: installing the dependencies of ${names} failed${reason === undefined ? "" : `: ${reason}`}`;
 			// What it was staged against, not the list after the install: a failure of a stale staging counts for nothing.
 			// A source that runs what its list asks (an update's install failed) keeps its state: the answer says it.
 			const { generation, revision } = staged.against;
@@ -1739,6 +1766,15 @@ type Flipped = { readonly planned: Planned; readonly earlier: string | undefined
 
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;
+
+/** Why installing a copy's dependencies failed, for the person: npm's own reason, or why npm gave none. */
+function installFailure(error: unknown, said: string): string | undefined {
+	if (error instanceof Error && error.name === "TimeoutError")
+		return `npm took longer than ${INSTALL_MS / 60_000} minutes`;
+	if (error instanceof Error && "code" in error && error.code === "ENOENT")
+		return "npm isn't installed on this computer";
+	return npmReason(said);
+}
 
 /** A change prepared for its turn, or its failure (its copy the caller's to discard). */
 type Installed =

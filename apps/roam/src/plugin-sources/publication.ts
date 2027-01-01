@@ -137,10 +137,13 @@ export class AllRefused extends Error {
 	}
 }
 
-/** The changes that make `install`: the source asked for (`turnOn` with it), then what it brings along. */
-export function installChanges({ asked, required }: StagedInstall, turnOn: readonly PluginName[]): SourceChange[] {
+/** The changes that make `install`: the source asked for (`turnOn` with it, for a new one), then what it brings along. */
+export function installChanges(
+	{ asked, from, required }: StagedInstall,
+	turnOn: readonly PluginName[],
+): SourceChange[] {
 	return [
-		{ kind: "add", staged: asked, turnOn },
+		from === undefined ? { kind: "add", staged: asked, turnOn } : { kind: "update", staged: asked },
 		...required.map(
 			(each): SourceChange =>
 				each.kind === "add"

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/pi-roam/v1";
-import { CommandFailed, nodeNpm, runCommand, shown } from "../../src/plugin-sources/commands.ts";
+import { CommandFailed, nodeNpm, npmReason, runCommand, shown } from "../../src/plugin-sources/commands.ts";
 
 /** Runs a Node script within `timeoutMs` and `maxBytes`. */
 function node(script: string, timeoutMs = 30_000, maxBytes = 1024 * 1024, context = BACKGROUND_CONTEXT) {
@@ -31,6 +31,63 @@ async function failure(promise: Promise<unknown>): Promise<CommandFailed> {
 	assert.ok(error instanceof CommandFailed, String(error));
 	return error;
 }
+
+// The Game lab's first use of requiresFrom (ERNDL-2015): the person read only that installing failed.
+describe("npmReason", () => {
+	/** What Chord's install fails with: each of `lines` an error line of npm's, then its last one. */
+	const printed = (...lines: readonly string[]) => {
+		const last = "A complete log of this run can be found in: /home/ana/.npm/_logs/1.log";
+		return `plugin "x": node install failed (exit 1): npm warn deprecated x\n${[...lines, last].map((line) => `npm error ${line}`).join("\n")}`;
+	};
+
+	it("is npm's first telling lines: no code, command, log or credential", () => {
+		const cases: [readonly string[], string][] = [
+			[
+				[
+					"code E404",
+					"404 Not Found - GET https://registry.npmjs.org/none - Not found",
+					"404",
+					"404  The requested resource 'none@^1' could not be found or you do not have permission to access it.",
+					"404 Note that you can also install from a",
+				],
+				"Not Found - GET https://registry.npmjs.org/none - Not found; The requested resource 'none@^1' could not be found or you do not have permission to access it",
+			],
+			[
+				["code ETARGET", "notarget No matching version found for semver@^999.", "notarget In most cases you or"],
+				"No matching version found for semver@^999",
+			],
+			[
+				[
+					"code 128",
+					"An unknown git error occurred",
+					"command git ls-remote https://ann:tok@git.test/x.git",
+					"fatal: unable to access 'https://ann:tok@git.test/x.git/': Connection refused",
+				],
+				"An unknown git error occurred; fatal: unable to access 'https://git.test/x.git/': Connection refused",
+			],
+			[
+				[
+					"code ERESOLVE",
+					"ERESOLVE unable to resolve dependency tree",
+					"",
+					"While resolving: a@1.0.0",
+					"Found: react@19.0.0",
+					"node_modules/react",
+					'  react@"19.0.0" from the root project',
+					"Could not resolve dependency:",
+					'peer react@"^18.0.0" from react-dom@18.0.0',
+				],
+				'unable to resolve dependency tree; Found: react@19.0.0; Could not resolve dependency: peer react@"^18.0.0" from react-dom@18.0.0',
+			],
+		];
+		for (const [lines, reason] of cases) assert.equal(npmReason(printed(...lines)), reason);
+	});
+
+	it("is none where npm said none, and is cut at its bound", () => {
+		assert.equal(npmReason("Killed"), undefined);
+		assert.equal(npmReason(printed("code EX", "y".repeat(900)))?.length, 400);
+	});
+});
 
 describe("runCommand", () => {
 	it("answers what the command printed", async () => {

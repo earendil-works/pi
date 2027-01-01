@@ -172,7 +172,14 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 			asked.applies++;
 			const record = recordOf(asked.applies);
 			values.lastApply.set(record);
-			return { steps: [], stopped: undefined, restartNeeded: [], comparison: { kind: "compared" }, record };
+			return {
+				steps: [],
+				stopped: undefined,
+				restartNeeded: [],
+				comparison: { kind: "compared" },
+				record,
+				manifests: [],
+			};
 		},
 	};
 	const facet = defineFacet((host) =>
@@ -369,7 +376,7 @@ describe("pi.control.plugins", () => {
 					warnings: ['unknown field "x"'],
 					requires: ["acme.base"],
 					// No chosen plugin holds it here: missing, so needed.
-					needs: ["acme.base"],
+					lacking: [{ plugin: "acme.base", state: "missing", source: null, atLeast: null }],
 					neededBy: ["acme.user"],
 					docs: { readme: true, changelog: true },
 					folder,

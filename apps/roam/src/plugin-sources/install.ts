@@ -3,10 +3,12 @@
 // stages, one at a time, against the plugins as the install would leave them: those of the staged sources, and those
 // here whose source it doesn't update. A required plugin that isn't among them is staged from its source, one older
 // than `atLeast` is staged as its own source's update, and what those plugins require follows in turn, until nothing is
-// left (a plugin staged already ends a cycle). A name without a source is no step: it is shown as it stands. All of it
-// is one list, shown before anything is installed and installed whole or not at all (`PluginSources.install`), so
-// whatever can't be brought refuses the install, with who needs it. `changedSince` asks the same question again at the
-// install's turn.
+// left (a plugin staged already ends a cycle). A name without a source is no step: it is shown as it stands. One
+// version of a plugin runs in a Pi, so the newest is taken, and `atLeast` is the only bound: the highest of those who
+// ask, in whatever order they are found. All of it is one list, shown before anything is installed and installed whole
+// or not at all (`PluginSources.install`), so whatever can't be brought refuses the install, with who needs it. An
+// update of a source walks the same way (`from`: what it runs now): one that brings nothing and takes no plugin away
+// (`gone`) asks nobody. `changedSince` asks the same question again at the install's turn.
 
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import {
@@ -19,10 +21,10 @@ import {
 	switchedOff,
 } from "@earendil-works/pi-roam/v1";
 import { configSourceText } from "../api/v1/shared/config-layer.ts";
-import type { EffectiveSources } from "./effective.ts";
-import { parseSource, type SourceSpec, sourceKey, sourceLabel } from "./source.ts";
+import type { EffectiveSources, SourceView } from "./effective.ts";
+import { parseSource, type SourceSpec, sameFollowed, sourceKey, sourceLabel } from "./source.ts";
 import type { Staged, StageResult } from "./staging.ts";
-import { artifactMeets, jointRequest, versionAtLeast } from "./versions.ts";
+import { versionAtLeast } from "./versions.ts";
 
 /** A source an install brings with the one asked for: one that isn't here yet, or a newer copy of one that is. */
 export type RequiredSource =
@@ -35,6 +37,10 @@ export type StagedInstall = {
 	readonly kind: "install";
 	/** The source asked for. */
 	readonly asked: Staged;
+	/** What it runs now, for the update of a listed source (`null`: nothing, its copy is gone); undefined for a new one. */
+	readonly from: Artifact | null | undefined;
+	/** The plugins here that its updates take away: in no source of it afterwards. */
+	readonly gone: readonly PluginName[];
 	/** What its plugins require and isn't here as they need it, in the order found. */
 	readonly required: readonly RequiredSource[];
 	/** Every staged source of it: `asked`, then those of `required`. */
@@ -43,7 +49,10 @@ export type StagedInstall = {
 	readonly offered: readonly PluginName[];
 	/** The switches committed with it (`switchesOf`), as shown. */
 	readonly switches: readonly InstallSwitch[];
-	/** What the person should know of what comes with it: a plugin that stays off, comes on though off, or goes. */
+	/**
+	 * What the person should know of what comes with it: a plugin that stays off, comes on though off, or goes, one here
+	 * that needs a newer version than it installs.
+	 */
 	readonly notes: readonly string[];
 };
 
@@ -62,8 +71,8 @@ export type InstalledNow = {
 	plugin(name: PluginName): PluginRow | undefined;
 	/** The manifest of the plugin of `row` as that discovery finds it; undefined when it wouldn't choose it there. */
 	found(row: PluginRow): PluginManifest | undefined;
-	/** The chosen plugins of the source linked as `link`. */
-	under(link: string): readonly PluginName[];
+	/** Every chosen plugin, on or off. */
+	readonly chosen: readonly PluginRow[];
 	/** The switch a plugin of `name` has, or would have once it is here, `byDefault` its manifest's default. */
 	switchOf(name: PluginName, byDefault: "on" | "off"): PluginSwitch;
 	/** Why the candidate check refuses `sources` published together, if it refuses one. */
@@ -87,32 +96,38 @@ export type InstallStaging = {
 const REQUIRED_MAX = 32;
 
 /** What an install holds while it is staged. */
-type Bringing = Pick<StagedInstall, "asked" | "required">;
+type Bringing = Pick<StagedInstall, "asked" | "from" | "required">;
 
 /** The sources of an install, the one asked for first. */
-function sourcesOf({ asked, required }: Bringing): readonly Staged[] {
+function sourcesOf({ asked, required }: Pick<Bringing, "asked" | "required">): readonly Staged[] {
 	return [asked, ...required.map(({ staged }) => staged)];
 }
 
 /**
- * `asked` with the sources its plugins need brought along (the file's head), each fetched and checked, nothing
- * installed. Owns every copy until it answers an install: a refusal, a failure, a caller that left (`context`) or the
- * deadline discards them all, each on its own.
+ * `asked` (`from`: what it runs now, for an update) with the sources its plugins need brought along (the file's head),
+ * each fetched and checked, nothing installed. Owns every copy until it answers an install: a refusal, a failure, a
+ * caller that left (`context`) or the deadline discards them all, each on its own.
  */
-export async function stageInstall(asked: Staged, pi: InstallStaging, context: Context): Promise<StagedInstallResult> {
+export async function stageInstall(
+	asked: Staged,
+	from: StagedInstall["from"],
+	pi: InstallStaging,
+	context: Context,
+): Promise<StagedInstallResult> {
 	const required: RequiredSource[] = [];
 	const deadline = AbortSignal.timeout(pi.within);
 	let install: StagedInstall | undefined;
 	try {
-		const now = await bringRequired(asked, required, pi, withAbortSignal(deadline, context));
+		const whole = { asked, from, required };
+		const now = await bringRequired(whole, required, pi, withAbortSignal(deadline, context));
 		if (now.kind !== "met") return now;
-		const whole = { asked, required };
-		const why = await now.refusal(sourcesOf(whole));
+		const why = movedFrom(whole, now) ?? (await now.refusal(sourcesOf(whole)));
 		if (why !== undefined) return refused(why);
 		install = {
 			kind: "install",
 			...whole,
 			sources: sourcesOf(whole),
+			gone: goneWith(whole, now).flatMap(({ names }) => names),
 			offered: offeredNow(whole, now),
 			switches: switchesOf(whole, now),
 			notes: notesOf(whole, now),
@@ -151,20 +166,34 @@ export function changedSince(install: StagedInstall, now: InstalledNow): string 
 }
 
 /**
- * The switches `install` commits, decided for each plugin of its sources by how it stands before and after: one that is
- * here stays on or off as it is, whatever its new manifest's default (turning one on is the person's, `offered`); one
- * that is new comes on when a plugin of the install names it in `requiresFrom`, whatever its default or a switch from an
- * earlier time here; any other new one, also one required by name alone, is as those say, as before the field. Only a
- * switch that would say otherwise is written; a lock never is.
+ * Whether plugin `name`, staged with `install` by `by`, its new manifest's default `byDefault`, is on after it: the one
+ * decision its preview shows and its commit makes. One that is here stays on or off as it is, also when it moves to
+ * another source or its new version has another default (turning one on is the person's, `offered`); but the updated
+ * source's own plugins, staged with it again, follow their new defaults, as in any update. One that is new comes on when
+ * a plugin of the install names it in `requiresFrom`, whatever its default or a switch from an earlier time here; any
+ * other new one, also one required by name alone, is as those say, as before the field. A lock decides over all of it.
  */
+function onAfter(
+	name: PluginName,
+	{ by, byDefault }: { readonly by: Staged; readonly byDefault: "on" | "off" },
+	install: Bringing,
+	now: InstalledNow,
+): boolean {
+	const after = now.switchOf(name, byDefault);
+	if (after.kind !== "free") return !switchedOff(after);
+	const row = now.plugin(name);
+	if (row === undefined) return after.on || sourcedNames(install).has(name);
+	const own = install.from !== undefined && by === install.asked && linkOf(row) === by.link;
+	return own ? after.on : !isOff(row, now);
+}
+
+/** The switches `install` commits: only those that would say otherwise than decided (`onAfter`); a lock never is one. */
 function switchesOf(install: Bringing, now: InstalledNow): InstallSwitch[] {
-	const sourced = sourcedNames(install);
-	return stagedPlugins(install).flatMap(({ name, default: byDefault }) => {
-		const after = now.switchOf(name, byDefault);
-		if (after.kind !== "free") return [];
-		const before = now.plugin(name)?.manifest;
-		const on = before ? !switchedOff(now.switchOf(name, before.default)) : after.on || sourced.has(name);
-		return on === after.on ? [] : [{ plugin: name, on, stored: after.from === "app" ? after.on : null }];
+	return [...afterInstall(install, now).given].flatMap(([plugin, staged]) => {
+		const after = now.switchOf(plugin, staged.byDefault);
+		const on = onAfter(plugin, staged, install, now);
+		if (after.kind !== "free" || on === after.on) return [];
+		return [{ plugin, on, stored: after.from === "app" ? after.on : null }];
 	});
 }
 
@@ -175,7 +204,7 @@ function sameTexts(a: readonly string[], b: readonly string[]): boolean {
 
 /** Stages into `required` what is needed, step by step, until nothing is: the Pi as last looked at; else why not. */
 async function bringRequired(
-	asked: Staged,
+	install: Bringing,
 	required: RequiredSource[],
 	pi: InstallStaging,
 	context: Context,
@@ -183,11 +212,14 @@ async function bringRequired(
 	for (;;) {
 		context.abortSignal?.throwIfAborted();
 		const now = await pi.now(context);
-		const step = nextStep({ asked, required }, now);
+		const step = nextStep(install, now);
 		if (step.kind === "done") return { kind: "met", ...now };
 		if (step.kind === "refused") return step;
 		if (required.length === REQUIRED_MAX)
-			return { kind: "refused", why: `${asked.label} requires more than ${REQUIRED_MAX} other plugin sources` };
+			return {
+				kind: "refused",
+				why: `${install.asked.label} requires more than ${REQUIRED_MAX} other plugin sources`,
+			};
 		const result = await pi.stage(step.request, context);
 		if (result.kind !== "staged") return { kind: result.kind, why: `${step.needed}: ${result.why}` };
 		required.push(
@@ -196,6 +228,9 @@ async function bringRequired(
 		// Asked of the source itself: a plugin of that name found elsewhere meanwhile is no reason to install this one.
 		if (step.kind === "add" && !result.plugins.some(({ manifest }) => manifest.name === step.plugin))
 			return refused(`${result.label} doesn't hold ${step.needed}`);
+		// A ref written alone turned out to be a tag: the manifest's rule (`fixedSource`), told only now.
+		if (step.kind === "add" && result.pinned)
+			return refused(`${step.needed}: ${result.label} is a tag, which never moves: requiresFrom takes a branch`);
 	}
 }
 
@@ -216,12 +251,14 @@ function stagedPlugins(install: Bringing) {
 	return sourcesOf(install).flatMap(({ plugins }) => plugins.map(({ manifest }) => manifest));
 }
 
-/** The plugins the install's plugins require that are here and off now, and still here after it, in their order. */
+/** The plugins the install's plugins require that are here now, and here and off after it, in their order. */
 function offeredNow(install: Bringing, now: InstalledNow): PluginName[] {
 	const after = afterInstall(install, now);
-	return [...requiredNames(install)].filter(
-		(name) => isOff(now.plugin(name), now) && (after.given.has(name) || after.here(name) !== undefined),
-	);
+	return [...requiredNames(install)].filter((name) => {
+		const staged = after.given.get(name);
+		if (staged === undefined) return isOff(after.here(name), now);
+		return now.plugin(name) !== undefined && !onAfter(name, staged, install, now);
+	});
 }
 
 /** Whether the plugin here of `row` is off, by its manifest as found now: what the install's rollout goes by. */
@@ -232,10 +269,11 @@ function isOff(row: PluginRow | undefined, now: InstalledNow): boolean {
 
 /**
  * What the person should know of what comes with the install: a new plugin a lock keeps off, a required one that its
- * default or an earlier switch has off and whether it comes on (`switchesOf`), and the plugins an update takes away.
+ * default or an earlier switch has off and whether it comes on (`onAfter`), the plugins an update takes away, and a
+ * plugin here that needs a newer version of one it installs (that one's own row says so afterwards too).
  */
 function notesOf(install: Bringing, now: InstalledNow): string[] {
-	const { given } = afterInstall(install, now);
+	const { given, here } = afterInstall(install, now);
 	const [required, sourced] = [requiredNames(install), sourcedNames(install)];
 	return [
 		...stagedPlugins(install).flatMap(({ name, default: byDefault }) => {
@@ -247,19 +285,63 @@ function notesOf(install: Bringing, now: InstalledNow): string[] {
 			const why = current.from === "app" ? "was turned off here before" : "is off by default";
 			return [`${name} ${why}: ${sourced.has(name) ? "turned on with this install" : "it stays off"}`];
 		}),
-		...install.required.flatMap((each) => {
-			const gone = each.kind === "update" ? now.under(each.staged.link).filter((name) => !given.has(name)) : [];
-			return gone.length === 0
-				? []
-				: [`${each.staged.label} no longer holds ${gone.join(", ")}: removed with its update`];
+		...goneWith(install, now).map(
+			({ label, names }) => `${label} no longer holds ${names.join(", ")}: removed with its update`,
+		),
+		...now.chosen.flatMap((row) => {
+			const name = row.manifest?.name;
+			// Only one that stays as it is: what is staged was judged by the walk. One that is off needs nothing now.
+			if (name === undefined || here(name) === undefined || isOff(row, now)) return [];
+			return (row.manifest?.requiresFrom ?? []).flatMap(({ plugin, atLeast }) => {
+				const by = given.get(plugin);
+				return by === undefined || meets(by.version, atLeast)
+					? []
+					: [`${name}, which is here, needs ${plugin} ${atLeast} or newer: this installs ${by.version}`];
+			});
 		}),
 	];
+}
+
+/**
+ * Why the install can't take a plugin another source here holds, if it takes one: a plugin moves by the update of the
+ * source that gives it up, which brings its new home along where it requires it.
+ */
+function movedFrom(install: Bringing, now: InstalledNow): string | undefined {
+	const { given, here } = afterInstall(install, now);
+	for (const [name, { by }] of given) {
+		const row = here(name);
+		const view = row === undefined ? undefined : now.list.byLink(linkOf(row));
+		if (view !== undefined)
+			return `${by.label} holds ${name}, which is here from ${view.label}: update or remove that one first`;
+	}
+	return undefined;
+}
+
+/** The plugins the install's updates take away, by source: here now, in no source of it afterwards. */
+function goneWith(
+	install: Bringing,
+	now: InstalledNow,
+): { readonly label: string; readonly names: readonly PluginName[] }[] {
+	const { given } = afterInstall(install, now);
+	const updated = [
+		...(install.from === undefined ? [] : [install.asked]),
+		...install.required.flatMap((each) => (each.kind === "update" ? [each.staged] : [])),
+	];
+	return updated.flatMap(({ link, label }) => {
+		const names = now.chosen.flatMap((row) =>
+			linkOf(row) === link && row.manifest !== null && !given.has(row.manifest.name) ? [row.manifest.name] : [],
+		);
+		return names.length === 0 ? [] : [{ label, names }];
+	});
 }
 
 /** The plugins as an install leaves them. */
 type AfterInstall = {
 	/** The staged plugins by name. */
-	readonly given: ReadonlyMap<PluginName, { readonly by: Staged; readonly version: string }>;
+	readonly given: ReadonlyMap<
+		PluginName,
+		{ readonly by: Staged; readonly version: string; readonly byDefault: "on" | "off" }
+	>;
 	/** The plugin here that stays as it is: none whose source the install updates (`given` says what that one holds then). */
 	here(name: PluginName): PluginRow | undefined;
 };
@@ -270,7 +352,9 @@ function afterInstall(install: Bringing, now: InstalledNow): AfterInstall {
 	return {
 		given: new Map(
 			sourcesOf(install).flatMap((by) =>
-				by.plugins.map(({ manifest }) => [manifest.name, { by, version: manifest.version }] as const),
+				by.plugins.map(
+					({ manifest: { name, version, default: byDefault } }) => [name, { by, version, byDefault }] as const,
+				),
 			),
 		),
 		here: (name) => {
@@ -305,7 +389,7 @@ const DONE = { kind: "done" } as const;
 
 /**
  * The first requirement with a source that the plugins as the install leaves them don't meet, judged over all of them,
- * so two plugins naming different sources (or versions of one) for what is missing are refused before either is
+ * so two plugins naming different sources (or branches of one) for what is missing are refused before either is
  * fetched.
  */
 function nextStep(install: Bringing, now: InstalledNow): Step {
@@ -317,7 +401,7 @@ function nextStep(install: Bringing, now: InstalledNow): Step {
 		missing: new Map(),
 		wanted: new Map(),
 	};
-	const steps: (Exclude<Step, { readonly kind: "done" | "refused" }> | Missing | Listed)[] = [];
+	const steps: Step[] = [];
 	for (const { manifest } of judging.sources.flatMap(({ plugins }) => plugins)) {
 		for (const requirement of manifest.requiresFrom ?? []) {
 			const step = stepFor(manifest.name, requirement, judging);
@@ -325,26 +409,8 @@ function nextStep(install: Bringing, now: InstalledNow): Step {
 			if (step.kind !== "done") steps.push(step);
 		}
 	}
-	// A listed source may give the plugin once an update of this install is staged: judged again then.
-	const listed = steps.find((step) => step.kind === "listed");
-	if (listed !== undefined && !steps.some(({ kind }) => kind === "update")) return refused(listed.why);
-	const next = steps.find((step) => step.kind !== "listed") ?? DONE;
-	if (next.kind !== "missing") return next;
-	// Every missing plugin's source was noted by the pass.
-	const { request } = judging.wanted.get(next.source) as Wanted;
-	return { kind: "add", plugin: next.plugin, request, needed: next.needed };
+	return steps[0] ?? DONE;
 }
-
-/** A missing plugin and the source to stage for it: with which request is known once every requirement was judged. */
-type Missing = {
-	readonly kind: "missing";
-	readonly plugin: PluginName;
-	readonly source: PluginSourceKey;
-	readonly needed: string;
-};
-
-/** A missing plugin whose source is listed already, but doesn't give it now: refused with `why` unless updated here. */
-type Listed = { readonly kind: "listed"; readonly why: string };
 
 /** What a plugin (`by`) asks of a source. */
 type Wanted = RequestedSource & { readonly by: PluginName };
@@ -358,12 +424,12 @@ type Judging = {
 	readonly added: ReadonlySet<Staged>;
 	/** The source of each missing plugin, as the first plugin naming one says it: filled by the pass. */
 	readonly missing: Map<PluginName, Wanted>;
-	/** What is asked of each source of a missing plugin, the request that does for all so far: filled by the pass. */
+	/** What is asked of each source of a missing plugin, by the first asking: filled by the pass. */
 	readonly wanted: Map<PluginSourceKey, Wanted>;
 };
 
 /** What `requirement` of plugin `by` takes: met by a staged plugin or one here, its source to stage, or a refusal. */
-function stepFor(by: PluginName, requirement: Requirement, judging: Judging): Step | Missing | Listed {
+function stepFor(by: PluginName, requirement: Requirement, judging: Judging): Step {
 	const { plugin: name, atLeast } = requirement;
 	const needed = `${name}, which ${by} requires`;
 	// Before anything can meet it: one that can't be on helps nobody, wherever it is.
@@ -375,8 +441,8 @@ function stepFor(by: PluginName, requirement: Requirement, judging: Judging): St
 		// Only of a source brought along for its name: the one asked for, and one here already, are the person's choice.
 		if (judging.added.has(staged.by)) {
 			if (staged.by.source !== from.source) return refused(twoSources(name, staged.by.label, from));
-			if (staged.by.request !== from.request && !artifactMeets(staged.by.artifact, from.spec))
-				return refused(twoVersions(staged.by.label, from));
+			if (!sameFollowed(requestedSource(staged.by.request, judging.now.home).spec, from.spec))
+				return refused(twoBranches(staged.by.label, from));
 		}
 		if (meets(staged.version, atLeast)) return DONE;
 		return refused(`${by} needs ${name} ${atLeast} or newer; ${staged.by.label} has ${staged.version}`);
@@ -389,16 +455,13 @@ function stepFor(by: PluginName, requirement: Requirement, judging: Judging): St
 	judging.missing.set(name, from);
 	if (judging.sources.some(({ source }) => source === from.source))
 		return refused(`${from.label} doesn't hold ${needed}`);
-	if (judging.now.list.sources.some(({ source }) => source === from.source))
-		return {
-			kind: "listed",
-			why: `${from.label} is a plugin source already, but ${needed}, isn't here: update or retry it first`,
-		};
+	// Its source is here without it: the source's newest may hold it (a plugin that moved there), judged once staged.
+	const listed = judging.now.list.sources.find(({ source }) => source === from.source);
+	if (listed !== undefined) return updateStep(listed, needed, `${needed}, isn't in ${listed.label} as it is here`);
 	const before = judging.wanted.get(from.source);
-	const joint = before === undefined ? from.spec : jointRequest(before.spec, from.spec);
-	if (before !== undefined && joint === undefined) return refused(twoVersions(`${before.label} (${before.by})`, from));
-	if (before === undefined || joint === from.spec) judging.wanted.set(from.source, from);
-	return { kind: "missing", plugin: name, source: from.source, needed };
+	if (before === undefined) judging.wanted.set(from.source, from);
+	else if (!sameFollowed(before.spec, from.spec)) return refused(twoBranches(`${before.label} (${before.by})`, from));
+	return { kind: "add", plugin: name, request: from.request, needed };
 }
 
 /** What `requirement` of plugin `by` takes of the plugin `here`: kept while it will do, else its own source's update. */
@@ -416,11 +479,15 @@ function stepForHere(by: PluginName, { plugin: name, atLeast }: Requirement, her
 	if (here.origin === "earendil") return kept("as this Pi Roam ships it");
 	const view = now.list.byLink(linkOf(here));
 	if (view === undefined) return kept(`in ${here.dir}: update it there first`);
-	if (view.layer === "admin") return kept(`from ${view.label}, which the device policy lists`);
-	if (view.spec.kind === "dir") return kept(`from ${view.label}: update it there first`);
-	if (view.pinned)
-		return kept(`from ${view.label}, which is pinned: remove it, then install a newer version (its data stays)`);
-	if (view.mayRun === undefined) return kept(`from ${view.label}, which isn't settled: retry it first`);
+	return updateStep(view, needed, `${by} needs ${name} ${atLeast} or newer; ${version} is here from ${view.label}`);
+}
+
+/** The update of the listed source `view` for what is `needed`; refused, after `why`, where no install can update it. */
+function updateStep(view: SourceView, needed: string, why: string): Step {
+	if (view.layer === "admin") return refused(`${why}, which the device policy lists`);
+	if (view.spec.kind === "dir") return refused(`${why}: update it there first`);
+	if (view.pinned) return refused(`${why}, which is pinned: remove it, then install a newer version (its data stays)`);
+	if (view.mayRun === undefined) return refused(`${why}, which isn't settled: retry it first`);
 	return { kind: "update", request: view.request, needed, from: view.mayRun };
 }
 
@@ -453,9 +520,9 @@ function twoSources(name: PluginName, other: string, { label, by }: Wanted): str
 	return `${name} would come from ${other} and from ${label} (${by}): install the one you want first`;
 }
 
-/** What two plugins asking for versions of one source that don't fit each other are refused with. */
-function twoVersions(other: string, { label, by }: Wanted): string {
-	return `one source is asked for as ${other} and as ${label} (${by}): install the one you want first`;
+/** What two plugins naming a repository at two branches, or once with one, are refused with. */
+function twoBranches(other: string, { label, by }: Wanted): string {
+	return `one repository is asked for as ${other} and as ${label} (${by}): install the one you want first`;
 }
 
 /** A refusal saying `why`. */

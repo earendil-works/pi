@@ -138,6 +138,156 @@ describe("an install with what it brings along", () => {
 	});
 });
 
+describe("an update with what its new version requires", () => {
+	it("brings it along in one rollout, the source updated; one that needs no more brings nothing; the same is current", async () => {
+		const votes = await repository("votes", plugin("acme.votes"));
+		const polls = await repository("polls", plugin("acme.polls"));
+		const { server, sources } = await serve();
+		await sources.install(await installOf(sources, polls.source), [], context);
+		const update = () => sources.stageUpdate(polls.source as PluginSourceKey, undefined, context);
+		assert.deepEqual(await update(), { kind: "current" });
+		await polls.commit(plugin("acme.polls", "1.1.0"));
+		const plain = await update();
+		assert.ok(plain.kind === "install");
+		assert.deepEqual([plain.required, plain.gone], [[], []]);
+		await sources.install(plain, [], context);
+		assert.equal(await versionOf(server, "acme.polls"), "1.1.0");
+		await polls.commit(requiring("acme.polls", { "acme.votes": { source: votes.source } }, "2.0.0"));
+		const brings = await update();
+		assert.ok(brings.kind === "install", JSON.stringify(brings));
+		const { changes, rollout } = await sources.install(brings, [], context);
+		assert.deepEqual(
+			changes.map(({ source, outcome }) => [source, outcome.kind]),
+			[
+				[polls.source, "updated"],
+				[votes.source, "installed"],
+			],
+		);
+		assert.equal(rollout.kind, "applied");
+		assert.deepEqual(await Promise.all(["acme.polls", "acme.votes"].map((name) => versionOf(server, name))), [
+			"2.0.0",
+			"1.0.0",
+		]);
+	});
+
+	// Opus 1 and Astra 7, ERNDL-2015 second part: an update kept each plugin's old position and stored it as a switch.
+	it("follows its plugins' own new defaults, storing no switch; one a person switched stays", async () => {
+		const suite = (version: string, a: "on" | "off") => {
+			const at = (name: string, on: "on" | "off") => (on === "on" ? plugin(name, version) : off(name, version));
+			return together({ a: at("acme.a", a), b: at("acme.b", a === "on" ? "off" : "on"), c: at("acme.c", a) });
+		};
+		const repo = await repository("suite", suite("1.0.0", "off"));
+		const { server, sources } = await serve();
+		await sources.install(await installOf(sources, repo.source), [], context);
+		await turn(server, "acme.c", false);
+		await repo.commit(suite("2.0.0", "on"));
+		const update = await sources.stageUpdate(repo.source as PluginSourceKey, undefined, context);
+		assert.ok(update.kind === "install");
+		assert.deepEqual(update.switches, []);
+		await sources.install(update, [], context);
+		assert.deepEqual(await Promise.all(["acme.a", "acme.b", "acme.c"].map((name) => switchOf(server, name))), [
+			{ on: true, from: "default" },
+			{ on: false, from: "default" },
+			{ on: false, from: "app" },
+		]);
+	});
+
+	// Astra 3, ERNDL-2015 second part: an update that brought nothing was published without a look at its requirements.
+	it("is looked at again at its turn, also one that brings nothing: what it counted on is gone", async () => {
+		const votes = await repository("votes", plugin("acme.votes"));
+		const polls = await repository("polls", plugin("acme.polls"));
+		const { server, sources } = await serve();
+		for (const { source } of [votes, polls]) await sources.install(await installOf(sources, source), [], context);
+		await polls.commit(requiring("acme.polls", { "acme.votes": { source: votes.source } }, "2.0.0"));
+		const update = await sources.stageUpdate(polls.source as PluginSourceKey, undefined, context);
+		assert.ok(update.kind === "install" && update.required.length === 0);
+		const listed = (await listing(sources)).sources.find(({ source }) => source === votes.source);
+		const remove = { kind: "remove", source: listed!.source, revision: listed!.revision } as const;
+		await sources.submit([remove], context);
+		const [change] = (await sources.install(update, [], context)).changes;
+		assert.match(change?.outcome.kind === "refused" ? change.outcome.why : "", /changed since you looked/);
+		assert.equal(await versionOf(server, "acme.polls"), "1.0.0");
+	});
+
+	// Astra 2 and 5, ERNDL-2015 second part: a plugin moving between two repositories that are here.
+	it("moves a plugin with the update of the repository that gives it up; its new home alone is refused, saying so", async () => {
+		const suite = await repository("suite", together({ polls: plugin("acme.polls"), marks: plugin("acme.marks") }));
+		const votes = await repository("votes", together({ votes: plugin("acme.votes") }));
+		const { server, sources } = await serve();
+		for (const { source } of [suite, votes]) await sources.install(await installOf(sources, source), [], context);
+		await turn(server, "acme.marks", false);
+		await votes.commit(together({ votes: plugin("acme.votes", "2.0.0"), marks: plugin("acme.marks", "2.0.0") }));
+		const update = (source: string) => sources.stageUpdate(source as PluginSourceKey, undefined, context);
+		const taking = await update(votes.source);
+		assert.equal(
+			taking.kind === "refused" && taking.why,
+			`${votes.source} holds acme.marks, which is here from ${suite.source}: update or remove that one first`,
+		);
+		// The way out: its old home's update, which names the new one.
+		await suite.commit(
+			together({ polls: requiring("acme.polls", { "acme.marks": { source: votes.source } }, "2.0.0") }),
+		);
+		const moving = await update(suite.source);
+		assert.ok(moving.kind === "install", JSON.stringify(moving));
+		assert.deepEqual([moving.gone, moving.required.map(({ kind }) => kind)], [[], ["update"]]);
+		const { changes } = await sources.install(moving, [], context);
+		assert.deepEqual(
+			changes.map(({ outcome }) => outcome.kind),
+			["updated", "updated"],
+		);
+		assert.equal(await versionOf(server, "acme.marks"), "2.0.0");
+		assert.equal((await switchOf(server, "acme.marks"))?.on, false, "off as the person left it");
+	});
+
+	// Astra 1, ERNDL-2015's last round: the preview said it stays off, and it came on by its new default.
+	it("leaves a moving plugin off as it was, whatever its new default, as it says; on when the person says so", async () => {
+		for (const turnOn of [[], ["acme.marks" as PluginName]]) {
+			const suite = await repository("suite", together({ polls: plugin("acme.polls"), marks: off("acme.marks") }));
+			const votes = await repository("votes", together({ votes: plugin("acme.votes") }));
+			const { server, sources } = await serve();
+			for (const { source } of [suite, votes]) await sources.install(await installOf(sources, source), [], context);
+			await votes.commit(together({ votes: plugin("acme.votes"), marks: plugin("acme.marks", "2.0.0") }));
+			const requires = { "acme.marks": { source: votes.source } };
+			await suite.commit(together({ polls: requiring("acme.polls", requires, "2.0.0") }));
+			const moving = await sources.stageUpdate(suite.source as PluginSourceKey, undefined, context);
+			assert.ok(moving.kind === "install");
+			assert.deepEqual(moving.offered, ["acme.marks"], "off after it, unless turned on");
+			await sources.install(moving, turnOn, context);
+			assert.equal(await versionOf(server, "acme.marks"), "2.0.0");
+			// `turnOn` is the control plugin's switch after the rollout: the install itself leaves it off.
+			assert.deepEqual(await switchOf(server, "acme.marks"), { on: false, from: "app" });
+			await server.close(context);
+		}
+	});
+
+	it("moves one its old home only drops with two updates, the old home's first", async () => {
+		const suite = await repository("suite", together({ polls: plugin("acme.polls"), marks: plugin("acme.marks") }));
+		const votes = await repository("votes", together({ votes: plugin("acme.votes") }));
+		const { server, sources } = await serve();
+		for (const { source } of [suite, votes]) await sources.install(await installOf(sources, source), [], context);
+		await votes.commit(together({ votes: plugin("acme.votes", "2.0.0"), marks: plugin("acme.marks", "2.0.0") }));
+		await suite.commit(together({ polls: plugin("acme.polls", "2.0.0") }));
+		for (const { source } of [suite, votes]) {
+			const update = await sources.stageUpdate(source as PluginSourceKey, undefined, context);
+			assert.ok(update.kind === "install", JSON.stringify(update));
+			await sources.install(update, [], context);
+		}
+		assert.equal(await versionOf(server, "acme.marks"), "2.0.0");
+	});
+
+	it("leaves the version that runs when what it requires can't be had", async () => {
+		const other = await repository("other", plugin("acme.other"));
+		const polls = await repository("polls", plugin("acme.polls"));
+		const { server, sources } = await serve();
+		await sources.install(await installOf(sources, polls.source), [], context);
+		const before = await kept(server, sources);
+		await polls.commit(requiring("acme.polls", { "acme.votes": { source: other.source } }, "2.0.0"));
+		const refused = await sources.stageUpdate(polls.source as PluginSourceKey, undefined, context);
+		assert.match(refused.kind === "refused" ? refused.why : refused.kind, /doesn't hold acme\.votes/);
+		assert.deepEqual(await kept(server, sources), before);
+	});
+});
+
 describe("an install that doesn't go through leaves everything as it was", () => {
 	/** acme.polls, requiring acme.votes 2 (here at 1, its source at 2) and acme.marks (not here), staged. */
 	async function stagedWhole(marksFiles: Readonly<Record<string, string>> = plugin("acme.marks")) {
@@ -176,7 +326,10 @@ describe("an install that doesn't go through leaves everything as it was", () =>
 		});
 		const { kind, why } = await outcomeOf(sources, install);
 		assert.equal(kind, "failed");
-		assert.match(why, /git\.test\/acme\/marks-\d+: installing its dependencies failed; nothing was installed$/);
+		assert.match(
+			why,
+			/git\.test\/acme\/marks-\d+: installing the dependencies of acme\.marks failed: ENOENT: no such file or directory, open .*gone\.tgz'; nothing was installed$/,
+		);
 		assert.deepEqual(await kept(server, sources), before);
 	});
 

@@ -6,8 +6,8 @@
 
 import { contribute, defineFacet, SwitchRequest } from "@earendil-works/pi-roam/v1";
 import { checkValue, ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { serveAgentPlugins } from "./agent-plugins.ts";
-import { applyAnswer, configAnswer, type SwitchHints, switchAnswer } from "./answer.ts";
+import { manifestsAlone, serveAgentPlugins } from "./agent-plugins.ts";
+import { applyAnswer, configAnswer, manifestLines, type SwitchHints, switchAnswer } from "./answer.ts";
 import { serveNewPluginCommand } from "./new-plugin.ts";
 import { controlPlugin } from "./plugin.ts";
 import { pluginList, switchedAnswer } from "./plugin-list.ts";
@@ -49,8 +49,10 @@ export default defineFacet((host) => {
 			name: "apply",
 			run: async (ctx) => {
 				const before = runtime.value.plugins.rows();
-				const { record } = await runtime.value.apply(ctx);
-				return applyAnswer(record, "pi-roam restart", namedBy(runtime.value.plugins.rows(), before));
+				const applied = await runtime.value.apply(ctx);
+				const rows = runtime.value.plugins.rows();
+				const answer = applyAnswer(applied.record, "pi-roam restart", namedBy(rows, before));
+				return { ...answer, lines: [...answer.lines, ...manifestLines(manifestsAlone(applied, rows))] };
 			},
 		});
 	});

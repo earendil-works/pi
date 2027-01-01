@@ -13,11 +13,13 @@ import {
 	type FacetHost,
 	forbidden,
 	type PiRoamPrincipal,
+	type PluginName,
+	type PluginSourceKey,
 } from "@earendil-works/pi-roam/v1";
-import { type ApplyResult, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { type ApplyResult, type PluginRows, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
-import { installAnswerV1 } from "./answers-v1.ts";
 import { agentsHoldWork } from "./contract.server.ts";
+import type { NeededBy, SourcesChanged } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { makeAndInstall } from "./new-plugin.ts";
 import { agentPageErrors, appliedPageErrors } from "./page-errors.ts";
@@ -40,6 +42,19 @@ const NO_WORK =
 const NO_SUPERVISOR =
 	"control: this server runs without a supervisor (`pi-roam server`), so a restart would only stop it: ask a person to " +
 	"restart it";
+
+/** The removal of `source` not made, as others need its plugins: who, and how to remove it all the same. */
+function notRemoved(source: PluginSourceKey, needed: NeededBy): SourcesChanged {
+	const who = needed.map(({ plugin, requires }) => `${plugin} needs ${requires}`).join(", ");
+	const outcome = { kind: "refused", why: `${who}: ask the person, then send anyway: true` } as const;
+	return {
+		kind: "changed",
+		sources: [{ source, label: source, outcome }],
+		neededBy: [],
+		rollout: { kind: "none" },
+		restartNeeded: false,
+	};
+}
 
 /** Serves `pi.control.agent-plugins` on `host`. */
 export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
@@ -64,6 +79,7 @@ export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 					return {
 						plugins: touched.map(named),
 						record: applied.record,
+						manifests: manifestsAlone(applied, runtime.value.plugins.rows()),
 						pageErrors: await appliedPageErrors(runtime.value, touched, named, ctx),
 					};
 				},
@@ -83,13 +99,14 @@ export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 					await mayControl(ctx);
 					return sources.list({}, ctx);
 				},
-				install: async ({ source, turnOn, alone }, ctx) => {
+				install: async ({ source, turnOn }, ctx) => {
 					await mayControl(ctx);
-					return sources.add({ source, turnOn: turnOn ?? [], ...(alone === undefined ? {} : { alone }) }, ctx);
+					return sources.add({ source, turnOn: turnOn ?? [] }, ctx);
 				},
-				removeSource: async (args, ctx) => {
+				removeSource: async ({ source, anyway }, ctx) => {
 					await mayControl(ctx);
-					return sources.removeSource(args, ctx);
+					const needed = anyway === true ? [] : await sources.neededBy({ source }, ctx);
+					return needed.length === 0 ? sources.removeSource({ source }, ctx) : notRemoved(source, needed);
 				},
 				update: async (args, ctx) => {
 					await mayControl(ctx);
@@ -135,21 +152,14 @@ export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 						? allow({})
 						: deny("control: a session's own worker only"),
 				),
-			accepts: {
-				1: {
-					methods: {
-						install: { args: (old) => ({ ...old, alone: true }), result: installAnswerV1 },
-						new: {
-							result: (made) => ({
-								...made,
-								install: made.install.kind === "not_known" ? made.install : installAnswerV1(made.install),
-							}),
-						},
-					},
-				},
-			},
 		},
 	);
+}
+
+/** The plugins whose `plugin.json` changed with `applied` and that no host reports. */
+export function manifestsAlone(applied: ApplyResult, rows: PluginRows): PluginName[] {
+	const touched = new Set(pluginsOf(applied));
+	return applied.manifests.filter((name) => !touched.has(rows.byName(name)?.plugin ?? ""));
 }
 
 /** The plugins an apply added, changed or removed on any host, by Chord's name of them, sorted. */

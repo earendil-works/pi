@@ -32,6 +32,7 @@ import {
 	type SourceRow,
 	type SourcesChanged,
 	type SwitchedAnswer,
+	type UpdateAnswer,
 } from "./contract.ts";
 
 /**
@@ -39,6 +40,11 @@ import {
  * name (`namedBy`, server side), else the Chord name alone (`AS_RECORDED`: what a record says, as stored).
  */
 export type Named = (plugin: string) => string;
+
+/** What an apply says of plugins whose `plugin.json` changed and that no host reports (`manifests`); none: nothing. */
+export function manifestLines(manifests: readonly string[]): string[] {
+	return manifests.length === 0 ? [] : [`plugin.json changed: ${manifests.join(", ")}`];
+}
 
 /** Each plugin by its Chord name, as the record has it. */
 export const AS_RECORDED: Named = (plugin) => plugin;
@@ -256,7 +262,7 @@ export async function configAnswer(report: () => Promise<ConfigCheck>, context: 
  * doesn't.
  */
 export function sourceAnswer(
-	answer: InstallAnswer | SourcesChanged,
+	answer: InstallAnswer | SourcesChanged | UpdateAnswer,
 	restartBy: string,
 ): { readonly lines: string[]; readonly failed: boolean } {
 	switch (answer.kind) {
@@ -280,6 +286,12 @@ export function sourceAnswer(
 				],
 				failed: rollout.failed || sources.some(({ outcome }) => outcomeUnsettled(outcome)) || switched.failed,
 			};
+		}
+		case "asks":
+			return { lines: [`${answer.preview.label}: ${answer.why}`], failed: true };
+		case "updated": {
+			const { lines, failed } = sourceAnswer(answer.changed, restartBy);
+			return { lines: [...lines, ...answer.notes], failed };
 		}
 		case "changed": {
 			const rollout = rolloutLines(answer.rollout, restartBy);

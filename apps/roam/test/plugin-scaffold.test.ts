@@ -88,6 +88,22 @@ async function refusal(run: () => Promise<unknown>): Promise<string> {
 }
 
 describe("the files", () => {
+	it("the guide's whole package.json is the scaffold's, renamed, with a repository and a dependency", async () => {
+		const guide = await readFile(join(APP, "docs/writing-plugins.md"), "utf8");
+		const shown = JSON.parse(/```json\n(\{\n\t"name": "@acme\/[^`]*)```/.exec(guide)?.[1] ?? "{}") as Record<
+			string,
+			unknown
+		>;
+		const written = JSON.parse(await readFile(join(APP, "examples/hello/package.json"), "utf8")) as Record<
+			string,
+			unknown
+		>;
+		const { name: _name, description: _description, ...rest } = written;
+		const { name: _shown, description: _said, repository, dependencies, ...same } = shown;
+		assert.deepEqual(same, rest);
+		assert.deepEqual([typeof repository, typeof dependencies], ["string", "object"]);
+	});
+
 	it("are the listed ones; plugin.json and plugin.ts name one plugin, the maker A's reader judges", async () => {
 		const files = repositoryFiles(
 			{ name: "acme.reading-list", title: "Reading list", description: "Links." },

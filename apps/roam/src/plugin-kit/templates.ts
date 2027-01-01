@@ -125,6 +125,12 @@ function readme({ title, description }: NewPluginNames): string {
 		"The starter has none. Give them through a set (a kind made with `toolSwitches`), so each place decides which of them its",
 		'agents have: the recipe "I want to give agents tools" in Pi Roam\'s docs (`pi:recipes`) is a whole plugin to copy from.',
 		"",
+		"## Other plugins",
+		"",
+		"A plugin this one can't work without goes into `plugin.json`: `requires`, and `requiresFrom` with where it comes from, so",
+		'an install brings it along: the recipe "I want my plugin to bring the plugins it needs" (`pi:recipes`). Once other',
+		"plugins use this one's contract, each release keeps serving its earlier versions: `pi:plugins` §6.",
+		"",
 	].join("\n");
 }
 

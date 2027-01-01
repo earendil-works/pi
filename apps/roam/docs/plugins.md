@@ -82,8 +82,8 @@ sources (`allowSources`), require plugins by name and deny them (target §28, "T
 | `title` | required, at most 200 characters (a thing's name bound: titles sit in the same rows and headings) |
 | `description` | required, one or two sentences, at most 600 characters (the agents' docs list shows it as the plugin's summary) |
 | `icon` | optional, a Material name of Pi Roam's icon set (the icons `/v1/web` exports: `how_to_vote` is `HowToVoteIcon`); another name warns and shows the default icon |
-| `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice. A plugin it can't work without is one whose running code it uses: a component it draws its own parts inside, a registry it waits on. A type import, a schema from a contract or a contribution to another plugin's registry is no requirement |
-| `requiresFrom` | optional, where plugins of `requires` come from, so an install of yours brings them along: by plugin name, `source` (an npm package, `npm:@acme/hands`, or a git repository, `git:github.com/acme/hands`, as `pi-roam plugin install` takes it, not npm's `github:…`; never a folder) and, if needed, `atLeast` (the lowest version of its manifest that will do, in full: `1.4.0`; `1.4` or a range is refused). A name that isn't in `requires`, a source or a version that can't be read refuses the manifest. Pi Roam's own plugins need no entry, and a plugin without the field works as before |
+| `requires` | optional, the plugin names it can't work without (the prompts when one is turned off); none twice. A plugin it can't work without is one whose running code it uses: an object it calls, a component it draws its own parts inside, a registry it waits on. A type import, a schema from a contract or a contribution to another plugin's registry is no requirement |
+| `requiresFrom` | optional, where plugins of `requires` come from, so an install of yours brings them along: by plugin name, `source` (an npm package, `npm:@acme/hands`, or a git repository, `git:github.com/acme/hands`, not npm's `github:…`, with `@<branch>` if it isn't the default one; no version, range, tag or commit, and never a folder) and, if needed, `atLeast` (the lowest version of its manifest that will do, at least the release whose contract you import, in full: `1.4.0`; `1.4` or a range is refused). A name that isn't in `requires`, a source or a version that can't be read refuses the manifest. Pi Roam's own plugins need no entry, and a plugin without the field works as before |
 | `default` | optional, `"on"` (the default) or `"off"` |
 
 **What an install brings along.** Looking your plugin up also looks up each plugin of `requiresFrom` that isn't in the
@@ -95,33 +95,40 @@ refuses both a link and the way back, the install stands with that source pendin
 
 | The required plugin is | The install |
 | --- | --- |
-| not here | installs it from `source`, and turns it on, whatever its manifest's `default` or an earlier switch (it says so) |
+| not here | installs the newest from `source`, and turns it on, whatever its manifest's `default` or an earlier switch (it says so) |
 | here, new enough | keeps it, whatever source it came from (your `source` is only for a Pi without it) |
 | here, older than `atLeast` | updates it as part of the same install, on or off as it is, from the source it came from; where that can't give the version (pinned, a folder, Pi Roam's own, the device policy's), the install is refused, saying where it is |
 | here and off | says so, as for any name in `requires`: the page offers to turn it on, the agents' tool does with `turnOn`, the command leaves it off |
 | not here, and named without a source | says "not installed" and installs yours alone; one in your own repository comes with it, on or off as its manifest's `default` or an earlier switch says |
 
-It is refused as a whole, with why, when a source can't be fetched, holds no plugin of the name asked for, or isn't
-allowed by the device policy; when a plugin named in `requiresFrom` is denied, or off in `pi.json`; and when what
-plugins ask for doesn't fit: different sources for one plugin that isn't here, or one source at versions or refs that
-exclude each other (`@1.0.0` and `@2.0.0`, a tag and a branch). Versions that fit are fine: a source without one takes
-any, and of `@^1` and `@~1.2` the narrower is fetched. That is judged for what is known when a source is fetched: a
-plugin that comes along later and asks for another version than the one fetched is refused, though one version might
-have done for both. The person installs the one they want first, and it is kept. An install brings at most
-32 other sources along.
+**The newest version wins, `atLeast` is the only bound.** One version of a plugin runs in a Pi, for every plugin that
+uses it. So `source` names no version: two plugins that need different ones get the newest, and the highest `atLeast` of
+the two decides whether it is new enough, whichever is met first. That works because a plugin's newer version keeps
+serving those built against an older one: §6, "Your contracts have users".
+
+An install is refused as a whole, with why, when a source can't be fetched, holds no plugin of the name asked for, has
+no version new enough, or isn't allowed by the device policy; when a plugin named in `requiresFrom` is denied, or off in
+`pi.json`; when npm can't install the dependencies of one of them (npm's reason is said, with whose they are); and when
+two plugins name different sources for a plugin that isn't here, or one repository in two ways (a branch, and none): the
+person installs the one they want first, and it is kept. It brings at most 32 other sources along. A plugin
+that is here and needs a newer version of one than is installed doesn't refuse it: the list says so, and so does that
+plugin's own row.
+
+**What a person sees later.**
+
+| When | What they see |
+| --- | --- |
+| your plugin has an update | Update, one press, as for any plugin. Where the new version newly requires a plugin or raises an `atLeast`, or no longer holds one of its plugins, the page and `pi-roam plugin update <source>` show the same list as an install and ask once; `--yes` and the agents' tool do it and say what came. Refused like an install, with your earlier version still running |
+| Update all, or `pi-roam plugin update` | updates, one after another, everything that needs no such question and says which it left, and why |
+| you moved a plugin from one repository of yours to another | your old repository's update moves it, asking, where one of its plugins names the new one in `requiresFrom`. Else it asks to remove the plugin, and the new repository's update then brings it. The new one's update alone is refused, saying to update the old one first |
+| yours is updated or added by a file (`pi.json`, the device policy) or its folder is applied | nothing comes along: nobody is there to ask. The row says "Needs 1 plugin" |
+| a plugin yours requires is missing, off or too old | "Needs 1 plugin" on yours. Its page says which, and for a missing one where it comes from, with Install; `pi-roam plugin list` and the agents' list say the same (`lacking`) |
+| they turn off or remove a plugin yours requires | the page and the command ask, naming yours; an agent is told and has to ask them. Yours keeps running and lacks it |
+| they remove yours | those it brought stay. The data of a removed plugin stays too |
 
 **npm sources need npm beside the Node that runs Pi.** A Pi Roam from the installer has none yet and refuses them ("npm
 isn't available to this Pi"), and with them the whole install; it takes git sources, with the `npm` on its `PATH` where
 the repository has a `package.json`. A Pi Roam run by a Node you installed yourself takes both.
-
-**Only installing your plugin does this.** When your plugin itself is updated later, when its folder is applied, and for
-a source listed in `pi.json` or by the device policy, nothing is brought along or updated. A new requirement that isn't
-there shows as "Needs 1 plugin" in your plugin's row, its page naming the plugin (not the source): the person installs
-that one from its source. A raised `atLeast` isn't checked then, and nothing says the plugin here is too old: where that
-matters, say so in your `CHANGELOG.md`.
-
-**Removing** your plugin leaves those it brought. Removing one of them while yours stays says who needs it, and yours
-shows "Needs 1 plugin". The data of a removed plugin stays.
 
 Pi Roam 1.12.0 and older don't know the field: they warn and install your plugin alone, so it needs no higher peer range
 of `@earendil-works/pi-roam`.
@@ -663,6 +670,26 @@ releases what it opened, once.
 Stored data starts at version 1 with Pi Roam's first release. From then on every change to it (a table, a `json`
 column, a document, a kind's ticks or input) bumps its version, with a migration and a test that opens the old store;
 nothing is edited in place. How: [data.md](data.md).
+
+**Your contracts have users.** Other plugins are built against the version of your contract they were written with, each
+with its own copy, and run beside whatever version of yours a Pi has: the newest (§1, "The newest version wins"). So each
+release keeps serving the ones before it:
+
+- **A contract changes by its next version, made with `evolve` from the one before,** the old declarations staying in the
+  file. Shipped, it is never edited in place, and version 2 is never written anew: neither serves anyone built against
+  version 1. (One only your own plugin uses has no such users: write it anew with a higher version.)
+- **Its server names every older version it serves in `accepts`,** with a mapping for what changed. Also where you only
+  added a member: without the entry, `accepts: { 1: {} }`, version 1 isn't served.
+- The whole of it, from version 1 to 3, with code and the other kinds of contract: the recipe "I want to change a
+  contract other plugins use" ([recipes.md](recipes.md)).
+- **A component's props aren't versioned:** only add optional ones.
+- **Data is carried forward**, by migrations, never back: once a newer version ran, an older one refuses the store. That
+  is why no install ever goes back to an older version for a plugin that asks for one.
+
+Not served, a plugin built against version 1 breaks quietly: its page parts stay loading, its server calls fail after a
+minute (`contract_mismatch`), and only the Pi's log says why ("acme.voice.voice v1 does not match the served v2"). To end
+an old version all the same, say so in `CHANGELOG.md` under a new major version. A plugin that needs something new of
+yours says so with `atLeast`.
 
 ## 7. The shared rules
 

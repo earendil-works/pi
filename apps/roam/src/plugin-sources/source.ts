@@ -102,6 +102,34 @@ export function sourceKey(spec: SourceSpec): PluginSourceKey {
 }
 
 /**
+ * Why `text`, read as `spec`, can't say where a required plugin comes from (`requiresFrom`), if it can't: one version
+ * of a plugin runs in a Pi, and the newest serves whoever needs an older one, so only what moves on is taken: a
+ * package's newest version, a repository's default branch or one it names. A ref written alone may still be a tag: told
+ * once it is resolved.
+ */
+export function fixedSource(text: string, spec: SourceSpec): string | undefined {
+	switch (spec.kind) {
+		case "npm":
+			// Also `@latest`, which reads as none.
+			return text.trim() === `npm:${spec.name}`
+				? undefined
+				: 'takes no version, range or tag: the newest is installed, "atLeast" says the lowest that will do';
+		case "git":
+			return spec.want.kind === "tag" || spec.want.kind === "commit"
+				? 'takes no tag or commit: a branch\'s newest is installed, "atLeast" says the lowest version that will do'
+				: undefined;
+		case "dir":
+			return "write npm:<package>, git:<host>/<path> or a git URL";
+	}
+}
+
+/** Whether two requests of one source follow the same: the package's newest, or the same branch as written. */
+export function sameFollowed(a: SourceSpec, b: SourceSpec): boolean {
+	if (a.kind !== "git" || b.kind !== "git") return true;
+	return gitWantText(a.want) === gitWantText(b.want);
+}
+
+/**
  * The one text a source is shown and answered as, on every page, command, card, tool, report and start failure:
  * `npm:@acme/polls@^1.2`, `git:github.com/acme/suite@v3`, `~/code/my-plugin` (a folder under `home` shortened).
  */

@@ -6,6 +6,7 @@
 
 import {
 	arr,
+	bool,
 	type Context,
 	checkValue,
 	contribute,
@@ -14,6 +15,7 @@ import {
 	type JsonValue,
 	lit,
 	obj,
+	oneOf,
 	opt,
 	type PiRoamPrincipal,
 	PluginName,
@@ -26,7 +28,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { sourceAnswer, sourceRowLines } from "./answer.ts";
-import { previewV1 } from "./answers-v1.ts";
+import { previewV1, updateV1 } from "./answers-v1.ts";
 import { type InstallAnswer, SOURCE_TEXT, type SourceRow, type SourcesChanged } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 import { SourcesObject } from "./sources-object.ts";
@@ -46,8 +48,15 @@ const InstallArgs = union([
 /** A command's arguments naming one source as people write it, a relative folder from `base`. */
 const SourceArgs = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) });
 
-/** An update's arguments: one source, or every source with an update (none given). */
-const UpdateArgs = obj({ source: opt(SOURCE_TEXT), base: opt(SOURCE_TEXT) });
+/** A removal's arguments; `ask`: the command asks the person first where other plugins need its own. */
+const RemoveArgs = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT), ask: opt(bool()) });
+
+/**
+ * An update's arguments: one source, or every source with an update (none given). `may`: `ask` where the command shows
+ * the preview of one that needs a yes, `yes` where the person gave it already (`--yes`); neither (a command from before
+ * updates brought anything along, a script): such a one is left, saying why.
+ */
+const UpdateArgs = obj({ source: opt(SOURCE_TEXT), base: opt(SOURCE_TEXT), may: opt(oneOf("ask", "yes")) });
 
 /** What `pi-roam restart` is to a change's lines: what applies a restart it needs. */
 const RESTART_BY = "pi-roam restart";
@@ -81,13 +90,22 @@ export function serveSourceCommands(host: FacetHost<PiRoamPrincipal>): void {
 		return answered(answer);
 	});
 	command(host, "plugin-remove", async (sources, args, ctx, request) => {
-		const { source, base } = checked(SourceArgs, args);
-		return answered(await sources.removeSource({ source: await keyOf(sources, request, source, base, ctx) }, ctx));
+		const { source: text, base, ask } = checked(RemoveArgs, args);
+		const source = await keyOf(sources, request, text, base, ctx);
+		const needed = ask === true ? await sources.neededBy({ source }, ctx) : [];
+		if (needed.length === 0) return answered(await sources.removeSource({ source }, ctx));
+		return json({ kind: "asks", lines: needed.map(({ plugin, requires }) => `${plugin} needs ${requires}`) });
 	});
 	command(host, "plugin-update", async (sources, args, ctx, request) => {
-		const { source, base } = checked(UpdateArgs, args);
-		if (source === undefined) return answered(await sources.update({}, ctx));
-		return answered(await sources.update({ source: await keyOf(sources, request, source, base, ctx) }, ctx));
+		const { source, base, may } = checked(UpdateArgs, args);
+		const named = source === undefined ? {} : { source: await keyOf(sources, request, source, base, ctx) };
+		const answer = await sources.update({ ...named, ...(may === "yes" ? { yes: true } : {}) }, ctx);
+		// What it did as every change's answer, with its notes.
+		if (answer.kind === "updated")
+			return json({ ...answer.changed, notes: answer.notes, ...sourceAnswer(answer, RESTART_BY) });
+		if (may === "ask") return json(answer);
+		await sources.cancel({ ticket: answer.preview.ticket }, ctx);
+		return answered(updateV1(answer, "run it in a terminal, or add --yes"));
 	});
 	command(host, "plugin-retry", async (sources, args, ctx, request) => {
 		const { source, base } = checked(SourceArgs, args);

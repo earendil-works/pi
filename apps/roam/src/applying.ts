@@ -109,7 +109,7 @@ export type RolloutEvidence = {
  * An apply's result with its evidence: `undefined` when no step received a build (nothing changed, or the rollout
  * stopped before its first step).
  */
-export type AppliedRollout = ApplyResult & { readonly evidence: RolloutEvidence | undefined };
+export type AppliedRollout = Omit<ApplyResult, "manifests"> & { readonly evidence: RolloutEvidence | undefined };
 
 /** What an apply in flight waits on, and since when: "comparing the bases", or a rollout step ("rollout: workers"). */
 export type ApplyWaiting = { readonly on: string; readonly since: EpochMs };

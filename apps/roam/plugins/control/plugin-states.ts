@@ -14,6 +14,7 @@ import {
 	manifestFields,
 	type PluginMarks,
 	type PluginName,
+	type PluginNeed,
 	type PluginPath,
 	type PluginRow,
 	type PluginSwitch,
@@ -21,7 +22,13 @@ import {
 	type RunningHost,
 	switchedOff,
 } from "@earendil-works/pi-roam/v1";
-import type { AppliedIdentity, OwedState, SwitchProjection } from "@earendil-works/pi-roam/v1/server";
+import {
+	type AppliedIdentity,
+	type OwedState,
+	type PluginSources,
+	type SwitchProjection,
+	versionAtLeast,
+} from "@earendil-works/pi-roam/v1/server";
 import type {
 	ApplyChange,
 	ApplyWhy,
@@ -49,26 +56,30 @@ export function entryState(row: PluginRow, inputs: EntryInputs): PluginEntryStat
 	return stateOf(row, inputs, lookupsOf(inputs));
 }
 
-/** A row as the one rule judges it: its state, the switch it shows, and the requirements that don't run with it. */
+/** A row as the one rule judges it: its state, the switch it shows, and what its requirements lack (`needsOf`). */
 export type JudgedRow = {
 	readonly row: PluginRow;
 	readonly state: PluginEntryState;
 	readonly switch: PluginSwitch | null;
-	readonly needs: PluginName[];
+	readonly needs: PluginNeed[];
 };
 
-/** Each of `rows` judged by the one rule (see the file's head), its inputs' lookups made once for them all. */
-export function judgedRows(rows: readonly PluginRow[], inputs: EntryInputs): JudgedRow[] {
+/**
+ * Each of `rows` judged by the one rule (see the file's head), its inputs' lookups made once for them all; `label` names
+ * the source a missing requirement comes from.
+ */
+export function judgedRows(rows: readonly PluginRow[], inputs: EntryInputs, label: SourceLabel = same): JudgedRow[] {
 	const lookups = lookupsOf(inputs);
-	const shown = new Map<PluginName, PluginSwitch | null>();
+	const shown = new Map<PluginName, Holder>();
 	for (const row of rows)
-		if (row.verdict.kind === "chosen" && row.manifest !== null) shown.set(row.manifest.name, switchOf(row, lookups));
+		if (row.verdict.kind === "chosen" && row.manifest !== null)
+			shown.set(row.manifest.name, { switch: switchOf(row, lookups), version: row.manifest.version });
 	return rows.map((row) => ({
 		row,
 		state: stateOf(row, inputs, lookups),
 		switch: switchOf(row, lookups),
 		// A requirement no chosen plugin holds is missing: needed as an off one is.
-		needs: needsOf(row, (name) => (shown.has(name) ? (shown.get(name) ?? null) : undefined)),
+		needs: needsOf(row, (name) => shown.get(name), label),
 	}));
 }
 
@@ -151,18 +162,49 @@ const OFF: PluginEntryState = { kind: "off" };
 const OFF_PENDING: PluginEntryState = { kind: "off_pending" };
 const ON_PENDING: PluginEntryState = { kind: "on_pending" };
 
+/** The chosen plugin of a name: the switch it shows and its version. */
+type Holder = { readonly switch: PluginSwitch | null; readonly version: string };
+
+/** How a source request reads to people (the base's label of it). */
+export type SourceLabel = (request: string) => string;
+
+/** A request as it is written: for a count, which shows none. */
+const same: SourceLabel = (request) => request;
+
+/** The labels `sources` gives requests. */
+export function labelOf(sources: PluginSources): SourceLabel {
+	return (request) => {
+		const read = sources.request(request, undefined);
+		return read.kind === "request" ? read.label : request;
+	};
+}
+
 /**
- * The requirements of `row` that don't run with it, in its manifest's order: switched off, or held by no chosen plugin
- * (`switchOfHolder` answers `undefined`: missing). The one rule for the page's count, `details` and `pi-roam plugin
- * list`.
+ * The requirements of `row` that don't run as it needs, in its manifest's order: held by no chosen plugin (`holderOf`
+ * answers none: missing), switched off, or older than its `atLeast` (an update of `row` never checks that where nobody
+ * said yes to more); with where its manifest says each comes from. The one rule for the page's count, `details` and
+ * `pi-roam plugin list`.
  */
 export function needsOf(
 	row: PluginRow,
-	switchOfHolder: (name: PluginName) => PluginSwitch | null | undefined,
-): PluginName[] {
-	return (row.manifest?.requires ?? []).filter((name) => {
-		const holder = switchOfHolder(name);
-		return holder === undefined || switchedOff(holder);
+	holderOf: (name: PluginName) => Holder | undefined,
+	label: SourceLabel,
+): PluginNeed[] {
+	const { requires = [], requiresFrom = [] } = row.manifest ?? {};
+	return requires.flatMap((plugin): PluginNeed[] => {
+		const from = requiresFrom.find((each) => each.plugin === plugin);
+		const holder = holderOf(plugin);
+		const state =
+			holder === undefined
+				? "missing"
+				: switchedOff(holder.switch)
+					? "off"
+					: from?.atLeast !== undefined && !versionAtLeast(holder.version, from.atLeast)
+						? "old"
+						: undefined;
+		if (state === undefined) return [];
+		const source = from === undefined ? null : { request: from.source, label: label(from.source) };
+		return [{ plugin, state, source, atLeast: from?.atLeast ?? null }];
 	});
 }
 

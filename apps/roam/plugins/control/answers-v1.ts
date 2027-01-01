@@ -1,4 +1,4 @@
-// The lookup's and the install's answers as version 1 of `ControlPlugins` and `AgentPlugins` gave them, before an
+// The lookup's and the install's answers as version 1 of `ControlPlugins` gave them, before an
 // install brought along the plugins its plugins say it needs: their shapes, which those versions stay declared with,
 // and today's answers told in them to a holder built against one. Such a holder still learns everything an install
 // does: a preview's warnings name what comes with it, and an install's outcome is the first one that didn't go through.
@@ -21,7 +21,14 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import type { InstallAnswer, PreviewPlugin, SourcePreview } from "./contract.ts";
+import type {
+	InstallAnswer,
+	PluginDetails,
+	PreviewPlugin,
+	SourcePreview,
+	SourcesChanged,
+	UpdateAnswer,
+} from "./contract.ts";
 
 /** What both answers say where nothing was looked up or installed. */
 const NOTHING = [
@@ -69,10 +76,41 @@ export const InstallAnswerV1 = union([
 	...NOTHING,
 ]);
 
+/** A plugin's details in version 1: the names of the requirements that don't run with it. */
+export const PluginDetailsV1 = obj({
+	warnings: arr(str()),
+	requires: arr(PluginName),
+	needs: arr(PluginName),
+	neededBy: arr(PluginName),
+	docs: obj({ readme: bool(), changelog: bool() }),
+	folder: str(),
+});
+
+/** `details` for a holder of version 1. */
+export function detailsV1({ lacking, ...rest }: PluginDetails): Static<typeof PluginDetailsV1> {
+	return { ...rest, needs: lacking.map(({ plugin }) => plugin) };
+}
+
+/**
+ * `answer` for a holder of version 1, or anyone else who can't ask: an update that needs a yes is refused with what it
+ * would do and where to say yes (`how`).
+ */
+export function updateV1(answer: UpdateAnswer, how = "reload the page, then update it there"): SourcesChanged {
+	if (answer.kind === "updated") return answer.changed;
+	const { source, label } = answer.preview;
+	return {
+		kind: "changed",
+		sources: [{ source, label, outcome: { kind: "refused", why: `${answer.why}: ${how}` } }],
+		neededBy: [],
+		rollout: { kind: "none" },
+		restartNeeded: false,
+	};
+}
+
 /** `preview` for a holder of version 1. */
 export function previewV1(preview: SourcePreview): Static<typeof SourcePreviewV1> {
 	if (preview.kind !== "ready") return preview;
-	const { with: brought, ...rest } = preview;
+	const { with: brought, replaces: _replaces, ...rest } = preview;
 	const state = ({ name, state: now }: PreviewPlugin["requires"][number]) => {
 		if (now === "added") return "missing";
 		if (now === "updated") return preview.offered.includes(name) ? "off" : "on";

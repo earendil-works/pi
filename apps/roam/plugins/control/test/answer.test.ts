@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { ApplyRecord, ChangeAnswer, PluginSourceKey, SourceOutcome } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { applyAnswer, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
+import { applyAnswer, manifestLines, restartedText, sourceAnswer, sourceRowLines } from "../answer.ts";
 import {
 	type InstallAnswer,
 	outcomeUnsettled,
@@ -32,6 +32,13 @@ function recordWith(fields: Partial<ApplyRecord>): ApplyRecord {
 		...fields,
 	};
 }
+
+describe("manifestLines", () => {
+	it("says that plugin.json changed, nothing of the code", () => {
+		assert.deepEqual(manifestLines([]), []);
+		assert.deepEqual(manifestLines(["acme.lab", "acme.voice"]), ["plugin.json changed: acme.lab, acme.voice"]);
+	});
+});
 
 describe("the apply's answer", () => {
 	it("is the record, with one line per host and each failure's lines indented under it", () => {

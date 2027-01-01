@@ -1,16 +1,17 @@
 // A plugin source on the Plugins page (target §21, "Plugin sources"): its Source section, shown in its plugins' own
-// view and in the sheet of a source with no plugin to show it (installing, failed, missing, refused, needing another
-// Pi Roam version). The section says the source's label, the version running, whether it is pinned, where it is listed,
+// view and in the sheet of a source with no plugin to show it (installing, failed, missing, refused, needing another Pi
+// Roam version). The section says the source's label, the version running, whether it is pinned, where it is listed,
 // the other plugins it holds, what it asks for when that differs from what runs, how it stands and its last update
 // check; its acts are Update to the version that check found, Retry (after a failure, a folder come back, a change not
 // on disk yet) and Remove (a source added here only: pi.json's is the file's to edit, the device policy's can't be). A
-// removal asks first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list.
-// What a change couldn't do (a removal's, an update's, a retry's), and the plugins needing the removed ones, stay on
-// the Plugins page and in a plugin's view as a notice (`SourceNotice`: the section and its buttons go with its source
-// and its offers); a removal that didn't go through says why under its button. In a plugin's own view the section ends
-// with What's new: "Updated from 1.2.0" and the plugin's CHANGELOG entries above that version's `## [1.2.0]` heading
-// (`changelogSince`; with no such heading the whole CHANGELOG, saying earlier versions aren't marked), the boundary the
-// source's record keeps per plugin.
+// removal asks first, naming the plugins that stop and who needs them; an update that does more than update its source
+// (brings or updates others it requires, takes a plugin away) shows all of it and asks (`useInstallSheet`); a source
+// removed from a plugin's own view goes back to the list. What a change couldn't do (a removal's, an update's, a
+// retry's), and the plugins needing the removed ones, stay on the Plugins page and in a plugin's view as a notice
+// (`SourceNotice`: the section and its buttons go with its source and its offers); a removal that didn't go through
+// says why under its button. In a plugin's own view the section ends with What's new: "Updated from 1.2.0" and the
+// plugin's CHANGELOG entries above that version's `## [1.2.0]` heading (`changelogSince`; with no such heading the
+// whole CHANGELOG, saying earlier versions aren't marked), the boundary the source's record keeps per plugin.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { Button, Stack, Text } from "@earendil-works/elanor-react";
@@ -22,6 +23,7 @@ import {
 	type SourceRow,
 	type SourceState,
 	type SourcesChanged,
+	type UpdateAnswer,
 } from "@earendil-works/pi-roam/v1/control";
 import {
 	ConfirmSheet,
@@ -39,12 +41,13 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { usePluginInfo } from "@earendil-works/pi-roam/v1/web/kit";
 import { useMemo, useState } from "react";
+import { useInstallSheet } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import { pluginsPath } from "./plugins-route.ts";
 import styles from "./source-section.module.css";
 
-/** The owner's plugins as a source's acts call them: `update`, `retrySource` and `removeSource`. */
+/** The owner's plugins as a source's acts call them: `update`, `retrySource`, `neededBy`, `removeSource`, an install's. */
 type Changing = PlainAccess<typeof ControlPlugins>;
 
 /**
@@ -197,11 +200,16 @@ function SourceActs({
 	const { t } = useMessages(messages);
 	const update = row.update?.result;
 	const retryable = row.state.kind === "failed" || row.state.kind === "missing" || row.state.kind === "pending";
+	const install = useInstallSheet(plugins);
 	return (
 		<div className={styles.acts}>
 			{update?.kind === "available" ? (
 				<ChangeButton
-					call={(ctx) => plugins.update({ source: row.source }, ctx)}
+					call={async (ctx) => {
+						const answer = await plugins.update({ source: row.source }, ctx);
+						if (answer.kind === "asks") install.open({ kind: "update", preview: answer.preview });
+						return answer;
+					}}
 					data="update"
 					label={t("updateTo", shownVersion(update.to))}
 					pending={t("updating")}
@@ -220,6 +228,7 @@ function SourceActs({
 			{row.listing.layer === "app" ? (
 				<RemoveSource onRemoved={onRemoved} plugins={plugins} row={row} titles={titles} />
 			) : null}
+			{install.sheet}
 		</div>
 	);
 }
@@ -238,7 +247,7 @@ function ChangeButton({
 	readonly label: string;
 	readonly pending: string;
 	readonly data: string;
-	readonly call: (ctx: Parameters<Changing["update"]>[1]) => Promise<SourcesChanged>;
+	readonly call: (ctx: Parameters<Changing["update"]>[1]) => Promise<SourcesChanged | UpdateAnswer>;
 	readonly plugins: Changing;
 }) {
 	const { t } = useMessages(messages);
@@ -280,25 +289,32 @@ function RemoveSource({
 	readonly onRemoved: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const [asking, setAsking] = useState(false);
+	const ask = useAction(plugins);
+	// Who needs its plugins, read as the person presses Remove: the question names them. None while nothing is asked.
+	const [asking, setAsking] = useState<readonly string[] | undefined>(undefined);
 	const [kept, setKept] = useState<readonly string[]>([]);
 	const [, setNotice] = usePageSlot(SourceNotice, NOTICE);
 	return (
 		<div className={styles.act}>
 			<Button
 				data-chrome-source-act="remove"
-				disabled={asking}
+				disabled={asking !== undefined || ask.pending}
 				hierarchy="secondary"
-				onClick={() => setAsking(true)}
+				onClick={() =>
+					void ask.run(async (ctx) => {
+						const needed = await plugins.neededBy({ source: row.source }, ctx);
+						setAsking(needed.map(({ plugin: by, requires }) => t("neededBy", by, requires)));
+					})
+				}
 				semantic="negative"
 			>
 				{t("remove")}
 			</Button>
-			{asking ? (
+			{asking !== undefined ? (
 				<ConfirmSheet
 					act={t("remove")}
 					data={{ "data-chrome-source-remove-confirm": row.source }}
-					onClose={() => setAsking(false)}
+					onClose={() => setAsking(undefined)}
 					onConfirm={async (ctx) => {
 						const answer = await plugins.removeSource({ source: row.source }, ctx);
 						const said = changeTrouble(answer, t);
@@ -310,11 +326,11 @@ function RemoveSource({
 						setNotice(said.length === 0 ? null : said);
 						onRemoved?.();
 					}}
-					text={titles.length === 0 ? t("removeWhatNone") : t("removeWhat", titles)}
+					text={t("removeWhole", titles.length === 0 ? t("removeWhatNone") : t("removeWhat", titles), asking)}
 					title={t("removeAsk", row.label)}
 				/>
 			) : null}
-			<ErrorLine text={kept.length === 0 ? undefined : kept.join("\n")} />
+			<ErrorLine text={ask.error ?? (kept.length === 0 ? undefined : kept.join("\n"))} />
 		</div>
 	);
 }
@@ -338,8 +354,13 @@ export function SourceNoticeLine() {
 	);
 }
 
-/** What a source change couldn't do, in the page's words: each source's trouble, the rollout's, who needed its plugins. */
-export function changeTrouble(answer: SourcesChanged, t: ChromeWords): string[] {
+/**
+ * What a source change couldn't do, in the page's words: each source's trouble, the rollout's, who needed its plugins,
+ * and what an update has to say of what it did; nothing for one that asks (its sheet says it all).
+ */
+export function changeTrouble(answer: SourcesChanged | UpdateAnswer, t: ChromeWords): string[] {
+	if (answer.kind === "asks") return [];
+	if (answer.kind === "updated") return [...changeTrouble(answer.changed, t), ...answer.notes];
 	const lines: string[] = [];
 	for (const { label, outcome } of answer.sources)
 		if (outcomeUnsettled(outcome)) lines.push(`${label}: ${outcome.why}`);

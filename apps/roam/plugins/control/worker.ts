@@ -49,6 +49,7 @@ import {
 import {
 	AS_RECORDED,
 	applyAnswer,
+	manifestLines,
 	restartedText,
 	type SwitchHints,
 	sourceAnswer,
@@ -64,6 +65,7 @@ import {
 	SourceRow,
 	SourcesChanged,
 	SwitchedAnswer,
+	UpdateAnswer,
 } from "./contract.ts";
 import { appliedPageErrorsLine, pageErrorLines } from "./page-error-lines.ts";
 import { controlPlugin } from "./plugin.ts";
@@ -153,8 +155,8 @@ function applyTool(session: SessionId) {
 			"While a file of the page's base code changed the web step " +
 			"publishes nothing and fails `base code changed: restart first` with those files: restart " +
 			`(${RESTART_TOOL}), then apply. ` +
-			'Answers `{ kind: "applied", plugins, record, pageErrors }`: the plugins it ' +
-			"added, changed or removed, those of them with page errors now (`pageErrors`; an apply that published a " +
+			'Answers `{ kind: "applied", plugins, manifests, record, pageErrors }`: the plugins it ' +
+			"added, changed or removed, those whose plugin.json changed though no host reports them (`manifests`: in effect now), those of them with page errors now (`pageErrors`; an apply that published a " +
 			"plugin's page code anew clears its own), and the apply's record (each step's hosts, what failed there with Chord's " +
 			"`file:line:column: text` lines or a page's `failed to load in a page: …`, the step that stopped it, and " +
 			`\`restartNeeded\`: the files of Pi's own code that changed, which only a restart loads: ${RESTART_TOOL}, ` +
@@ -320,7 +322,7 @@ function listTool(session: SessionId) {
 			"manifest's default set it; `locked` with `on` and what locks it: pi.json, the device policy, or the base; " +
 			"`null` for a refused or shadowed folder), its `state` (off, off_pending: off but not removed everywhere " +
 			"yet, on_pending: on but not running everywhere yet, loaded, changed, failed, needs_install, refused, " +
-			"refused_running: refused but its old code still runs until an apply, shadowed), the plugins it `requires` and those of them that are off (`needs`). Needs Work on This device.",
+			"refused_running: refused but its old code still runs until an apply, shadowed), the plugins it `requires`, those of them that are missing, off or too old (`needs`), and what each of those lacks (`lacking`: its `state`, the version asked for, and the `source` to install a missing one from: `source.request` with the install tool). Needs Work on This device.",
 		parameters: obj({}),
 		structuredOutputSchema: AgentPluginList,
 		execute: async (_args, _api, context) => {
@@ -391,7 +393,7 @@ function sourceTools(session: SessionId) {
 		output: [{ type: "text" as const, text: sourceRowLines(rows).join("\n") || "No plugin sources." }],
 	});
 	/** A change as a tool answers it: the answer whole, its lines as the text, an error result when it failed. */
-	const changed = <T extends InstallAnswer | SourcesChanged>(answer: T) => {
+	const changed = <T extends InstallAnswer | SourcesChanged | UpdateAnswer>(answer: T) => {
 		const { lines, failed } = sourceAnswer(answer, RESTART_TOOL);
 		return {
 			// An answer is JSON by its schema; its optional fields' `undefined` is TypeScript's alone.
@@ -447,10 +449,10 @@ function sourceTools(session: SessionId) {
 			name: REMOVE_TOOL,
 			description:
 				"Removes a plugin source added here (one listed in pi.json is the file's to edit; the device policy's " +
-				"can't be): its plugins stop, their data stays. Answers each source's outcome, the plugins that needed its " +
-				"own, and the rollout. `source` is a source's `source` field as the sources tool lists it. Needs Work on This " +
-				"device.",
-			parameters: obj({ source: PluginSourceKey }),
+				"can't be): its plugins stop, their data stays. Refused, saying who, while other plugins need its own: ask the " +
+				"person, then send `anyway: true`. Answers each source's outcome, the plugins that needed its own, and the " +
+				"rollout. `source` is a source's `source` field as the sources tool lists it. Needs Work on This device.",
+			parameters: obj({ source: PluginSourceKey, anyway: opt(bool()) }),
 			structuredOutputSchema: SourcesChanged,
 			execute: async (args, _api, context) =>
 				changed(await agents((ref, ctx) => ref.removeSource(args, ctx), context)),
@@ -459,11 +461,16 @@ function sourceTools(session: SessionId) {
 			name: UPDATE_TOOL,
 			description:
 				"Updates a plugin source to what its last update check found, or to its newest match now (no `source`: every " +
-				"source with an update found), and rolls it out. Answers each source's outcome and the rollout. `source` is " +
-				"a source's `source` field as the sources tool lists it. Needs Work on This device.",
+				"source with an update found), and rolls it out. What the new version requires comes with it, as with an " +
+				"install: one that isn't here is installed, one too old is updated, all of it or nothing; tell the person what " +
+				'`changed.sources` and `notes` say. Answers `{ kind: "updated", changed, notes }`: `changed` each source\'s ' +
+				"outcome, those it brought along among them, and the rollout; `notes` what was removed, stays off or came on. " +
+				"`source` is a source's `source` field as the sources tool lists it. Needs Work on This device.",
 			parameters: obj({ source: opt(PluginSourceKey) }),
-			structuredOutputSchema: SourcesChanged,
-			execute: async (args, _api, context) => changed(await agents((ref, ctx) => ref.update(args, ctx), context)),
+			structuredOutputSchema: UpdateAnswer,
+			// The answer says all it did, as the install tool's: the call shows in the transcript.
+			execute: async (args, _api, context) =>
+				changed(await agents((ref, ctx) => ref.update({ ...args, yes: true }, ctx), context)),
 		}),
 		defineTool({
 			name: RETRY_TOOL,
@@ -493,7 +500,8 @@ type NewToolAnswer = Static<typeof NewToolAnswer>;
 const NEXT_STEPS =
 	"Next, in a shell in that folder: npm install --ignore-scripts, npm run format, npm run check, npm test, npm run " +
 	'test:page. Read the guide: pi__docs__tools__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
-	`Pi Roam's folder). Edit, then ${APPLY_TOOL}.`;
+	`Pi Roam's folder). Edit, then ${APPLY_TOOL}. A plugin of someone else's yours can't work without goes into plugin.json's ` +
+	"`requires` and `requiresFrom`, which says where it comes from (the guide's step 4).";
 
 /**
  * `new`: a plugin repository in a new folder on the server's machine (`ServerRuntime.newPlugin`), added as a folder
@@ -553,11 +561,14 @@ function newTool(session: SessionId) {
  * An apply's text for the model and the card: what it applied, the record's lines, then the plugins it touched with
  * page errors.
  */
-function appliedText({ plugins, record, pageErrors }: AgentApplied): string {
+function appliedText({ plugins, manifests, record, pageErrors }: AgentApplied): string {
 	const count = plugins.length === 1 ? "1 plugin" : `${plugins.length} plugins`;
 	const errors = appliedPageErrorsLine(pageErrors);
 	return [
-		plugins.length === 0 ? "Applied: nothing changed" : `Applied: ${count} (${plugins.join(", ")})`,
+		...(plugins.length === 0
+			? [manifests.length === 0 ? "Applied: nothing changed" : "Applied"]
+			: [`Applied: ${count} (${plugins.join(", ")})`]),
+		...manifestLines(manifests),
 		...applyAnswer(record, RESTART_TOOL).lines,
 		...(errors === undefined ? [] : [errors]),
 	].join("\n");

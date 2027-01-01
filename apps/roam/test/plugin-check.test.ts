@@ -143,6 +143,41 @@ describe("pi-roam plugin check", () => {
 		}
 	});
 
+	it("a plugin it requires of someone else's without a source; none for Pi Roam's own, its repository's or a sourced one", async (t) => {
+		const requiring = (fields: Record<string, unknown>) => {
+			const files = plugin();
+			const manifest = JSON.parse(files["plugin.json"] ?? "{}") as Record<string, unknown>;
+			return { ...files, "plugin.json": JSON.stringify({ ...manifest, ...fields }) };
+		};
+		const requires = ["pi.files", "acme.voice"];
+		const [found, ...more] = await check(t, requiring({ requires }));
+		assert.deepEqual(more, []);
+		assert.match(
+			found ?? "",
+			/^warning plugin\.json: requires acme\.voice without saying where it comes from: .*"requiresFrom": \{ "acme\.voice"/,
+		);
+		const requiresFrom = { "acme.voice": { source: "npm:@acme/voice" } };
+		assert.deepEqual(await check(t, requiring({ requires, requiresFrom })), []);
+		// The other plugin of the same repository comes with it.
+		const manifest = (name: string, needs: readonly string[]) =>
+			JSON.stringify({ name, version: "1.0.0", title: name, description: name, requires: needs });
+		const both = {
+			...plugin(),
+			"package.json": JSON.stringify({
+				...(JSON.parse(plugin()["package.json"] ?? "{}") as object),
+				chord: { plugins: ["one", "two"] },
+			}),
+			"one/plugin.json": manifest("acme.one", ["acme.two"]),
+			"one/server.ts": plugin()["server.ts"] ?? "",
+			"two/plugin.json": manifest("acme.two", []),
+			"two/server.ts": plugin()["server.ts"] ?? "",
+		};
+		assert.deepEqual(
+			(await check(t, both)).filter((line) => line.includes("without saying where")),
+			[],
+		);
+	});
+
 	it("the metadata npm finds and shows: the pi-roam-plugin keyword, a license, the manifest's description", async (t) => {
 		assert.deepEqual(
 			await check(

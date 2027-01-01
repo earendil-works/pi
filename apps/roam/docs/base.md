@@ -463,14 +463,15 @@ dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distri
 and tar from the system, each checked once per server (a check its caller stopped is not kept). The commands
 (`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed
 and awaited, the killer too, at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort; their output
-goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log. A staging
+goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log, but for npm's
+own first lines on why a plugin's dependencies couldn't be installed (`npmReason`), which the answer gives. A staging
 that throws is a failed attempt like any other, one its caller stopped none. An install (`install.ts`, `stageInstall`) is the staging of
 the source asked for with those of what its plugins say they need (`requiresFrom`), found one step at a time against the
 plugins as the install would leave them (the staged ones, and the rows whose source it doesn't update, held against a
 discovery made now): a missing one staged from its source, one older than `atLeast` as its own source's update, their requirements
 next, at most 32 and 20 minutes; then the whole, no source alone, judged by the candidate check. A refusal, a failure or
 a caller that left discards every copy, each on its own: one that can't be deleted is logged and left to the next
-start's sweep. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
+start's sweep. An update (`stageUpdate`) is walked the same way from the listed source's request. The disk (`disk.ts`): the sources root under `<data>/plugin-sources/` holds
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
 one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `pi-roam paths` names them
 `sources` and `copies`); Pi Roam deletes only a link with a reserved name (never its target) and a copy

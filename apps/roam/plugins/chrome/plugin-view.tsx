@@ -17,6 +17,7 @@ import {
 	type Context,
 	formatBytes,
 	type PageError,
+	type PluginNeed,
 	type PluginOrigin,
 	type PluginText,
 	type RecheckAnswer,
@@ -44,6 +45,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { pluginIcon, usePluginWords } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useInstallSheet } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
 import { PluginSwitchFacts } from "./plugin-switch.tsx";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
@@ -221,7 +223,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 			{row.manifest === null || !holdsName(row) ? null : (
 				<PluginSource changelog={docs?.changelog} plugin={row.manifest.name} />
 			)}
-			{docs === undefined ? null : <Needs details={docs.details} />}
+			{docs === undefined ? null : <Needs details={docs.details} plugins={held.plain} />}
 			{failed.map(({ host, hostKey, lines }) => (
 				<Stack gap="xSmall" key={hostKey}>
 					<RowHeading>{failsOn(host, t)}</RowHeading>
@@ -560,9 +562,18 @@ function refusedWords(why: RefusedWhy, t: ChromeWords): string {
 	}
 }
 
-/** The plugin's warnings, what it needs that is off, what it requires and what requires it. */
-function Needs({ details }: { readonly details: PluginDetails }) {
+/**
+ * The plugin's warnings, what its requirements lack (one that isn't here with where it comes from and Install, where
+ * its manifest says; one turned off; one too old), what it requires and what requires it.
+ */
+function Needs({ details, plugins }: { readonly details: PluginDetails; readonly plugins: ViewHeld["plain"] }) {
 	const { t } = useMessages(messages);
+	const install = useInstallSheet(plugins);
+	const missing = details.lacking.filter(({ state }) => state === "missing");
+	const named = (state: PluginNeed["state"]) =>
+		details.lacking.flatMap(({ plugin, atLeast, state: now }) =>
+			now !== state ? [] : [state === "old" && atLeast !== null ? t("orNewer", plugin, atLeast) : plugin],
+		);
 	return (
 		<>
 			{details.warnings.length === 0 ? null : (
@@ -571,7 +582,35 @@ function Needs({ details }: { readonly details: PluginDetails }) {
 					<Lines lines={details.warnings} />
 				</Stack>
 			)}
-			<Names data="needs" label={t("pluginNeedsOff")} names={details.needs} />
+			{missing.length === 0 ? null : (
+				<Stack data-chrome-plugin-names="missing" gap="xSmall">
+					<RowHeading>{t("pluginNeedsMissing")}</RowHeading>
+					<RowList>
+						{missing.map(({ plugin, source }) => (
+							<ValueRow
+								control={
+									source === null ? undefined : (
+										<Button
+											data-chrome-plugin-install={plugin}
+											density="compact"
+											hierarchy="secondary"
+											onClick={() => install.open({ kind: "missing", source: source.request, plugin })}
+										>
+											{t("install")}
+										</Button>
+									)
+								}
+								description={source?.label}
+								key={plugin}
+								label={plugin}
+							/>
+						))}
+					</RowList>
+				</Stack>
+			)}
+			{install.sheet}
+			<Names data="needs" label={t("pluginNeedsOff")} names={named("off")} />
+			<Names data="old" label={t("pluginNeedsOld")} names={named("old")} />
 			<Names data="requires" label={t("pluginRequires")} names={details.requires} />
 			<Names data="needed-by" label={t("pluginNeededBy")} names={details.neededBy} />
 		</>

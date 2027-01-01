@@ -19,7 +19,16 @@ import type {
 } from "@earendil-works/pi-roam/v1";
 import type { OwedState } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { applyChangesOf, entryRows, entryState, failingPlugins, pluginsStatus, toApplyOf } from "../plugin-states.ts";
+import { needText } from "../plugin-list.ts";
+import {
+	applyChangesOf,
+	entryRows,
+	entryState,
+	failingPlugins,
+	judgedRows,
+	pluginsStatus,
+	toApplyOf,
+} from "../plugin-states.ts";
 
 /** Nothing owed. */
 const NO_DEBT: OwedState = { plugins: {}, repositories: [] };
@@ -324,6 +333,40 @@ describe("a folder's row", () => {
 			inputs,
 		);
 		assert.equal(rows.find(({ plugin }) => plugin === "n")?.needs, 1);
+	});
+
+	it("says what each requirement lacks: missing or too old with where it comes from, or off", () => {
+		const needing = folder("n", "/own", { kind: "chosen" });
+		const from = (plugin: string, atLeast: string) => ({
+			plugin: plugin as PluginName,
+			source: `npm:${plugin}`,
+			atLeast,
+		});
+		const requires = ["acme.gone", "acme.lost", "acme.o", "acme.b", "acme.c"] as PluginName[];
+		const requiresFrom = [from("acme.gone", "1.2.0"), from("acme.b", "9.0.0"), from("acme.c", "0.1.0")];
+		const [row] = judgedRows(
+			[
+				{ ...needing, manifest: { ...needing.manifest!, requires, requiresFrom } },
+				{ ...folder("o", "/own", { kind: "chosen" }), switch: { kind: "free", on: false, from: "app" } },
+				folder("b", "/own", { kind: "chosen" }),
+				folder("c", "/own", { kind: "chosen" }),
+			],
+			inputs,
+			(request) => `<${request}>`,
+		);
+		const source = (name: string) => ({ request: `npm:${name}`, label: `<npm:${name}>` });
+		assert.deepEqual(row?.needs, [
+			{ plugin: "acme.gone", state: "missing", source: source("acme.gone"), atLeast: "1.2.0" },
+			{ plugin: "acme.lost", state: "missing", source: null, atLeast: null },
+			{ plugin: "acme.o", state: "off", source: null, atLeast: null },
+			{ plugin: "acme.b", state: "old", source: source("acme.b"), atLeast: "9.0.0" },
+		]);
+		assert.deepEqual(row?.needs.map(needText), [
+			"needs acme.gone 1.2.0 or newer, not installed (pi-roam plugin install npm:acme.gone)",
+			"needs acme.lost, not installed",
+			"needs acme.o, off",
+			"needs acme.b 9.0.0 or newer: update it",
+		]);
 	});
 
 	it("lists each folder by Chord name then root, with its manifest's display fields and how many warnings", () => {

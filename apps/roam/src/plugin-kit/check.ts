@@ -8,7 +8,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
-import { changelogSince, dashedNameWarning } from "@earendil-works/pi-roam/v1";
+import { changelogSince, dashedNameWarning, type PluginName } from "@earendil-works/pi-roam/v1";
 import { KINDS } from "../app.ts";
 import { HOST_PACKAGES, hostDependencyIn } from "../host-packages.ts";
 import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
@@ -38,7 +38,7 @@ export async function checkPluginRepository(
 		);
 	const names = new Map<string, string[]>();
 	const packages = new Map<string, Plugin[]>();
-	const manifests = new Map<Plugin, PackagedManifest>();
+	const manifests = new Map<Plugin, CheckedManifest>();
 	const locations = new Map<Plugin, PluginLocation>();
 	for (const plugin of discovery.plugins) {
 		// Read as a folder's whatever its layout: its folder's top, or `src/` for the maker.
@@ -60,6 +60,14 @@ export async function checkPluginRepository(
 		if (dirs.length > 1)
 			for (const dir of dirs)
 				findings.error(join(dir, "plugin.json"), `${name} is named by ${dirs.length} plugins: one each`);
+	for (const [plugin, { requires, sourced }] of manifests)
+		for (const name of requires)
+			if (!reservedName(name) && !names.has(name) && !sourced.has(name))
+				findings.warning(
+					join(plugin.dir, "plugin.json"),
+					`requires ${name} without saying where it comes from: an install of yours leaves it to the person; add ` +
+						`"requiresFrom": { "${name}": { "source": "npm:<package>" } } (or "git:<host>/<path>")`,
+				);
 	for (const [dir, plugins] of packages) {
 		const only = plugins.length === 1 ? manifests.get(plugins[0]!) : undefined;
 		await checkPackage(dir, plugins, locations, only, version, findings, context);
@@ -69,6 +77,13 @@ export async function checkPluginRepository(
 
 /** What a package's `package.json` repeats of its one plugin's manifest: the version and the description. */
 type PackagedManifest = { readonly version: string; readonly description: string };
+
+/** A plugin's manifest as the repository is judged by it: what its package repeats, what it requires and has a source for. */
+type CheckedManifest = PackagedManifest & {
+	readonly name: string;
+	readonly requires: readonly PluginName[];
+	readonly sourced: ReadonlySet<string>;
+};
 
 /** The findings so far, their paths relative to the repository. */
 class Findings {
@@ -104,7 +119,7 @@ class Findings {
 
 /**
  * One plugin's own files at `location`: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its README and
- * CHANGELOG. Answers the manifest's name, version and description when it reads.
+ * CHANGELOG. Answers what the repository is judged by of the manifest when it reads.
  */
 async function checkPlugin(
 	plugin: Plugin,
@@ -112,7 +127,7 @@ async function checkPlugin(
 	version: string,
 	findings: Findings,
 	context: Context,
-): Promise<({ readonly name: string } & PackagedManifest) | undefined> {
+): Promise<CheckedManifest | undefined> {
 	const manifestPath = join(plugin.dir, "plugin.json");
 	const text = await readPluginFile(location, { kind: "manifest" }, context);
 	if (text.kind !== "text") {
@@ -141,7 +156,9 @@ async function checkPlugin(
 			join(plugin.dir, "CHANGELOG.md"),
 			`no "## [${read.manifest.version}]" heading for plugin.json's version: add the release's entry`,
 		);
-	return { name, version: read.manifest.version, description: read.manifest.description };
+	const { description, requires, requiresFrom = [] } = read.manifest;
+	const sourced = new Set<string>(requiresFrom.map(({ plugin: each }) => each));
+	return { name, version: read.manifest.version, description, requires, sourced };
 }
 
 /** `plugin.ts` beside the facets declares the manifest's name, by A's one reader. */

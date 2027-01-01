@@ -1,13 +1,21 @@
-// Today's lookup and install answers told to a holder of version 1 (`answers-v1.ts`): what an install brings along is
-// in the preview's warnings, each requirement in version 1's states, an install's outcome the first unsettled one; both
-// are values of version 1's shapes. Pure functions.
+// Today's answers told to a holder of version 1 (`answers-v1.ts`): what an install brings along is in the preview's
+// warnings, each requirement in version 1's states, an install's outcome the first unsettled one, an update that asks a
+// refusal, a plugin's lacking requirements their names; all are values of version 1's shapes. Pure functions.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { checkValue, type PluginSourceKey } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { InstallAnswerV1, installAnswerV1, previewV1, SourcePreviewV1 } from "../answers-v1.ts";
-import type { InstallAnswer, SourcePreview } from "../contract.ts";
+import {
+	detailsV1,
+	InstallAnswerV1,
+	installAnswerV1,
+	PluginDetailsV1,
+	previewV1,
+	SourcePreviewV1,
+	updateV1,
+} from "../answers-v1.ts";
+import { type InstallAnswer, type SourcePreview, SourcesChanged } from "../contract.ts";
 
 const npm = (name: string, version: string) => ({ kind: "npm", name, version }) as const;
 
@@ -28,6 +36,7 @@ describe("a holder of version 1", () => {
 		const preview: SourcePreview = {
 			kind: "ready",
 			ticket: "t1",
+			replaces: null,
 			...source("asked", [
 				{ name: added!, state: "added" },
 				{ name: updated!, state: "updated" },
@@ -81,5 +90,40 @@ describe("a holder of version 1", () => {
 		assert.deepEqual(told.kind === "installed" && told.outcome, { kind: "pending", why: "restart" });
 		const settled = installAnswerV1({ ...answer, with: [] });
 		assert.deepEqual(settled.kind === "installed" && settled.outcome, answer.outcome);
+	});
+
+	it("reads an update that needs a yes as refused, saying what it would do, and a plugin's lacking requirements by name", () => {
+		const { artifact, ...asked } = source("asked", []);
+		const told = updateV1({
+			kind: "asks",
+			why: "its update also installs acme.added and updates acme.updated",
+			preview: {
+				kind: "ready",
+				ticket: "t1",
+				...asked,
+				artifact,
+				replaces: npm("asked", "1.0.0"),
+				with: [
+					{ ...source("added", []), replaces: null },
+					{ ...source("updated", []), replaces: npm("updated", "1.0.0") },
+				],
+				offered: [],
+			},
+		});
+		assert.equal(checkValue(SourcesChanged, told), undefined);
+		assert.deepEqual(told.sources[0]?.outcome, {
+			kind: "refused",
+			why: "its update also installs acme.added and updates acme.updated: reload the page, then update it there",
+		});
+		const details = detailsV1({
+			warnings: [],
+			requires: [ids.plugin("acme.b")],
+			lacking: [{ plugin: ids.plugin("acme.b"), state: "missing", source: null, atLeast: null }],
+			neededBy: [],
+			docs: { readme: true, changelog: false },
+			folder: "/plugins/a",
+		});
+		assert.equal(checkValue(PluginDetailsV1, details), undefined);
+		assert.deepEqual(details.needs, ["acme.b"]);
 	});
 });

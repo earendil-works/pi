@@ -25,6 +25,7 @@ import {
 	PluginManifestFields,
 	PluginMarks,
 	PluginName,
+	PluginNeed,
 	PluginOnOff,
 	PluginOrigin,
 	PluginPath,
@@ -52,7 +53,7 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
-import { InstallAnswerV1, SourcePreviewV1 } from "./answers-v1.ts";
+import { InstallAnswerV1, PluginDetailsV1, SourcePreviewV1 } from "./answers-v1.ts";
 import { controlPlugin } from "./plugin.ts";
 
 // The plugin's message catalog, for translations (`translations`).
@@ -100,7 +101,7 @@ export type PluginEntryState = Static<typeof PluginEntryState>;
  * A plugin folder as the owner's Plugins page lists it: its Chord name and root's real path (together its key: a copy
  * shadowed in a stack shares its winner's Chord name), where it comes from, whether its root is required, its
  * manifest's display fields (`null`: none read), how many warnings its manifest has and how many of its requirements
- * are off (their texts and names: `details`), its state and its switch (`null`: refused or shadowed).
+ * don't run as it needs (their texts and names: `details`), its state and its switch (`null`: refused or shadowed).
  */
 export const PluginEntry = obj({
 	plugin: PluginPath,
@@ -187,13 +188,13 @@ export const TopicRow = obj({
 export type TopicRow = Static<typeof TopicRow>;
 
 /**
- * What one plugin's view reads of it on demand: its manifest's warnings; the plugins it requires; those of them that
- * are off; the chosen plugins requiring it; which of README and CHANGELOG it has; its folder's real path.
+ * What one plugin's view reads of it on demand: its manifest's warnings; the plugins it requires; what those that don't
+ * run as it needs lack; the chosen plugins requiring it; which of README and CHANGELOG it has; its folder's real path.
  */
 export const PluginDetails = obj({
 	warnings: arr(str()),
 	requires: arr(PluginName),
-	needs: arr(PluginName),
+	lacking: arr(PluginNeed),
 	neededBy: arr(PluginName),
 	docs: obj({ readme: bool(), changelog: bool() }),
 	folder: str(),
@@ -360,22 +361,29 @@ const NOT_READY = [
 ] as const;
 
 /**
- * A lookup's answer: the inert preview (its ticket for the install, what it resolved to, its plugins, the sources its
- * install brings along, the switches it may turn on, warnings), the source listed already, a refusal (nothing kept), or
+ * The inert preview of a source looked up or of a listed one's update: its ticket for the install, what it resolved to,
+ * what it runs now (`replaces`: an update's), its plugins, the sources its install brings along, the switches it may turn
+ * on, warnings.
+ */
+export const ReadyPreview = obj({
+	kind: lit("ready"),
+	ticket: str(),
+	...PREVIEW_SOURCE,
+	replaces: union([nul(), Artifact]),
+	plugins: arr(PreviewPlugin),
+	with: arr(PreviewWith),
+	offered: arr(PluginName),
+	warnings: arr(str()),
+});
+
+/** The inert preview of an install or update (see `ReadyPreview`). */
+export type ReadyPreview = Static<typeof ReadyPreview>;
+
+/**
+ * A lookup's answer: the inert preview (`ReadyPreview`), the source listed already, a refusal (nothing kept), or
  * a failure (npm, git).
  */
-export const SourcePreview = union([
-	obj({
-		kind: lit("ready"),
-		ticket: str(),
-		...PREVIEW_SOURCE,
-		plugins: arr(PreviewPlugin),
-		with: arr(PreviewWith),
-		offered: arr(PluginName),
-		warnings: arr(str()),
-	}),
-	...NOT_READY,
-]);
+export const SourcePreview = union([ReadyPreview, ...NOT_READY]);
 
 /** A lookup's answer (see `SourcePreview`). */
 export type SourcePreview = Static<typeof SourcePreview>;
@@ -407,6 +415,12 @@ export const InstallAnswer = union([
 /** Every install path's answer (see `InstallAnswer`). */
 export type InstallAnswer = Static<typeof InstallAnswer>;
 
+/** Who requires which of some plugins: what is left without one when it goes. */
+export const NeededBy = arr(obj({ plugin: PluginName, requires: PluginName }));
+
+/** Who requires which of some plugins (see `NeededBy`). */
+export type NeededBy = Static<typeof NeededBy>;
+
 /**
  * What an update, a removal or a retry answers: each source's outcome, the plugins needing a removed one (prompts only),
  * the batch's rollout, whether a restart is needed.
@@ -414,13 +428,26 @@ export type InstallAnswer = Static<typeof InstallAnswer>;
 export const SourcesChanged = obj({
 	kind: lit("changed"),
 	sources: arr(obj({ source: PluginSourceKey, label: str(), outcome: SourceOutcome })),
-	neededBy: arr(obj({ plugin: PluginName, requires: PluginName })),
+	neededBy: NeededBy,
 	rollout: Rollout,
 	restartNeeded: bool(),
 });
 
 /** What an update, a removal or a retry answers (see `SourcesChanged`). */
 export type SourcesChanged = Static<typeof SourcesChanged>;
+
+/**
+ * What an update answers: done (each source's outcome, those it brought along among them, and what the person should
+ * know of it, as an install's `notes`), or nothing done yet, as the one source it was asked for needs a yes: it would
+ * bring or update others or take a plugin away (`asks`: what, in words, and its preview, whose ticket `install` takes).
+ */
+export const UpdateAnswer = union([
+	obj({ kind: lit("updated"), changed: SourcesChanged, notes: arr(str()) }),
+	obj({ kind: lit("asks"), preview: ReadyPreview, why: str() }),
+]);
+
+/** What an update answers (see `UpdateAnswer`). */
+export type UpdateAnswer = Static<typeof UpdateAnswer>;
 
 /**
  * The update checks' schedule: when they last ran, whether they run on their own (the app's switch), the file that sets
@@ -439,7 +466,8 @@ export type UpdatesState = Static<typeof UpdatesState>;
 /** A source's text where it crosses the wire: a URL or a path. */
 export const SOURCE_TEXT = str({ max: SOURCE_TEXT_MAX });
 
-/** A lookup's and an install's arguments. */
+/** A lookup's and an install's arguments; `holds`: refused unless the source holds that plugin. */
+const LOOK_UP_FOR = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT), holds: opt(PluginName) });
 const LOOK_UP = obj({ source: SOURCE_TEXT, base: opt(SOURCE_TEXT) });
 const INSTALL = obj({ ticket: str({ max: 64 }), turnOn: arr(PluginName) });
 
@@ -449,7 +477,7 @@ export const SOURCE_METHODS = {
 	 * Looks a source up, and with it what its plugins say a required plugin comes from: the inert preview of all of it
 	 * and its ticket (an hour), or why not. A relative folder needs `base`.
 	 */
-	lookUp: method(LOOK_UP, SourcePreview),
+	lookUp: method(LOOK_UP_FOR, SourcePreview),
 	/** Drops a looked-up source's ticket the person declined: its staged copies go at once (none waiting: nothing). */
 	cancel: method(obj({ ticket: str({ max: 64 }) }), obj({})),
 	/**
@@ -459,8 +487,14 @@ export const SOURCE_METHODS = {
 	install: method(INSTALL, InstallAnswer),
 	/** Removes an app source: its plugins stop, their data stays. */
 	removeSource: method(obj({ source: PluginSourceKey }), SourcesChanged),
-	/** Updates a source to what its last check found (none: every source with an update). */
-	update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
+	/**
+	 * Updates a source to what its last check found (none: every source with an update). One that would bring or update
+	 * others, or take a plugin away, asks first (`asks`), or, among every source, is left with why; `yes`: it is told to
+	 * do all of that.
+	 */
+	update: method(obj({ source: opt(PluginSourceKey), yes: opt(bool()) }), UpdateAnswer),
+	/** Who requires a listed source's plugins: asked before its removal. */
+	neededBy: method(obj({ source: PluginSourceKey }), NeededBy),
 	/** Tries a source's install or link again: it installs and rolls out code. */
 	retrySource: method(obj({ source: PluginSourceKey }), SourcesChanged),
 	/** Checks every source for updates now (reads only, never installs); the rows after. */
@@ -518,7 +552,7 @@ const ControlPluginsV1 = controlPlugin.remote("plugins", {
 		/** Loads the next window of `plugins`. */
 		more: method(),
 		/** The plugin's warnings, requirements, who requires it, which of README and CHANGELOG it has, its folder. */
-		details: method(PluginRowKey, PluginDetails),
+		details: method(PluginRowKey, PluginDetailsV1),
 		/** One text of the plugin, read now: its README, its CHANGELOG or a topic. */
 		file: method(obj({ ...ROW_KEY, file: PluginFileRef }), PluginText),
 		/** The plugin's topics after `after` (`null`: from the first), `TOPICS_PAGE` at a time, each as `TopicRow`. */
@@ -527,7 +561,7 @@ const ControlPluginsV1 = controlPlugin.remote("plugins", {
 		lookUp: method(LOOK_UP, SourcePreviewV1),
 		install: method(INSTALL, InstallAnswerV1),
 		removeSource: SOURCE_METHODS.removeSource,
-		update: SOURCE_METHODS.update,
+		update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
 		retrySource: SOURCE_METHODS.retrySource,
 		checkUpdates: SOURCE_METHODS.checkUpdates,
 		setAutomatic: SOURCE_METHODS.setAutomatic,
@@ -537,9 +571,17 @@ const ControlPluginsV1 = controlPlugin.remote("plugins", {
 	},
 });
 
-/** The owner's live view of plugins (`ControlPluginsV1`), version 2: a lookup and an install say what comes with it. */
+/**
+ * The owner's live view of plugins (`ControlPluginsV1`), version 2: a lookup, an install and an update say what comes
+ * with it, a plugin's details what each requirement lacks, and `neededBy` who needs a source before it is removed.
+ */
 export const ControlPlugins = evolve(ControlPluginsV1, (e) =>
-	e.result("lookUp", SourcePreview).result("install", InstallAnswer),
+	e
+		.method("lookUp", SOURCE_METHODS.lookUp.args, SOURCE_METHODS.lookUp.result)
+		.result("install", InstallAnswer)
+		.method("update", SOURCE_METHODS.update.args, SOURCE_METHODS.update.result)
+		.result("details", PluginDetails)
+		.addMethod("neededBy", SOURCE_METHODS.neededBy.args, SOURCE_METHODS.neededBy.result),
 );
 
 /**

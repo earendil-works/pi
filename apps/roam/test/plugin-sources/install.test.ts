@@ -103,6 +103,8 @@ type Here = {
 	readonly view?: Partial<SourceView>;
 	readonly origin?: "earendil";
 	readonly off?: true;
+	/** What it requires. */
+	readonly needs?: Needs;
 	/** What a discovery made now finds of it, where that isn't its version: another version, or nothing. */
 	readonly found?: string | null;
 };
@@ -133,26 +135,26 @@ function pi(fields: {
 			},
 		),
 	);
+	const plugin = (name: string): PluginRow | undefined => {
+		const found = here[name];
+		if (found === undefined) return undefined;
+		// The fields an install reads of a row.
+		return {
+			plugin: found.source === undefined ? `mine-${name}` : symlinkName(read(found.source).key),
+			dir: `/plugins/${name}`,
+			origin: found.origin ?? "yours",
+			manifest: manifest(name, found.version, found.needs ?? {}),
+		} as unknown as PluginRow;
+	};
 	const now: InstalledNow = {
-		plugin: (name) => {
-			const found = here[name];
-			if (found === undefined) return undefined;
-			// The fields an install reads of a row.
-			return {
-				plugin: found.source === undefined ? `mine-${name}` : symlinkName(read(found.source).key),
-				dir: `/plugins/${name}`,
-				origin: found.origin ?? "yours",
-				manifest: { name, version: found.version, default: "on" },
-			} as unknown as PluginRow;
-		},
+		plugin,
+		chosen: Object.keys(here).flatMap((name) => plugin(name) ?? []),
 		found: (row) => {
 			const each = here[row.dir.slice("/plugins/".length)];
 			const version = each?.found === undefined ? each?.version : each.found;
 			return version == null || row.manifest === null ? undefined : { ...row.manifest, version };
 		},
 		refusal: async () => fields.refusal,
-		under: (link) =>
-			Object.keys(here).filter((name) => now.plugin(name as PluginName)?.plugin === link) as PluginName[],
 		switchOf: (name, byDefault) =>
 			fields.switches?.[name] ?? {
 				kind: "free",
@@ -182,8 +184,12 @@ function pi(fields: {
 }
 
 /** `asked` staged as an install over `world`, failing the test when it isn't. */
-async function installOf(asked: Staged, world: ReturnType<typeof pi>): Promise<StagedInstall> {
-	const install = await stageInstall(asked, world.staging, context);
+async function installOf(
+	asked: Staged,
+	world: ReturnType<typeof pi>,
+	from?: StagedInstall["from"],
+): Promise<StagedInstall> {
+	const install = await stageInstall(asked, from, world.staging, context);
 	assert.ok(install.kind === "install", JSON.stringify(install));
 	assert.deepEqual(world.discarded, [], "a staged install keeps its copies");
 	return install;
@@ -191,7 +197,7 @@ async function installOf(asked: Staged, world: ReturnType<typeof pi>): Promise<S
 
 /** Why `asked` over `world` is refused or failed, every copy staged for it discarded, itself first. */
 async function refusalOf(asked: Staged, world: ReturnType<typeof pi>): Promise<string> {
-	const result = await stageInstall(asked, world.staging, context);
+	const result = await stageInstall(asked, undefined, world.staging, context);
 	assert.ok(result.kind !== "install", "not staged");
 	assert.equal(world.discarded[0], asked);
 	return result.why;
@@ -256,41 +262,135 @@ describe("what an install brings along", () => {
 		assert.deepEqual(install.offered, ["acme.b"]);
 	});
 
-	it("takes one source for two of its plugins, and for two plugins asking for versions that fit: the narrower request", async () => {
-		const b = (version: string, request: string) => staged(request, version, manifest("acme.b", version, {}));
-		const chosen = async (first: string, second: string, version: string) => {
-			const asked = staged(
-				"npm:asked",
-				"1.0.0",
-				manifest("acme.x", "1.0.0", { "acme.b": first }),
-				manifest("acme.y", "1.0.0", { "acme.b": second }),
-			);
-			const world = pi({ stages: [b(version, first), b(version, second)] });
-			return brought(await installOf(asked, world));
-		};
-		for (const [first, second] of [
-			["npm:b", "npm:b@^1.2"],
-			["npm:b@^1", "npm:b@1.2.0"],
-			["npm:b@^1", "npm:b@~1.2"],
-			["npm:b", "npm:b@next"],
-		] as const) {
-			assert.deepEqual(await chosen(first, second, "1.2.0"), [`add ${second}`]);
-			assert.deepEqual(await chosen(second, first, "1.2.0"), [`add ${second}`], "whichever is met first");
-		}
-		// Two ranges that overlap: the first one's, when what it resolves to is in the other too.
-		assert.deepEqual(await chosen("npm:b@>=1 <3", "npm:b@>=2 <4", "2.5.0"), ["add npm:b@>=1 <3"]);
-	});
-
 	it("takes one source for two of its plugins", async () => {
 		const asked = staged(
 			"npm:asked",
 			"1.0.0",
-			manifest("acme.x", "1.0.0", { "acme.b": "npm:b@^1", "acme.b2": "npm:b@^1" }),
+			manifest("acme.x", "1.0.0", { "acme.b": "npm:b", "acme.b2": "npm:b" }),
 			manifest("acme.y", "1.0.0", { "acme.b": { source: "npm:b", atLeast: "1.0.0" } }),
 		);
-		const suite = staged("npm:b@^1", "1.4.0", manifest("acme.b", "1.4.0", {}), manifest("acme.b2", "1.4.0", {}));
+		const suite = staged("npm:b", "1.4.0", manifest("acme.b", "1.4.0", {}), manifest("acme.b2", "1.4.0", {}));
 		const world = pi({ stages: [suite] });
-		assert.deepEqual(brought(await installOf(asked, world)), ["add npm:b@^1"]);
+		assert.deepEqual(brought(await installOf(asked, world)), ["add npm:b"]);
+	});
+});
+
+// Mario, ERNDL-2015: two plugins asking for different versions is no rare case. One version runs per Pi: the newest.
+describe("the newest version wins, atLeast its only bound", () => {
+	/** acme.x and acme.y of one source, each requiring acme.b at least at its version. */
+	const both = (x: string, y: string) =>
+		staged(
+			"npm:asked",
+			"1.0.0",
+			manifest("acme.x", "1.0.0", { "acme.b": { source: "npm:b", atLeast: x } }),
+			manifest("acme.y", "1.0.0", { "acme.b": { source: "npm:b", atLeast: y } }),
+		);
+
+	it("the highest atLeast of those who ask counts, in whatever order they are found, also one found once it is fetched", async () => {
+		for (const [x, y] of [
+			["1.0.0", "1.8.0"],
+			["1.8.0", "1.0.0"],
+		] as const) {
+			assert.deepEqual(brought(await installOf(both(x, y), pi({ stages: [one("b", "1.9.0")] }))), ["add npm:b"]);
+			assert.equal(
+				await refusalOf(both(x, y), pi({ stages: [one("b", "1.7.0")] })),
+				`acme.${x === "1.8.0" ? "x" : "y"} needs acme.b 1.8.0 or newer; npm:b has 1.7.0`,
+			);
+		}
+		// acme.c comes along later and asks for more than acme.a did: what was fetched is the newest, so it does.
+		const asked = one("a", "1.0.0", { "acme.b": { source: "npm:b", atLeast: "1.0.0" }, "acme.c": "npm:c" });
+		const c = one("c", "1.0.0", { "acme.b": { source: "npm:b", atLeast: "2.0.0" } });
+		assert.deepEqual(brought(await installOf(asked, pi({ stages: [one("b", "2.1.0"), c] }))), [
+			"add npm:b",
+			"add npm:c",
+		]);
+	});
+
+	it("updates one here once, whichever asks for more", async () => {
+		const here = { "acme.b": { version: "1.5.0", source: "npm:b" } };
+		for (const asked of [both("1.0.0", "2.0.0"), both("2.0.0", "1.0.0")])
+			assert.deepEqual(brought(await installOf(asked, pi({ here, stages: [one("b", "2.0.0")] }))), ["update npm:b"]);
+	});
+
+	it("never touches one it has no other reason to touch for a plugin that is here, and says so of one it installs", async () => {
+		const needy = { version: "1.0.0", needs: { "acme.b": { source: "npm:b", atLeast: "3.0.0" } } };
+		const asked = one("a", "1.0.0", { "acme.b": { source: "npm:b", atLeast: "1.0.0" } });
+		// Good enough for acme.a: kept, whatever acme.needy lacks (its own row says it).
+		const kept = await installOf(asked, pi({ here: { "acme.needy": needy, "acme.b": { version: "1.5.0" } } }));
+		assert.deepEqual([kept.required, kept.notes], [[], []]);
+		const world = (fields: Partial<Here> = {}) =>
+			pi({ here: { "acme.needy": { ...needy, ...fields } }, stages: [one("b", "2.0.0")] });
+		assert.deepEqual((await installOf(asked, world())).notes, [
+			"acme.needy, which is here, needs acme.b 3.0.0 or newer: this installs 2.0.0",
+		]);
+		assert.deepEqual((await installOf(asked, world({ off: true }))).notes, [], "one that is off needs nothing now");
+	});
+
+	it("refuses two branches of one repository, before it is fetched and once it is; a ref that turns out a tag", async () => {
+		const git = (request: string, fields: Partial<Staged> = {}): Staged => ({
+			...staged("npm:b", "1.0.0", manifest("acme.b", "1.0.0", {})),
+			source: "git:g.test/b" as PluginSourceKey,
+			request: read(request).request,
+			label: request,
+			...fields,
+		});
+		const asked = staged(
+			"npm:asked",
+			"1.0.0",
+			manifest("acme.x", "1.0.0", { "acme.b": "git:g.test/b@next" }),
+			manifest("acme.y", "1.0.0", { "acme.b": "git:g.test/b" }),
+		);
+		const world = pi({});
+		assert.equal(
+			await refusalOf(asked, world),
+			"one repository is asked for as git:g.test/b@next (acme.x) and as git:g.test/b (acme.y): install the one you want first",
+		);
+		assert.deepEqual(world.asked, []);
+		const later = pi({
+			stages: [git("git:g.test/b@next"), one("c", "1.0.0", { "acme.b": "git:g.test/b@main" })],
+		});
+		const first = one("a", "1.0.0", { "acme.b": read("git:g.test/b@next").request, "acme.c": "npm:c" });
+		assert.match(await refusalOf(first, later), /asked for as .*@next and as git:g\.test\/b@main \(acme\.c\)/);
+		const tag = pi({ stages: [git("git:g.test/b@v1", { pinned: true })] });
+		assert.equal(
+			await refusalOf(one("a", "1.0.0", { "acme.b": read("git:g.test/b@v1").request }), tag),
+			"acme.b, which acme.a requires: git:g.test/b@v1 is a tag, which never moves: requiresFrom takes a branch",
+		);
+	});
+});
+
+describe("an update of a source that is here", () => {
+	const from = { kind: "npm", name: "a", version: "1.0.0" } as const;
+	const a = { version: "1.0.0", source: "npm:a" };
+
+	it("brings what the new version newly requires, updates what it needs newer, and says which plugins it takes away", async () => {
+		const plain = await installOf(one("a", "2.0.0"), pi({ here: { "acme.a": a } }), from);
+		assert.deepEqual([plain.gone, plain.from, brought(plain)], [[], from, []]);
+		// One it requires that is here and off: the row says so, as before.
+		const off = pi({ here: { "acme.a": a, "acme.off": { version: "1.0.0", off: true } } });
+		const offered = await installOf(one("a", "2.0.0", { "acme.off": null }), off, from);
+		assert.deepEqual([offered.gone, brought(offered), offered.offered], [[], [], ["acme.off"]]);
+		const needing = one("a", "2.0.0", { "acme.b": { source: "npm:b", atLeast: "2.0.0" } });
+		const brings = await installOf(needing, pi({ here: { "acme.a": a }, stages: [one("b", "2.0.0")] }), from);
+		assert.deepEqual(brought(brings), ["add npm:b"]);
+		// A raised atLeast over one that is here.
+		const old = { "acme.a": a, "acme.b": { version: "1.0.0", source: "npm:b" } };
+		const raised = await installOf(needing, pi({ here: old, stages: [one("b", "2.0.0")] }), from);
+		assert.deepEqual(brought(raised), ["update npm:b"]);
+		const two = { "acme.a": a, "acme.two": { version: "1.0.0", source: "npm:a" } };
+		const takes = await installOf(one("a", "2.0.0"), pi({ here: two }), from);
+		assert.deepEqual(
+			[takes.gone, takes.notes],
+			[["acme.two"], ["npm:a no longer holds acme.two: removed with its update"]],
+		);
+	});
+
+	it("is refused, as an install is, when what it requires can't be had", async () => {
+		const needing = one("a", "2.0.0", { "acme.b": { source: "npm:b", atLeast: "2.0.0" } });
+		const pinned = { version: "1.0.0", source: "npm:b", view: { pinned: true } };
+		const world = pi({ here: { "acme.a": a, "acme.b": pinned } });
+		const result = await stageInstall(needing, from, world.staging, context);
+		assert.match(result.kind === "refused" ? result.why : result.kind, /1\.0\.0 is here from npm:b, which is pinned/);
 	});
 });
 
@@ -347,8 +447,14 @@ describe("what can't be brought refuses the whole install", () => {
 	it("a source listed already that doesn't give the plugin", async () => {
 		assert.equal(
 			await refusalOf(needing("npm:b"), pi({ listed: ["npm:b"] })),
-			"npm:b is a plugin source already, but acme.b, which acme.a requires, isn't here: update or retry it first",
+			"acme.b, which acme.a requires: npm:b: offline",
+			"its newest is asked: the plugin may have moved there",
 		);
+		const without = pi({
+			listed: ["npm:b"],
+			stages: [staged("npm:b", "2.0.0", manifest("acme.other", "2.0.0", {}))],
+		});
+		assert.equal(await refusalOf(needing("npm:b"), without), "npm:b doesn't hold acme.b, which acme.a requires");
 	});
 
 	it("a source that gives a version too old", async () => {
@@ -373,10 +479,10 @@ describe("what can't be brought refuses the whole install", () => {
 
 	it("one here too old that no install can update, saying where it is", async () => {
 		const said = async (here: Here) => refusalOf(needing(atLeast), pi({ here: { "acme.b": here } }));
-		const needs = "acme.a needs acme.b 2.0.0 or newer; 1.0.0 is here,";
+		const needs = "acme.a needs acme.b 2.0.0 or newer; 1.0.0 is here";
 		const version = "1.0.0";
-		assert.equal(await said({ version }), `${needs} in /plugins/acme.b: update it there first`);
-		assert.equal(await said({ version, origin: "earendil" }), `${needs} as this Pi Roam ships it`);
+		assert.equal(await said({ version }), `${needs}, in /plugins/acme.b: update it there first`);
+		assert.equal(await said({ version, origin: "earendil" }), `${needs}, as this Pi Roam ships it`);
 		const source = "npm:b";
 		assert.equal(
 			await said({ version, source, view: { pinned: true } }),
@@ -403,39 +509,6 @@ describe("what can't be brought refuses the whole install", () => {
 		const world = pi({ stages: chain });
 		assert.equal(await refusalOf(chain[0]!, world), "npm:p0 requires more than 32 other plugin sources");
 		assert.equal(world.discarded.length, 33);
-	});
-
-	it("one source asked for at versions that don't fit each other, before it is fetched and once it is", async () => {
-		const b = (version: string, request: string) => staged(request, version, manifest("acme.b", version, {}));
-		const said = async (first: string, second: string) => {
-			const asked = staged(
-				"npm:asked",
-				"1.0.0",
-				manifest("acme.x", "1.0.0", { "acme.b": first }),
-				manifest("acme.y", "1.0.0", { "acme.b": second }),
-			);
-			const world = pi({ stages: [b("1.9.0", first)] });
-			const why = await refusalOf(asked, world);
-			return { why, fetched: world.asked.length };
-		};
-		assert.deepEqual(await said("npm:b@1.0.0", "npm:b@2.0.0"), {
-			why: "one source is asked for as npm:b@1.0.0 (acme.x) and as npm:b@2.0.0 (acme.y): install the one you want first",
-			fetched: 0,
-		});
-		assert.equal((await said("npm:b@^1", "npm:b@^2")).fetched, 0);
-		assert.equal((await said("npm:b@next", "npm:b@beta")).fetched, 0);
-		assert.equal((await said("git:g.test/b@v1", "git:g.test/b@main")).fetched, 0);
-		// They overlap, but what the first resolves to isn't in the second.
-		assert.deepEqual(await said("npm:b@>=1 <3", "npm:b@>=2 <4"), {
-			why: "one source is asked for as npm:b@>=1 <3 and as npm:b@>=2 <4 (acme.y): install the one you want first",
-			fetched: 1,
-		});
-		// Asked for by a plugin that came along, once the source is staged.
-		const world = pi({
-			stages: [b("1.9.0", "npm:b@1.9.0"), one("c", "1.0.0", { "acme.b": "npm:b@2.0.0" })],
-		});
-		const asked = one("a", "1.0.0", { "acme.b": "npm:b@1.9.0", "acme.c": "npm:c" });
-		assert.match(await refusalOf(asked, world), /asked for as npm:b@1\.9\.0 and as npm:b@2\.0\.0 \(acme\.c\)/);
 	});
 
 	it("one that is here but gone, older or newer on disk since the last Apply", async () => {
@@ -485,7 +558,7 @@ describe("what can't be brought refuses the whole install", () => {
 			...world.staging,
 			stage: (request, ctx) => (request === "npm:c" ? Promise.reject(new Error("left")) : stage(request, ctx)),
 		};
-		await assert.rejects(stageInstall(needing("npm:b"), leaving, context), /left/);
+		await assert.rejects(stageInstall(needing("npm:b"), undefined, leaving, context), /left/);
 		assert.equal(world.discarded.length, 2);
 	});
 });
@@ -536,7 +609,10 @@ describe("ending early", () => {
 				return result;
 			},
 		};
-		await assert.rejects(stageInstall(one("a", "1.0.0", { "acme.b": "npm:b" }), staging, caller.context), /left/);
+		await assert.rejects(
+			stageInstall(one("a", "1.0.0", { "acme.b": "npm:b" }), undefined, staging, caller.context),
+			/left/,
+		);
 		assert.deepEqual(world.asked, ["npm:b"]);
 		assert.equal(world.discarded.length, 2);
 	});
@@ -554,7 +630,7 @@ describe("ending early", () => {
 					const waiting = setInterval(() => signal.aborted && clearInterval(waiting), 1);
 				}),
 		};
-		const result = await stageInstall(one("a", "1.0.0", { "acme.b": "npm:b" }), staging, context);
+		const result = await stageInstall(one("a", "1.0.0", { "acme.b": "npm:b" }), undefined, staging, context);
 		assert.deepEqual(result, {
 			kind: "failed",
 			why: "npm:a: fetching all it requires took longer than 0 minutes",
@@ -576,7 +652,7 @@ describe("cleaning up", () => {
 				if (staged === asked) throw new Error("EBUSY");
 			},
 		};
-		const result = await stageInstall(asked, staging, context);
+		const result = await stageInstall(asked, undefined, staging, context);
 		assert.deepEqual(result, { kind: "failed", why: "acme.c, which acme.b requires: npm:c: offline" });
 		assert.deepEqual(seen, ["npm:a", "npm:b"]);
 	});
