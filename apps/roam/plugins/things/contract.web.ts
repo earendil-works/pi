@@ -5,13 +5,15 @@ import type { KindName, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1"
 import { plugin, type SettingsManage, type SheetFrame, type Target } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import { thingsPlugin } from "./plugin.ts";
+import type { PublicAddressPart } from "./public-address-parts.ts";
 
-export {
-	type PublicAddressPart,
-	PublicAddressParts,
-	PublicAddressPartsAt,
-} from "./public-address-parts.ts";
-export { type SharePart, type SharePartProps, ShareParts, SharePartsAt } from "./share-parts.ts";
+export { type PublicAddressPart, PublicAddressParts } from "./public-address-parts.ts";
+export { type SharePart, type SharePartProps, ShareParts } from "./share-parts.ts";
+
+/** The parts other plugins show at `slot`, where a link works only on this device (`PublicAddressParts`). */
+export const PublicAddressPartsAt = plugin(thingsPlugin.name).component<{ readonly slot: PublicAddressPart["slot"] }>(
+	"public-address-parts-at",
+);
 
 /** A page of rows with the same column and header as Settings, with a read-only title. */
 export const TitledPage = plugin(thingsPlugin.name).component<{

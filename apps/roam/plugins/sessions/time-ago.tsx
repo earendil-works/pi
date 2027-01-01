@@ -4,17 +4,17 @@
 
 import { type EpochMs, NO_TIME } from "@earendil-works/pi-roam/v1";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { createElement, type HTMLAttributes, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
+import type { TimeAgoProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 
-/** How long ago `at` was, in a span with `props` (see the file's head); nothing for `NO_TIME`. */
-export function TimeAgo({ at, ...props }: { readonly at: EpochMs } & HTMLAttributes<HTMLSpanElement>) {
+/** `TimeAgo` drawn (see the file's head). */
+export function TimeAgoView({ at, ...props }: TimeAgoProps) {
 	const { t, locale } = useMessages(messages);
 	const now = useSyncExternalStore(minutes.subscribe, minutes.read, minutes.read);
 	if (at === NO_TIME) return null;
 	const minutesAgo = Math.floor((now - at) / MINUTE);
-	// Made without JSX: the page contract imports this file, and node reads it in plugins' tests.
-	return createElement("span", props, minutesAgo < 1 ? t("underAMinute") : ago(minutesAgo, locale));
+	return <span {...props}>{minutesAgo < 1 ? t("underAMinute") : ago(minutesAgo, locale)}</span>;
 }
 
 /** At least a minute as its largest whole unit, narrow ("2m", "1h", "3d") in `locale`. */

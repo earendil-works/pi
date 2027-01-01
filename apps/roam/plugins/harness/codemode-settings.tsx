@@ -20,9 +20,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { CodemodeKind, FIRST_CODEMODE } from "./codemode-kind.ts";
-import { LimitRow } from "./limit-row.tsx";
-import { ManageRow } from "./manage-row.tsx";
 import { messages } from "./messages.ts";
+import { LimitRow, ManageRow } from "./row-tokens.ts";
 import { MANAGE } from "./tool-switches.ts";
 
 /** The output budgets offered, in tokens. */

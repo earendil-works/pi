@@ -2,10 +2,11 @@
 // The status mark's component is the web facet's, so a live apply changes it on every open page. A list draws the
 // mark's token per row: each reads the components' registry the page has, in its first render.
 
-import type { KindName, MessageData, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { EpochMs, KindName, MessageData, SessionId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { type CommandResult, plugin } from "@earendil-works/pi-roam/v1/web";
+import type { HTMLAttributes } from "react";
 import type { LocationChoice, LocationChoiceOrNull } from "./contract.ts";
 import type { SessionStatus } from "./status.ts";
 
@@ -33,11 +34,18 @@ export {
 	useSessionAgent,
 } from "./session-agent.ts";
 export { markOf, type RowStatus, reasonOf, type SessionStatus } from "./status.ts";
-/** How long ago something happened, as session lists show it (`time-ago.ts`). */
-export { TimeAgo } from "./time-ago.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const sessionsWeb = plugin("pi.sessions");
+
+/** What `TimeAgo` takes: a time, and its span's own attributes. */
+export type TimeAgoProps = { readonly at: EpochMs } & HTMLAttributes<HTMLSpanElement>;
+
+/**
+ * How long ago `at` was, as session lists show it: "now" under a minute, else its largest whole unit, kept current.
+ * Nothing for `NO_TIME`.
+ */
+export const TimeAgo = sessionsWeb.component<TimeAgoProps>("time-ago");
 
 /**
  * What `SessionMark` takes: the status it draws (a row's `markOf`, or any status a list knows: a subagent's run) and,

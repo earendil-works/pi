@@ -24,8 +24,8 @@ export const PublicAddressParts = thingsPlugin.registry<readonly PublicAddressPa
 /** Composes `PublicAddressParts` (see the registry). */
 export const composePublicAddressParts = composePlaceParts<PublicAddressPart>;
 
-/** The parts at `slot`, each in an element of its own named by its part (`data-public-address-part`). */
-export function PublicAddressPartsAt({ slot }: { readonly slot: PublicAddressPart["slot"] }) {
+/** `PublicAddressPartsAt` drawn: the parts at `slot`, each in an element of its own named by its part (`data-public-address-part`). */
+export function PublicAddressPartsView({ slot }: { readonly slot: PublicAddressPart["slot"] }) {
 	return placePartsAt(useRegistry(PublicAddressParts), slot, "data-public-address-part", NO_PROPS);
 }
 

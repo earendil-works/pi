@@ -40,11 +40,8 @@ export function composeMachineSettingsParts(
 	return Array.from(collectedByKey(table, (entry) => entry.part, report).values(), ({ value }) => value);
 }
 
-/**
- * Every added part for `machine` seen from `workspace`: what a machine kind's Settings part ends with. Written without
- * JSX: the base's modules are plain TypeScript, which Node loads as it is.
- */
-export function MachineSettingsExtras(props: MachineSettingsPartProps) {
+/** `MachineSettingsExtras` drawn. Without JSX: the page contract imports this file, and Node reads it in tests. */
+export function MachineSettingsExtrasView(props: MachineSettingsPartProps) {
 	const parts = useRegistry(MachineSettingsParts) ?? NO_PARTS;
 	return createElement(
 		Fragment,

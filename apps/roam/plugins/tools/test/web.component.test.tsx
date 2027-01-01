@@ -47,7 +47,7 @@ async function open(viewport: Viewport, off: CodingSwitch[], reader: Reader): Pr
 		{
 			as: reader === "owner" ? "owner" : "editor",
 			// The tools plugin's page facet contributes to the transcript's and the preferences' registries too.
-			builtIns: ["things", "preferences", "transcript", "tools"],
+			builtIns: ["things", "preferences", "transcript", "harness", "tools"],
 			viewport,
 		},
 		async ({ pi, things, role }) => {

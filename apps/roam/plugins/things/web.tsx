@@ -70,6 +70,7 @@ import { AddThing as AddThingView } from "./add-thing.tsx";
 import { AppCannotShowView } from "./app-cannot-show.tsx";
 import { ConfirmPopover as ConfirmPopoverView } from "./confirm-popover.tsx";
 import {
+	PublicAddressPartsAt,
 	QrCode,
 	RequestBrowser,
 	SettingsDetailSheet,
@@ -92,7 +93,7 @@ import { PersonDetails as PersonDetailsView, PersonName as PersonNameView } from
 import { PersonScreen } from "./person-view.tsx";
 import { PickerShell as PickerShellView } from "./picker-shell.tsx";
 import { PrivateChoice as PrivateChoiceView } from "./private-choice.tsx";
-import { composePublicAddressParts, PublicAddressParts } from "./public-address-parts.ts";
+import { composePublicAddressParts, PublicAddressParts, PublicAddressPartsView } from "./public-address-parts.ts";
 import { QrImage } from "./qr-image.tsx";
 import { QuestionDrafts, QuestionForm } from "./question-form.tsx";
 import { ElevationDescription, ElevationForm, MakeDescription, MakeForm, RoleDescription } from "./request-actions.tsx";
@@ -133,6 +134,7 @@ export default defineFacet((host, self) => {
 		componentOf(PrivateChoice, PrivateChoiceView),
 		componentOf(ManageDialog, ManageDialogView),
 		componentOf(QrCode, QrImage),
+		componentOf(PublicAddressPartsAt, PublicAddressPartsView),
 		componentOf(FromLabel, FromLabelView),
 		// One Share: the Settings faces' rows, in the sheet every other way in opens.
 		componentOf(Share, ShareSheetRows),
