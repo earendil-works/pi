@@ -155,6 +155,50 @@ count itself seen, act on an answer that came in for a press (a lookup, an open)
 another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
 frame starts over then.
 
+## Your own elements only
+
+**A plugin looks up, styles, moves and listens to its own elements, never to Pi's or another plugin's.** No
+`document.querySelector("[data-…]")` for a part of Pi's page, no `closest` or `matches` against one, no `MutationObserver` on
+`document` or `body` that waits for one, no stylesheet whose selectors name one, no node put into one. What Pi draws, with
+which elements, attributes and classes, changes with every release, and nothing says so to your plugin: it finds nothing, or
+the wrong thing. React draws a moved or changed node anew, and two plugins at the same element undo each other.
+
+What a shipped doc or a contract file names is a promise, and yours to use as it says: `data-selectable`,
+`data-scroll-anchor`, `data-scroll-wanted`, the composer's `data-composer` and `data-composer-field` in a view that places
+it, Elanor's variables. Anything else you can see in the page's inspector isn't.
+
+There is a way for most things people reach in for. Import paths and details:
+[ui-extension-points.md](ui-extension-points.md).
+
+| You want | Use |
+| --- | --- |
+| to know where the page is, or that it went somewhere | `useRoute()`, outside a component `currentAddress()` ("The address and links") |
+| the session or conversation your part is in | its props: every part of a session, its composer, a message, a run and a tool's card gets them |
+| something at a message, an answer or a run of the agent | `MessageFoot`, `AnswerFoot`, `RunHead`, `RunLine` |
+| another look for a tool's call, an entry or a file | `toolCard`, `entryRenderer`, `fileViewer` |
+| to lead to a message | `TranscriptEntryLink` |
+| a button at the composer, or text put into it | `composerPart`, whose component gets `insert` and `focus` |
+| another footer under the composer | `ComposerFooterView` |
+| something in the sidebar, or another look for rows of your kind | `CodingRailSections`, `CodingRailRows`, `CodingRailActions`, `RailFootView` |
+| something in a tab's menu, other tabs, the tabs of a session | `TabMenuActions`, `PaneTab`, `SessionStripView`, `useSessionTabs()` |
+| to know whether your pane shows | `usePaneShown()` |
+| something in the title bar, or another one | `TitleBarItem`, `TitleBarTitle`, `TitleBarView` |
+| settings of yours | your kind's Settings part, `PiSettings`, `profileRow`, `MachineSettingsParts` |
+| a key, an entry in the command menu | a command ("Commands and keys"), `CommandGroup` and `CommandItem` |
+| another look for what `@` names | `mentionType`, `MessageMention` |
+| a whole screen or page frame of your own | `appView`, or a replacement of `PaneLayout`, `Transcript`, `SessionComposer`, `PageRoot` |
+| other colours, spaces or fonts everywhere | Elanor's variables set on `:root` in a stylesheet of yours (`--semantic-color-background-canvas: light-dark(#fff, #111);`); no rule names an element of Pi's |
+| something that stays while your plugin is applied anew | a page slot ("State that outlives a component") |
+
+**Not possible yet:** to scroll a transcript, or read or mark text in it; to put something at the text a person selected; to
+hold the composer's editor or its caret, or press or move one of its buttons; to size the sidebar or a pane from outside; to
+add something to a single row of the sidebar that isn't of your kind; to know whether a menu or dialog is open; to read or
+type into a terminal; to change the window's name, icon or theme colour. Leave such a thing out, or draw the part
+yourself through its token: a way around it breaks.
+
+Your own elements you reach by a `ref`, and style in your CSS module. Listening on `window` or `document` for what is
+nobody's element (a key's release, a resize, `visibilitychange`) is fine, in an effect with its cleanup.
+
 ## Holds: read, data, can
 
 A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
@@ -1235,6 +1279,9 @@ modalRouteView(self, { id: MeModalRoute, component: MeModalRoutePart, route: meR
 </SideNavigation.Link>
 <Modal.Popup initialFocus={active}>…</Modal.Popup>
 ```
+
+A link of another plugin to a place in it takes the piece from `useRegistry(MeAddress)` (`/v1/web/chrome`:
+`address.format({ kind: "profile" })`, `undefined` until the chrome is there).
 
 An id no plugin registers shows a dismissible "Not available"; a modal route that throws (its component or its piece's
 parse: the modal route's boundary holds both) shows its failure in a frame that closes as it would, another section

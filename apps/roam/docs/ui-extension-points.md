@@ -4,6 +4,9 @@ Every place a plugin changes Pi Roam's pages from the outside: the component tok
 to, and the hooks that hand it a part's model. One index across the base and the built-in plugins, each entry with its
 import path and where its rules live; the recipes at the end put several together.
 
+Look up, style and move your own elements only: [page.md](page.md), "Your own elements only", has what to use instead of a
+selector into Pi's page, and what isn't possible yet.
+
 ## The three mechanisms
 
 [page.md](page.md), "Extending the page: three mechanisms", has the rule and when to use which. In short:
@@ -54,7 +57,8 @@ coding app's), target-api §18 (every component), §19 (registries).
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |
-| `useDeviceWay()`, `isPhoneWay(way)` | how Pi goes onto the device the page shows on (`iphone`, `android`, `chrome`, `edge`), `undefined` where it can't or is an app already: for a place of yours that leads to Your settings' section (`MeModalRoute`, `meRoute.format(ThisDeviceSection)`) | hook |
+| `useDeviceWay()`, `isPhoneWay(way)` | how Pi goes onto the device the page shows on (`iphone`, `android`, `chrome`, `edge`), `undefined` where it can't or is an app already: for a place of yours that leads to Your settings' section (`ThisDeviceSection`, next row) | hook |
+| `MeAddress` | where a place of the person's own settings is in the address: `useRegistry(MeAddress)` (`undefined` until the chrome is there), then `href(MeModalRoute, address.format({ kind: "profile" }))` with `useModalRouteHref()` | registry (read it) |
 | `AddToHomeScreen` (`/v1/web/sign-in`) | on an iPhone: what an icon of Pi does, and the button to the page with the steps | token |
 | `useChrome(visible)` | an app (`chrome: "app"`) hides or shows the chrome | hook |
 | `useTitleRow()`, `useTitleRowRegion(element)` | the window's top row an app shares (`extendIntoTitleBar`): its free spans; a region of your own | hook |
@@ -168,7 +172,7 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |
 | `PublicAddressParts` (`PublicAddressPartsAt` draws a slot) | `/v1/web/things` | where a link would work only on this device: a way to reach the Pi, under an invite link (`invite`) or in "Sign in another device" (`device`) |
-| `ShareParts` (`SharePartsAt` draws a slot) | `/v1/web/things` | what access given here lets people do through a plugin: atop a place's or a thing's Share (`share`) and in an invite link's sheet (`invite`) |
+| `ShareParts` | `/v1/web/things` | what access given here lets people do through a plugin: atop a place's or a thing's Share (`share`) and in an invite link's sheet (`invite`) |
 | `SignInForm`, `SignInPress`, `RestoreBackup`, `ShowAround`, `RadiusMark`, `RadiusSignIn`, `RecoveryKeyRow` | `/v1/web/<plugin>` | their plugins' forms and marks |
 | `SessionInfoPane`, `TerminalsPane`, `ChangesPaneToken`, `StepsPane` | `/v1/web/<plugin>` | side views a session opens (`useSessionSide().open`; the Changes pane at a conversation's key, the Files pane at `{ conversation?, spot? }`) |
 
