@@ -162,17 +162,18 @@ Where a release breaks something all the same, its changelog, `pi:changelog` (`C
 Changes" who is hit and shows the change as code, before and after.
 
 **Name the Pi Roam you write it with, exactly,** in `devDependencies`: `"@earendil-works/pi-roam": "1.13.0"`, no range. On
-your own Pi the plugin gets what your `node_modules` have, the one you type-check against, whatever the number says: run
-`npm install` after changing it. On other people's Pis that folder isn't there: Pi reads the version and gets the package
-from npm, once for all plugins. If you write
+your own Pi the plugin gets what your `node_modules` have, the one you type-check against: run `npm install` after changing
+the number. On other people's Pis that folder isn't there: Pi reads the version and gets the package from npm, once for all
+plugins. If you write
 
 - a range, or only the peer range, it takes the version in your repository's lockfile, which npm doesn't publish, else the
   lowest the range admits: what works for you then fails for others;
 - none, or one before 1.12.0, it takes 1.12.0;
 - a newer one than runs there, it takes the running one's contracts, as your peer range says the plugin works with it.
 
-The plugin's page under Plugins says which it has. In a repository of several plugins the top `package.json` will do. A
-change of a lockfile alone counts after the next edit of the code or a restart of Pi.
+The last two hold for your `node_modules` too. The plugin's page under Plugins says which it has. In a repository of
+several plugins the top `package.json` will do. A change of a lockfile alone counts after the next edit of the code or a
+restart of Pi.
 
 **To use something newer, raise both numbers:**
 

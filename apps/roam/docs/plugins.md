@@ -726,7 +726,9 @@ why. Not good for three things:
 - **it decides who may do or see something;**
 - **a mistake in it must be mended for everybody** (what hides keys in a log, what a kept format means).
 
-For the last two, the running plugin hands the function out (below).
+For the last two, the running plugin hands the function out (below). One of these you have released already stays in the
+plugins built with it, and nothing you change reaches it there: also check again in your running plugin, where it gives the
+data or does the act, and say in your `CHANGELOG.md` that importers raise their pin and ask the registry.
 
 A contract file only declares. Do nothing in it when it is loaded: whoever imports one name of it loads all of it.
 
