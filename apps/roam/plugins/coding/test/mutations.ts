@@ -1264,7 +1264,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (extendIntoTitleBar !== true) return undefined;",
 		replace: "",
 		tests: [`${C}/test/tab-items.test.tsx`],
-		fails: '"Share…"',
+		fails: "'Share…'",
 	},
 	{
 		rule: "a thing's row in the sidebar has Share only where its kind is shared on its own",
