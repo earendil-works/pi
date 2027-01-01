@@ -27,7 +27,15 @@ import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerOfPrincipal, givesTo, Things } from "@earendil-works/pi-roam/v1/server";
 import { machineAccess } from "@earendil-works/pi-roam/v1/server/environments";
 import { ForwardCarriers } from "./contract.server.ts";
-import { Forward, ForwardStatus, ForwardsOn, type MachineForwards } from "./contract.ts";
+import {
+	Forward,
+	ForwardStatus,
+	ForwardsOn,
+	ForwardsOnV1,
+	type MachineForwards,
+	type PortsId,
+	PortsKind,
+} from "./contract.ts";
 import { carrierFor } from "./machine-carrier.ts";
 import { messages } from "./messages.ts";
 import { ownerOf } from "./owner.ts";
@@ -80,6 +88,14 @@ export function serveForwardsOn(host: FacetHost<PiRoamPrincipal>): void {
 		};
 	});
 	host.serve(
+		ForwardsOnV1,
+		({ machine }, _principal, { kind }, self) => {
+			const source = self.get(MachinePorts, { machine, kind });
+			return { status: source.status, forwards: self.list("forwards", source.forwards).value };
+		},
+		{ admit: admitViewer },
+	);
+	host.serve(
 		ForwardsOn,
 		({ workspace, machine }, principal, { kind }, self) => {
 			const source = self.get(MachinePorts, { machine, kind });
@@ -122,7 +138,11 @@ const NOT_LET_IN: Admission<never> = deny("ports: no port forwards to read here"
 
 /** `ForwardsOn`'s admission: see the file's head. One value per kind, so an unchanged answer re-admits nobody. */
 function admitViewer(
-	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: MachineId },
+	{
+		workspace,
+		machine,
+		forwards,
+	}: { readonly workspace: WorkspaceId; readonly machine: MachineId; readonly forwards?: PortsId },
 	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<{ kind: KindName }>> {
@@ -132,6 +152,11 @@ function admitViewer(
 	let last: Admission<{ kind: KindName }> | undefined;
 	// The params' id is the caller's text: a row of the answers only by its own key (`Object.hasOwn`).
 	return self.derive([answers], ([given]) => {
+		// The published list additionally requires Read on these tools. A different thing with a Read tick won't do.
+		if (forwards !== undefined) {
+			const tools = Object.hasOwn(given, forwards) ? given[forwards] : undefined;
+			if (tools?.kind !== PortsKind.name || !tools.ticks.includes("read")) return NOT_LET_IN;
+		}
 		const seen = Object.hasOwn(given, machine) ? given[machine]! : undefined;
 		if (seen?.implements !== Machine.name || machineAccess(caller, seen) === "none") return NOT_LET_IN;
 		if (last?.kind !== "allow" || last.value.kind !== seen.kind) last = allow({ kind: seen.kind });

@@ -112,9 +112,9 @@ const Disabled = arr(PortsSwitch);
 
 /**
  * Port forward tools, version 1: people's own ways to open, make public and close forwards (Manage) were its methods
- * too; they are `ForwardsOn`'s now.
+ * too. New readers use `ForwardsOn`; published readers still call these as an owner.
  */
-const PortsKindV1 = portsPlugin.thing("forwards", {
+export const PortsKind = portsPlugin.thing("forwards", {
 	// One of the agent tools, under their heading in Settings; implementing it at version 1 keeps the kind's fingerprint.
 	implements: AgentTools,
 	version: 1,
@@ -169,23 +169,18 @@ const PortsKindV1 = portsPlugin.thing("forwards", {
 	seed: { name: "Port forward tools", input: {} },
 });
 
-/**
- * Port forward tools: one seeded in Pi, an `override` kind (as the coding tools: the nearest in effect at a place
- * applies; people at Editor and agents at Admin make one nearer, Override here), one of the agent tools. They are the
- * agents' alone: what people see and change of a machine's forwards is its Settings' (`ForwardsOn`), whatever tools a
- * place has. Its ticks say who sees the tools' switches (Read: `disabled`), whether the agents have the tools (Use:
- * forwarding a port of the machine their conversation works on, each tool while its switch is on; an owner takes the
- * agents' Use away to keep them from forwarding) and who switches the tools (Edit: people at Editor, agents at Admin, as
- * it changes what agents may do). The switches are a value per thing of the plugin's (`ports-kind.ts`). Every
- * forwarding method names the machine, checked for the agents where the thing is held (the machine rule: their Work).
- */
-export const PortsKind = PortsKindV1.evolve((e) =>
-	e.removeTick("manage").removeMethod("open").removeMethod("setPublic").removeMethod("close"),
-);
-
 /** A port forwards thing's id. */
 export type PortsId = IdOf<typeof PortsKind>;
 export const PortsId = str<PortsId>();
+
+/** The published list. Params are part of object identity: changing them needs another wire name. */
+export const ForwardsOnV1 = portsPlugin.remote("forwards-on", {
+	version: 1,
+	params: { workspace: WorkspaceId, forwards: PortsId, machine: MachineId },
+	hostAddress: () => Server(),
+	admission: obj({ kind: KindName }),
+	state: { status: ForwardStatus, forwards: listOf(Forward) },
+});
 
 /**
  * Machine `machine`'s forwards, live, for a person who sees the machine at `workspace` (the machine rule: Use or Read on
@@ -194,8 +189,8 @@ export const PortsId = str<PortsId>();
  * makes public and closes them, as the forwards go through the owner's relay (checked in the methods: a policy no
  * rung expresses). Its admission carries the machine's kind.
  */
-export const ForwardsOn = portsPlugin.remote("forwards-on", {
-	version: 2,
+export const ForwardsOn = portsPlugin.remote("machine-forwards-on", {
+	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({ kind: KindName }),

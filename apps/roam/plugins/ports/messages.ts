@@ -11,7 +11,7 @@ export const messages = portsPlugin.messages({
 		hiddenLine: "Disabled here: agents here and below get no port forward tools.",
 		tickRead: "See which tools are on",
 		tickUse: "Forward ports",
-		// Version 1's tick alone (`PortsKindV1`): no thing of today's gives it.
+		// The port tools still grant this tick to released readers.
 		tickManage: "Open and close port forwards",
 		tickEdit: "Switch the port forward tools on and off",
 		// The agents' tools' switches (Settings and the make form): the note above them, a row per tool.

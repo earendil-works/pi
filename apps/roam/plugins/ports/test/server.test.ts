@@ -20,6 +20,7 @@ import {
 	type ThingId,
 	until,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
@@ -38,7 +39,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { Bare, Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
 import { BY } from "../../../test/things/kind-server.ts";
-import { type Forward, ForwardsOn, type MachineForwards, type PortsId, PortsKind } from "../contract.ts";
+import { type Forward, ForwardsOn, ForwardsOnV1, type MachineForwards, type PortsId, PortsKind } from "../contract.ts";
 
 const TEST_CARRIER = fileURLToPath(new URL("../../../test/plugins/ports-carrier", import.meta.url));
 
@@ -219,6 +220,60 @@ describe("a machine's forwards", () => {
 		assert.deepEqual(shown, { status: { kind: "none" }, forwards: [] }, "none on a bare machine");
 		await holding(me, bare, (held, ctx) =>
 			refusedAs(held.open({ port: 5173 }, ctx), "noCarrier", "no carrier, no open"),
+		);
+	});
+});
+
+describe("released port forwards", () => {
+	it("keeps the owner's Manage methods and old list live alongside the machine's list", async () => {
+		const principal = await owner(t, context);
+		assert.equal(PortsKind.contract.fingerprint, "5ddb5c34b30220cb");
+		assert.equal(ForwardsOnV1.fingerprint, "73a3b67f21d3558c");
+		await t.host.root(
+			async (ctx) => {
+				const workspace = things.pi;
+				const old = await ctx.get(PortsKind.contract, { workspace, thing: ports }, { readyTimeout: 1000 });
+				const manage = withTicks(old, "manage");
+				assert.ok(manage);
+				const legacy = await ctx.get(
+					ForwardsOnV1,
+					{ workspace, machine: box, forwards: ports },
+					{ readyTimeout: 1000 },
+				);
+				const current = await ctx.get(ForwardsOn, { workspace, machine: box });
+				const opened = await manage.open({ machine: box, port: 5173 }, ctx);
+				assert.deepEqual(opened.opened, { kind: "person", person: principal.person });
+				const changed = await manage.setPublic({ machine: box, forward: opened.forward, public: true }, ctx);
+				for (const held of [legacy, current]) {
+					const now = await until(held.forwards, ({ rows }) => rows[0]?.public === true, within("public", ctx));
+					assert.deepEqual(now.rows, [changed]);
+				}
+				await manage.close({ machine: box, forward: opened.forward }, ctx);
+				await until(legacy.forwards, ({ rows }) => rows.length === 0, within("closed", ctx));
+			},
+			context,
+			{ principal },
+		);
+	});
+
+	it("requires the actual port tools' Read tick and machine access for the old list", async () => {
+		const principal = await owner(t, context);
+		await t.host.root(
+			async (ctx) => {
+				const workspace = things.pi;
+				const old = await ctx.get(
+					ForwardsOnV1,
+					{ workspace, machine: box, forwards: ports },
+					{ readyTimeout: 1000 },
+				);
+				assert.deepEqual(old.status.value, { kind: "ready" });
+				await assert.rejects(
+					ctx.get(ForwardsOnV1, { workspace, machine: box, forwards: box as ThingId as PortsId }),
+					(error) => isChordError(error, "forbidden"),
+				);
+			},
+			context,
+			{ principal },
 		);
 	});
 });
