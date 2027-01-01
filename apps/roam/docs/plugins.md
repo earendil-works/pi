@@ -216,9 +216,8 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   through what the base serves: component tokens (`useComponent`), registries, named React contexts (a contract
   declares its context with `namedContext(name, fallback)`, `/v1/web`: one per name on the page, whichever copy asks;
   a plain `createContext` would be one per copy, its provider and readers never meeting), and contracts Chord binds by
-  name and version, never by object. Of a built-in's contract a plugin gets what the Pi Roam it was developed with had
-  (its exact dev dependency), everything else as the running Pi has it ([writing-plugins.md](writing-plugins.md), "When
-  Pi Roam is updated under your plugin").
+  name and version, never by object. Of a built-in's contract files a plugin gets those of the Pi Roam it was developed with
+  (its exact dev dependency), the host packages from the running Pi ([writing-plugins.md](writing-plugins.md) §7).
 - **Imports:** the base's entry points: `@earendil-works/pi-roam/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
   facets; `/v1/testing` in `test/`. `/v1/web` is the author's index: what a plugin's pages use. `/v1/web/kit` beside it
   holds what only the base's component implementations and the page host use (the things and chrome plugins, a
