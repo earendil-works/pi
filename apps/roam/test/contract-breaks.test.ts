@@ -143,7 +143,7 @@ describe("a contract", () => {
 		assert.deepEqual(contractBreaks(none, of(voice)), []);
 		const served = (fingerprint: string) => ({
 			...none,
-			serves: { objects: { "pi.voice": [{ version: 1, fingerprint }] }, registries: {} },
+			serves: { server: { objects: { "pi.voice": { 1: fingerprint } } } },
 		});
 		assert.deepEqual(contractBreaks(of(voice), served("then")), [], "served on, exported no more");
 		assert.equal(contractBreaks(of(voice), served("other")).length, 1, "served as another");
