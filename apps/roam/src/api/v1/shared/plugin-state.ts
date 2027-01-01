@@ -230,12 +230,13 @@ export type PluginRow = Static<typeof PluginRow>;
 
 /**
  * The Pi Roam whose contracts of built-in plugins a plugin builds with, and where that is from: installed in its
- * `node_modules`, named by its `package.json` or its lockfile, or nowhere (`none`: the oldest there are). `names`: the
- * version its `package.json` names where it gets another (an earlier one than the oldest, or another than installed).
+ * `node_modules`, named by its `package.json` or its lockfile, or nowhere (`none`: the oldest there are); `running`: it
+ * is written for a newer one than runs, and gets this one's. `names`: the version it names where it gets another (that
+ * newer one, an earlier one than the oldest, or another than installed).
  */
 export const WrittenFor = obj({
 	version: str(),
-	by: oneOf("node_modules", "package.json", "lockfile", "none"),
+	by: oneOf("node_modules", "package.json", "lockfile", "running", "none"),
 	names: union([nul(), str()]),
 });
 

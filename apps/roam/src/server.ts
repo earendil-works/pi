@@ -147,7 +147,7 @@ import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { pluginRolloutFacet } from "./plugin-rollout-server.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
-import { type ContractPackages, contractPackagesIn, contractsShown } from "./plugin-sources/contract-package.ts";
+import { type ContractPackages, contractPackagesIn } from "./plugin-sources/contract-package.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { pluginStateReport } from "./plugin-state-report.ts";
@@ -777,7 +777,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				},
 				writtenFor: async ({ plugin, root }) => {
 					const found = outsidePlugins(plugins).find((each) => each.name === plugin && each.root === root);
-					return found === undefined ? null : contractsShown(found.dir, found.repo);
+					return found === undefined ? null : contracts.shown(found.dir, found.repo);
 				},
 				sources,
 			},

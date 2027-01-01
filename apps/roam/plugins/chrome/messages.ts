@@ -188,6 +188,8 @@ export const messages = chromePlugin.messages({
 			`It doesn't say, so it gets Pi Roam ${version}'s contracts. Its package.json should name the version it is written for`,
 		writtenForEarly: (version: string, named: string) =>
 			`Pi Roam ${named}. It gets ${version}'s contracts, the oldest there are`,
+		writtenForNewer: (version: string, named: string) =>
+			`Pi Roam ${named}, a newer one than this. It gets this one's contracts, ${version}'s`,
 		writtenForOther: (named: string) => `Its package.json names ${named}: run npm install in its folder`,
 		changelog: "Changelog",
 		topics: "Topics",

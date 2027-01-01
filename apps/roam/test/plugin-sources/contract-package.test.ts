@@ -71,6 +71,13 @@ async function install(sources: PluginSources, source: string): Promise<string |
 	return change?.outcome.kind === "failed" ? change.outcome.why : undefined;
 }
 
+/** A `package.json` that develops with `dev` and runs on `peer`. */
+const pinned = (dev: Record<string, string>, peer: Record<string, string> = {}) =>
+	JSON.stringify({ devDependencies: dev, peerDependencies: peer });
+
+/** A Pi Roam 1.13.0 that runs, none of whose files a case reads. */
+const RUNNING = { version: "1.13.0", dir: "/pi-roam-1.13.0", shipped: true };
+
 /** What fails of `acme.needs` on `server` now: its build's errors. */
 async function failing(server: TestServer): Promise<readonly string[]> {
 	const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
@@ -186,9 +193,6 @@ describe("a plugin in a folder", () => {
 });
 
 describe("the version a package was written for", () => {
-	const pinned = (dev: Record<string, string>, peer: Record<string, string> = {}) =>
-		JSON.stringify({ devDependencies: dev, peerDependencies: peer });
-
 	it("is its exact pin, else its lockfile's, else the lowest of its ranges, never one before 1.12.0", async () => {
 		const lock = JSON.stringify({ packages: { [`node_modules/${ROAM}`]: { version: "1.12.4" } } });
 		const cases: readonly (readonly [string, Record<string, string>, string, string, string?])[] = [
@@ -251,7 +255,7 @@ describe("the version a package was written for", () => {
 		assert.equal(await version("plugins/b"), "1.12.5");
 		assert.equal(await version("node_modules/@acme/other"), "1.12.6");
 		assert.equal(await version("node_modules/plain/lib"), "1.12.1");
-		const packages = new ContractPackages({ store: await temp(), npm: undefined });
+		const packages = new ContractPackages({ running: RUNNING, store: await temp(), npm: undefined });
 		// Another plugin of the same root, which a contract of this one is made from.
 		const beside = join(dirname(root), "beside");
 		await write(beside, {
@@ -271,11 +275,53 @@ describe("the version a package was written for", () => {
 });
 
 describe("the packages", () => {
+	it("never one above the running Pi Roam, whose own package serves for its version", async () => {
+		const packages = new ContractPackages({ running: RUNNING, store: await temp(), npm: undefined });
+		const checkout = new ContractPackages({
+			running: { ...RUNNING, shipped: false },
+			store: await temp(),
+			npm: undefined,
+		});
+		const written = async (version: string, installed?: string) => {
+			const repo = await temp();
+			await write(repo, {
+				"package.json": pinned({ [ROAM]: version }, { [ROAM]: "^1.12.0" }),
+				"server.ts": 'import "@earendil-works/pi-roam/v1/control";',
+				...(installed === undefined
+					? {}
+					: { [`node_modules/${ROAM}/package.json`]: JSON.stringify({ version: installed }) }),
+			});
+			const asked = {
+				from: repo,
+				repository: repo,
+				installed:
+					installed === undefined ? undefined : { dir: join(repo, "node_modules", ROAM), version: installed },
+			};
+			const plugins = [{ facets: { server: join(repo, "server.ts") }, repo, root: dirname(repo) }];
+			return {
+				answer: await packages.packageFor(asked),
+				needed: [...(await packages.neededBy(plugins))],
+				shown: await packages.shown(repo, repo),
+				checkout: [...(await checkout.neededBy(plugins))],
+			};
+		};
+		const running = { kind: "found", dir: RUNNING.dir };
+		const newer = { version: "1.13.0", by: "running", names: "1.14.0" };
+		assert.deepEqual(await written("1.14.0"), { answer: running, needed: [], shown: newer, checkout: [] });
+		assert.deepEqual(await written("1.14.0", "1.14.0"), { answer: running, needed: [], shown: newer, checkout: [] });
+		const same = { version: "1.13.0", by: "package.json", names: null };
+		// A checkout's files have moved on since the version it says: npm's are what the plugin was written for.
+		assert.deepEqual(await written("1.13.0"), { answer: running, needed: [], shown: same, checkout: ["1.13.0"] });
+		const older = await written("1.12.3");
+		assert.equal(older.answer.kind, "missing");
+		assert.deepEqual([older.needed, older.checkout], [["1.12.3"], ["1.12.3"]]);
+	});
+
 	it("a version a build lacked is fetched once it can be, and the repository that lacked it is told", async () => {
 		registry = await npmRegistry(["1.12.0"], temp);
 		registry.down();
 		const store = await temp();
-		const packages = new ContractPackages({ store, npm: nodeNpm(), againMs: 50 });
+		const packages = new ContractPackages({ running: RUNNING, store, npm: nodeNpm(), againMs: 50 });
 		const repository = await temp();
 		const question = { from: repository, repository, installed: undefined };
 		const here = Promise.withResolvers<ReadonlySet<string>>();
@@ -296,7 +342,7 @@ describe("the packages", () => {
 		registry = await npmRegistry(["1.12.0"], temp);
 		registry.down();
 		const store = await temp();
-		const packages = new ContractPackages({ store, npm: nodeNpm(), againMs: 50 });
+		const packages = new ContractPackages({ running: RUNNING, store, npm: nodeNpm(), againMs: 50 });
 		const repositories = [await temp(), await temp(), await temp()];
 		const ask = (repository: string) => packages.packageFor({ from: repository, repository, installed: undefined });
 		const answers = await Promise.all(repositories.map(ask));

@@ -10,8 +10,11 @@ import { ContractPackages } from "../src/plugin-sources/contract-package.ts";
 /** The folder of the releases' packages, each in one named by its version. */
 export const RELEASED = fileURLToPath(new URL("../../../node_modules/.cache/pi-roam-released", import.meta.url));
 
+/** A Pi newer than every release: nothing here is its own. */
+const NONE = { version: "999.0.0", dir: "", shipped: false };
+
 /** The releases' packages, as a Pi keeps those its plugins were written for. */
-const PACKAGES = new ContractPackages({ store: RELEASED, npm: nodeNpm() });
+const PACKAGES = new ContractPackages({ running: NONE, store: RELEASED, npm: nodeNpm() });
 
 /** Has the packages of `versions` in `RELEASED`; a test that needs one calls it first. */
 export async function haveReleased(...versions: string[]): Promise<void> {

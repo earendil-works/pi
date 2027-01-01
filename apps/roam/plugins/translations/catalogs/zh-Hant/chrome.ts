@@ -165,6 +165,8 @@ export const catalog = {
 		writtenForNone: (version: string) =>
 			`未說明，因此使用 Pi Roam ${version} 的契約。其 package.json 應寫明適用的版本`,
 		writtenForEarly: (version: string, named: string) => `Pi Roam ${named}。使用現有最早的 ${version} 的契約`,
+		writtenForNewer: (version: string, named: string) =>
+			`Pi Roam ${named}，比目前版本新。使用目前版本 ${version} 的契約`,
 		writtenForOther: (named: string) => `其 package.json 指定 ${named}：請在其資料夾中執行 npm install`,
 		changelog: "變更紀錄",
 		topics: "主題",
