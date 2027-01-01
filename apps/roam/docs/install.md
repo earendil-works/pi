@@ -279,8 +279,9 @@ install/
   place (a piece's folder is whole or absent; one already there is trusted, as its name never comes back with other
   bytes), then points `previous` at the old build and switches `current`: a new link beside it renamed over it (`mv
   -T`, `mv -h` on macOS; a plain `mv` would move it into the folder the old link names). A running server keeps the
-  paths it started with, its workers too, until `pi-roam restart`, run from the new build: it replaces a server of any
-  build ([base.md](base.md), "`pi-roam restart`"). Nothing has to stop first, on Windows neither: a build is a folder of
+  paths it started with, its workers too, until `pi-roam restart`, run from the new build: it fetches the Pi Roam
+  packages the plugins here were written for and that are missing ([base.md](base.md), "The Pi Roam a plugin was written
+  for"), then replaces a server of any build (base.md, "`pi-roam restart`"). Nothing has to stop first, on Windows neither: a build is a folder of
   its own, put beside the running one's; only removing a build waits until nothing runs from it.
 - **An install from before the pieces were renamed** has its builds in `install/p4/<build>/`, each in the same layout.
   The installer never moves one, as a Pi may run from its paths: a build there counts as installed, `current` and
