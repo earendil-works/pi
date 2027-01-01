@@ -635,6 +635,10 @@ describe("the entry points", () => {
 		]);
 	});
 
+	it("`/v1/web` has the page's address as `/v1/web/kit` has it: one function, not a second one that could differ", () => {
+		assert.equal(web.useRoute, kit.useRoute);
+	});
+
 	it("`/v1/web`: Chord's React bindings, the icons, and Pi Roam's own names", () => {
 		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`. Its host
 		// provider is Chord React's, which the base's page host renders under; its store watcher the base's own. Its settle
@@ -815,6 +819,7 @@ describe("the entry points", () => {
 				"command",
 				"componentOf",
 				"createPortal",
+				"currentAddress",
 				"groupRows",
 				"groupView",
 				"homePath",
@@ -876,6 +881,7 @@ describe("the entry points", () => {
 				"usePublicHref",
 				"useRequest",
 				"useRolePlaces",
+				"useRoute",
 				"useScreenId",
 				"useSelection",
 				"useSheet",
@@ -891,10 +897,10 @@ describe("the entry points", () => {
 	});
 
 	it("`/v1/web/kit`: what only the base's component implementations and the page host use, apart from the author's index", () => {
-		// Nothing is in both: a name is the author's or the kit's.
+		// A name is the author's or the kit's, but for the one that was the kit's until 1.12.0: plugins import it there.
 		assert.deepEqual(
 			Object.keys(kit).filter((name) => name in web),
-			[],
+			["useRoute"],
 		);
 		assert.deepEqual(Object.keys(kit).sort(), [
 			"AskElevation",

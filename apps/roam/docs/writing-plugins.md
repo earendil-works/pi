@@ -270,5 +270,7 @@ chordDocs, durable, ai }`, each a full path).
   "Rows of a session or a person go with it".
 - An owner's sign-in link is single use: open a new one for each browser.
 - `pi.` and `earendil.` names are refused outside Pi Roam's shipped plugins: a copied built-in needs a name of your own.
+- Page code never reads `location.pathname`, `location.href` or `document.URL`: `useRoute()` in a component,
+  `currentAddress()` elsewhere (`/v1/web`; `pi:page`, "The address and links").
 - A dashed part reads `_` in tool names (step 1).
 - A long name: run `npm run format` before the first `npm run check`.

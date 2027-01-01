@@ -17,8 +17,17 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { navigate, redirect, type Sheet, useScreenId, useSheet } from "@earendil-works/pi-roam/v1/web";
-import { mayTakeFocus, type Route, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import {
+	currentAddress,
+	navigate,
+	type Route,
+	redirect,
+	type Sheet,
+	useRoute,
+	useScreenId,
+	useSheet,
+} from "@earendil-works/pi-roam/v1/web";
+import { mayTakeFocus } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { closeModalRoute, modalRoutePath, replaceAddress, replaceModalRoute } from "../src/api/v1/web/route.ts";
@@ -113,6 +122,7 @@ describe("opening a modal route", () => {
 		assert.equal(state().roamEntry, screen, "the page's key kept");
 		assert.deepEqual(page.rendered("PageReader"), [], "nothing reading the page's part rendered");
 		assert.ok(drew.route === route && drew.screen === screen, "the same route and screen");
+		assert.equal(currentAddress(), over(["sign-ins"]), "the whole address, outside React");
 	});
 
 	it("from an open sheet takes the sheet's entry, its marker left behind, so the sheet closes", async () => {

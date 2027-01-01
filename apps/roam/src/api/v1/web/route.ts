@@ -152,7 +152,10 @@ export const PIECE = "-";
 /** The segments the base reads after a path's ids; no id is one of them. */
 export const RESERVED_SEGMENTS: ReadonlySet<string> = new Set(["t", "p", "g", "settings", PIECE]);
 
-/** The page's route, following the browser's history: the same object while the page's part of the address stays. */
+/**
+ * Where the page is, following the browser's history: the same object while the page's part of the address stays. What a
+ * component asks instead of `location.pathname`; outside one, `currentAddress`.
+ */
 export function useRoute(): Route {
 	const at = useAddress();
 	return useMemo(() => routeOf(at), [at]);
@@ -167,7 +170,8 @@ export function useAddress(): string {
 }
 
 /**
- * The address the page is at: its path and query, the modal route among them (the page's one reader of `location`'s).
+ * The address the page is at: its path and query, the modal route among them. What code outside React asks instead of
+ * `location` (the page's one reader of it), and what `navigate` takes back; a component's is `useRoute`.
  */
 export function currentAddress(): string {
 	return location.pathname + location.search;

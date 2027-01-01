@@ -230,7 +230,9 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
 - **Imports:** the base's entry points: `@earendil-works/pi-roam/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
   facets; `/v1/testing` in `test/`. `/v1/web` is the author's index: what a plugin's pages use. `/v1/web/kit` beside it
   holds what only the base's component implementations and the page host use (the things and chrome plugins, a
-  replacement of a base token); a plugin drawing its own pages never needs it. A token's props are its own:
+  replacement of a base token); a plugin drawing its own pages never needs it. Page code asks `/v1/web` where the page
+  is (`useRoute()`, `currentAddress()`), never `location` ([page.md](page.md) "The address and links"). A token's props
+  are its own:
   `ComponentProps<typeof SheetFrame>` (React's), never a props type of the index. A built-in plugin's contract files:
   `@earendil-works/pi-roam/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
   `.web.ts`: only that facet's part):

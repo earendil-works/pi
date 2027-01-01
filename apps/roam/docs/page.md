@@ -1138,6 +1138,25 @@ holds for any address of the target), and once it answers it replaces the arriva
 (one history step for the click; the same `Locate`, never a second): "Not available" at the arrival address where it
 is denied, Back returning.
 
+**Where the page is:** `useRoute()` in a component, `currentAddress()` in code outside React (both `/v1/web`), never
+`location.pathname`, `location.href` or `document.URL`. The browser's address is the page's own business: how it spells
+it can change, and these two go on answering the page's address, which every link and `navigate` takes.
+
+```tsx
+// Before
+const session = location.pathname.startsWith("/w/") ? location.pathname.split("/").at(-1) : undefined;
+const back = location.pathname + location.search;
+// After
+const route = useRoute(); // a new one only when the page moves, a modal route over it is no move
+const session = route.kind === "target" || route.kind === "at" ? route.target.workspace : undefined;
+const back = currentAddress(); // path and query, for a later `navigate(back)` or for comparing with another
+```
+
+`route.kind` is `"home"`, `"target"` (the full address), `"at"` (an arrival address, a moment before the full one) or
+`"unknown"`; `route.target` is a workspace, or a thing, person or group in one. What a view needs of its own piece is
+its `ViewRoute`, not this. An HTML page a plugin serves itself (`/x/<plugin>/…`) has none of Pi's code: let its route
+write into the page what its script needs, or read `location.search`.
+
 **Links and moves to a target are `useLinks()`**, by the target's ids and where it should go:
 
 ```tsx

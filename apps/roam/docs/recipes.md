@@ -4114,7 +4114,9 @@ See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 `thingPage` registers the kind's title, icon, views and Settings part, and whether the kind is configuration; each view
 names what it reads (`read`) and gets the thing as the person reads it (`held`: those members' values in `held.data`,
 what each granted tick lets them do in `held.can`) and its piece of the address (`route`). A view declares its piece's shape (`RouteShape`) and changes it
-with `route.go` (a history step) or `route.replace`; it never writes the address.
+with `route.go` (a history step) or `route.replace`; it never writes the address. Nor does it read it off `location`:
+what shows beside or outside a view asks `useRoute()`, code outside React `currentAddress()` (`/v1/web`; `pi:page`, "The
+address and links").
 
 ```tsx
 // rc-tally/web.tsx

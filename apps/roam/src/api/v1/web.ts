@@ -267,13 +267,16 @@ export {
 export { PiMark } from "./web/pi-mark.ts";
 export { type Popup, usePopup } from "./web/popup.ts";
 export {
+	currentAddress,
 	homePath,
 	navigate,
 	type OnPiece,
+	type Route,
 	type RouteShape,
 	redirect,
 	replaceAddress,
 	type Target,
+	useRoute,
 	useScreenId,
 	type ViewRoute,
 } from "./web/route.ts";
