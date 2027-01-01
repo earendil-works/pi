@@ -6,7 +6,7 @@ import { voicePlugin } from "./plugin.ts";
 /** How long speaking takes. */
 const Spoken = obj({ seconds: int() });
 
-/** Released with 1.0.0. `last`: what was spoken last. */
+/** Released with 1.0.0, there named `Voice`. `last`: what was spoken last. */
 export const VoiceV1 = voicePlugin.remote("voice", {
 	version: 1,
 	params: {},

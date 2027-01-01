@@ -437,6 +437,8 @@ export default defineFacet((host) => {
 ```
 
 - Names, builders, where `self.get` goes: [`plugins.md`](plugins.md) §2-3.
+- To hold one in server code or a test, name the kind's contract: `ctx.get(TallyKind.contract, { workspace, thing })`. On a
+  page: `useThing(TallyKind, …)`. A method declared without a result (`setGoal`) answers `null`.
 - `deleted` may run again: make it safe to repeat. A call still under way can write after it and bring a row back (here
   `add`'s `put`); the things layer runs `deleted` again once such calls ended (target §22). A background write (outside
   a call) updates only what still exists: [`things.md`](things.md) "Footguns".
@@ -1200,7 +1202,7 @@ import { voicePlugin } from "./plugin.ts";
 /** How long speaking takes. */
 const Spoken = obj({ seconds: int() });
 
-/** Released with 1.0.0. `last`: what was spoken last. */
+/** Released with 1.0.0, there named `Voice`. `last`: what was spoken last. */
 export const VoiceV1 = voicePlugin.remote("voice", {
 	version: 1,
 	params: {},
@@ -1224,11 +1226,16 @@ export const VoiceV3 = evolve(VoiceV2, (e) => e.removeMethod("speak").state("las
 export const Voice = VoiceV3;
 ```
 
+**The exports' names are yours to change.** A caller asks for the name in `remote("voice", …)` and a version, never for the
+export. So your first release says plain `export const Voice`; when a version 2 comes, you rename that one to `VoiceV1`,
+unedited otherwise, and `Voice` is the newest again. The same for a registry and its types.
+
 The server serves the newest, and names each older version in `accepts` with what changed since. As 1.5.0 released it:
 
 ```ts
 // rc-voice/test/releases/1.5.0/server.ts
 export default defineFacet((host) => {
+	host.serve(Sounds, { compose: (table) => table.flatMap(({ value }) => value) });
 	host.serve(
 		VoiceV2,
 		(_params, _principal, self) => {
@@ -1290,12 +1297,17 @@ export default defineFacet((host) => {
 ```
 
 - **An older version stays served for as long as `accepts` names it**, and each entry maps from that version straight to
-  the newest: with version 4 you add an entry for 3 and look at 1 and 2 again. The types say what an entry must map. The
+  the newest: with version 4 you add an entry for 3 and look at 1 and 2 again. Inside an entry the types say what it must
+  map. **An entry you forget nobody tells you of:** TypeScript is content, and who asks for version 1 gets
+  `contract_mismatch` ("acme.voice.voice v1 is not served here"). Only the test with your releases finds it, below. The
   edits and their mappings: [`data.md`](data.md), "A contract's version".
+- **TypeScript says `'"remote"' is not assignable to type '"registry"'`?** It means what the function returned. A state
+  member is a derived value, never the writable itself: `self.derive([last], ([text]) => text)`. A method declared
+  without a result answers `null`.
 - **Other params** are no edit (`evolve` has none for them): declare a contract of another name beside it and serve both.
 - **Your plugin's version:** a minor one (1.5.0, 1.6.0) while every released version of the contract is served, also when
-  a method went. A major one when an entry leaves `accepts`: that ends it for those built against it, so say it in
-  `CHANGELOG.md`.
+  a method went, and for a new version of a registry that maps the older ones. A major one when an entry leaves `accepts`:
+  that ends it for those built against it, so say it in `CHANGELOG.md`.
 - **`local` or `remote`?** When in doubt, `local`: only server code of other plugins calls it, in `contract.server.ts`;
   it can hand over functions and live queries, and no page can reach it. A `remote` where pages or agents' tools (a
   session's worker) call it too; its arguments and results are data.
@@ -1317,12 +1329,18 @@ export default defineFacet((host) => {
   release, so write it anew with a higher `version`.
 
 **Test it with the releases you made.** Keep an older one whole under `test/releases/<version>/` (`git archive v1.5.0`,
-less its own tests): nothing loads it, as a repository is one plugin, its top folder, unless `chord.plugins` says
-otherwise. A caller built against version 1
-goes on through the update, on the same reference:
+less its own tests), every contract file of it: nothing loads it, as a repository is one plugin, its top folder, unless
+`chord.plugins` says otherwise. The tests import the older contracts from there, never a version 1 written anew or your
+newest file's: so an edit of a released one shows. A caller built against version 1 goes on through the update, on the same
+reference:
 
 ```ts
 // rc-voice/test/versions.test.ts
+import { VoiceV1 as VoiceV1Then } from "./releases/1.5.0/contract.ts";
+
+/** Whether a file of the plugin's folder is one a person installs: not the tests, nor what npm put there. */
+const shipped = (path: string) => !["test", "node_modules"].some((folder) => path.startsWith(join(ROOT, folder)));
+
 it("goes on serving a caller of version 1 while it is updated under it", async () => {
 	const t = await testServer({}, context);
 	try {
@@ -1334,7 +1352,7 @@ it("goes on serving a caller of version 1 while it is updated under it", async (
 			const voice = await ctx.get(VoiceV1Then, {});
 			assert.deepEqual(await voice.speak({ text: "good morning" }, ctx), { seconds: 2 });
 			await rm(installed, { recursive: true });
-			await cp(ROOT, installed, { recursive: true, filter: (path) => !path.startsWith(join(ROOT, "test")) });
+			await cp(ROOT, installed, { recursive: true, filter: shipped });
 			const { stopped, record } = await t.apply(context);
 			assert.equal(stopped, undefined);
 			assert.ok(record.steps.every(({ hosts }) => hosts.every((host) => host.kind !== "failed")));
@@ -1350,7 +1368,8 @@ it("goes on serving a caller of version 1 while it is updated under it", async (
 });
 ```
 
-Test: `rc-voice/test/versions.test.ts` (also each version's caller against the newest server).
+Test: `rc-voice/test/versions.test.ts` (also each version's caller against the newest server), `rc-voice/test/sounds.test.ts`
+(a plugin built with 1.5.0's registry beside one built with today's).
 
 See: [`plugins.md`](plugins.md) §6, "Your contracts have users" (what happens to one you stop serving) and "When other
 plugins use yours" (everything a contract file exports besides contracts).

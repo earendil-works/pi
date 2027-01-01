@@ -121,9 +121,9 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 
 #### Once you build your plugin with 1.13.0
 
-- Contracts of built-in plugins no longer hand out functions that decide who may do or see something, or that reach into the plugin: the running plugin hands them out through a registry, so a fix reaches a plugin built long ago. The imports below are gone, each with what to write instead. Read the registry in a call with `ctx.registry(R)`, or in an object or an admission with `self.registry(R)`, and read `.value` at each use, never keep a function from it ([Functions the running plugin hands out](docs/plugins.md#functions-the-running-plugin-hands-out)).
+- Contracts of built-in plugins no longer hand out functions that decide who may do or see something, or that reach into the plugin: the running plugin hands them out through a registry, so a fix reaches a plugin built long ago. The imports below are gone, each with what to write instead. Read the registry in a call with `ctx.registry(R)`, or in an object or an admission with `self.registry(R)`, and read `.value` at each use, never keep a function from it; only `derive` hands you the value itself, anew after each update ([Functions the running plugin hands out](docs/plugins.md#functions-the-running-plugin-hands-out)).
 
-  **Who may use a machine** (`/v1/server/environments`): `machineAnswer`, `machineAvailable`, `machineAccess`, `machineDenial`, `checkMachine`, `machineTick` and the type `MachineAnswer` are `MachineRules`:
+  **Who may use a machine** (`/v1/server/environments`): `machineAnswer`, `machineAvailable`, `machineAccess`, `machineDenial`, `checkMachine` and `machineTick` are `MachineRules`. The type `MachineAnswer` is gone without a successor: nobody gets the answer, only what follows from it (`MachineDecision`):
 
   ```ts
   // Before: in a call
@@ -135,7 +135,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
   await rules.value.check({ workspace, machine, caller }, ctx);
   if ((await rules.value.decide({ workspace, machine, caller }, ctx)).kind !== "use") return;
 
-  // Before: in an admission
+  // Before: in an admission (`givesTo` is from /v1/server)
   self.derive([givesTo(self, workspace, caller)], ([given]) =>
   	machineAccess(caller, given[machine]) === "none" ? deny("not here") : allow({}));
   // After: `decision.denial` says why, as machineDenial did
@@ -151,7 +151,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
   const requires = (await ctx.registry(MachineRules)).value.requirements({ workspace, machine, caller });
   ```
 
-  **Which files a caller reaches from a place** (`/v1/server/files`): `placeReachNow`, `reachablePath`, `foldersNow`, `inFolders` and `outsideFolders` are `PlaceRules`; `placeAccess` and the type `PlaceAccess` are `MachineRules.decideIn` in an admission, as above:
+  **Which files a caller reaches from a place** (`/v1/server/files`): `placeReachNow`, `reachablePath`, `foldersNow`, `inFolders` and `outsideFolders` are `PlaceRules`. `placeAccess`, for an admission, is `MachineRules.decideIn`, and its type `PlaceAccess` is `MachineDecision` (both `/v1/server/environments`):
 
   ```ts
   // Before
@@ -166,6 +166,17 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
   const reach = await rules.value.reach({ workspace, machine, caller }, ctx);
   if (reach.kind === "read" && !rules.value.inside({ folders: reach.folders, path: root }))
   	throw rules.value.outside(root);
+
+  // Before: in an admission
+  self.derive([placeAccess({ workspace, machine }, caller, self)], ([access]) =>
+  	access.kind === "none" ? deny(access.denial.text, access.denial.message) : allow({ access: access.kind }));
+  // After
+  import { givesTo } from "@earendil-works/pi-roam/v1/server";
+  import { MachineRules } from "@earendil-works/pi-roam/v1/server/environments";
+  self.derive([givesTo(self, workspace, caller), self.registry(MachineRules)], ([given, rules]) => {
+  	const access = rules.decideIn({ given, machine, caller });
+  	return access.kind === "none" ? deny(access.denial.text, access.denial.message) : allow({ access: access.kind });
+  });
   ```
 
   **Plugins' states, and agents at the server's machine** (`/v1/server/control`): `agentsHoldWork`, `entryState` and the type `EntryInputs` are `PluginFacts`:

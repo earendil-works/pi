@@ -2,10 +2,10 @@
 // registry has no `evolve` and no fingerprint: each version is declared whole, the older one kept as it was released.
 import { voicePlugin } from "./plugin.ts";
 
-/** A sound as 1.5.0 released it: its name and its file's address. */
+/** A sound as 1.5.0 released it, there named `Sound`: its name and its file's address. */
 export type SoundV1 = { readonly name: string; readonly url: string };
 
-/** Released with 1.5.0: a plugin adds its sounds, a reader gets the list of all. */
+/** Released with 1.5.0, there named `Sounds`: a plugin adds its sounds, a reader gets the list of all. */
 export const SoundsV1 = voicePlugin.registry<readonly SoundV1[], readonly SoundV1[]>("sounds", { version: 1 });
 
 /** A sound since 1.6.0. `loops` came with 1.7.0: optional, so the version stayed, and a reader takes it as maybe missing. */

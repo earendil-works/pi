@@ -44,7 +44,8 @@ it("gives a plugin built before it the running voice's function, at each call", 
 	try {
 		const voice = join(t.userRoot, "voice");
 		const reader = join(t.userRoot, "reader");
-		await cp(ROOT, voice, { recursive: true, filter: (path) => !path.startsWith(join(ROOT, "test")) });
+		const shipped = (path: string) => !["test", "node_modules"].some((folder) => path.startsWith(join(ROOT, folder)));
+		await cp(ROOT, voice, { recursive: true, filter: shipped });
 		await mkdir(reader);
 		for (const [name, text] of Object.entries(READER)) await writeFile(join(reader, name), text);
 		await t.apply(context);

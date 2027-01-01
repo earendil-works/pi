@@ -14,6 +14,9 @@ import { VoiceV1 as VoiceV1Then } from "./releases/1.5.0/contract.ts";
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const RELEASE = fileURLToPath(new URL("./releases/1.5.0/", import.meta.url));
 
+/** Whether a file of the plugin's folder is one a person installs: not the tests, nor what npm put there. */
+const shipped = (path: string) => !["test", "node_modules"].some((folder) => path.startsWith(join(ROOT, folder)));
+
 it("serves every version it released", async () => {
 	const t = await testServer({ plugins: [ROOT] }, context);
 	try {
@@ -42,7 +45,7 @@ it("goes on serving a caller of version 1 while it is updated under it", async (
 			const voice = await ctx.get(VoiceV1Then, {});
 			assert.deepEqual(await voice.speak({ text: "good morning" }, ctx), { seconds: 2 });
 			await rm(installed, { recursive: true });
-			await cp(ROOT, installed, { recursive: true, filter: (path) => !path.startsWith(join(ROOT, "test")) });
+			await cp(ROOT, installed, { recursive: true, filter: shipped });
 			const { stopped, record } = await t.apply(context);
 			assert.equal(stopped, undefined);
 			assert.ok(record.steps.every(({ hosts }) => hosts.every((host) => host.kind !== "failed")));

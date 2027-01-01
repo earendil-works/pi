@@ -1,9 +1,11 @@
-// The voice on the server: version 2, and version 1 before it.
+// The voice on the server: version 2, and version 1 before it; and its first registry, of sounds.
 import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { Sounds } from "./contract.server.ts";
 import { VoiceV2 } from "./contract.ts";
 import { speakLines } from "./speaking.ts";
 
 export default defineFacet((host) => {
+	host.serve(Sounds, { compose: (table) => table.flatMap(({ value }) => value) });
 	host.serve(
 		VoiceV2,
 		(_params, _principal, self) => {

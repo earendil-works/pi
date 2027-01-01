@@ -682,7 +682,9 @@ release keeps serving the ones before it:
 
 - **A contract changes by its next version, made with `evolve` from the one before,** the old declarations staying in the
   file. Shipped, it is never edited in place, and version 2 is never written anew: neither serves anyone built against
-  version 1. (One only your own plugin uses has no such users: write it anew with a higher version.)
+  version 1. Only the export's name is yours to change: what 1.0.0 exported as `Voice` is `VoiceV1` from version 2 on, as a
+  caller asks for the name in `remote("voice", …)` and a version. (One only your own plugin uses has no such users: write
+  it anew with a higher version.)
 - **Its server names every older version it serves in `accepts`,** with a mapping for what changed. Also where you only
   added a member: without the entry, `accepts: { 1: {} }`, version 1 isn't served.
 - The whole of it, from version 1 to 3, with code and the other kinds of contract: the recipe "I want to change a
@@ -764,7 +766,7 @@ read: async ({ text }, ctx) => {
 ```
 
 An object that can't do anything without them, or an admission, declares it. Then the whole object waits while the voice
-isn't there, and what it derives is made anew when the voice is updated:
+isn't there. `derive` hands you the value itself, without `.value`, and runs again when the voice is updated:
 
 ```ts
 host.serve(Said, ({ text }, self) => ({
@@ -858,7 +860,8 @@ accepts: {
 
 Leave out `contribution` and what version 1 plugins add is left out, with a line in the Pi's log; leave out `value` and
 their readers wait as for a contract you don't serve. A plugin's facet contributes to a registry once, at one version, so
-an entry is best a list. Test: `rc-voice/test/sounds.test.ts`, an old and a new plugin at once.
+an entry is best a list. The older one mapped, it is a minor release of your plugin. Test: `rc-voice/test/sounds.test.ts`,
+an old and a new plugin at once, each with the contract file of its release.
 
 **A component token** is matched by its name alone. A new required prop is missing wherever an older plugin draws yours,
 and a prop you no longer pass is missing in an older plugin's replacement of it. So only optional props, each side taking
