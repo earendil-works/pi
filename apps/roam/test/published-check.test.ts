@@ -450,6 +450,63 @@ globalThis.process.exit(3);
 	});
 });
 
+describe("what a published version may read and say", () => {
+	/** What the check says of the published version whose contract file imports `specifier` as text. */
+	const importing = (t: Parameters<typeof told>[0], specifier: string, more: Readonly<Record<string, string>> = {}) =>
+		told(
+			t,
+			{},
+			{
+				"contract.ts": `import note from ${JSON.stringify(specifier)} with { type: "text" };\n${PUBLISHED["contract.ts"]}export const Note = str({ pattern: note });\n`,
+				...more,
+			},
+		);
+
+	it("is its own files and the packages its author installed, no other file of this computer", async (t) => {
+		const outside = join(installed, "outside.txt");
+		await writeFile(outside, "private");
+		const own = await importing(t, "./note.txt", { "note.txt": "public" });
+		assert.equal(own.length, 1);
+		assert.match(own[0]!, /^warning contract\.ts: Note: gone\./);
+		await mkdir(join(installed, "node_modules", "left"), { recursive: true });
+		await writeFile(join(installed, "node_modules", "left", "package.json"), JSON.stringify({ name: "left" }));
+		for (const specifier of ["../../outside.txt", outside, "left/../../outside.txt"]) {
+			const [said, ...more] = await importing(t, specifier);
+			assert.deepEqual(more, []);
+			assert.match(said!, /can't be read: contract\.ts:1: ".*outside\.txt" leads out of the package$/);
+		}
+	});
+
+	it("is not a file a link of it leads to, its contract file itself neither", async (t) => {
+		const outside = join(installed, "outside.ts");
+		await writeFile(outside, "export const note = 1;\n");
+		const scratch = await mkdtemp(join(installed, "links-"));
+		t.after(() => rm(scratch, { recursive: true, force: true }));
+		for (const [name, text] of Object.entries(PUBLISHED))
+			if (name !== "contract.ts") await writeFile(join(scratch, name), text);
+		await symlink(outside, join(scratch, "contract.ts"));
+		const now = await mkdtemp(join(installed, "now-"));
+		t.after(() => rm(now, { recursive: true, force: true }));
+		for (const [name, text] of Object.entries(PUBLISHED)) await writeFile(join(now, name), text);
+		const { findings } = await checkPublished(now, context, async () => ({
+			kind: "found",
+			version: "1.0.0",
+			from: "1.0.0 on npm",
+			dir: scratch,
+		}));
+		assert.equal(findings.length, 1);
+		assert.match(findings[0]!.text, /contract\.ts" leads out of the package$/);
+	});
+
+	it("is printed on one line, without what steers a terminal, and cut", async (t) => {
+		const throwing = `throw new Error("a\\u001b[2Jb\\n" + "c".repeat(100_000));\n`;
+		const [said, ...more] = await told(t, {}, { "contract.ts": `${PUBLISHED["contract.ts"]}${throwing}` });
+		assert.deepEqual(more, []);
+		assert.match(said!, /can't be read: a \[2Jb c+…$/);
+		assert.ok(said!.length < 5_000, `${said!.length}`);
+	});
+});
+
 describe("pi-roam plugin check --published", () => {
 	it("passes what plugin new writes once it is published, and stops a contract edited since", async (t) => {
 		const registry = await npmRegistry([], () => mkdtemp(join(installed, "registry-")));

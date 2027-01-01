@@ -2,16 +2,19 @@
 // or schema, by running the files in a QuickJS sandbox, the one agents' scripts run in. So a fingerprint is Chord's own,
 // and nothing a file does reaches this computer: it has no files, no network, no process, and is stopped after
 // `RUN_MS`. That holds for a published version as npm has it too, whose files may be anybody's: its package's name may
-// have been taken by somebody else before its author first publishes.
+// have been taken by somebody else before its author first publishes. What such a package imports is read while it is
+// built, before it runs, and could end up in what the check prints: so it gets its own files and installed packages'
+// alone (`ownImports`), no other file of this computer, whatever path or link leads there. Not held to it yet: an
+// `import type`, which TypeScript alone reads (`package-contracts.ts`): a text that is a type in another TypeScript file.
 //
 // Of Pi Roam's entry points only `/v1` is real in there, with the contract files of built-in plugins and of other
 // packages. What a file takes from `/v1/server`, `/v1/worker`, the page's packages or Node is inert: it can be passed on,
 // called and read, and does nothing. `/v1/web`'s makers of names answer the name. A contract that has a schema from an
 // inert module has no fingerprint here, which is said (`unread`).
 
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { type BuildFailure, build, type Plugin } from "esbuild";
@@ -47,12 +50,17 @@ const RUN_MS = 20_000;
 /** The most memory they may take. */
 const MEMORY_BYTES = 512 * 1024 * 1024;
 
+/** Whose the files of a package are: its author's who checks it, or as a registry has them, anybody's. */
+export type FilesOf = "author" | "anybody";
+
 /**
- * What each of `files` (absolute, each of one package at `root`) exports, by export name; `conditions` as Node resolves
- * packages with. Throws where a file doesn't build, or throws when it is run, saying so.
+ * What each of `files` (absolute, each of one package at `root`, its real path) exports, by export name; `conditions` as
+ * Node resolves packages with. Throws where a file doesn't build, or throws when it is run, saying so; of `anybody`'s
+ * also where one imports a file that is none of the package's.
  */
 export async function readContractFiles(
 	root: string,
+	of: FilesOf,
 	files: readonly string[],
 	conditions: readonly string[],
 	context: Context,
@@ -77,7 +85,7 @@ export async function readContractFiles(
 		jsx: "automatic",
 		logLevel: "silent",
 		tsconfigRaw: {},
-		plugins: [hostModules(root)],
+		plugins: [hostModules(root), ...(of === "anybody" ? [ownImports(root)] : [])],
 	}).catch((error: BuildFailure) => {
 		// esbuild's own text is a line per error, each by its file from the working folder.
 		const [first] = error.errors;
@@ -140,6 +148,37 @@ const hostModules = (root: string): Plugin => ({
 		onLoad({ filter: /\.(?:css|svg|png|woff2?|wasm)$/ }, () => ({ contents: "export default {};", loader: "js" }));
 	},
 });
+
+/** Refuses what a file of the package at `root` imports that is neither the package's nor an installed package's. */
+const ownImports = (root: string): Plugin => ({
+	name: "own-imports",
+	setup: ({ onResolve, resolve }) => {
+		const isIn = (dir: string, path: string) => path === dir || path.startsWith(dir + sep);
+		onResolve({ filter: /.*/ }, async ({ path, importer, kind, resolveDir, with: attributes, pluginData }) => {
+			if (pluginData === ASKED || (importer !== "<stdin>" && !isIn(root, importer))) return undefined;
+			const found = await resolve(path, { kind, importer, resolveDir, with: attributes, pluginData: ASKED });
+			if (found.errors.length > 0 || found.external || found.namespace !== "file") return found;
+			// A link is followed: where the file really is counts.
+			const file = await realpath(found.path);
+			const installed = await packageFolder(path, resolveDir);
+			if (isIn(root, file) || (installed !== undefined && isIn(installed, file))) return found;
+			return { errors: [{ text: `${JSON.stringify(path)} leads out of the package` }] };
+		});
+	},
+});
+
+/** Marks a resolution `ownImports` asks for itself. */
+const ASKED = Symbol("own-imports");
+
+/** The folder, by its real path, of the installed package that `specifier` names, as Node finds it from `from`. */
+async function packageFolder(specifier: string, from: string): Promise<string | undefined> {
+	const [name] = /^(?:@[^/\\]+\/)?[^./\\@][^/\\]*/.exec(specifier) ?? [];
+	if (name === undefined) return undefined;
+	for (let at = from; ; at = dirname(at)) {
+		const found = await realpath(join(at, "node_modules", name)).catch(() => undefined);
+		if (found !== undefined || at === dirname(at)) return found;
+	}
+}
 
 /** `/v1/web`: its makers of names, and everything else inert. */
 const WEB = `

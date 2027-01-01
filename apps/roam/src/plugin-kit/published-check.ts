@@ -15,6 +15,7 @@ import { KINDS } from "../app.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import type { CheckFinding } from "./check.ts";
 import { type ContractBreak, contractBreaks } from "./contracts/contract-breaks.ts";
+import type { FilesOf } from "./contracts/contract-files.ts";
 import { type PackageFilesAt, packageContracts } from "./contracts/package-contracts.ts";
 import { exposedFiles } from "./exports.ts";
 import { installedTypeScript } from "./installed-typescript.ts";
@@ -39,17 +40,30 @@ export async function checkPublished(
 		const file = (path: string) => relative(folder, join(own.root, path)).split(sep).join("/");
 		const answer = await comparePackage(own, find, context);
 		if (answer.kind === "compared") {
-			findings.push(...answer.findings.map((finding) => ({ ...finding, path: file(finding.path) })));
+			findings.push(
+				...answer.findings.map(({ level, path, text }) => ({ level, path: file(path), text: shown(text) })),
+			);
 			compared.push(`${file("package.json")}: compared with ${answer.with}`);
 		} else if (answer.kind === "nothing")
-			compared.push(`${file("package.json")}: ${answer.why}, nothing to compare with`);
+			compared.push(`${file("package.json")}: ${shown(answer.why)}, nothing to compare with`);
 		else {
 			const text = `not compared with its last published version: ${answer.why}`;
-			findings.push({ level: answer.level, path: file("package.json"), text });
+			findings.push({ level: answer.level, path: file("package.json"), text: shown(text) });
 		}
 	}
 	return { findings, compared };
 }
+
+/**
+ * `text` as a terminal may print it: what a published package calls a thing, and the error it throws, are anybody's words.
+ * On one line, without the characters that steer a terminal, and no longer than a person reads.
+ */
+function shown(text: string): string {
+	const plain = text.replace(/\p{Cc}+/gu, " ");
+	return plain.length <= SHOWN_MAX ? plain : `${plain.slice(0, SHOWN_MAX)}…`;
+}
+
+const SHOWN_MAX = 4_000;
 
 /** One package compared, its findings' paths from its folder; or nothing to compare with, or why it couldn't be. */
 type Compared =
@@ -74,17 +88,17 @@ async function comparePackage(own: Packaged, find: Find, context: Context): Prom
 	}
 	const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
 	// What an author's own files do wrong, the type check says; the published one's may need a package that is gone.
-	const read = async (files: Packaged, whose: string) => {
+	const read = async (files: Packaged, of: FilesOf, whose: string) => {
 		try {
-			return await packageContracts(files, typescript, conditions, context);
+			return await packageContracts(files, of, typescript, conditions, context);
 		} catch (error) {
 			context.abortSignal?.throwIfAborted();
 			return `${whose} contract files can't be read: ${(error as Error).message}`;
 		}
 	};
-	const was = await read(then, `${published.from}: its`);
+	const was = await read(then, "anybody", `${published.from}: its`);
 	if (typeof was === "string") return { kind: "failed", level: "warning", why: was };
-	const is = await read(own, "this version's");
+	const is = await read(own, "author", "this version's");
 	if (typeof is === "string") return { kind: "failed", level: "warning", why: is };
 	const decided = await saidToBreak(own);
 	const findings = contractBreaks(was, is).map((each): CheckFinding => {
