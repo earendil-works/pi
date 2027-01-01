@@ -754,7 +754,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				(await plugins.scripts("worker", ctx)),
 			excluded: () => excludedNames(plugins.rows().all),
 			listening: () => listening,
-			apply: (ctx) => changes.apply(ctx),
+			apply: (ctx) => {
+				contracts.askAgain();
+				return changes.apply(ctx);
+			},
 			plugins: {
 				marks: plugins.marks,
 				discovery: plugins.discoveryRows.attach,
@@ -768,7 +771,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				policy: policyView.attach,
 				recordBases: () => bases.record(),
 				change: changes.change.bind(changes),
-				recheck: changes.recheck.bind(changes),
+				recheck: (key, ctx) => {
+					contracts.askAgain();
+					return changes.recheck(key, ctx);
+				},
 				writtenFor: async ({ plugin, root }) => {
 					const found = outsidePlugins(plugins).find((each) => each.name === plugin && each.root === root);
 					return found === undefined ? null : contractsShown(found.dir, found.repo);
@@ -984,7 +990,7 @@ async function keepContracts(
 	changes: PluginChanges,
 	own: Context,
 ): Promise<void> {
-	await contracts.sweep(outsidePlugins(plugins));
+	await contracts.sweep();
 	await contracts.keepFetching(async (repositories) => {
 		// Chord names the plugin: its Chord name enters Pi Roam here.
 		for (const { name, root, repo } of outsidePlugins(plugins))

@@ -19,7 +19,7 @@ import {
 	type ApplyScope,
 	BACKGROUND_CONTEXT as context,
 	type PluginOnOff,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginSourceKey,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -70,7 +70,7 @@ const KINDS = new Map([
 ]);
 
 /** The row of the plugin at `path` named `name` with `facets`, chosen, on or off by its default. */
-function row(path: string, name: string, facets: string[], on: "on" | "off" = "on"): PluginRowV2 {
+function row(path: string, name: string, facets: string[], on: "on" | "off" = "on"): PluginRow {
 	return {
 		plugin: ids.pluginPath(path),
 		root: "/plugins",
@@ -1402,7 +1402,7 @@ type Rollout = {
 };
 
 /** A queue over a stand-in apply path whose rollouts the test settles, taken in the order they start. */
-function queue(listed: readonly PluginRowV2[] = []) {
+function queue(listed: readonly PluginRow[] = []) {
 	const own = withCancel(context).context;
 	const rollouts: Rollout[] = [];
 	let taken = 0;
@@ -1441,7 +1441,7 @@ function queue(listed: readonly PluginRowV2[] = []) {
  * after a rollout, as A's record would), `listed`'s rows with their switches by the selection's inputs now, the
  * selection's inputs, and the switches written.
  */
-function loadedWith(applying: Loaded["applying"], listed: readonly PluginRowV2[] = []) {
+function loadedWith(applying: Loaded["applying"], listed: readonly PluginRow[] = []) {
 	const applied: { value: AppliedIdentity } = { value: NOTHING_RUNS };
 	const writes: PluginOnOff[][] = [];
 	let inputs: SelectionInputs = { denied: new Map(), file: { off: new Map(), on: new Map() }, switches: new Map() };
@@ -1476,9 +1476,9 @@ function loadedWith(applying: Loaded["applying"], listed: readonly PluginRowV2[]
 }
 
 /** `rows`' lookups as the base makes them, each name held by its one folder, nothing moved, no other name claimed. */
-function rowsOf(rows: readonly PluginRowV2[]): PluginRows {
+function rowsOf(rows: readonly PluginRow[]): PluginRows {
 	const byName = new Map(rows.flatMap((row) => (row.manifest === null ? [] : [[row.manifest.name, row] as const])));
-	const folder = (row: PluginRowV2) => ({
+	const folder = (row: PluginRow) => ({
 		plugin: row.plugin,
 		root: row.root,
 		dir: row.dir,
@@ -1489,6 +1489,7 @@ function rowsOf(rows: readonly PluginRowV2[]): PluginRows {
 		byName: (name) => byName.get(name),
 		byPath: (plugin) => rows.find((row) => row.plugin === plugin),
 		neededBy: () => [],
+		requiresFrom: () => [],
 		location: () => undefined,
 		applied: () => NOTHING_RUNS,
 		scopeOf: (name) => {

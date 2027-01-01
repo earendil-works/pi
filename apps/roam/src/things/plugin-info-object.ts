@@ -11,7 +11,7 @@ import {
 	deny,
 	type FacetHost,
 	type PiRoamPrincipal,
-	type PluginRowV2,
+	type PluginRow,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -42,7 +42,7 @@ export function servePluginInfo(host: FacetHost<PiRoamPrincipal>): void {
 }
 
 /** `row`'s manifest as everyone may see it, with its origin; `null` with no chosen row. */
-function infoOf(row: PluginRowV2 | undefined): PluginInfoRow | null {
+function infoOf(row: PluginRow | undefined): PluginInfoRow | null {
 	if (row === undefined || row.manifest === null) return null;
 	return { ...manifestFields(row.manifest), origin: row.origin };
 }

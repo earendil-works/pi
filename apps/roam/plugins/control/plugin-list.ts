@@ -89,7 +89,9 @@ async function judgedNow(runtime: ServerRuntime, context: Context): Promise<Judg
 		now(view.owed, context),
 		now(view.projection, context),
 	]);
-	return judgedRows(view.rows().all, { marks, failures, applied, owed, projection }, labelOf(view.sources));
+	const rows = view.rows();
+	const inputs = { marks, failures, applied, owed, projection, requiresFrom: rows.requiresFrom };
+	return judgedRows(rows.all, inputs, labelOf(view.sources));
 }
 
 /** The value `attach` follows now, read once. */

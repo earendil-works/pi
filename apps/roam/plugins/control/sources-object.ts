@@ -30,7 +30,7 @@ import {
 	type PiRoamPrincipal,
 	type PluginName,
 	PluginName as PluginNameSchema,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginSourceKey,
 	sleep,
 	sortedSplices,
@@ -681,7 +681,7 @@ function needsWork(source: ListedSource): boolean {
  * The names of the chosen plugins (a manifest read) under each top folder: a source's under its link (a source's link
  * name is never a name `Object.prototype` has).
  */
-function pluginsByRepository(plugins: readonly PluginRowV2[]): { [top: string]: PluginName[] } {
+function pluginsByRepository(plugins: readonly PluginRow[]): { [top: string]: PluginName[] } {
 	const grouped = new Map<string, PluginName[]>();
 	for (const { plugin, verdict, manifest } of plugins) {
 		if (verdict.kind !== "chosen" || manifest === null) continue;
@@ -774,7 +774,7 @@ function sameRef(a: Extract<Artifact, { kind: "git" }>["ref"], b: Extract<Artifa
  * The preview of `install`, its ticket `ticket`: what was asked for and what comes with it, each plugin's requirements
  * as they stand now or as the install makes them.
  */
-function previewOf(ticket: string, install: StagedInstall, plugins: readonly PluginRowV2[]): ReadyPreview {
+function previewOf(ticket: string, install: StagedInstall, plugins: readonly PluginRow[]): ReadyPreview {
 	const chosen = new Map(
 		plugins.flatMap((row) =>
 			row.verdict.kind === "chosen" && row.manifest !== null ? [[row.manifest.name, row] as const] : [],
@@ -903,7 +903,7 @@ function changedOf(submitted: Submitted, neededBy: SourcesChanged["neededBy"]): 
 }
 
 /** The chosen plugins requiring one of `source`'s plugins (what its removal leaves without it): prompts only. */
-function neededByOf(source: ListedSource, plugins: readonly PluginRowV2[]): SourcesChanged["neededBy"] {
+function neededByOf(source: ListedSource, plugins: readonly PluginRow[]): SourcesChanged["neededBy"] {
 	const ours = new Set(
 		plugins.flatMap(({ plugin, manifest }) =>
 			manifest !== null && (plugin === source.repository || plugin.startsWith(`${source.repository}/`))

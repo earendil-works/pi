@@ -25,7 +25,7 @@ import type { PageErrorsView } from "../../page-errors-store.ts";
 import type { NameScope, PluginRows } from "../../plugin-rows.ts";
 import type { PluginSources } from "../../plugin-sources/plugin-sources.ts";
 import type { StartCheck } from "../../start-check.ts";
-import type { MessageData, Session } from "./index.ts";
+import type { MessageData, PluginPath, RequirementSource, Session } from "./index.ts";
 import type { FolderPath, PersonId, PluginName, SessionId, SignInId } from "./shared/ids.ts";
 import type { MadePlugin, NewPluginArgs } from "./shared/new-plugin.ts";
 import type { PluginOrigin } from "./shared/plugin-manifest.ts";
@@ -37,8 +37,8 @@ import type {
 	PluginMarks,
 	PluginNeed,
 	PluginOnOff,
+	PluginRow,
 	PluginRowKey,
-	PluginRowV2,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,
@@ -655,8 +655,15 @@ export type OwedState = {
 /** Each listed plugin's switch now, by its name (see `PluginsView.projection`), as JSON. */
 export type SwitchProjection = { readonly plugin: PluginName; readonly switch: PluginSwitch }[];
 
-/** The last discovery as `ControlPlugins` shows it: each plugin and each problem, as rows. */
-export type DiscoveryRows = { plugins: PluginRowV2[]; problems: ProblemRow[] };
+/**
+ * The last discovery as `ControlPlugins` shows it: each plugin and each problem, as rows; and per plugin that says so
+ * where those it requires come from (`PluginRows.requiresFrom`).
+ */
+export type DiscoveryRows = {
+	plugins: PluginRow[];
+	problems: ProblemRow[];
+	requiresFrom?: { plugin: PluginPath; root: string; from: RequirementSource[] }[];
+};
 
 /**
  * One worker of a session, as its runner reports it: the server process's monotonic clock (`performance.now()`) when

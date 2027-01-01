@@ -7,7 +7,7 @@
 // refused `moved`; two folders claiming the name `ambiguous`; a name only a shadowed copy holds `shadowed`. A full
 // Apply delivers each of those.
 
-import type { PluginName, PluginPath, PluginRowV2 } from "@earendil-works/pi-roam/v1";
+import type { PluginName, PluginPath, PluginRow, RequirementSource } from "@earendil-works/pi-roam/v1";
 import type { AppliedFolder, AppliedIdentity } from "./applied-plugins.ts";
 import type { PluginLocation } from "./plugin-files.ts";
 import type { FolderVerdict, SelectionSnapshot } from "./plugin-selection.ts";
@@ -29,13 +29,15 @@ export type NameScope =
 
 /** The last judged discovery's rows and their lookups, with the applied identity they were made with. */
 export type PluginRows = {
-	readonly all: readonly PluginRowV2[];
+	readonly all: readonly PluginRow[];
 	/** The chosen row holding `name`, never a shadowed or refused one. */
-	byName(name: PluginName): PluginRowV2 | undefined;
+	byName(name: PluginName): PluginRow | undefined;
 	/** The row of `plugin` under `root`; without `root`, the one that isn't shadowed (a Chord name's winner). */
-	byPath(plugin: PluginPath, root?: string): PluginRowV2 | undefined;
+	byPath(plugin: PluginPath, root?: string): PluginRow | undefined;
 	/** The chosen plugins whose `requires` names `name`, by name. */
 	neededBy(name: PluginName): readonly PluginName[];
+	/** Where `row`'s manifest says the plugins it requires come from (`requiresFrom`), in its order. */
+	requiresFrom(row: PluginRow): readonly RequirementSource[];
 	/** Where `plugin`'s files are (as `byPath` finds its row), for the shared reader. */
 	location(plugin: PluginPath, root?: string): PluginLocation | undefined;
 	/** The folders each host kind runs. */
@@ -54,6 +56,10 @@ export function pluginRows(snapshot: SelectionSnapshot, applied: AppliedIdentity
 		byName: (name) => index.byName.get(name),
 		byPath: (plugin, root) => index.rows[at(index, plugin, root) ?? -1],
 		neededBy: (name) => index.neededBy.get(name) ?? [],
+		requiresFrom: ({ plugin, root }) => {
+			const found = at(index, plugin, root);
+			return (found === undefined ? undefined : snapshot.verdicts[found]!.manifest?.requiresFrom) ?? [];
+		},
 		location: (plugin, root) => {
 			const found = at(index, plugin, root);
 			return found === undefined ? undefined : snapshot.locations.get(snapshot.verdicts[found]!.candidate.plugin);
@@ -69,9 +75,9 @@ export function pluginRows(snapshot: SelectionSnapshot, applied: AppliedIdentity
 
 /** A snapshot's lookups, made once per snapshot. */
 type Index = {
-	readonly rows: readonly PluginRowV2[];
+	readonly rows: readonly PluginRow[];
 	readonly verdicts: readonly FolderVerdict[];
-	readonly byName: ReadonlyMap<PluginName, PluginRowV2>;
+	readonly byName: ReadonlyMap<PluginName, PluginRow>;
 	/** Each Chord name's rows, by position. */
 	readonly byPath: ReadonlyMap<string, readonly number[]>;
 	/** Each claimed name's folders, by position. */
@@ -86,7 +92,7 @@ const INDEXES = new WeakMap<SelectionSnapshot, Index>();
 function indexOf(snapshot: SelectionSnapshot): Index {
 	const known = INDEXES.get(snapshot);
 	if (known !== undefined) return known;
-	const byName = new Map<PluginName, PluginRowV2>();
+	const byName = new Map<PluginName, PluginRow>();
 	const byPath = new Map<string, number[]>();
 	const claims = new Map<PluginName, number[]>();
 	const neededBy = new Map<PluginName, PluginName[]>();

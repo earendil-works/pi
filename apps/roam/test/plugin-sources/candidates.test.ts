@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Plugin } from "@earendil-works/chord/plugins";
-import type { PluginManifestV2, PluginName } from "@earendil-works/pi-roam/v1";
+import type { PluginManifest, PluginName } from "@earendil-works/pi-roam/v1";
 import type { CandidateRead, FolderVerdict } from "../../src/plugin-selection.ts";
 import { judgeCandidates, type RequiredCheck } from "../../src/plugin-sources/candidates.ts";
 import type { StagedPlugin } from "../../src/plugin-sources/staging.ts";
@@ -35,7 +35,7 @@ function plugin(name: string, root: string): Plugin {
 }
 
 /** A manifest naming `name`. */
-function manifest(name: string): PluginManifestV2 {
+function manifest(name: string): PluginManifest {
 	return {
 		name: name as PluginName,
 		version: "1.0.0",

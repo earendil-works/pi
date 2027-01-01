@@ -830,9 +830,9 @@ export { kindNameOf, type Plugin, type Preference, plugin } from "./shared/plugi
 export {
 	MANIFEST_BOUNDS,
 	PluginManifest,
-	PluginManifestV2,
 	PluginOrigin,
 	PluginText,
+	RequirementSource,
 	UnshownWhy,
 } from "./shared/plugin-manifest.ts";
 // The base's plugin state as data: its apply records, failures, discovery rows and marks, and its plugin sources' data
@@ -852,7 +852,6 @@ export {
 	PluginOnOff,
 	PluginRow,
 	PluginRowKey,
-	PluginRowV2,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,

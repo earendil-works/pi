@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type PluginRowV2, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PluginRow, until } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { manifestOf, onlyBuiltIns, written } from "./support.ts";
@@ -40,7 +40,7 @@ describe("a copied built-in", () => {
 	after(() => t?.close(context));
 
 	/** The copy's row after an apply, and whether any kind runs it. */
-	async function applied(): Promise<{ readonly row: PluginRowV2 | undefined; readonly runs: boolean }> {
+	async function applied(): Promise<{ readonly row: PluginRow | undefined; readonly runs: boolean }> {
 		await t.apply(context);
 		const rows = (await t.host.registry(ServerRuntime, context)).value.plugins.rows();
 		const runs = Object.values(rows.applied().kinds).some((folders) =>
@@ -54,7 +54,7 @@ describe("a copied built-in", () => {
 		await writeFile(join(copy, file), change(await readFile(join(copy, file), "utf8")));
 	}
 
-	const reason = (row: PluginRowV2 | undefined) =>
+	const reason = (row: PluginRow | undefined) =>
 		row?.verdict.kind === "refused" ? row.verdict.reason : row?.verdict.kind;
 
 	it("is refused rule by rule (reserved, maker, version) and never built until chosen", async () => {
