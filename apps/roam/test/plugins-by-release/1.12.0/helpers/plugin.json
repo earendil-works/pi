@@ -1,0 +1,6 @@
+{
+	"name": "acme.helpers",
+	"version": "1.0.0",
+	"title": "Helpers",
+	"description": "Server code that calls the helpers of 1.12.0's contract files."
+}

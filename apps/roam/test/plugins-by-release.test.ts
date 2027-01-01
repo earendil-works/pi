@@ -3,14 +3,30 @@
 // edited: one that stops working is a break of ours.
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { ids, owner, type TestServer, testPlugin, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { BACKGROUND_CONTEXT as context, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	ids,
+	owner,
+	person,
+	refused,
+	type TestServer,
+	testPlugin,
+	testServer,
+	thingsStore,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
 import { AtServer, AtWorker } from "./plugins-by-release/1.12.0/everywhere/contract.ts";
+import { Called, Reached } from "./plugins-by-release/1.12.0/helpers/contract.ts";
 import { Needs } from "./plugins-by-release/1.12.0/needs/contract.ts";
 import * as OwnFile from "./plugins-by-release/1.12.0/own-file/contract.ts";
+import { BY } from "./things/kind-server.ts";
 import { installed } from "./written-for.ts";
 
 let t: TestServer | undefined;
@@ -64,6 +80,60 @@ it("1.12.0: a plugin's server and worker read its files through the running Pi's
 		assert.equal(read, "a file of the plugin, 1");
 	} finally {
 		await worker.close(context);
+	}
+});
+
+it("1.12.0: the helpers a plugin carries in its build ask the running Pi, and say who reaches what", async () => {
+	t = await withPlugin("1.12.0/helpers");
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-helpers-")));
+	try {
+		await writeFile(join(dir, "a.txt"), "a");
+		const things = await thingsStore(t.host, context);
+		const one = await t.host.get(OneThing, { kind: ThisDevice.name }, context);
+		// This device's one thing implements the machine interface.
+		const machine = (await until(one.thing, (thing) => thing !== "", within("This device", context))) as MachineId;
+		one.release();
+		const session = sessionOf(
+			await things.makeWorkspace(
+				{
+					kind: SessionWorkspace.name,
+					workspace: things.pi,
+					name: "Fix",
+					input: { location: { kind: "folder", location: { machine, folder: dir } } },
+					by: BY,
+				},
+				context,
+			),
+		);
+		const inSession = { workspace: session, machine };
+		const real = { path: join(dir, "a.txt") };
+
+		// Use reaches every file, Read alone the session's folder, and neither goes without.
+		const byOwner = await (await t.client(await owner(t, context), context)).get(Reached, inSession, context);
+		assert.equal(await byOwner.real(real, context), `use true ${real.path}`);
+		const reader = await person(t, { name: "Rea", in: [] }, context);
+		const party = { kind: "person", person: reader.person } as const;
+		// Invited to the session alone: sees its machines and uses none.
+		await things.setRole({ workspace: session, party, role: "participant", source: BY, by: BY }, context);
+		const byReader = await (await t.client(reader, context)).get(Reached, inSession, context);
+		assert.equal(await byReader.real(real, context), `read false ${real.path}`);
+		await refused(byReader.real({ path: t.dataDir }, context), "forbidden", "outsideFolders");
+		const device = { workspace: things.pi, thing: machine, party } as const;
+		await things.setRole({ ...device, role: "none", source: BY, by: BY }, context);
+		await refused(byReader.real(real, context), "forbidden", "notHere");
+
+		const called = await (await t.client(await owner(t, context), context)).get(
+			Called,
+			{ session, machine },
+			context,
+		);
+		assert.match(await called.inbox({}, context), /"inbox":"replies"/);
+		assert.match(await called.defaults({}, context), /"location","model"/);
+		assert.equal(await called.work({}, context), "true");
+		assert.equal(await called.folders({ folder: dir }, context), `${dir} true true`);
+		assert.equal(await called.device({}, context), "36 the key is [redacted]");
+	} finally {
+		await rm(dir, { recursive: true, force: true });
 	}
 });
 
