@@ -11,7 +11,7 @@
 
 import { type Dirent, existsSync, statSync, utimesSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { fetchPlugin, installedPackage, type PackageAnswer, type PackageAsked } from "@earendil-works/chord/plugins";
 import { awaitWithContext, BACKGROUND_CONTEXT, sleep, type WrittenFor } from "@earendil-works/pi-roam/v1";
@@ -25,8 +25,12 @@ export const FIRST_CONTRACTS = "1.12.0";
 /** Why a version of Pi Roam's package isn't here, in words for a person. */
 export class ContractsMissing extends Error {}
 
-/** A plugin's facet files and its repository, as discovery found them. */
-export type PluginAt = { readonly facets: Readonly<Record<string, string>>; readonly repo: string };
+/** A plugin's facet files, its repository and its root, as discovery found them. */
+export type PluginAt = {
+	readonly facets: Readonly<Record<string, string>>;
+	readonly repo: string;
+	readonly root: string;
+};
 
 /** A version builds lack: the repositories that need it, why, and whether a person has asked for it since (`askAgain`). */
 type Lacking = { readonly repositories: Set<string>; error: ContractsMissing; asked: boolean };
@@ -103,12 +107,15 @@ export class ContractPackages {
 			const { version, by } = await contractsOf({ from, repository, installed });
 			if (by !== "node_modules") needed.add(version);
 		};
-		for (const { facets, repo } of plugins) {
+		for (const { facets, repo: own, root } of plugins) {
 			const pending = Object.values(facets);
 			for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
 				if (seen.has(file)) continue;
 				seen.add(file);
 				const from = dirname(file);
+				// Beside its repository lies another plugin's, which a build reads too; nothing else is a build's to read.
+				const repo = inside(own, from) ? own : repositoryIn(root, from);
+				if (repo === undefined) continue;
 				const text = await readFile(file, "utf8").catch(() => "");
 				for (const [, specifier] of text.matchAll(IMPORTED)) {
 					if (specifier!.startsWith(".")) pending.push(...sourceAt(join(from, specifier!)));
@@ -316,7 +323,19 @@ export async function writtenFor(from: string, repository: string): Promise<Writ
 	}
 }
 
-/** The folders from `from` up to its package's: an installed one's own, else the repository's. */
+/** Whether `path` is folder `dir` or in it. */
+function inside(dir: string, path: string): boolean {
+	return path === dir || path.startsWith(dir.endsWith(sep) ? dir : `${dir}${sep}`);
+}
+
+/** The repository of plugin root `root` that folder `from` lies in: its folder there, a scope's (`@acme/x`) one below. */
+function repositoryIn(root: string, from: string): string | undefined {
+	if (!inside(root, from) || from === root) return undefined;
+	const [first, second] = relative(root, from).split(sep);
+	return first!.startsWith("@") && second !== undefined ? join(root, first!, second) : join(root, first!);
+}
+
+/** The folders from `from`, in `repository`, up to its package's: an installed one's own, else the repository's. */
 function chainOf(from: string, repository: string): string[] {
 	const chain = [from];
 	while (chain.at(-1) !== repository && !installedIn(chain.at(-1)!)) chain.push(dirname(chain.at(-1)!));
@@ -401,10 +420,12 @@ async function packagesOf(root: string): Promise<string[]> {
 
 /** The source file an import by relative path `at` names, as a build finds it; none for what isn't there. */
 function sourceAt(at: string): string[] {
-	const named = ["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js"];
-	const found = named
-		.map((ending) => `${at}${ending}`)
-		.find((each) => statSync(each, { throwIfNoEntry: false })?.isFile());
+	const endings = ["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js"];
+	// TypeScript's own way to import `x.ts`: by the name it compiles to.
+	const written = at.replace(/\.([mc]?)js(x?)$/, ".$1ts$2");
+	const found = [...endings.map((ending) => `${at}${ending}`), written, `${written}x`].find((each) =>
+		statSync(each, { throwIfNoEntry: false })?.isFile(),
+	);
 	return found === undefined ? [] : [found];
 }
 

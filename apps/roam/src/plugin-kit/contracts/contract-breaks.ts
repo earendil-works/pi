@@ -9,10 +9,10 @@ import type { Shape } from "./type-shapes.ts";
 /** One break: its key, the contracts it reaches plugins through, and what to do. */
 export type ContractBreak = { readonly key: string; readonly through: readonly string[]; readonly instead: string };
 
-/** What the facets of a checkout serve, whether a contract file exports it or not: per object each version served. */
-type Served = {
-	readonly objects: Readonly<Record<string, readonly { readonly version: number; readonly fingerprint: string }[]>>;
-};
+/** What facets serve, whether a contract file exports it or not, by host: per object each version with its fingerprint. */
+type Served = Readonly<
+	Record<string, { readonly objects: Readonly<Record<string, Readonly<Record<number, string>>>> }>
+>;
 
 /** What its author does about each kind of break. */
 const INSTEAD: Readonly<Record<"inPlace" | "unserved" | "gone" | "entry" | "props", string>> = {
@@ -72,12 +72,10 @@ export function contractBreaks(
 
 /** Whether `serves` has every version of object contract `name` that the release served, as the release had it. */
 function servesStill(name: string, was: ObjectContract, serves: Served | undefined): boolean {
-	const now = serves?.objects[name] ?? [];
+	const hosts = Object.values(serves ?? {});
 	return (
 		was.served.length > 0 &&
-		was.served.every((version) =>
-			now.some((each) => each.version === version && each.fingerprint === was.versions[version]),
-		)
+		was.served.every((version) => hosts.some(({ objects }) => objects[name]?.[version] === was.versions[version]))
 	);
 }
 

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type PluginRowKey, sleep, withAbortSignal } from "@earendil-works/pi-roam/v1";
@@ -225,7 +225,7 @@ describe("the version a package was written for", () => {
 	});
 
 	it("is each package's own, else that of what it is installed for; what npm put there stands, from 1.12.0 on", async () => {
-		const root = await temp();
+		const root = join(await temp(), "mine");
 		await write(root, {
 			"package.json": pinned({ [ROAM]: "1.12.1" }),
 			"plugins/a/package.json": pinned({}, { [ROAM]: "^1.12.0" }),
@@ -252,13 +252,21 @@ describe("the version a package was written for", () => {
 		assert.equal(await version("node_modules/@acme/other"), "1.12.6");
 		assert.equal(await version("node_modules/plain/lib"), "1.12.1");
 		const packages = new ContractPackages({ store: await temp(), npm: undefined });
+		// Another plugin of the same root, which a contract of this one is made from.
+		const beside = join(dirname(root), "beside");
+		await write(beside, {
+			"package.json": pinned({ [ROAM]: "1.12.8" }),
+			"contract.ts": 'export { Files } from "@earendil-works/pi-roam/v1/files";',
+		});
+		await write(root, { "plugins/a/src/more.ts": `import "../../../../beside/contract.js";` });
 		const plugins: PluginAt[] = [
-			{ facets: { server: join(root, "plugins/a/src/server.ts") }, repo: root },
-			{ facets: { web: join(root, "plugins/b/web.tsx") }, repo: root },
+			{ facets: { server: join(root, "plugins/a/src/server.ts") }, repo: root, root: dirname(root) },
+			{ facets: { web: join(root, "plugins/b/web.tsx") }, repo: root, root: dirname(root) },
+			{ facets: { worker: join(root, "plugins/a/src/more.ts") }, repo: root, root: dirname(root) },
 		];
 		// Of what its files reach that imports a contract: `plugins/b` needs the running Pi's own modules alone, and the
 		// file shared by the repository has what the repository names.
-		assert.deepEqual([...(await packages.neededBy(plugins))].sort(), ["1.12.0", "1.12.1", "1.12.6"]);
+		assert.deepEqual([...(await packages.neededBy(plugins))].sort(), ["1.12.0", "1.12.1", "1.12.6", "1.12.8"]);
 	});
 });
 
