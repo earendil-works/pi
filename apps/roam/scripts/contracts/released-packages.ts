@@ -46,6 +46,20 @@ export async function releasedDeclarations(dir: string): Promise<readonly Releas
 	return [...found.values()];
 }
 
+/**
+ * The modules `paths` (`plugins/harness/contract`) of a release's package in `dir`, on today's base, by path: what an old
+ * plugin carries of them. The page's need `loadPageModules` first.
+ */
+export async function releasedModules<Path extends string>(
+	dir: string,
+	...paths: readonly Path[]
+): Promise<Readonly<Record<Path, Readonly<Record<string, unknown>>>>> {
+	loadsFrom(dir);
+	const load = async (path: Path) =>
+		[path, await import(pathToFileURL(join(dir, "dist", `${path}.js`)).href)] as const;
+	return Object.fromEntries(await Promise.all(paths.map(load))) as Record<Path, Readonly<Record<string, unknown>>>;
+}
+
 /** What `value` declares; `undefined` for everything that is no contract or registry. */
 function declarationOf(value: unknown): Omit<ReleasedDeclaration, "at"> | undefined {
 	// An export of any type: looked at, as at a trust boundary.
