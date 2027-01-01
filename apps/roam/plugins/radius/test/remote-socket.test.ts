@@ -18,6 +18,7 @@ import { parseRelayMessage } from "../remote-protocol.ts";
 import { socketChannel } from "../remote-socket.ts";
 import { named, PUBLIC_ORIGIN } from "./fake-relay.ts";
 import { type RemoteWorld, remoteWorld } from "./remote-world.ts";
+import { textsHost } from "./texts-host.ts";
 
 describe("a channel ticket on the wire", () => {
 	it("rejects an overlong ticket and never quotes a ticket in a parse error", () => {
@@ -31,9 +32,15 @@ describe("a channel ticket on the wire", () => {
 		}
 	});
 
-	it("redacts a ticket echoed as a header or a control message", () => {
-		const echoed = 'X-Radius-Channel-Ticket: sentinel\r\n{"channel_ticket":"sentinel"}';
-		assert.doesNotMatch(redacted(echoed, ""), /sentinel/);
+	it("redacts a ticket echoed as a header or a control message", async () => {
+		const texts = await textsHost();
+		try {
+			const echoed = 'X-Radius-Channel-Ticket: sentinel\r\n{"channel_ticket":"sentinel"}';
+			assert.match(redacted(echoed, ""), /^X-Radius-Channel-Ticket: \[redacted\]/);
+			assert.doesNotMatch(redacted(echoed, ""), /sentinel/);
+		} finally {
+			await texts.close();
+		}
 	});
 });
 

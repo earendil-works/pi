@@ -74,7 +74,7 @@ before(async () => {
 	// the same.
 	const sharedRoot = join(root, "no-config", "plugins");
 	t = await testServer(
-		{ plugins: [TEST_MODEL_PROVIDER, plugin], leaveOut: harnessBuiltIns("docs"), sharedRoot },
+		{ plugins: [TEST_MODEL_PROVIDER, plugin], leaveOut: harnessBuiltIns("docs", "control"), sharedRoot },
 		context,
 	);
 	h = await testHarness(t, { plugins: [DOCS, ENVIRONMENTS] }, context);

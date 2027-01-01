@@ -45,10 +45,13 @@ import {
 	useWorkspace,
 	ViewHostProvider,
 } from "@earendil-works/pi-roam/v1/web";
+import { MeAddress } from "@earendil-works/pi-roam/v1/web/chrome";
 import { FromLabel, PageHolds, PageRoot, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	// The probe is the page's root in the chrome's place, which says where the person's settings are in the address.
+	host.serve(MeAddress, { compose: () => ({ format: (at) => [at.kind === "section" ? at.name : at.kind] }) });
 	self.contribute(PageRoot, ThingsProbe);
 });
 

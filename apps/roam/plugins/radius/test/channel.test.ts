@@ -25,19 +25,23 @@ import { listMachines } from "../radius-api.ts";
 import { Relay, type Ticketed } from "../relay.ts";
 import { relayed } from "../relayed.ts";
 import { BEARER, DAEMON_SKIP, type StandInRadius, startRadius } from "./radius.ts";
+import { type TextsHost, textsHost } from "./texts-host.ts";
 
 let radius: StandInRadius;
 let dir: string;
 let logged: string[];
+let texts: TextsHost;
 const warn = console.warn;
 
 before(async () => {
 	if (DAEMON_SKIP !== false) return;
 	radius = await startRadius();
+	texts = await textsHost();
 	dir = await mkdtemp(join(tmpdir(), "pi-roam-radius-channel-"));
 });
 
 after(async () => {
+	await texts?.close();
 	await radius?.close();
 	if (dir !== undefined) await rm(dir, { recursive: true, force: true });
 });
@@ -144,6 +148,20 @@ describe("a Radius machine's channel", { skip: DAEMON_SKIP }, () => {
 		for (const line of logged) {
 			assert.match(line, /\[redacted\]/, "the bearer redacted in the log");
 			assert.doesNotMatch(line, new RegExp(BEARER), "no bearer in the server's log");
+		}
+	});
+
+	it("leaves Radius's answer out of the log whole while the providers plugin, which redacts it, is off", async () => {
+		await texts.providersOff();
+		try {
+			radius.listingDown = true;
+			await assert.rejects(listMachines(access(), context));
+			assert.equal(logged.length, 1, "the refusal logged");
+			assert.match(logged[0]!, /its answer is left out/);
+			assert.doesNotMatch(logged[0]!, /you sent/, "nothing of the answer");
+		} finally {
+			await texts.close();
+			texts = await textsHost();
 		}
 	});
 });
