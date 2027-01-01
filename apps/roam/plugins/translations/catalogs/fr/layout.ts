@@ -17,6 +17,8 @@ export const catalog = {
 		unseen: "Nouveau",
 		tabs: "Onglets",
 		groupMenu: "Actions des onglets",
+		tabMenu: (tab: string) => `Actions pour ${tab}`,
+		backToTabs: "Retour aux onglets",
 		focusLeft: "Aller au panneau de gauche",
 		focusRight: "Aller au panneau de droite",
 		focusUp: "Aller au panneau supérieur",

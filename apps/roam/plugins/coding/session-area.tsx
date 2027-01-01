@@ -12,17 +12,21 @@
 // from what the page holds (its `tabName`: a subagent's name) once reported, else its entry's own for its piece (an
 // open file's name), else its entry's, or the thing's name (its path rows' last); its tab's icon an entry's own, none
 // for the transcript or a thing (a pending tab, the tree's, the layout draws in italics and keeps by itself); a view
-// shown to the person counts as seen. A side entry declaring `keepMounted` (Changes, Files, Steps, Terminals), and a
+// shown to the person counts as seen. Each tab says what it shows for the items plugins add to its menu
+// (`TabMenuActions`): the transcript the session, a side entry its part, a thing where it is seen from, with its kind,
+// once found there. A side entry declaring `keepMounted` (Changes, Files, Steps, Terminals), and a
 // thing whose view keeps mounted (its kind's view declares `keepMounted`), is kept mounted, hidden, while another view
 // shows (`Pane.keepMounted`); a thing's from its first drawing on: its view tells the area once the order picked it.
 
 import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddThing,
 	ErrorLine,
 	HostedView,
+	locatedThing,
 	NotAvailable,
 	type OnPiece,
 	Settings,
@@ -38,6 +42,8 @@ import {
 	type PaneGroupId,
 	type PaneId,
 	PaneLayout,
+	type TabHost,
+	type TabShows,
 	usePaneShown,
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -83,6 +89,8 @@ export const SessionArea = memo(function SessionArea({
 	const text = useMessageText();
 	const { grid, focused, act } = moves;
 	const names = useReported<string>();
+	const found = useReported<TabShows>();
+	const host = useMemo((): TabHost => ({ kind: "session", session }), [session]);
 	const kept = useReported<boolean>();
 	const offered = useMemo(() => addable(menu, moves.openParts), [menu, moves.openParts]);
 	const unopened = useMemo(() => {
@@ -102,7 +110,18 @@ export const SessionArea = memo(function SessionArea({
 	);
 	const panes = useMemo(
 		(): readonly Pane[] => [
-			{ pane: TRANSCRIPT, title: t("chat"), closable: false, content: transcript },
+			{
+				pane: TRANSCRIPT,
+				title: t("chat"),
+				closable: false,
+				content: transcript,
+				shows: {
+					host,
+					kind: "workspace",
+					target: { kind: "workspace", workspace: session },
+					workspaceKind: SessionWorkspace.name,
+				},
+			},
 			...views.flatMap(({ pane, view, entry }): Pane[] => {
 				if (view.kind === "part" && entry === undefined) return [];
 				return [
@@ -116,6 +135,10 @@ export const SessionArea = memo(function SessionArea({
 						closable: true,
 						unseen: grid.unseen.includes(pane),
 						keepMounted: entry === undefined ? kept.of.get(pane) === true : entry.keepMounted,
+						shows:
+							entry === undefined
+								? found.of.get(pane)
+								: { host, kind: "part", target: undefined, part: entry.part, piece: view.piece },
 						content: (
 							<ViewContent
 								act={act}
@@ -133,7 +156,22 @@ export const SessionArea = memo(function SessionArea({
 				];
 			}),
 		],
-		[views, grid.unseen, names.of, kept.of, kept.set, t, text, transcript, act, conversation, session, moves.narrow],
+		[
+			views,
+			grid.unseen,
+			names.of,
+			found.of,
+			kept.of,
+			kept.set,
+			host,
+			t,
+			text,
+			transcript,
+			act,
+			conversation,
+			session,
+			moves.narrow,
+		],
 	);
 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
 	const area = useRef<HTMLDivElement>(null);
@@ -162,7 +200,17 @@ export const SessionArea = memo(function SessionArea({
 			<div className={styles.area} data-coding-area={focused} ref={area}>
 				{views.map(({ pane, view, entry }) => {
 					if (view.kind === "thing")
-						return <ThingName key={pane} onName={names.set} pane={pane} session={session} thing={view.thing} />;
+						return (
+							<LocatedThing
+								host={host}
+								key={pane}
+								onName={names.set}
+								onShows={found.set}
+								pane={pane}
+								session={session}
+								thing={view.thing}
+							/>
+						);
 					const reporter = entry?.tabName;
 					return reporter === undefined ? null : (
 						<PartName
@@ -209,8 +257,8 @@ export const SessionArea = memo(function SessionArea({
 const MAKES = ["makes"] as const;
 
 /**
- * What the views' own components report by pane (a thing's name, from its `ThingName`; whether a thing's view keeps
- * mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
+ * What the views' own components report by pane (a thing's name and what its tab shows, from its `LocatedThing`; whether
+ * a thing's view keeps mounted, from its `PlacedThing`); `undefined` drops a pane's, as its view goes.
  */
 function useReported<T>() {
 	const [of, setOf] = useState<ReadonlyMap<PaneId, T>>(new Map());
@@ -228,17 +276,24 @@ function useReported<T>() {
 	return { of, set };
 }
 
-/** A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied. */
-function ThingName({
+/**
+ * A thing view's name, reported to `onName`: the thing's own (its path rows' last), "Not available" when denied; and what
+ * its tab shows, reported to `onShows`: the thing where it is seen from, with its kind, nothing until it is found there.
+ */
+function LocatedThing({
 	pane,
+	host,
 	session,
 	thing,
 	onName,
+	onShows,
 }: {
+	readonly host: TabHost;
 	readonly pane: PaneId;
 	readonly session: SessionId;
 	readonly thing: ThingId;
 	readonly onName: (pane: PaneId, name: string | undefined) => void;
+	readonly onShows: (pane: PaneId, shows: TabShows | undefined) => void;
 }) {
 	const { t } = useMessages(messages);
 	const place = useThingPlace(session, thing);
@@ -259,6 +314,13 @@ function ThingName({
 							: undefined;
 	useEffect(() => onName(pane, name), [pane, name, onName]);
 	useEffect(() => () => onName(pane, undefined), [pane, onName]);
+	const workspace = place.kind === "ready" ? place.workspace : undefined;
+	const thingKind = locatedThing(located)?.kind;
+	useEffect(() => {
+		if (workspace === undefined || thingKind === undefined) onShows(pane, undefined);
+		else onShows(pane, { host, kind: "thing", target: { kind: "thing", workspace, thing }, thingKind });
+	}, [pane, host, workspace, thing, thingKind, onShows]);
+	useEffect(() => () => onShows(pane, undefined), [pane, onShows]);
 	return null;
 }
 

@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-tab-menu",
+	"version": "0.0.0",
+	"title": "Tab menu",
+	"description": "A test plugin of Pi Roam's suite: items in a tab's own menu."
+}

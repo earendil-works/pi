@@ -17,6 +17,8 @@ export const catalog = {
 		unseen: "새로 열림",
 		tabs: "탭",
 		groupMenu: "탭 작업",
+		tabMenu: (tab: string) => `${tab} 관련 작업`,
+		backToTabs: "탭으로 돌아가기",
 		focusLeft: "왼쪽 창으로 포커스 이동",
 		focusRight: "오른쪽 창으로 포커스 이동",
 		focusUp: "위쪽 창으로 포커스 이동",

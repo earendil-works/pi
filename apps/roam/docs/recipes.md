@@ -11,7 +11,7 @@ server), `rc-dice` (tools for the agents, a switch per tool), `rc-approvals` (a 
 and approvals), `rc-scratch` (a folder per session, removed when the session is archived or removed) and `rc-voice`
 (a contract other plugins use, over three versions). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
-(`rc-pad` has none of its own: its tests are the base's, named in its section).
+(what tests `rc-pad`'s text is the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
@@ -1799,8 +1799,144 @@ export const OPEN_BOARD: RailAction = {
 - `run` gets the row, a context and `links`, the rail's `useLinks().open` (`run` is no component: no hook of its own);
   a refusal it throws shows above the menu's items, the menu staying open.
 - The menu's ticks are read when it opens: an item of yours checks its own (a call refused says so).
+- An item on what is open in a tab, not on a rail row: [a tab's menu](#i-want-my-item-in-a-tabs-menu).
 
 See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
+
+### I want my item in a tab's menu
+
+Every tab has a menu of its own: on a desktop by a right click on the tab, and under ⋯ beside the pane's "+" for the
+tab that pane shows, below its name; on a phone by the ⋯ of its row in the sheet of tabs.
+Contribute to `TabMenuActions` (`/v1/web/layout`) to have an item there, above Close. Its shape is a rail item's, but it
+gets the tab:
+
+```ts
+// rc-pad/tab-item.ts
+export const OPEN_ALONE: TabMenuAction = {
+	id: padPlugin.id("open-alone"),
+	title: messages.message("openAlone"),
+	order: 50,
+	icon: OpenInFullIcon,
+	appliesTo: (tab) => tab.kind === "thing" && tab.thingKind === PadKind.name,
+	run: async (tab, _ctx, links) => {
+		if (tab.kind === "thing") links.open(tab.target, { kind: "view", view: PadView });
+	},
+};
+```
+```tsx
+// rc-pad/web.tsx
+import { TabMenuActions } from "@earendil-works/pi-roam/v1/web/layout";
+import { OPEN_ALONE } from "./tab-item.ts";
+
+	self.contribute(TabMenuActions, [OPEN_ALONE]);
+```
+
+- `tab` says what the tab shows (`TabShows`), by its `kind`: a `thing` (`target`, `thingKind`), a `workspace` (`target`,
+  `workspaceKind`; a session's Chat is its session), or a plugin's side view, a `part` (no `target`; below). Its `host`
+  is the session it is open in, `{ kind: "session", session }`, or another host's workspace. For any thing or place
+  alike: `appliesTo: (tab) => tab.target !== undefined`.
+- It is the tab whose menu is open, often not the one in use. Never ask the address which one is meant.
+- More kinds of `tab` and of `host` may come. Test for the ones you take, as above; where you switch on `kind`, give a
+  `default` that does nothing, so a new kind is none of yours.
+- `order` is among plugins' items only; ties come in plugin order. `appliesTo` runs while the page draws: answer from
+  `tab` alone. One that throws is reported once and its item isn't offered. An item that doesn't apply isn't there, and
+  a tab showing a thing the reader can't see has none.
+- `run` is called in the press itself, so what a browser allows only in a press (its install prompt) works as its first
+  call. Done, the menu closes; a refusal it throws shows above the items, the menu staying open.
+
+**An item for an open file, or another side view.** `part` names the view, by its token's `part`; `piece` is what it has
+open, the segments of its address, decoded already. An open file is a tab of `FilePane` (`FilesPane` is the tree beside
+it), its piece the machine, then the path, which `segmentsPath` (`/v1`) puts together again, on Windows too: don't join
+the segments yourself, a `\` or `%` in a name is still written `%5C` or `%25` in them.
+
+```ts
+import { segmentsPath } from "@earendil-works/pi-roam/v1";
+import { FilePane } from "@earendil-works/pi-roam/v1/web/files";
+
+  appliesTo: (tab) => tab.kind === "part" && tab.part === FilePane.part,
+  run: async (tab, ctx) => {
+    if (tab.kind !== "part") return;
+    const [machine, ...names] = tab.piece; // ["01a2…", "home", "ann", "notes.md"]
+    const path = segmentsPath(names);      // "/home/ann/notes.md"; undefined: no full path
+    if (machine === undefined || path === undefined) return;
+    // … tab.host is the session it is open in
+  },
+```
+
+**An item that calls your own thing.** `run` is no component: it has no hook and gets no host. A page hold, which is
+there on every page, keeps the page's host for it; `run` then gets the thing, calls it with the `ctx` it is given, and
+lets it go. What it throws people read in the menu: give it a message of your catalog, or they read the error's English.
+(Page code calls only through `useAction`, [page.md](page.md) says; an item's `run` is the exception, as a rail item's:
+the menu runs it through its own, which is where `ctx` comes from.)
+
+```ts
+// rc-tally/tab-item.ts
+let page: Host | undefined;
+
+/** The page hold keeping it; draws nothing. */
+export function TallyPageHost() {
+	const host = useHost();
+	useLayoutEffect(() => {
+		page = host;
+		return () => {
+			page = undefined;
+		};
+	}, [host]);
+	return null;
+}
+
+export const COUNT_ONE: TabMenuAction = {
+	id: tallyPlugin.id("count-one"),
+	title: messages.message("countOne"),
+	order: 50,
+	appliesTo: (tab) => tab.kind === "thing" && tab.thingKind === TallyKind.name,
+	run: async (tab, ctx) => {
+		if (tab.kind !== "thing" || page === undefined) return;
+		const { workspace, thing } = tab.target;
+		const tally = await page.get(TallyKind.contract, { workspace, thing }, ctx);
+		try {
+			const write = withTicks(tally, "write");
+			if (write === undefined)
+				throw forbidden(`tally: no Count on ${thing}`, { message: messages.message("readOnly") });
+			await write.add({ by: 1 }, ctx);
+		} finally {
+			tally.release();
+		}
+	},
+};
+```
+```tsx
+// rc-tally/web.tsx
+	self.contribute(TabMenuActions, [COUNT_ONE]);
+	pageHold(self, TallyPageHost);
+```
+
+**A sheet of your own** opens once the menu has closed, so that two never lie on each other: let `run` end and open it
+right after. It lives in a page hold too:
+
+```tsx
+  run: async (tab) => {
+    setTimeout(() => window.dispatchEvent(new CustomEvent("acme.install.open", { detail: tab.target })));
+  },
+```
+
+**On an older Pi Roam too.** 1.12.0 and before have no `TabMenuActions`. Your plugin is built by the Pi it runs on, where
+importing a name that isn't there fails the whole page part. Import the module instead and look: a missing name is
+`undefined` then, nothing is contributed and nothing reported. Types may be imported as always. Everything else this
+recipe uses is in 1.12.0 (`FilePane`, `segmentsPath`, `pageHold`, `useHost`, `withTicks`, `forbidden`).
+
+```tsx
+import * as layout from "@earendil-works/pi-roam/v1/web/layout";
+
+if (layout.TabMenuActions !== undefined) self.contribute(layout.TabMenuActions, [OPEN_ALONE]);
+```
+
+**You place `PaneLayout` in an app of your own?** Say what each pane shows (`Pane.shows`), and its tabs get every
+plugin's items; without it they have none.
+
+Test: `docs/recipes/rc-pad/test/tab-item.test.tsx`, `docs/recipes/rc-tally/test/tab-item.test.tsx`; the menus, `apps/roam/plugins/layout/test/tab-menu.test.tsx`; a
+plugin's sheet after one, `apps/roam/test/plugins/tab-menu/web.tsx`. See: target
+[§21](target-api.md#the-pane-grid) ("The pane grid").
 
 ### I want my own group in the coding rail
 

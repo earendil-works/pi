@@ -1,10 +1,16 @@
 // The tabs' ⋯, shared by a desktop group, the phone chips and a session's phone strip. List tabs in strip
-// order, including the ones in sight. The close actions are the same ones as a right-click on the shown tab.
+// order, including the ones in sight. The close actions are the same ones as a right-click on the shown tab. Plugins'
+// items for a tab (`TabMenuActions`): on a desktop the shown tab's stand before its close actions, under its name, so
+// with several panes it is plain which tab is meant (every tab has its own in its context menu too, tab-bar.tsx). On a
+// phone a tab with items has a ⋯ of its own at its row's end, which turns the sheet to that tab's page: its name, an
+// arrow back to the list, the items, Close where it may close. One sheet, its pages its own state, as the add sheet's
+// steps: Back closes it at any page.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import {
 	ActionRow,
 	ChoiceRow,
+	CloseIcon,
 	DescriptionIcon,
 	Menu,
 	MoreHorizIcon,
@@ -13,21 +19,29 @@ import {
 	useMessages,
 	useNarrowViewport,
 	usePopup,
+	useRegistry,
 	ViewAgendaIcon,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import type { PaneTabMenuProps } from "./contract.web.ts";
+import { useLayoutEffect, useRef, useState } from "react";
+import { type PaneTabMenuProps, TabMenuActions } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./tab-bar.module.css";
+import { actionsOf, type TabMenuAction } from "./tab-menu-actions.ts";
+import { menuItem, NoIcon, TabMenuItems } from "./tab-menu-items.tsx";
 import type { PaneId } from "./tree.ts";
 
 type MenuTab = PaneTabMenuProps["tabs"][number];
 
-/** Nothing to choose or close for a single permanent tab. */
+/**
+ * Nothing to choose, close or run for a single permanent tab without items of plugins. Only such a tab asks the items
+ * while no menu is open.
+ */
 export function PaneTabMenuImpl(props: PaneTabMenuProps) {
 	const narrow = useNarrowViewport();
-	const { tabs } = props;
-	if (tabs.length === 0 || (tabs.length === 1 && !tabs[0]!.closable)) return null;
+	const actions = useRegistry(TabMenuActions);
+	const [first, second] = props.tabs;
+	if (first === undefined) return null;
+	if (second === undefined && !first.closable && actionsOf(actions, first.shows).length === 0) return null;
 	return narrow ? <TabSheet {...props} /> : <TabMenu {...props} />;
 }
 
@@ -58,7 +72,7 @@ function TabMenu(props: PaneTabMenuProps) {
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={4}>
 					<Menu.Popup className={styles.tabMenu} data-pane-menu={props.shown}>
-						<TabChoices {...props} />
+						<TabChoices {...props} close={() => popup.onOpenChange(false)} />
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
@@ -67,9 +81,16 @@ function TabMenu(props: PaneTabMenuProps) {
 }
 
 /** Build the full list only while the popup is mounted. */
-function TabChoices({ tabs, shown, onShow, onClose }: PaneTabMenuProps) {
+function TabChoices({ tabs, shown, onShow, onClose, close }: PaneTabMenuProps & { readonly close: () => void }) {
 	const { t } = useMessages(messages);
+	const tab = tabs.find((each) => each.pane === shown);
+	const offered = actionsOf(useRegistry(TabMenuActions), tab?.shows).length > 0;
 	const items = actionsForShown(tabs, shown);
+	const closes = items.map((item) => (
+		<Menu.Item icon={offered ? <NoIcon /> : undefined} key={item.label} onClick={() => onClose(item.closes())}>
+			{t(item.label)}
+		</Menu.Item>
+	));
 	return (
 		<>
 			{tabs.length > 1 &&
@@ -90,21 +111,41 @@ function TabChoices({ tabs, shown, onShow, onClose }: PaneTabMenuProps) {
 						</Menu.Item>
 					);
 				})}
-			{tabs.length > 1 && items.length > 0 && <Menu.Separator className={styles.separator} />}
-			{items.map((item) => (
-				<Menu.Item key={item.label} onClick={() => onClose(item.closes())}>
-					{t(item.label)}
-				</Menu.Item>
-			))}
+			{tabs.length > 1 && (offered || items.length > 0) && <Menu.Separator className={styles.separator} />}
+			{tab !== undefined && offered ? (
+				// The items keyed by their tab: another one shown meanwhile never gets this one's call or refusal.
+				<Menu.Group>
+					<Menu.GroupLabel className={styles.tabName} data-tab-menu-name="">
+						{tab.title}
+					</Menu.GroupLabel>
+					<TabMenuItems close={close} key={tab.pane} shows={tab.shows}>
+						{(drawn) => drawn.map(menuItem)}
+					</TabMenuItems>
+					{closes}
+				</Menu.Group>
+			) : (
+				closes
+			)}
 		</>
 	);
 }
 
+/**
+ * The open sheet's page: the list (`from`, the tab whose page it came back from: its ⋯ takes the focus), or one tab's
+ * (`height`, the list's it was turned from, so the sheet keeps its height).
+ */
+type Page =
+	| { readonly kind: "list"; readonly from: PaneId | undefined }
+	| { readonly kind: "tab"; readonly pane: PaneId; readonly height: number | undefined };
+
 /** Close the sheet before asking the host to move the history, as in the phone's Add sheet. */
 function TabSheet({ tabs, shown, onShow, onClose }: PaneTabMenuProps) {
 	const { t } = useMessages(messages);
-	const [open, setOpen] = useState(false);
-	const items = open ? actionsForShown(tabs, shown) : [];
+	const [page, setPage] = useState<Page>();
+	const actions = useRegistry(TabMenuActions);
+	const body = useRef<HTMLDivElement>(null);
+	// A tab that closed meanwhile has no page: the list again.
+	const tab = page?.kind === "tab" ? tabs.find((each) => each.pane === page.pane) : undefined;
 	return (
 		<>
 			<IconButton
@@ -112,67 +153,179 @@ function TabSheet({ tabs, shown, onShow, onClose }: PaneTabMenuProps) {
 				aria-label={t("groupMenu")}
 				className={styles.phoneMenu}
 				data-pane-group-menu=""
-				onClick={() => setOpen(true)}
+				onClick={() => setPage({ kind: "list", from: undefined })}
 			>
 				<MoreHorizIcon />
 			</IconButton>
-			{open && (
+			{page && (
 				<RowSheet
+					back={tab && { label: t("backToTabs"), onChoose: () => setPage({ kind: "list", from: tab.pane }) }}
 					data={{ "data-pane-menu": shown }}
 					Icon={ViewAgendaIcon}
 					line={null}
-					onClose={() => setOpen(false)}
-					title={t("openTabs", tabs.length)}
+					onClose={() => setPage(undefined)}
+					title={tab === undefined ? t("openTabs", tabs.length) : tab.title}
 				>
-					{({ close }) => (
-						<div className={styles.sheetBody} ref={revealCurrent}>
-							<RowList>
-								{tabs.map((tab) => (
-									<ChoiceRow
-										current={tab.pane === shown}
-										data={{ "data-pane-pick": tab.pane }}
-										end={<Unseen pane={tab} />}
-										Icon={tab.icon ?? DescriptionIcon}
-										key={tab.pane}
-										name={
-											<>
-												{tab.title}
-												<UnseenLabel pane={tab} />
-											</>
-										}
-										onChoose={() => {
-											close();
-											onShow(tab.pane);
-										}}
-									/>
-								))}
-							</RowList>
-							{items.length > 0 && (
-								<RowList>
-									{items.map((item) => (
-										<ActionRow
-											key={item.label}
-											label={t(item.label)}
-											onChoose={() => {
-												close();
-												onClose(item.closes());
-											}}
-											plain
-										/>
-									))}
-								</RowList>
-							)}
-						</div>
-					)}
+					{({ close }) =>
+						tab === undefined ? (
+							<div className={styles.sheetBody} ref={body}>
+								<TabList
+									actions={actions}
+									close={close}
+									from={page.kind === "list" ? page.from : page.pane}
+									onClose={onClose}
+									onPage={(pane) => setPage({ kind: "tab", pane, height: body.current?.offsetHeight })}
+									onShow={onShow}
+									shown={shown}
+									tabs={tabs}
+								/>
+							</div>
+						) : (
+							<div
+								data-tab-menu={tab.pane}
+								key={tab.pane}
+								style={{ minBlockSize: page.kind === "tab" ? page.height : undefined }}
+							>
+								<TabPage close={close} onClose={onClose} tab={tab} />
+							</div>
+						)
+					}
 				</RowSheet>
 			)}
 		</>
 	);
 }
 
-/** On opening a long list, keep the tab in use in sight. Leave subsequent scrolling to the person. */
-function revealCurrent(list: HTMLDivElement | null) {
-	list?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
+/** The sheet's first page: every tab, then the shown one's close actions. */
+function TabList({
+	tabs,
+	shown,
+	onShow,
+	onClose,
+	actions,
+	from,
+	close,
+	onPage,
+}: PaneTabMenuProps & {
+	readonly actions: readonly TabMenuAction[] | undefined;
+	readonly from: PaneId | undefined;
+	readonly close: () => void;
+	readonly onPage: (pane: PaneId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const list = useRef<HTMLDivElement>(null);
+	// Where the person was: the row whose page they come back from, its ⋯ focused; else the tab in use in sight. At the
+	// list's mount only: the scrolling after it is the person's.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the list is another mount each time the sheet turns to it.
+	useLayoutEffect(() => {
+		const more =
+			from === undefined
+				? null
+				: list.current?.querySelector<HTMLElement>(`[data-tab-menu-open="${CSS.escape(from)}"]`);
+		more?.focus({ preventScroll: true });
+		(more ?? list.current?.querySelector("[aria-current]"))?.scrollIntoView({ block: "nearest" });
+	}, []);
+	const items = actionsForShown(tabs, shown);
+	return (
+		<>
+			<div className={styles.sheetList} ref={list}>
+				<RowList>
+					{tabs.map((tab) => (
+						<ChoiceRow
+							current={tab.pane === shown}
+							data={{ "data-pane-pick": tab.pane }}
+							end={<Unseen pane={tab} />}
+							Icon={tab.icon ?? DescriptionIcon}
+							key={tab.pane}
+							more={
+								actionsOf(actions, tab.shows).length === 0
+									? undefined
+									: {
+											label: t("tabMenu", tab.title),
+											onChoose: () => onPage(tab.pane),
+											data: { "data-tab-menu-open": tab.pane },
+										}
+							}
+							name={
+								<>
+									{tab.title}
+									<UnseenLabel pane={tab} />
+								</>
+							}
+							onChoose={() => {
+								close();
+								onShow(tab.pane);
+							}}
+						/>
+					))}
+				</RowList>
+			</div>
+			{items.length > 0 && (
+				<RowList>
+					{items.map((item) => (
+						<ActionRow
+							key={item.label}
+							label={t(item.label)}
+							onChoose={() => {
+								close();
+								onClose(item.closes());
+							}}
+							plain
+						/>
+					))}
+				</RowList>
+			)}
+		</>
+	);
+}
+
+/** One tab's page: the plugins' items for it, a refusal above them, then Close where it may close. */
+function TabPage({
+	tab,
+	close,
+	onClose,
+}: {
+	readonly tab: MenuTab;
+	readonly close: () => void;
+	readonly onClose: PaneTabMenuProps["onClose"];
+}) {
+	const { t } = useMessages(messages);
+	return (
+		<>
+			<TabMenuItems close={close} shows={tab.shows}>
+				{(items) => (
+					<RowList>
+						{items.map(({ id, label, Icon, disabled, running, run }) => (
+							<ActionRow
+								data={{ "data-tab-action": id }}
+								// The row pressed stays enabled while its call is out: disabled, it would lose the focus for good.
+								disabled={disabled && !running}
+								Icon={Icon}
+								key={id}
+								label={label}
+								onChoose={run}
+								plain
+							/>
+						))}
+					</RowList>
+				)}
+			</TabMenuItems>
+			{tab.closable && (
+				<RowList>
+					<ActionRow
+						data={{ "data-tab-menu-close": tab.pane }}
+						Icon={CloseIcon}
+						label={t("closeTab")}
+						onChoose={() => {
+							close();
+							onClose([tab.pane]);
+						}}
+						plain
+					/>
+				</RowList>
+			)}
+		</>
+	);
 }
 
 /**

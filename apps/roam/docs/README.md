@@ -122,8 +122,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   window's title bar"; "I want a settings screen per
   level in my app", "I want my app on Home: a tile", "I want an app for home" or "I want a header item or a side pane in a session" only when you
   build that; for the coding app's extension points "I want my plugin's settings on a place's Settings face", "I want my
-  workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my own
-  group in the coding rail".
+  workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my item in
+  a tab's menu", "I want my own group in the coding rail".
 - **target-api:** §20 up to "Sessions in lists", "The view" and "The settings sheet"; §21 "Views and apps", "An app
   that can't show a place", "Which app or view draws", "The address", "Back, reload, links".
 - **Source:** `plugins/coding/web.tsx` (global, its own registries), `coding-app.tsx`, `app-frame.tsx`,

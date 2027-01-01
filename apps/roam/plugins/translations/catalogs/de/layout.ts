@@ -17,6 +17,8 @@ export const catalog = {
 		unseen: "Neu",
 		tabs: "Tabs",
 		groupMenu: "Tab-Aktionen",
+		tabMenu: (tab: string) => `Aktionen für ${tab}`,
+		backToTabs: "Zurück zu den Tabs",
 		focusLeft: "Bereich links fokussieren",
 		focusRight: "Bereich rechts fokussieren",
 		focusUp: "Bereich darüber fokussieren",

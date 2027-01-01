@@ -323,6 +323,16 @@
 	margin-block: var(--semantic-dimension-space-gap-x-small);
 }
 
+/* The shown tab's name over its actions: a small heading, cut as the tabs' own. */
+.tabName {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .phoneMenu {
 	flex: none;
 	margin-inline: auto var(--semantic-dimension-space-padding-x-small);
@@ -336,7 +346,8 @@
 	max-block-size: round(down, 70dvh, var(--row-size));
 }
 
-.sheetBody > :first-child {
+.sheetList {
+	min-block-size: 0;
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

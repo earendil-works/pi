@@ -12,6 +12,9 @@ gives people its tabs, its drags and its keyboard commands.
 - **The band and its tabs as tokens** (`PaneTabBar`, `PaneTab`, `/v1/web/layout`): a plugin replaces either with its
   own look for every pane layout on a desktop, over the model the layout gives (the tabs, the actions, the marks a drop
   and the title row read), keeping the drags, drops and focus.
+- **A tab's own menu, open to plugins** (`TabMenuActions`, `/v1/web/layout`): a plugin adds an item for what a tab shows
+  (a thing, a place, a side view), in the tab's menu on a desktop and on a phone. An app that places the grid says what
+  each pane shows (`Pane.shows`).
 - **The pane commands**: focus, move, split, close and zoom a pane, switch tabs, and Select all, in the command menu
   and on keys.
 
@@ -22,6 +25,8 @@ On a desktop (a viewport of 48rem or more):
 - A group shows its panes as tabs. Drag a tab to reorder it, to another group, or to a group's edge to split it off;
   drag a divider to resize. The ⋯ at the band's end ("Tab actions") lists the group's tabs in order, marks the
   current one and offers Close, Close others, Close to the right and Close all when applicable.
+- Right-click a tab, in use or not, for its own menu: what plugins offer for it, then its close actions. The ⋯ offers the
+  same for the tab its pane shows, under that tab's name.
 - Close a tab with its ×, a middle click or the close menu (only a pane that may close).
 - A pending tab (a preview, its title in italics) is replaced by the next preview opened in its group until you keep
   it with a double-click on its tab.
@@ -29,7 +34,8 @@ On a desktop (a viewport of 48rem or more):
 - Choosing a tab is a step Back returns from; a press inside another pane moves the focus there in place.
 
 On a phone: one pane at a time under its chips; tap a chip or swipe to the neighbour (a double tap keeps a pending
-pane). The same ⋯ opens a sheet of all open panes and the shown pane's close actions.
+pane). The same ⋯ opens a sheet of all open panes and the shown pane's close actions. Where a plugin offers something for
+a pane, its row has a ⋯ that turns the sheet to that pane's page (an arrow goes back to the list).
 
 The commands act on the focused pane, the keys two steps behind `mod+;` (Cmd on a Mac, Ctrl elsewhere):
 

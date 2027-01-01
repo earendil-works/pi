@@ -87,7 +87,9 @@ return workspace;
   lists available views followed by the session's unopened things, then **New…** (a canvas, a document: made in
   the session, opening as a tab) where you may make things there. Closing a tab returns its thing to the list.
   The ⋯ lists a pane group's tabs on desktop or all open tabs on a phone, followed by close actions for the
-  current tab. In a session frame with a header, **Things · N**
+  current tab. What plugins offer for a tab (a thing, a side view, the session for Chat) is in the same ⋯ and by a right
+  click on the tab; on a phone under the ⋯ of its row.
+  In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:
   “Ann, Kim” or, with more people, “Ann + 2 others”. When nobody else is here, Share counts the people and groups

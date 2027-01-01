@@ -1,11 +1,12 @@
 // The tally plugin on the page: the kind's title, icon, view with its piece, and Settings part; tallies as mentions
 // (`@` in a composer) and a composer button that asks to count; the add tool's card in transcripts (keyed by its
 // installed name, `ADD_TOOL`, as nested script calls carry it) and its note entries' renderer; the tally tools' switches;
-// its texts.
+// "Count one" in the menu of a tab showing a tally (`tab-item.ts`); its texts.
 import { IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { BuildIcon, CheckRow, HowToVoteIcon, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { BuildIcon, CheckRow, HowToVoteIcon, pageHold, thingPage, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
+import { TabMenuActions } from "@earendil-works/pi-roam/v1/web/layout";
 import { thingMention } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	type ComposerButtonProps,
@@ -16,6 +17,7 @@ import {
 import { ADD_TOOL, TALLY_SWITCHES, TallyKind, TallyNote, TallyToolsKind, TallyView } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { tallyPlugin } from "./plugin.ts";
+import { COUNT_ONE, TallyPageHost } from "./tab-item.ts";
 import { TallyRoute } from "./tally-route.ts";
 import { SETTINGS_READ, TallySettings } from "./tally-settings.tsx";
 import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
@@ -61,6 +63,9 @@ export default defineFacet((_host, self) => {
 		summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
 	});
 	entryRenderer(self, TallyNote, ({ entry }) => <p>{`${entry.data.from}: ${entry.data.text}`}</p>);
+	// An item in a tab's own menu that counts, and the page hold its call gets the page's host from.
+	self.contribute(TabMenuActions, [COUNT_ONE]);
+	pageHold(self, TallyPageHost);
 	self.contribute(Translations, messages.translations);
 });
 

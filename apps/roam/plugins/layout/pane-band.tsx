@@ -60,6 +60,7 @@ export function PaneBand({
 						pending: tab === group.pending,
 						active: tab === inUse,
 						mark: { "data-pane-tab": tab },
+						shows: pane.shows,
 					},
 				];
 			}),

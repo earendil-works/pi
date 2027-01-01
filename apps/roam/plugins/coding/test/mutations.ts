@@ -1217,6 +1217,23 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RAIL,
 		fails: "something is still [data-coding-confirm]",
 	},
+	{
+		rule: "a thing's tab says what it shows only where the reader sees the thing",
+		file: `${C}/session-area.tsx`,
+		find: "if (workspace === undefined || thingKind === undefined) onShows(pane, undefined);",
+		replace:
+			'if (workspace === undefined || thingKind === undefined) onShows(pane, { host, kind: "part", target: undefined, part: thing });',
+		tests: [`${C}/test/tab-menu.test.tsx`],
+		fails: "Install as app",
+	},
+	{
+		rule: "a thing's tab names the place it is seen from, not the session",
+		file: `${C}/session-area.tsx`,
+		find: 'target: { kind: "thing", workspace, thing }, thingKind }',
+		replace: 'target: { kind: "thing", workspace: session, thing }, thingKind }',
+		tests: [`${C}/test/tab-menu.test.tsx`],
+		fails: "workspace:",
+	},
 ];
 
 await mutate(MUTATIONS);

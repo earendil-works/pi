@@ -22,6 +22,7 @@ export const messages = tallyPlugin.messages({
 		cardCounted: "Counted",
 		cardCountedTimes: (count: number) => (count === 1 ? "Counted once" : `Counted ${count} times`),
 		countIt: "Count it",
+		countOne: "Count one",
 		// The tally tools in Settings: the note, what disabling them means, a row per switch.
 		toolsTitle: "Tally tools",
 		toolsNote: "Agents can read, count and make tallies.",

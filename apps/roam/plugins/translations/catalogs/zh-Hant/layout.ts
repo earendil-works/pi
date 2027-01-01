@@ -2,7 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/web/layout";
-import { afterHan } from "./spacing.ts";
+import { afterHan, beforeHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.layout",
@@ -18,6 +18,8 @@ export const catalog = {
 		unseen: "新",
 		tabs: "分頁",
 		groupMenu: "分頁動作",
+		tabMenu: (tab: string) => `${beforeHan(tab)}的動作`,
+		backToTabs: "返回分頁",
 		focusLeft: "聚焦左側窗格",
 		focusRight: "聚焦右側窗格",
 		focusUp: "聚焦上方窗格",

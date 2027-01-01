@@ -6,7 +6,8 @@
 // and × at its end (in one place where a pointer hovers, side by side on touch: `tab-bar.module.css`); the tab in use is
 // the one the group shows. A press on a tab shows its pane and makes it the focus (also a press on the tab in use of a
 // group not focused); a tab is dragged to reorder, move or split (its drag begins here), and a tab dropped on the band
-// joins the group at the insertion mark. Closing: the ×, a middle click, the tab's context menu, or the band's ⋯
+// joins the group at the insertion mark. A tab's context menu starts with the items plugins add for it
+// (`TabMenuActions`), a separator after them. Closing: the ×, a middle click, the tab's context menu, or the band's ⋯
 // (Elanor's menu, the same items for the tab in use, reachable by keyboard and touch): Close, and with more than one
 // tab Close others, Close to the right, Close all. The ⋯ lists the tabs in order above those actions (tab-menu.tsx).
 // Right after the tabs, kept in sight however many there are, what the host shows
@@ -19,12 +20,14 @@
 // a tab (tab-bar.module.css).
 
 import { IconButton, Tabs } from "@earendil-works/elanor-react";
-import { CloseIcon, ContextMenu, useMessages, usePopup } from "@earendil-works/pi-roam/v1/web";
+import { CloseIcon, ContextMenu, useMessages, usePopup, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, useLayoutEffect, useRef } from "react";
-import { PaneTab, type PaneTabBarProps, PaneTabMenu, type PaneTabProps } from "./contract.web.ts";
+import { PaneTab, type PaneTabBarProps, PaneTabMenu, type PaneTabProps, TabMenuActions } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./tab-bar.module.css";
 import { closeItems, Unseen, UnseenLabel } from "./tab-menu.tsx";
+import { actionsOf } from "./tab-menu-actions.ts";
+import { menuItem, NoIcon, TabMenuItems } from "./tab-menu-items.tsx";
 
 /** The built-in band over its model (see the file's head). */
 export function PaneTabBarImpl({ band, tabs, focused, insertBefore, end, actions }: PaneTabBarProps) {
@@ -75,7 +78,10 @@ export function PaneTabBarImpl({ band, tabs, focused, insertBefore, end, actions
 	);
 }
 
-/** The built-in tab with its context menu (`closeItems`); the menu closes when the page traverses (`usePopup`). */
+/**
+ * The built-in tab with its context menu: the plugins' items for this tab (`TabMenuItems`), then `closeItems`; the menu
+ * closes when the page traverses (`usePopup`).
+ */
 export function PaneTabImpl({ tab, index, tabs, actions }: PaneTabProps) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
@@ -130,19 +136,45 @@ export function PaneTabImpl({ tab, index, tabs, actions }: PaneTabProps) {
 			<ContextMenu.Portal>
 				<ContextMenu.Positioner>
 					<ContextMenu.Popup data-pane-menu={pane}>
-						{closeItems(index, tabs).map((item) => (
-							<ContextMenu.Item
-								disabled={item.disabled}
-								key={item.label}
-								onClick={() => actions.close(item.closes())}
-							>
-								{t(item.label)}
-							</ContextMenu.Item>
-						))}
+						<TabContextItems
+							actions={actions}
+							close={() => popup.onOpenChange(false)}
+							index={index}
+							tab={tab}
+							tabs={tabs}
+						/>
 					</ContextMenu.Popup>
 				</ContextMenu.Positioner>
 			</ContextMenu.Portal>
 		</ContextMenu.Root>
+	);
+}
+
+/** What the tab's open context menu holds: mounted with it, so no plugin's `appliesTo` runs for a closed one. */
+function TabContextItems({ tab, index, tabs, actions, close }: PaneTabProps & { readonly close: () => void }) {
+	const { t } = useMessages(messages);
+	const offered = actionsOf(useRegistry(TabMenuActions), tab.shows).length > 0;
+	return (
+		<>
+			<TabMenuItems close={close} shows={tab.shows}>
+				{(items) => (
+					<>
+						{items.map(menuItem)}
+						<ContextMenu.Separator />
+					</>
+				)}
+			</TabMenuItems>
+			{closeItems(index, tabs).map((item) => (
+				<ContextMenu.Item
+					disabled={item.disabled}
+					icon={offered ? <NoIcon /> : undefined}
+					key={item.label}
+					onClick={() => actions.close(item.closes())}
+				>
+					{t(item.label)}
+				</ContextMenu.Item>
+			))}
+		</>
 	);
 }
 

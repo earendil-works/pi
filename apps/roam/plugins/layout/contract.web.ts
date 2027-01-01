@@ -9,17 +9,20 @@
 // Dragging and resizing are the component's; which panes close, and what the history does then, is the host's
 // (`onClose`). A group's band of tabs and each tab in it are tokens of their own (`PaneTabBar`, `PaneTab`), drawn over a
 // model the layout gives (`PaneTabBarProps`), so a plugin redraws the tabs of every pane layout and keeps its drags,
-// drops and title-row placement.
+// drops and title-row placement. What a tab shows is its host's to say (`Pane.shows`): by it plugins' items join the
+// tab's own menu (`TabMenuActions`, `tab-menu-actions.ts`).
 
 import type { ComponentType, ReactNode, PointerEvent as ReactPointerEvent, RefCallback } from "react";
 import type { PaneDrop } from "./pane-drag.ts";
 import { layoutPlugin } from "./plugin.ts";
+import type { TabShows } from "./tab-menu-actions.ts";
 import type { PaneEdge, PaneEdit, PaneGroupId, PaneId, PaneNode } from "./tree.ts";
 
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 export { type PaneDrop, startPaneDrag } from "./pane-drag.ts";
 export { PaneShown, usePaneShown } from "./pane-shown.ts";
+export { type TabHost, type TabMenuAction, TabMenuActions, type TabShows } from "./tab-menu-actions.ts";
 export {
 	activatePane,
 	applyPaneEdit,
@@ -74,6 +77,11 @@ export type Pane = {
 	 * is not mounted.
 	 */
 	readonly keepMounted?: boolean;
+	/**
+	 * What it shows, for the items plugins add to its tab's menu (`TabMenuActions`). Left out (also while the host doesn't
+	 * know it yet, or may not say it): none shows there.
+	 */
+	readonly shows?: TabShows | undefined;
 };
 
 /**
@@ -144,8 +152,8 @@ export const PaneLayout = layoutPlugin.component<PaneLayoutProps>("panes");
 /**
  * One tab of a group's band as the layout gives it: its pane (`pane`, `title`, `icon`, `unseen`, `closable` as the
  * host's `Pane` says), whether it is its group's pending tab (`pending`: its title in italics until kept) and the tab in
- * use (`active`: the one its group shows), and `mark`, spread on the tab's root element: a tab dragged over the band
- * finds its place among the tabs by it.
+ * use (`active`: the one its group shows), `mark`, spread on the tab's root element: a tab dragged over the band
+ * finds its place among the tabs by it, and what it shows (`shows`, the host's `Pane.shows`), for its menu's items.
  */
 export type PaneTabModel = {
 	readonly pane: PaneId;
@@ -156,6 +164,7 @@ export type PaneTabModel = {
 	readonly pending: boolean;
 	readonly active: boolean;
 	readonly mark: { readonly "data-pane-tab": PaneId };
+	readonly shows?: TabShows | undefined;
 };
 
 /**
@@ -208,14 +217,15 @@ export type PaneTabProps = {
 export const PaneTabBar = layoutPlugin.component<PaneTabBarProps>("tab-bar");
 
 /**
- * One tab of the built-in band: its icon, title, unseen dot, × and context menu of close items; the built-in one is an
- * Elanor `Tabs.Tab`, so a band drawing it holds it in Elanor's `Tabs.Root` and `Tabs.List`.
+ * One tab of the built-in band: its icon, title, unseen dot, × and context menu (the plugins' items for it,
+ * `TabMenuActions`, above the close items); the built-in one is an Elanor `Tabs.Tab`, so a band drawing it holds it in
+ * Elanor's `Tabs.Root` and `Tabs.List`. A replacement draws its own menu or none, the plugins' items in it too.
  */
 export const PaneTab = layoutPlugin.component<PaneTabProps>("tab");
 
 /** The tabs in strip order, the one shown, and the same actions as a press on a tab or its close button. */
 export type PaneTabMenuProps = {
-	readonly tabs: readonly (Pick<Pane, "pane" | "title" | "closable" | "unseen"> & {
+	readonly tabs: readonly (Pick<Pane, "pane" | "title" | "closable" | "unseen" | "shows"> & {
 		readonly icon?: ComponentType | undefined;
 	})[];
 	readonly shown: PaneId;
@@ -223,5 +233,10 @@ export type PaneTabMenuProps = {
 	readonly onClose: (panes: readonly PaneId[]) => void;
 };
 
-/** The ⋯ for a group's tabs or a phone's whole strip. Lists the open tabs and offers the shown tab's close actions. */
+/**
+ * The ⋯ for a group's tabs or a phone's whole strip. Lists the open tabs and offers the shown tab's actions: the items of
+ * plugins for it (`TabMenuActions`, by its `shows`; on a desktop, under its name) and its close actions. On a phone each
+ * tab with such items has a ⋯ of its own on its row, turning the sheet to its page: those items, then Close. Nothing is
+ * drawn for a lone tab that can't close and has no item.
+ */
 export const PaneTabMenu = layoutPlugin.component<PaneTabMenuProps>("tab-menu");

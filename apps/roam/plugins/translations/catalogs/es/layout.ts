@@ -17,6 +17,8 @@ export const catalog = {
 		unseen: "con novedades",
 		tabs: "Pestañas",
 		groupMenu: "Acciones de pestañas",
+		tabMenu: (tab: string) => `Acciones de ${tab}`,
+		backToTabs: "Volver a las pestañas",
 		focusLeft: "Enfocar el panel de la izquierda",
 		focusRight: "Enfocar el panel de la derecha",
 		focusUp: "Enfocar el panel de arriba",

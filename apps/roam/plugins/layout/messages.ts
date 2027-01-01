@@ -16,6 +16,10 @@ export const messages = layoutPlugin.messages({
 		tabs: "Tabs",
 		// The ⋯ at the end of a group's tabs or the phone strip.
 		groupMenu: "Tab actions",
+		// A tab's own ⋯ on its row in the phone's list of tabs.
+		tabMenu: (tab: string) => `Actions for ${tab}`,
+		// The arrow from a tab's page back to that list.
+		backToTabs: "Back to tabs",
 		// The pane commands (`pane-commands.tsx`).
 		focusLeft: "Focus the pane to the left",
 		focusRight: "Focus the pane to the right",

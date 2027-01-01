@@ -36,7 +36,7 @@ export default defineFacet((_host, self) => {
 `PiSettings`, `MachineSettingsParts`, `PublicAddressParts`, `ShareParts`, or the helper that contributes to it: `composerPart`,
 `sidePart`, `homePart`, `profileRow`) takes each facet's entries, composed in plugin order:
 `self.contribute(Registry, [entry])`, each entry `{ slot, part, order?, component }` plus its slot's own fields. Registries that describe a kind or an action
-(`CodingRailRows`, `CodingRailActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
+(`CodingRailRows`, `CodingRailActions`, `TabMenuActions`, `PreferenceViews`, `toolCard`, `entryRenderer`, `fileViewer`, `mentionType`, …)
 keep a shape keyed by what they describe, and those keyed by a piece of the address (`ModalRoutes`,
 `PreferenceSections`) keep that key.
 
@@ -107,7 +107,9 @@ target-api §20.
 | --- | --- | --- |
 | `PaneLayout` | the pane grid every view places: splits and tab groups, chips on a phone | token |
 | `PaneTabBar` | a group's band of tabs in every grid on a desktop: spread `band` on its root and each tab's `mark` on the tab's | token |
-| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band | token |
+| `PaneTab { tab, index, tabs, actions }` | one tab of the built-in band, its context menu in it: a replacement draws its own, with the plugins' items (`useRegistry(TabMenuActions)`, those whose `appliesTo` takes `tab.shows`) or without | token |
+| `PaneTabMenu { tabs, shown, onShow, onClose }` | the ⋯ of a band, a phone's chips or its strip: the tabs, the shown one's actions, on a phone each tab's page with its items. A strip of your own draws it with the session's tabs (`tabs.views`) | token (use it) |
+| `TabMenuActions` | an item in a tab's own menu, `{ id, title, order, icon?, appliesTo?, run }`, given what the tab shows (`TabShows`). Recipe "I want my item in a tab's menu" | registry |
 
 ```tsx
 function MyTab({ tab, actions }: PaneTabProps) {

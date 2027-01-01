@@ -207,7 +207,7 @@ The contracts' names (each described in its section):
 | harness | `AgentTools`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `MANAGED`, `ManageOff`, `manageValue`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveManage`, `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedHeld`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `ROLE_FIX`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageDraft`, `ManageRow`, `ManageSetting`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WIDGET_SWITCHES`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetToolsId`, `WidgetToolsKind`, `WidgetVersion`, `WidgetView` |  |  |  |
-| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag`, `usePaneShown` |
+| layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag`, `TabHost`, `TabMenuAction`, `TabMenuActions`, `TabShows`, `usePaneShown` |
 | markdown-documents | `COMMENT_MAX`, `COMMENTS_MAX`, `DOCUMENT_BYTES_MAX`, `DOCUMENT_SWITCHES`, `DocumentComment`, `DocumentComments`, `DocumentCommentsData`, `DocumentEdit`, `DocumentEdits`, `DocumentId`, `DocumentKind`, `DocumentMarkdown`, `DocumentText`, `DocumentToolsId`, `DocumentToolsKind`, `DocumentView`, `EDITS_MAX`, `messages`, `QUOTE_MAX`, `SendArgs`, `SentComment` |  |  |  |
 | mcp | `MCP_SERVER_SWITCHES`, `McpAlias`, `McpServerId`, `McpServerKey`, `McpServerInput`, `McpServerKind`, `McpServerToolsId`, `McpServerToolsKind`, `McpStatus`, `McpTool`, `McpToolCall`, `McpTransport`, `McpTransportInput`, `McpUrl`, `messages` | `McpSignInSource`, `McpSignInSources` |  |  |
 | mentions | `defineMentionType`, `LABEL_MAX`, `MentionAvailability`, `MentionPart`, `mentionPart`, `Mentions`, `MENTIONS_MAX`, `MentionScope`, `MentionType`, `MentionTypeName`, `MentionWhere`, `messages`, `PartyMention`, `PartySubject`, `rankLabel`, `thingMentionType`, `ThingSubject`, `WorkspaceMention`, `WorkspaceSubject` |  | `Availability`, `Budget`, `ExpandAt`, `Expanded`, `Expansion`, `mentionExpander`, `MentionExpanderEntry`, `MentionExpanders`, `MentionTypeWorker`, `Said`, `SlashRewrite`, `SlashRewrites`, `thingMention`, `ThingMentionWorker`, `ToolsAt` | `byRank`, `carriesMentions`, `ChipProps`, `ChipTooltipProps`, `copyMentionParts`, `DraggedMentions`, `DragFile`, `dragMentions`, `droppedMentions`, `Found`, `LookProps`, `MentionChip`, `MentionGroup`, `MentionLook`, `MentionOutcome`, `MentionParts`, `mentionType`, `MentionTypeEntry`, `MentionTypePage`, `MentionTypes`, `OpenAt`, `pastedMentionParts`, `PathCheck`, `PathRead`, `PathReaderProps`, `PathReading`, `PathSubject`, `SourceItem`, `SourceProps`, `thingMention`, `ThingMentionPage`, `useMentionSearch` |
@@ -7663,7 +7663,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `MachineUploads` (`pi.environments.uploads`) | the machine part's one uploader: the uploads folder of the machine where an environment it gave runs, while its machine lets the agents work there (new) | |
 | worker | `HarnessSettings` (`pi.harness.settings`) | Durable's run settings for the session (`RunSettings`: compaction, retries, ...), fixed or a watchable; each top-level field from the first contribution in plugin order that sets it, a second reported (an object field is one field, never merged); a field none sets is Pi Roam's (`steeringMode` and `followUpMode` `"all"`: every queued steer joins the run's next step together, every queued follow-up one next run, where Durable's default gives each a turn of its own), else Durable's; read at each use, so a change reaches the next decision without a commit (new) | |
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`deadline` and `active`, Durable's `wake()` live, which the reporter sends; `objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
-| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's header controls and groups, `{ slot, part, order, component }`, by order within their slot, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated part or id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
+| any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`: the rail's header controls and groups, `{ slot, part, order, component }`, by order within their slot, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated part or id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); the pane grid's `TabMenuActions` (`/v1/web/layout`, an item in a tab's own menu, section 21) is the layout plugin's; a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
 The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`; its
 `modelCatalogOrigin` is where the server fetches live model catalogs: `PI_ROAM_MODEL_CATALOG`'s origin, else pi.dev;
@@ -8166,7 +8166,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   - **The tabs as a model** (`/v1/web/coding`): the area gives its tabs, at both widths, to everything it draws
     (`useSessionTabs()`, `undefined` outside an area: the phone's strip, the transcript and its dock, a `TitleBarItem`
     rendered there): `SessionTabs` holds `views` (`SessionTab`: `pane`, `kind` (`transcript`, `part`, `thing`), `title`,
-    `icon`, `unseen`, `closable`, `pending`, `shown`), `shown`, `show(pane)`, `close(panes)`, `keep(pane)`, `entries`
+    `icon`, `unseen`, `closable`, `pending`, `shown`, `shows`: what it shows, for its menu's items), `shown`, `show(pane)`, `close(panes)`, `keep(pane)`, `entries`
     (`SessionTabEntry`: the side entries "+" offers, `part`, `title`, `icon`), `things` (`SessionTabThings`: the
     session's things not open, `loading`, `ready` with rows of `thing`, `kind`, `name`, or `failed`), `open(pick)` (a
     `SessionTabPick`: `{ kind: "part", part }` or `{ kind: "thing", thing }`; it then moves into `views`), `make` (New…:
@@ -9347,7 +9347,8 @@ placed by its own rule (a new group) pending; a double-click or double tap on it
 grid hands its host as an edit
 (`keep`), as a close or a move of it ends it; a pending tab moved or split off into a group without one stays pending
 there. Tabs close by ×, middle click, a tab's context menu or the band's ⋯ (the tab
-in use gets the applicable actions among Close, Close others, Close to the right and Close all). A host may show
+in use gets the applicable actions among Close, Close others, Close to the right and Close all). Both menus hold the
+items plugins have for the tab, before its close actions ("A tab's own menu", below). A host may show
 something of its own right after a group's tabs (`groupEnd(paneGroup)`, kept in sight however many tabs: the coding
 app's "+" adding a view to that group; on a phone the shown pane's group's, after the chips); a host may accept
 drops from outside (`onExternalDrop`, a typed payload: a tree's nodes through `startPaneDrag`; a grid whose tree has no
@@ -9384,8 +9385,8 @@ band, the built-in one each tab through `PaneTab` (`pi.layout.tab`). The grid ga
 (`PaneTabBarProps`): `band`, spread on the band's root element, the group's direct child (`data-pane-tabs`, by which a
 press there focuses no pane and a dropped tab joins the group; and a top band's `data-top-band` and ref, by which the
 grid places it in the title row); `tabs` (`PaneTabModel`: `pane`, `title`, `icon`, `unseen`, `closable`, `pending`,
-`active`, and `mark`, spread on the tab's root element: a tab dragged over the band finds its place among the tabs by
-it); `focused`; `insertBefore` (where a dragged tab would drop); `end` (`groupEnd`'s); `actions` (`show`, `close`,
+`active`, `mark`, spread on the tab's root element: a tab dragged over the band finds its place among the tabs by
+it, and `shows`, what the host says it shows); `focused`; `insertBefore` (where a dragged tab would drop); `end` (`groupEnd`'s); `actions` (`show`, `close`,
 `keep`, and `drag(pane, event)` for a tab's `onPointerDown`). `PaneTab` gets `{ tab, index, tabs, actions }`; the
 built-in one is an Elanor `Tabs.Tab`, held in `Tabs.Root` and `Tabs.List` by whatever band draws it. A replacement's
 look is its own, the title row's CSS (`.band[data-top-band]`, the clearances `--band-clear-left` and `-right` the grid
@@ -9394,7 +9395,36 @@ writes on it) included. The chips on a phone are not tokens.
 `PaneTabMenu` (`pi.layout.tab-menu`) draws the ⋯ in a desktop band and on the phone's chips or session strip.
 Its `PaneTabMenuProps` provide the ordered `tabs`, the pane `shown` and the host's `onShow` and `onClose`.
 It lists the group's tabs on a desktop and all tabs in a sheet on a phone, marking the current tab and unseen
-ones. Close actions apply to the current tab and never close permanent tabs. A single permanent tab needs no menu.
+ones. Close actions apply to the current tab and never close permanent tabs. A single permanent tab needs no menu,
+unless a plugin has an item for it.
+
+**A tab's own menu takes items from plugins** (`TabMenuActions`, `pi.layout.tab-menu-actions`, each facet one array, by
+`order`, ties in plugin order, an id contributed twice reported and the first kept):
+
+```ts
+type TabMenuAction = { id: string; title: MessageData; order: number; icon?: ComponentType;
+  appliesTo?: (tab: TabShows) => boolean;
+  run: (tab: TabShows, ctx: Context, links: Pick<Links, "open">) => Promise<void> };
+type TabShows = { host: TabHost } & (
+  | { kind: "thing"; target: Extract<Target, { kind: "thing" }>; thingKind: KindName }
+  | { kind: "workspace"; target: Extract<Target, { kind: "workspace" }>; workspaceKind: KindName } // Chat: its session
+  | { kind: "part"; target: undefined; part: string; piece: readonly string[] });                 // a side entry
+type TabHost = { kind: "session"; session: SessionId } | { kind: "workspace"; workspace: WorkspaceId };
+```
+
+The grid knows panes, not what they show: its host says it (`Pane.shows`), so every host's tabs take the items, and a
+pane its host says nothing of (not found yet, not to be seen, a host that doesn't know of it) has none. Both unions may
+gain kinds: an author gives a default. An `appliesTo` that throws is reported once and its item not offered; it runs for
+an open menu, and for a lone tab that can't close, whose ⋯ is drawn only for an item. The items are
+always for the tab whose menu it is:
+
+- **Desktop:** in the tab's context menu above the close actions, a separator between; and in the ⋯ of each band for
+  the tab it shows, under that tab's name, before its close actions. Without an item both menus are as they were.
+- **Phone:** the row of a tab with items has a ⋯ in the tabs sheet, which turns that one sheet to the tab's page: its
+  name, an arrow back to the list, the items, Close where it may close. Turning pages moves no history: Back closes the
+  sheet.
+- **Running one** holds the plugins' items until its call is done; done, the menu closes, and a sheet the plugin opens
+  after that stands alone; refused, the words show above the items and the menu stays.
 
 ```tsx
 self.contribute(Components, [componentOf(PaneTab, MyTab, { replaces: true })]);

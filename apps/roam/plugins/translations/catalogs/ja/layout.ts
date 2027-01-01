@@ -17,6 +17,8 @@ export const catalog = {
 		unseen: "新着",
 		tabs: "タブ",
 		groupMenu: "タブの操作",
+		tabMenu: (tab: string) => `${tab}の操作`,
+		backToTabs: "タブに戻る",
 		focusLeft: "左のペインにフォーカス",
 		focusRight: "右のペインにフォーカス",
 		focusUp: "上のペインにフォーカス",

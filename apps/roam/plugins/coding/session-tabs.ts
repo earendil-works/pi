@@ -7,7 +7,14 @@
 
 import type { KindName, ThingId } from "@earendil-works/pi-roam/v1";
 import { namedContext, useMessageText } from "@earendil-works/pi-roam/v1/web";
-import { groupsOf, type Pane, type PaneId, type PaneNode, panesOf } from "@earendil-works/pi-roam/v1/web/layout";
+import {
+	groupsOf,
+	type Pane,
+	type PaneId,
+	type PaneNode,
+	panesOf,
+	type TabShows,
+} from "@earendil-works/pi-roam/v1/web/layout";
 import { type ComponentType, type RefObject, useContext, useMemo } from "react";
 import { TRANSCRIPT } from "./area-grid.ts";
 import type { AreaActions } from "./area-moves.ts";
@@ -17,7 +24,8 @@ import type { SidePart } from "./session-parts.ts";
 /**
  * One view open in a session's area: its pane, what it is (`transcript`, a side entry's `part`, a `thing`), its tab's
  * title and icon, whether it is new to the person (`unseen`), may close (`closable`: all but the transcript), is its
- * group's pending tab (`pending`: replaced by the next pending open until kept) and is the one shown (`shown`).
+ * group's pending tab (`pending`: replaced by the next pending open until kept) and is the one shown (`shown`), and what
+ * it shows for its menu's items (`shows`, `TabMenuActions`; `undefined` while a thing isn't found or may not be seen).
  */
 export type SessionTab = {
 	readonly pane: PaneId;
@@ -28,6 +36,7 @@ export type SessionTab = {
 	readonly closable: boolean;
 	readonly pending: boolean;
 	readonly shown: boolean;
+	readonly shows?: TabShows | undefined;
 };
 
 /** A side entry the "+" offers: its part, its title in the reader's words, its icon. */
@@ -118,6 +127,7 @@ export function useSessionTabsOf(
 					closable: pane.closable,
 					pending: pending.has(id),
 					shown: id === shown,
+					shows: pane.shows,
 				},
 			];
 		});

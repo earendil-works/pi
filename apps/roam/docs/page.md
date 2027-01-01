@@ -268,7 +268,9 @@ const agent = useSessionAgent(session, ["main"]); // the composer: its conversat
   attach) may be out together. `test/api-surface.test.ts` refuses the name in every
   file a plugin's page facet reaches (its `web.tsx` and `contract.web.ts` and their relative imports, `.ts` helpers
   too, tests aside). The base's own hooks under `src/` (`usePagedHold`'s `more`, the held store, page slots,
-  `useAction` itself, `useCollabText`) are the one exception.
+  `useAction` itself, `useCollabText`) are the one exception, and an item's `run` in a menu of the page's (a rail row's,
+  a tab's: `CodingRailActions`, `TabMenuActions`): the menu runs it through its own action and hands it `ctx` (recipe "I
+  want my item in a tab's menu").
 - **A shared text** (target-api §4, "A text per thing"): `useCollabText(Text, held.can.read, held.can.write)` opens
   the text's session while the component is mounted, one per held reference: its calls (the log's follow, a batch a
   frame, the cursor) are the hook's own, made with the page's background context and ended with the component (a
@@ -903,6 +905,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   scrolling `RowList` of `ChoiceRow`s.
   The ⋯ opens `PaneTabMenu` in the same `RowSheet`. Its `ChoiceRow` list scrolls independently so the header and
   `ActionRow` close commands stay in reach. The current choice opens in view.
+  A tab with items of plugins (`TabMenuActions`) has a ⋯ on its row, which turns the sheet to that tab's page: an
+  arrow back in the icon's place, the items, Close. The page keeps the list's height.
+- **A sheet with pages is one sheet** (the add sheet's steps, a tab's page under ⋯, the person's settings on a phone): its
+  pages are its own state, never a second sheet over the first, and turning them moves no history, so the browser's Back
+  closes the whole sheet at any page. A deeper page goes back by an arrow at its start (`RowSheet`'s `back`).
 - A sheet shown at one width only (a phone drawer) is closed with `sheet.close()` when the viewport crosses, so no
   invisible sheet keeps a history entry (`plugins/coding/app-frame.tsx`).
 - **A modal route draws its own frame by the viewport** ("Modal routes" below): the person's own
@@ -948,7 +955,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   edge, where every top group's content starts). The tabs stand at the bottom. In a browser the band's ⋯ centres
   on the whole row like the account; other controls centre on the tabs.
   Each band's tabs and controls keep in the widest free span over its group. Tabs scroll there (a fade where
-  one is cut). The ⋯ lists all tabs in that group. The window drags from the band's empty parts, never from a tab.
+  one is cut). The ⋯ lists all tabs in that group, then the shown one's actions, under its name where
+  plugins have items for it. The window drags from the band's empty parts, never from a tab.
   Down, each band stays in its group. If even the controls alone don't fit, the band scrolls sideways to keep
   them reachable. Never one band up and another down, and the decision
   reads only geometry (the window, the splits, the rail, the regions), never the tabs: adding a tab never moves the
@@ -1303,7 +1311,7 @@ composerPart(self, { slot: "controls", part: "acme.voice.dictate", component: Di
 
 A registry that describes a kind or an action rather than a place in a layout is no place registry and keeps a shape
 keyed by what it describes, drawn wherever that shows: `CodingRailRows` (how a kind's rows look), `CodingRailActions`
-(an item of a row's menu), `PreferenceViews` (a preference's row), `ToolCards` (a tool call's card),
+(an item of a row's menu), `TabMenuActions` (an item of a tab's own menu), `PreferenceViews` (a preference's row), `ToolCards` (a tool call's card),
 `EntryRenderers` (an entry kind's look), `FileViewers` (how a file type shows), `MentionTypes` (what `@` names).
 Nor are registries whose entry's key is a piece of the address: `ModalRoutes` keeps its `id` (`?modal=<id>`) and
 `PreferenceSections` its `name` (`?modal=pi.chrome.me/<name>`, a section of the person's own modal route).
