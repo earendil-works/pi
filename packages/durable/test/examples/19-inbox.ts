@@ -19,7 +19,11 @@ const slow: FauxResponseStep = async () => {
 	return fauxAssistantMessage("Answer to the first question.");
 };
 const faux = fauxProvider();
-faux.setResponses([slow, fauxAssistantMessage("Answer to the follow-up and the steer.")]);
+faux.setResponses([
+	slow,
+	fauxAssistantMessage("Answer to the steer."),
+	fauxAssistantMessage("Answer to the follow-up."),
+]);
 const models = createModels();
 models.setProvider(faux.provider);
 
@@ -51,16 +55,15 @@ console.log(
 	inbox?.items.map((item) => `${item.id} ${item.mode}`),
 );
 
-// The first answer ends the run at a final boundary: the write is placed first, then the steer and the
-// follow-up, which start the next run together.
+// The steer starts the next run even though the follow-up arrived first. The follow-up waits for its own run.
 release();
 const status = async (name: string, submission: Submission) => {
 	const record = await submission.wait(context);
 	console.log(`${name}:`, record.status, record.status === "unanswered" ? record.reason : "");
 };
 await status("first", first);
-await status("follow-up", followUp);
 await status("steer", steer);
+await status("follow-up", followUp);
 await status("note", note);
 await status("withdrawn", withdrawn);
 
