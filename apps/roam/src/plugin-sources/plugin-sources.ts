@@ -8,7 +8,7 @@
 // reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
 
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies } from "@earendil-works/chord/plugins";
 import {
@@ -27,7 +27,6 @@ import {
 	type Rollout,
 	type SourceOutcome,
 	shownVersion,
-	sleep,
 	type UpdateCheck,
 } from "@earendil-works/pi-roam/v1";
 import type { PublishChange, SettledAnswer, SourcePublished } from "@earendil-works/pi-roam/v1/server";
@@ -48,7 +47,7 @@ import {
 } from "../selection-store.ts";
 import { type CandidateChange, judgeCandidates, type RequiredCheck } from "./candidates.ts";
 import { CommandFailed, npmReason, shown } from "./commands.ts";
-import { type ContractPackages, ContractsMissing } from "./contract-package.ts";
+import { type ContractPackages, ContractsMissing, withoutPiRoam } from "./contract-package.ts";
 import {
 	completeCopies,
 	convergeLinks,
@@ -192,9 +191,8 @@ export type SourcesOptions = {
 	readonly kinds: readonly string[];
 	readonly hostPackages: ReadonlySet<string>;
 	readonly npm: readonly string[] | undefined;
-	/** The Pi Roam packages installed plugins were written for, and how long after a start one it lacks is asked for again. */
+	/** The Pi Roam packages plugins were written for: an install fetches its plugins' before it is answered. */
 	readonly contracts: ContractPackages;
-	readonly contractsAgainMs?: number;
 	/** The device policy's sources and its admission of an owner's source by key. */
 	readonly policy: SourcesStartInput;
 	readonly config: ServerConfig;
@@ -308,8 +306,6 @@ export class SourcesBase implements PluginSources {
 	 * linked.
 	 */
 	readonly #needsPiRoam = new Map<PluginSourceKey, string>();
-	/** The sources that lack a Pi Roam package they were written for, with its version: none of them runs. */
-	readonly #lacking = new Map<PluginSourceKey, readonly string[]>();
 	/** Copies staged and not yet submitted or discarded: the start's sweep keeps them. */
 	readonly #staging = new Set<string>();
 	/** What planning a change at its turn takes of this object. */
@@ -331,7 +327,6 @@ export class SourcesBase implements PluginSources {
 			admits: (source) => options.policy.admits(source),
 			asPreviewed: (staged, context) => this.#asPreviewed(staged, context),
 			offeredNow: (staged) => offeredOf(staged.plugins, this.#stateOf),
-			lacksContracts: (source) => this.#lacking.has(source),
 		};
 		this.#list = this.#effective();
 	}
@@ -368,87 +363,6 @@ export class SourcesBase implements PluginSources {
 		this.#plan = (await this.#startPlan(context)).plan;
 		await this.#installAdmin(context);
 		await this.#checkProvisional(check, context);
-		await this.#linkContracts(context);
-	}
-
-	/**
-	 * Every fetched plugin linked to the contracts it was written for, those not here yet fetched: after an update of Pi
-	 * Roam from one that linked none, or of a store restored without them. One attempt, `CONTRACTS_START_MS` at most: a
-	 * start never waits for a network that isn't there. What it couldn't fetch is said on each source's row, which has
-	 * nothing running then, and fetched once it can be (`#fetchContracts`).
-	 */
-	async #linkContracts(context: Context): Promise<void> {
-		const { root, copies, contracts } = this.#options;
-		for (const view of this.#list.sources) {
-			const target = await linkTarget(root, view.link);
-			// Never in a folder source: its author's `npm install` has the package.
-			if (target === undefined || !target.startsWith(`${copies}${sep}`)) continue;
-			const missing = [...(await contracts.link(target))].filter((version) => !contracts.has(version));
-			if (missing.length > 0) this.#lacking.set(view.source, missing);
-		}
-		if (this.#lacking.size === 0) return;
-		this.#options.step("fetching the Pi Roam packages plugins were written for");
-		const deadline = withAbortSignal(AbortSignal.timeout(CONTRACTS_START_MS), context);
-		await this.#fetchLacking(deadline, 0);
-		context.abortSignal?.throwIfAborted();
-	}
-
-	/** Fetches what `#lacking` names, each version once; each source that still lacks one failed, with why. */
-	async #fetchLacking(context: Context, retries?: number): Promise<void> {
-		const { contracts } = this.#options;
-		const why = new Map<string, string>();
-		await Promise.all(
-			[...new Set([...this.#lacking.values()].flat())].map((version) =>
-				contracts.fetch(version, context, retries).catch((error: unknown) => {
-					const late = context.abortSignal?.aborted === true;
-					const said = error instanceof Error ? error.message : String(error);
-					why.set(version, late ? `Pi Roam ${version}, which it was written for, took too long to fetch` : said);
-				}),
-			),
-		);
-		for (const [source, versions] of this.#lacking) {
-			const view = this.#viewOf(source);
-			const lacks = versions.find((version) => !contracts.has(version));
-			if (view === undefined) this.#lacking.delete(source);
-			if (view === undefined || lacks === undefined) continue;
-			const said = `${view.label} doesn't run: ${why.get(lacks)}. Pi tries again by itself`;
-			this.#log(`plugin sources: ${said}`);
-			this.#failed.set(source, { kind: "failed", why: said, at: epochNow(), inputs: viewInputs(view) });
-		}
-	}
-
-	/**
-	 * Has the sources whose packages are here now (`#lacking`) built and running: their failures forgotten, a rollout of
-	 * them queued.
-	 */
-	#contractsHere(own: Context): void {
-		const { contracts } = this.#options;
-		const ready = [...this.#lacking].filter(([, versions]) => versions.every((version) => contracts.has(version)));
-		if (ready.length === 0) return;
-		for (const [source] of ready) {
-			this.#lacking.delete(source);
-			this.#failed.delete(source);
-		}
-		if (this.#listing.value.kind === "ready") this.#publishListing();
-		const sources = ready.map(([source]) => ({ source, repository: symlinkName(source) }));
-		const published = sources.map(({ repository }) => repository);
-		this.#bound()
-			.change({ kind: "source", sources, publish: async () => ({ published, outcomes: [] }) }, own)
-			.catch((error: unknown) => {
-				if (own.abortSignal?.aborted === true) return;
-				this.#log(`plugin sources: ${error instanceof Error ? error.message : String(error)}`);
-			});
-	}
-
-	/** Fetches what the start couldn't (`#lacking`), again and again, later each time, until nothing is lacking. */
-	async #fetchContracts(own: Context): Promise<void> {
-		const first = this.#options.contractsAgainMs ?? CONTRACTS_AGAIN_MS;
-		for (let wait = first; this.#lacking.size > 0; wait = Math.min(wait * 2, CONTRACTS_AGAIN_MAX_MS)) {
-			await sleep(wait, own);
-			await this.#fetchLacking(own);
-			if (this.#listing.value.kind === "ready") this.#publishListing();
-			this.#contractsHere(own);
-		}
 	}
 
 	/**
@@ -635,6 +549,7 @@ export class SourcesBase implements PluginSources {
 		try {
 			if (result.copy !== undefined) {
 				await this.#installDependencies(result, result.copy, context);
+				await this.#haveContracts(result, context);
 				const state = await copyState(copies, result.copy);
 				if (state.kind === "complete")
 					await writeCopyRecord(copies, result.copy, { ...state.record, provisional: true });
@@ -1192,8 +1107,6 @@ export class SourcesBase implements PluginSources {
 			const swept = await sweepCopies(this.#options.root, this.#options.copies, kept, own);
 			for (const { copy, why } of swept.deferred)
 				this.#log(`plugin sources: copy ${copy} left for the next start: ${why}`);
-			const copies = await completeCopies(this.#options.copies);
-			await this.#options.contracts.sweep(copies.map(({ id }) => copyPackage(this.#options.copies, id)));
 		} catch (error) {
 			// The server's close cancelled it: no failure, and nothing to list on a server that is going.
 			if (own.abortSignal?.aborted === true) return { published: [], outcomes: [] };
@@ -1205,10 +1118,6 @@ export class SourcesBase implements PluginSources {
 		this.#list = this.#effective();
 		this.#publishListing();
 		this.#report();
-		this.#fetchContracts(own).catch((error: unknown) => {
-			if (own.abortSignal?.aborted === true) return;
-			this.#log(`plugin sources: ${error instanceof Error ? error.message : String(error)}`);
-		});
 		return { published: [...published], outcomes: [] };
 	}
 
@@ -1274,7 +1183,6 @@ export class SourcesBase implements PluginSources {
 	 * it, for the record's new revision, so the live path doesn't fetch again what just failed.
 	 */
 	#settled(planned: Planned, committed: readonly SourceRecord[]): void {
-		if (planned.outcome.kind !== "pending") this.#lacking.delete(planned.source);
 		const failed = this.#failed.get(planned.source);
 		if (failed === undefined) return;
 		const record = committed.find((each) => each.source === planned.source);
@@ -1341,16 +1249,17 @@ export class SourcesBase implements PluginSources {
 
 	/**
 	 * A change prepared before its turn: its staged copy's dependencies installed (never a folder source's: the author
-	 * installs those). A failed install answers `failed` (its copy the caller's to discard).
+	 * installs those), and the Pi Roam packages its plugins were written for here. A failed install answers `failed` (its copy the caller's to discard).
 	 */
 	async #installed(change: SourceChange, context: Context): Promise<Installed> {
 		const staged = changeStaged(change);
 		const source = changeSource(change);
 		const label = this.#labelOf(source, staged);
 		const prepared: Prepared = { change, source, label, link: symlinkName(source) };
-		if (staged?.copy === undefined) return { kind: "prepared", prepared };
+		if (staged === undefined) return { kind: "prepared", prepared };
 		try {
-			await this.#installDependencies(staged, staged.copy, context);
+			if (staged.copy !== undefined) await this.#installDependencies(staged, staged.copy, context);
+			await this.#haveContracts(staged, context);
 			return { kind: "prepared", prepared };
 		} catch (error) {
 			// Stopped by its caller: no failed attempt, nothing to remember (the caller discards the batch's copies).
@@ -1394,20 +1303,26 @@ export class SourcesBase implements PluginSources {
 		const tops = new Map(
 			plugins.flatMap((plugin) => (plugin.package === undefined ? [] : [[plugin.package.top, plugin] as const])),
 		);
-		const npmCommand = this.#options.npm;
-		for (const plugin of tops.values()) {
-			await installDependencies(
-				plugin,
-				withAbortSignal(AbortSignal.timeout(INSTALL_MS), context),
-				npmCommand === undefined ? {} : { npmCommand },
-			);
-		}
-		const { contracts } = this.#options;
-		for (const version of await contracts.link(copyPackage(this.#options.copies, copy)))
-			await contracts.fetch(version, context);
+		const { npm: npmCommand, copies } = this.#options;
+		await withoutPiRoam(copyPackage(copies, copy), async () => {
+			for (const plugin of tops.values()) {
+				await installDependencies(
+					plugin,
+					withAbortSignal(AbortSignal.timeout(INSTALL_MS), context),
+					npmCommand === undefined ? {} : { npmCommand },
+				);
+			}
+		});
 		const state = await copyState(this.#options.copies, copy);
 		if (state.kind === "complete")
 			await writeCopyRecord(this.#options.copies, copy, { ...state.record, deps: "installed" });
+	}
+
+	/** Has the Pi Roam packages the plugins of `staged` were written for here (`contract-package.ts`), or says why not. */
+	async #haveContracts(staged: Staged, context: Context): Promise<void> {
+		const { contracts } = this.#options;
+		for (const version of await contracts.neededBy(staged.plugins.map(({ plugin }) => plugin)))
+			await contracts.fetch(version, context);
 	}
 
 	/** Discards every prepared change's staged copy (nothing was committed). */
@@ -1862,13 +1777,6 @@ function switchedBy({ switches }: StagedInstall): PluginOnOff[] {
 
 /** A change whose link was made, and where the link pointed before. */
 type Flipped = { readonly planned: Planned; readonly earlier: string | undefined };
-
-/** How long a start waits at most for the Pi Roam packages its plugins were written for. */
-const CONTRACTS_START_MS = 30_000;
-
-/** How long after a start they are asked for again when they couldn't be had, twice as long each time, to the most. */
-const CONTRACTS_AGAIN_MS = 60_000;
-const CONTRACTS_AGAIN_MAX_MS = 10 * 60_000;
 
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;

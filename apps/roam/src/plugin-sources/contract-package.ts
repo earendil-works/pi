@@ -1,83 +1,122 @@
-// Pi Roam's package as a plugin that Pi installed has it in its `node_modules` (`ContractPackages`): the whole package
-// npm has of the version the plugin was written for, so the built-in plugins' contracts it imports are that version's,
-// as any other plugin's contracts are. An install leaves out a plugin's development dependencies, and every plugin's own
-// 40 MB would be too much: each version is fetched once (`<data>/pi-roam-packages/<version>`), its scripts never run and
-// its own dependencies left out (what a build reads of it imports the running Pi's modules alone), and linked into each
-// plugin of it. Making the links needs no network: one to a version not fetched leads nowhere, and its plugin doesn't
-// build until it is there.
+// Which Pi Roam a plugin was written for, and that version's package (`ContractPackages`): a plugin imports the built-in
+// plugins' contracts as it does any other plugin's, from the package in its own `node_modules`; one that has none there
+// gets the version its `package.json` names (`writtenFor`). One rule for a fetched plugin, a plugin in a folder and a
+// package installed for one. Each version is npm's whole package, fetched once into a folder of this Pi
+// (`<data>/pi-roam-packages/<version>`), its scripts never run and its dependencies left out: what a build reads of it
+// imports itself and the running Pi's modules alone. Nothing is ever written into a plugin.
 //
-// The version: the exact one the plugin develops with, else the one a lockfile beside it installed, else the lowest its
-// development range admits, else its peer range; never one before `FIRST`. One newer than the running Pi links nothing:
-// that plugin gets the running Pi's contracts, as one that names no Pi Roam.
+// A version is there before it is needed: an install fetches it before it answers, `pi-roam restart` before it stops
+// the server it replaces. One that isn't there when a build needs it is fetched then, in one short attempt: a build
+// waits for no network that is gone. It fails with why, and the version is asked for again and again (`keepFetching`).
 
-import { existsSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, readlink, rename, rm, symlink, unlink } from "node:fs/promises";
-import { basename, dirname, join, resolve, sep } from "node:path";
+import { type Dirent, existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
-import { fetchPlugin } from "@earendil-works/chord/plugins";
+import { fetchPlugin, installedPackage, type PackageAnswer, type PackageAsked } from "@earendil-works/chord/plugins";
+import { awaitWithContext, BACKGROUND_CONTEXT, sleep } from "@earendil-works/pi-roam/v1";
 import semver from "semver";
-import { npmReason } from "./commands.ts";
+import { nodeNpm, npmReason } from "./commands.ts";
 import { PI_ROAM_PACKAGE } from "./versions.ts";
 
-/** The first version whose contracts a plugin is given: one written for an earlier Pi Roam gets this one's. */
-const FIRST = "1.12.0";
+/** The first version whose contracts a plugin is given: one written for an earlier Pi Roam, or for none, gets these. */
+export const FIRST_CONTRACTS = "1.12.0";
 
-/** Why a version of Pi Roam's package that a plugin was written for isn't here, in words for a person. */
+/** Why a version of Pi Roam's package isn't here, in words for a person. */
 export class ContractsMissing extends Error {}
 
-/** The versions of Pi Roam's package that installed plugins were written for, and the links to them. */
+/** The Pi Roam whose contracts a package gets, and what says so: nothing (`none`) for one that names no Pi Roam. */
+export type WrittenFor = {
+	readonly version: string;
+	readonly by: "node_modules" | "package.json" | "lockfile" | "none";
+};
+
+/** A plugin's folder and its repository's, as discovery found them. */
+export type PluginAt = { readonly dir: string; readonly repo: string };
+
+/** How the packages are kept and fetched. */
+export type ContractPackagesOptions = {
+	/** The folder of the versions, each in one named by it. */
+	readonly store: string;
+	/** How npm runs (`[node, npm-cli.js]`); undefined where this Pi has none. */
+	readonly npm: readonly string[] | undefined;
+	/** Told why a build lacked one. */
+	readonly log?: (line: string) => void;
+	/** How long after a failed fetch a version is asked for again, twice as long each time (a minute unless given). */
+	readonly againMs?: number;
+};
+
+/** The versions of Pi Roam's package this Pi's plugins were written for. */
 export class ContractPackages {
-	readonly #store: string;
-	readonly #running: string;
-	readonly #npm: readonly string[] | undefined;
+	readonly #options: ContractPackagesOptions;
 	/** The fetch of each version under way. */
 	readonly #fetching = new Map<string, Promise<void>>();
-	/** Every version linked since the start: none of them is swept. */
-	readonly #linked = new Set<string>();
+	/** Each version a build lacked and the repositories that did, with its last failure. */
+	readonly #lacking = new Map<string, { readonly repositories: Set<string>; error: ContractsMissing; at: number }>();
+	#lacks = Promise.withResolvers<void>();
 
-	/**
-	 * Keeps the versions in folder `store`, for a Pi Roam of version `running`, fetched with `npm` (`[node, npm-cli.js]`;
-	 * undefined where this Pi has none).
-	 */
-	constructor(store: string, running: string, npm: readonly string[] | undefined) {
-		this.#store = store;
-		this.#running = running;
-		this.#npm = npm;
+	constructor(options: ContractPackagesOptions) {
+		this.#options = options;
 	}
 
-	/**
-	 * Links every package in `root` (a plugin source's own copy, its installed dependencies among them) that names Pi
-	 * Roam to the version it was written for, unless it finds that one above it, or npm put one there; answers the
-	 * versions linked, fetched or not. No network.
-	 */
-	async link(root: string): Promise<ReadonlySet<string>> {
-		const linked = new Set<string>();
-		// The top's first: a package below it that wants the same finds the top's, by Node's rule.
-		for (const dir of (await packagesIn(root)).sort((a, b) => a.length - b.length)) {
-			const written = await writtenFor(chainOf(dir, root));
-			const wants = written === undefined || semver.gt(written, this.#running) ? undefined : written;
-			const own = await this.#at(dir);
-			if (own?.kind === "installed") continue;
-			const found = own ?? (await this.#above(dir, root));
-			if (found?.version === wants) {
-				if (found?.kind === "linked") linked.add(found.version);
-				continue;
-			}
-			const at = join(dir, "node_modules", PI_ROAM_PACKAGE);
-			if (own !== undefined) await unlink(at);
-			if (wants === undefined) continue;
-			await mkdir(dirname(at), { recursive: true });
-			// Windows makes a symbolic link only with a privilege most people lack; a junction needs none.
-			await symlink(join(this.#store, wants), at, process.platform === "win32" ? "junction" : "dir");
-			linked.add(wants);
+	/** The package for the files of a plugin's folder, as a build asks (`ApiFiles.packageFor`): see the file's head. */
+	readonly packageFor = async (asked: PackageAsked): Promise<PackageAnswer> => {
+		const { version, by } = await contractsOf(asked);
+		if (by === "node_modules") return { kind: "found", dir: asked.installed!.dir };
+		const missing = (error: ContractsMissing): PackageAnswer => ({ kind: "missing", why: error.message });
+		if (this.has(version)) return { kind: "found", dir: this.#dir(version) };
+		const lacking = this.#lacking.get(version);
+		lacking?.repositories.add(asked.repository);
+		// The builds of one apply ask one after another: a failure just now is theirs too.
+		if (lacking !== undefined && Date.now() - lacking.at < SAME_FAILURE_MS) return missing(lacking.error);
+		const deadline = withAbortSignal(AbortSignal.timeout(BUILD_MS), BACKGROUND_CONTEXT);
+		try {
+			await this.fetch(version, deadline, 0);
+			return { kind: "found", dir: this.#dir(version) };
+		} catch (thrown) {
+			const late = deadline.abortSignal?.aborted === true;
+			const error = late ? this.#missing(version, "it took too long") : thrown;
+			if (!(error instanceof ContractsMissing)) throw error;
+			this.#options.log?.(error.message);
+			const repositories = lacking?.repositories ?? new Set([asked.repository]);
+			this.#lacking.set(version, { repositories, error, at: Date.now() });
+			this.#lacks.resolve();
+			return missing(error);
 		}
-		for (const version of linked) this.#linked.add(version);
-		return linked;
+	};
+
+	/**
+	 * The versions the builds of `plugins` need here: theirs, and those of the packages installed for them, of each
+	 * whose files import a contract. What a plugin imports through a file outside its folder its build asks for.
+	 */
+	async neededBy(plugins: readonly PluginAt[]): Promise<ReadonlySet<string>> {
+		const needed = new Set<string>();
+		// Plugins of one repository share most of it.
+		const seen = new Set<string>();
+		const need = async (from: string, repository: string) => {
+			if (seen.has(from)) return;
+			seen.add(from);
+			if (!(await importsContracts(from))) return;
+			const installed = await installedPackage(from, repository, PI_ROAM_PACKAGE);
+			const { version, by } = await contractsOf({ from, repository, installed });
+			if (by !== "node_modules") needed.add(version);
+		};
+		for (const { dir, repo } of plugins) {
+			await need(dir, repo);
+			for (let at = dir; ; at = dirname(at)) {
+				if (!seen.has(join(at, "node_modules"))) {
+					seen.add(join(at, "node_modules"));
+					for (const each of await installedNaming(at)) await need(each, repo);
+				}
+				if (at === repo) break;
+			}
+		}
+		return needed;
 	}
 
 	/** Whether `version` is here. */
 	has(version: string): boolean {
-		return existsSync(join(this.#store, version, "package.json"));
+		return existsSync(join(this.#dir(version), "package.json"));
 	}
 
 	/**
@@ -86,12 +125,14 @@ export class ContractPackages {
 	 */
 	async fetch(version: string, context: Context, retries?: number): Promise<void> {
 		for (;;) {
-			context.abortSignal?.throwIfAborted();
 			if (this.has(version)) return;
 			const other = this.#fetching.get(version);
 			if (other === undefined) break;
 			// Another's: one that ended with its caller leaves it to this one.
-			await other.catch(() => {});
+			await awaitWithContext(
+				other.catch(() => {}),
+				context,
+			);
 		}
 		const fetching = this.#fetch(version, context, retries);
 		this.#fetching.set(version, fetching);
@@ -103,27 +144,26 @@ export class ContractPackages {
 	}
 
 	async #fetch(version: string, context: Context, retries: number | undefined): Promise<void> {
-		const missing = (why: string) =>
-			new ContractsMissing(`Pi Roam ${version}, which it was written for, can't be had from npm (${why})`);
-		if (this.#npm === undefined) throw missing("this Pi has no npm");
-		await mkdir(this.#store, { recursive: true });
+		const { npm, store } = this.#options;
+		const missing = (why: string) => this.#missing(version, why);
+		if (npm === undefined) throw missing("this Pi has no npm");
+		await mkdir(store, { recursive: true });
 		// Fetched aside and renamed: a version's folder is whole.
-		const aside = await mkdtemp(join(this.#store, ".new-"));
+		const aside = await mkdtemp(join(store, ".new-"));
 		try {
 			const whole = join(aside, "package");
 			await fetchPlugin(
 				{ kind: "npm", npm: PI_ROAM_PACKAGE, version },
 				whole,
 				withAbortSignal(AbortSignal.timeout(FETCH_MS), context),
-				{ npmCommand: retries === undefined ? this.#npm : [...this.#npm, `--fetch-retries=${retries}`] },
+				{ npmCommand: retries === undefined ? npm : [...npm, `--fetch-retries=${retries}`] },
 			).catch((error: unknown) => {
+				if (error instanceof Error && error.name === "TimeoutError") throw missing("it took too long");
 				context.abortSignal?.throwIfAborted();
 				const said = error instanceof Error ? error.message : String(error);
-				const late = error instanceof Error && error.name === "TimeoutError";
-				const why = late ? `it took longer than ${FETCH_MS / 60_000} minutes` : (npmReason(said) ?? said);
-				throw missing(why);
+				throw missing(npmReason(said) ?? said);
 			});
-			await rename(whole, join(this.#store, version)).catch((error: unknown) => {
+			await rename(whole, this.#dir(version)).catch((error: unknown) => {
 				// Another process with the same folder was first.
 				if (!this.has(version)) throw error;
 			});
@@ -132,91 +172,218 @@ export class ContractPackages {
 		}
 	}
 
-	/** Deletes the versions no package in `roots` is linked to, and what an interrupted fetch left: at a start. */
-	async sweep(roots: readonly string[]): Promise<void> {
-		for (const root of roots) await this.link(root);
-		for (const name of await readdir(this.#store).catch(() => []))
-			if (!this.#linked.has(name)) await rm(join(this.#store, name), { recursive: true, force: true });
-	}
-
-	/** What `dir`'s own `node_modules` has of Pi Roam; undefined for none. */
-	async #at(dir: string): Promise<Found | undefined> {
-		const at = join(dir, "node_modules", PI_ROAM_PACKAGE);
-		const found = await lstat(at).catch(() => undefined);
-		if (found === undefined) return undefined;
-		const target = found.isSymbolicLink() ? resolve(dirname(at), await readlink(at)) : undefined;
-		if (target !== undefined && dirname(target) === resolve(this.#store))
-			return { kind: "linked", version: basename(target) };
-		const manifest = (await manifestIn(at)) as { readonly version?: string } | undefined;
-		return { kind: "installed", version: manifest?.version ?? "" };
-	}
-
-	/** What a file of `dir` finds in the `node_modules` above it, up to `root`'s; undefined for none. */
-	async #above(dir: string, root: string): Promise<Found | undefined> {
-		for (let at = dir; at !== root; ) {
-			at = dirname(at);
-			const found = await this.#at(at);
-			if (found !== undefined) return found;
+	/**
+	 * Fetches the versions builds lacked until `own` ends, again and again, later each time; `here` is told the
+	 * repositories whose plugins can be built once one is there, whoever fetched it.
+	 */
+	async keepFetching(here: (repositories: ReadonlySet<string>) => Promise<void>, own: Context): Promise<void> {
+		const first = this.#options.againMs ?? AGAIN_MS;
+		for (let wait = first; ; wait = Math.min(wait * 2, AGAIN_MAX_MS)) {
+			if (this.#lacking.size === 0) {
+				this.#lacks = Promise.withResolvers();
+				await awaitWithContext(this.#lacks.promise, own);
+				wait = first;
+			}
+			await sleep(wait, own);
+			for (const [version, lacking] of this.#lacking) {
+				try {
+					await this.fetch(version, own);
+				} catch (error) {
+					if (!(error instanceof ContractsMissing)) throw error;
+					lacking.error = error;
+					continue;
+				}
+				this.#lacking.delete(version);
+				await here(lacking.repositories);
+			}
 		}
-		return undefined;
+	}
+
+	/**
+	 * Notes which versions `plugins`, all there are, need, and deletes those none needed for `UNUSED_MS`: a plugin that
+	 * comes back in that time finds its own without a network.
+	 */
+	async sweep(plugins: readonly PluginAt[]): Promise<void> {
+		const now = new Date();
+		const needed = await this.neededBy(plugins);
+		for (const name of await readdir(this.#options.store).catch(() => [])) {
+			const dir = join(this.#options.store, name);
+			if (needed.has(name)) await utimes(dir, now, now);
+			else if (now.getTime() - (await stat(dir)).mtimeMs > UNUSED_MS)
+				await rm(dir, { recursive: true, force: true });
+		}
+	}
+
+	#missing(version: string, why: string): ContractsMissing {
+		return new ContractsMissing(`Pi Roam ${version}, which it was written for, can't be had from npm (${why})`);
+	}
+
+	#dir(version: string): string {
+		return join(this.#options.store, version);
 	}
 }
 
-/** A Pi Roam in a `node_modules`: a link of ours, or what npm installed there. */
-type Found = { readonly kind: "linked" | "installed"; readonly version: string };
+/** The packages of the Pi whose data is in `dataDir`, fetched with Node's own npm; `log` as in the options. */
+export function contractPackagesIn(dataDir: string, log?: (line: string) => void): ContractPackages {
+	return new ContractPackages({
+		store: join(dataDir, "pi-roam-packages"),
+		npm: nodeNpm(),
+		...(log === undefined ? {} : { log }),
+	});
+}
 
-/** How long fetching a version may take. */
+/** How long fetching a version may take, and how long a build waits for it. */
 const FETCH_MS = 5 * 60_000;
+const BUILD_MS = 20_000;
 
-/** The folders in `root` of a `package.json` naming Pi Roam: its own packages, and those installed for them. */
-async function packagesIn(root: string): Promise<string[]> {
+/** How long a failed fetch answers the builds after it. */
+const SAME_FAILURE_MS = 1_000;
+
+/** How long after a failure a version is asked for again at first, and at most. */
+const AGAIN_MS = 60_000;
+const AGAIN_MAX_MS = 10 * 60_000;
+
+/** How long a version no plugin needs any more is kept. */
+const UNUSED_MS = 60 * 24 * 60 * 60_000;
+
+/** The Pi Roam whose contracts the files of a folder get (the file's head), given what their `node_modules` have. */
+export async function contractsOf({ from, repository, installed }: PackageAsked): Promise<WrittenFor> {
+	if (installed !== undefined && semver.valid(installed.version) !== null && !early(installed.version))
+		return { version: installed.version, by: "node_modules" };
+	return writtenFor(from, repository);
+}
+
+/**
+ * The Pi Roam the package of folder `from` was written for, in the repository `repository`: the exact version it
+ * develops with, else the one a lockfile installed, else the lowest its development range admits, else its peer range;
+ * a package of the repository is developed with what those above it name too. One that names none has what the package
+ * it is installed for has. Never one before `FIRST_CONTRACTS`, which is that of a plugin nothing says it of.
+ */
+export async function writtenFor(from: string, repository: string): Promise<WrittenFor> {
+	let folders: string[] = [];
+	for (let at = from; ; at = dirname(at)) {
+		folders.push(at);
+		const installed = installedIn(at);
+		if (at !== repository && !installed) continue;
+		const named = await namedBy(folders);
+		if (named !== undefined) return early(named.version) ? { ...named, version: FIRST_CONTRACTS } : named;
+		if (at === repository) return { version: FIRST_CONTRACTS, by: "none" };
+		folders = [];
+	}
+}
+
+/** Whether `dir` is an installed package's folder: one in a `node_modules`. */
+function installedIn(dir: string): boolean {
+	const above = dirname(dir);
+	return (
+		basename(above) === "node_modules" ||
+		(basename(above).startsWith("@") && basename(dirname(above)) === "node_modules")
+	);
+}
+
+function early(version: string): boolean {
+	return semver.lt(version, FIRST_CONTRACTS);
+}
+
+/** What the `package.json` and lockfiles of `folders` say of Pi Roam, the nearest first; undefined when nothing. */
+async function namedBy(folders: readonly string[]): Promise<WrittenFor | undefined> {
+	const manifests = await Promise.all(folders.map(manifestIn));
+	const asked = (field: string) => manifests.flatMap((manifest) => requestIn(manifest, field) ?? []);
+	const developed = asked("devDependencies");
+	const exact = developed.find((request) => semver.valid(request) !== null);
+	if (exact !== undefined) return { version: semver.valid(exact)!, by: "package.json" };
+	for (const folder of folders) {
+		const locked = await lockedVersion(folder);
+		if (locked !== undefined) return { version: locked, by: "lockfile" };
+	}
+	const range = [...developed, ...asked("peerDependencies")].find((request) => semver.validRange(request) !== null);
+	return range === undefined ? undefined : { version: semver.minVersion(range)!.version, by: "package.json" };
+}
+
+/**
+ * Runs `install`, an `npm install` in the fetched repository `root`, without Pi Roam among what its packages develop
+ * with: npm would look for that version, which an install leaves out, and refuse one it never had (1.10.0), and a
+ * lockfile it writes would name another. Each `package.json` and lockfile is as its author left it afterwards.
+ */
+export async function withoutPiRoam<T>(root: string, install: () => Promise<T>): Promise<T> {
+	const kept = new Map<string, string | undefined>();
+	for (const dir of await packagesOf(root)) {
+		for (const { file } of LOCKFILES)
+			kept.set(join(dir, file), await readFile(join(dir, file), "utf8").catch(() => undefined));
+		const manifest = await manifestIn(dir);
+		if (requestIn(manifest, "devDependencies") === undefined) continue;
+		const file = join(dir, "package.json");
+		kept.set(file, await readFile(file, "utf8"));
+		// Checked by `requestIn`: an object with an object of them.
+		const { devDependencies, ...rest } = manifest as { readonly devDependencies: Readonly<Record<string, unknown>> };
+		const left = Object.entries(devDependencies).filter(([name]) => name !== PI_ROAM_PACKAGE);
+		await writeFile(file, JSON.stringify({ ...rest, devDependencies: Object.fromEntries(left) }, undefined, "\t"));
+	}
+	try {
+		return await install();
+	} finally {
+		for (const [file, text] of kept)
+			if (text === undefined) await rm(file, { force: true });
+			else await writeFile(file, text);
+	}
+}
+
+/** The folders of `root` that hold a `package.json`, `root`'s own first: none installed, none hidden. */
+async function packagesOf(root: string): Promise<string[]> {
 	const found: string[] = [];
 	const pending = [root];
-	const foldersIn = async (dir: string) => {
-		const entries = await readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-			// A copy discarded meanwhile holds no package.
-			if (error.code === "ENOENT") return [];
-			throw error;
-		});
-		// No links: a repository's own workspaces, linked into its `node_modules`, are found as its folders.
-		return entries.flatMap((entry) => (entry.isDirectory() ? [join(dir, entry.name)] : []));
-	};
-	for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
-		if (namesPiRoam(await manifestIn(dir))) found.push(dir);
-		// Of an installed package only what is installed for it: its other folders hold no package.
-		const installed = dir.slice(root.length).split(sep).includes("node_modules");
-		for (const folder of await foldersIn(dir)) {
-			if (basename(folder) !== "node_modules") {
-				if (!installed) pending.push(folder);
-				continue;
-			}
-			for (const each of await foldersIn(folder))
-				pending.push(...(basename(each).startsWith("@") ? await foldersIn(each) : [each]));
-		}
+	for (let dir = pending.shift(); dir !== undefined; dir = pending.shift()) {
+		if ((await manifestIn(dir)) !== undefined) found.push(dir);
+		for (const folder of await foldersIn(dir))
+			if (!/^(?:\.|node_modules$)/.test(basename(folder))) pending.push(folder);
 	}
 	return found;
 }
 
-/** The folders whose `package.json` and lockfile say what `dir`'s package was written for, `dir` first. */
-function chainOf(dir: string, root: string): readonly string[] {
-	// An installed package's own says it alone; one of the repository's is developed with its top's too.
-	if (dir.slice(root.length).split(sep).includes("node_modules")) return [dir];
-	const chain = [dir];
-	while (chain.at(-1) !== root) chain.push(dirname(chain.at(-1)!));
-	return chain;
+/** The packages installed in `dir`'s `node_modules`, and for those, that name Pi Roam. */
+async function installedNaming(dir: string): Promise<string[]> {
+	const packages = (
+		await Promise.all(
+			(
+				await foldersIn(join(dir, "node_modules"))
+			).map((each) => (basename(each).startsWith("@") ? foldersIn(each) : [each])),
+		)
+	).flat();
+	const found = await Promise.all(
+		packages.map(async (each) => [
+			...(namesPiRoam(await manifestIn(each)) ? [each] : []),
+			...(await installedNaming(each)),
+		]),
+	);
+	return found.flat();
 }
 
-/** The version the packages in `chain` were written for (the file's head); undefined when they name none. */
-async function writtenFor(chain: readonly string[]): Promise<string | undefined> {
-	const manifests = await Promise.all(chain.map(manifestIn));
-	const asked = (field: string) => manifests.flatMap((manifest) => requestIn(manifest, field) ?? []);
-	const developed = asked("devDependencies");
-	let version = developed.find((request) => semver.valid(request) !== null);
-	for (const dir of chain) version ??= await lockedVersion(dir);
-	const range = [...developed, ...asked("peerDependencies")].find((request) => semver.validRange(request) !== null);
-	version ??= range === undefined ? undefined : semver.minVersion(range)?.version;
-	if (version === undefined) return undefined;
-	return semver.lt(version, FIRST) ? FIRST : semver.clean(version)!;
+/** Whether a source file in `dir` imports a contract of a built-in plugin, by its text. */
+async function importsContracts(dir: string): Promise<boolean> {
+	for (const entry of await entriesOf(dir)) {
+		const at = join(dir, entry.name);
+		if (entry.isDirectory()) {
+			if (!/^(?:\.|node_modules$)/.test(entry.name) && (await importsContracts(at))) return true;
+		} else if (/\.[cm]?[jt]sx?$/.test(entry.name) && CONTRACT_IMPORT.test(await readFile(at, "utf8"))) return true;
+	}
+	return false;
+}
+
+/** An import of a built-in plugin's contract: a path below `/v1` that is none of the running Pi's own modules. */
+const CONTRACT_IMPORT =
+	/["']@earendil-works\/pi-roam\/v1\/(?!(?:server|worker|web|web\/kit|testing(?:\/[\w-]+)?)["'])[\w/-]+["']/;
+
+/** The folders in `dir`. */
+async function foldersIn(dir: string): Promise<string[]> {
+	return (await entriesOf(dir)).flatMap((entry) => (entry.isDirectory() ? [join(dir, entry.name)] : []));
+}
+
+/** What is in `dir`: nothing where it isn't there. A link is none of its folders: a workspace's is the repository's. */
+async function entriesOf(dir: string): Promise<Dirent[]> {
+	return readdir(dir, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+		throw error;
+	});
 }
 
 function namesPiRoam(manifest: unknown): boolean {

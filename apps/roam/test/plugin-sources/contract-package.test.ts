@@ -1,22 +1,25 @@
-// A plugin gets the built-in plugins' contracts of the Pi Roam it was written for from the package in its own
-// `node_modules` (`src/plugin-sources/contract-package.ts`): Pi fetches the version from npm once and links it into each
-// plugin it installed; a folder plugin has what its author installed. Without the package a plugin doesn't run, says
-// what it lacks, and runs once it is there. Git through `file://`, npm from a registry of the test's own.
+// A plugin gets the built-in plugins' contracts of the Pi Roam it was written for (`src/plugin-sources/contract-package.ts`):
+// what its own `node_modules` have, else the version its `package.json` names, which Pi fetches from npm once into a
+// folder of its own. One rule for a plugin from git, from npm and in a folder; nothing is written into any. Without the
+// package a plugin doesn't run, says what it lacks, and runs once the package is there. Git through `file://`, npm from
+// a registry of the test's own.
 
 import assert from "node:assert/strict";
-import { lstat, mkdir, readdir, readFile, readlink, rm, symlink } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { after, afterEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PluginRowKey, sleep, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { owner, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { nodeNpm } from "../../src/plugin-sources/commands.ts";
-import { ContractPackages } from "../../src/plugin-sources/contract-package.ts";
+import { ContractPackages, withoutPiRoam, writtenFor } from "../../src/plugin-sources/contract-package.ts";
 import { Needs } from "../plugins-by-release/1.12.0/needs/contract.ts";
-import { haveReleased, RELEASED } from "../released-package.ts";
+import { RELEASED } from "../released-package.ts";
 import { type NpmRegistry, npmRegistry, PI_ROAM } from "./npm-registry.ts";
 import { folders, gitRepository, listing, plugin, sourcesOf, write } from "./sources-server.ts";
+
+const ROAM = "@earendil-works/pi-roam";
 
 const { temp, clean } = folders();
 after(clean);
@@ -50,161 +53,234 @@ async function asked(server: TestServer): Promise<readonly string[]> {
 /** `asked` where the plugin has 1.12.0's contracts. */
 const PINNED = ["1 286afcd283f877f9, 1", "0 updated", "null"];
 
-async function install(sources: PluginSources, source: string): Promise<void> {
+/** A server giving each plugin the contracts it was written for, as a person's Pi does. */
+const pi = () => testServer({ writtenFor: true }, context);
+
+/** Installs `source` into `sources`; why not, where it isn't. */
+async function install(sources: PluginSources, source: string): Promise<string | undefined> {
 	const staged = await sources.stageInstall(source, context);
 	assert.ok(staged.kind === "install", JSON.stringify(staged));
 	const { changes } = await sources.install(staged, [], context);
-	assert.deepEqual(
-		changes.map(({ outcome }) => (outcome.kind === "failed" ? outcome.why : outcome.kind)),
-		["installed"],
-	);
+	const [change, ...more] = changes;
+	assert.deepEqual(more, []);
+	return change?.outcome.kind === "failed" ? change.outcome.why : undefined;
 }
 
-/** Where the Pi Roam of the one fetched plugin of `server` links to. */
-async function linkOf(server: TestServer): Promise<string> {
-	const copies = join(server.dataDir, "plugin-copies");
-	const [copy] = await readdir(copies);
-	return readlink(join(copies, copy!, "package", "node_modules", "@earendil-works", "pi-roam"));
+/** What fails of `acme.needs` on `server` now: its build's errors. */
+async function failing(server: TestServer): Promise<readonly string[]> {
+	const { plugins } = (await server.host.registry(ServerRuntime, context)).value;
+	const attached = await plugins.failures({ advance: () => {}, end: () => {} }, context);
+	attached?.detach();
+	// The failures as `ServerRuntime` follows them.
+	const hosts = attached!.value as readonly { readonly failed: readonly { readonly lines: readonly string[] }[] }[];
+	return hosts.flatMap(({ failed }) => failed.flatMap(({ lines }) => lines));
 }
 
-describe("a plugin of a source", () => {
-	it("from git: the version it pins is fetched once, linked, and what its contracts bind at", async () => {
+describe("a plugin Pi fetched", () => {
+	it("from git: its version is fetched once, before the install is answered; the plugin is left as it was", async () => {
 		registry = await npmRegistry(["1.12.0"], temp);
 		const { source } = await gitRepository("needs", await needs(), temp);
-		t = await testServer({}, context);
-		await install(await sourcesOf(t), source);
+		t = await pi();
+		assert.equal(await install(await sourcesOf(t), source), undefined);
 		assert.deepEqual(await asked(t), PINNED);
-		assert.equal(await linkOf(t), join(t.dataDir, "pi-roam-packages", "1.12.0"));
+		const copies = join(t.dataDir, "plugin-copies");
+		const [copy] = await readdir(copies);
+		const files = (await readdir(join(copies, copy!, "package"))).filter((name) => name !== "node_modules");
+		assert.deepEqual(files.sort(), Object.keys(await needs()).sort());
 		registry.down();
 		t = await t.restart(context);
 		assert.deepEqual(await asked(t), PINNED);
 		assert.deepEqual(registry.asked, [PI_ROAM("1.12.0")]);
 	});
 
-	it("from npm, its package gone at a start without a network: it says so, all else runs; Retry has it again", async () => {
+	it("from npm, its version gone at a start without a network: it says so, all else runs; checked again, it runs", async () => {
 		registry = await npmRegistry(["1.12.0"], temp);
 		await registry.publish(await needs());
 		const other = await temp();
 		await write(other, plugin("acme.other"));
-		t = await testServer({}, context);
-		let sources = await sourcesOf(t);
-		await install(sources, "npm:acme-needs");
-		await install(sources, other);
+		t = await pi();
+		const sources = await sourcesOf(t);
+		assert.equal(await install(sources, "npm:acme-needs"), undefined);
+		assert.equal(await install(sources, other), undefined);
 		assert.deepEqual(await asked(t), PINNED);
-		// As after an update from a Pi Roam that linked none, without a network.
+		// As after an update from a Pi Roam that fetched none, without a network.
 		await rm(join(t.dataDir, "pi-roam-packages"), { recursive: true });
 		registry.down();
 		t = await t.restart(context);
-		const said =
-			/^npm:acme-needs doesn't run: Pi Roam 1\.12\.0, which it was written for, can't be had from npm \([^()]*ECONNREFUSED [\d.:]+\)\. Pi tries again by itself$/;
-		sources = await sourcesOf(t);
-		const [found] = (await listing(sources)).sources.filter(({ source }) => source === "npm:acme-needs");
-		assert.ok(found?.state.kind === "failed");
-		assert.match(found.state.why, said);
-		const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
-		const row = plugins.rows().all.find(({ manifest }) => manifest?.name === "acme.needs");
-		assert.equal(row?.verdict.kind, "chosen");
+		const lines = (await failing(t)).filter((line) => !line.endsWith("failed to build:"));
+		assert.ok(lines.length > 0);
+		// Each import that lacks it says why; nothing else fails, `acme.other` among the rest.
+		for (const line of lines)
+			assert.match(
+				line,
+				/^server\.ts:\d+:\d+: "@earendil-works\/pi-roam\/v1\/[\w/-]+": Pi Roam 1\.12\.0, which it was written for, can't be had from npm \([^()]*ECONNREFUSED [\d.:]+\)$/,
+			);
 		registry.up();
-		const staged = await sources.stage(found.request, undefined, context);
-		assert.ok(staged.kind === "staged", JSON.stringify(staged));
-		const again = { kind: "follow", source: found.source, staged, revision: found.revision } as const;
-		const { changes } = await sources.submit([again], context);
-		assert.equal(changes[0]?.outcome.kind, "retried");
+		const { plugins } = (await t.host.registry(ServerRuntime, context)).value;
+		const row = plugins.rows().all.find(({ manifest }) => manifest?.name === "acme.needs")!;
+		const key: PluginRowKey = { plugin: row.plugin, root: row.root };
+		// At once: no failure of a moment ago is taken for an answer after a second.
+		for (let failed = true; failed; failed = (await failing(t)).length > 0) {
+			await sleep(200, context);
+			await plugins.recheck(key, context);
+		}
 		assert.deepEqual(await asked(t), PINNED);
-		await listing(sources, (list) => list.sources.every(({ state }) => state.kind === "ready"));
 	});
 
-	it("is not installed while the version it pins can't be had, and its row says why", async () => {
+	it("is not installed while its version can't be had, with why", async () => {
 		registry = await npmRegistry([], temp);
 		registry.announce("1.12.0");
 		const { source } = await gitRepository("unheard-of", await needs(), temp);
-		t = await testServer({}, context);
+		t = await pi();
 		const sources = await sourcesOf(t);
-		const staged = await sources.stageInstall(source, context);
-		assert.ok(staged.kind === "install", JSON.stringify(staged));
-		const { changes } = await sources.install(staged, [], context);
-		assert.ok(changes[0]?.outcome.kind === "failed");
 		assert.match(
-			changes[0].outcome.why,
+			(await install(sources, source))!,
 			/^git:git\.test\/acme\/unheard-of: installing the dependencies of acme\.needs failed: Pi Roam 1\.12\.0, which it was written for, can't be had from npm \(Not Found - GET /,
 		);
 		assert.deepEqual((await listing(sources)).sources, []);
 	});
-});
 
-describe("a plugin in a folder", () => {
-	it("has what its author installed, else today's contracts, and nothing is written into it", async () => {
-		await haveReleased("1.12.0");
-		const folder = join(await temp(), "needs");
-		await write(folder, await needs());
-		t = await testServer({}, context);
-		await install(await sourcesOf(t), folder);
-		const client = await t.client(await owner(t, context), context);
-		assert.match(await (await client.get(Needs, {}, context)).asked({}, context), /^2 /);
-		assert.equal(await lstat(join(folder, "node_modules")).catch(() => "none"), "none");
-		await mkdir(join(folder, "node_modules", "@earendil-works"), { recursive: true });
-		await symlink(join(RELEASED, "1.12.0"), join(folder, "node_modules", "@earendil-works", "pi-roam"), "junction");
-		t = await t.restart(context);
+	it("written for a Pi Roam npm never had gets 1.12.0's", async () => {
+		registry = await npmRegistry(["1.12.0"], temp);
+		const pinned = await needs((pkg) => Object.assign(pkg, { devDependencies: { [ROAM]: "1.10.0" } }));
+		const { source } = await gitRepository("early", pinned, temp);
+		t = await pi();
+		assert.equal(await install(await sourcesOf(t), source), undefined);
 		assert.deepEqual(await asked(t), PINNED);
 	});
 });
 
-describe("the version a package is linked to", () => {
+describe("a plugin in a folder", () => {
+	it("has what its author installed, else the version it names, fetched; nothing is written into it", async () => {
+		registry = await npmRegistry(["1.12.0"], temp);
+		const folder = join(await temp(), "needs");
+		await write(folder, await needs());
+		t = await pi();
+		assert.equal(await install(await sourcesOf(t), folder), undefined);
+		assert.deepEqual(await asked(t), PINNED);
+		assert.deepEqual(registry.asked, [PI_ROAM("1.12.0")]);
+		assert.deepEqual((await readdir(folder)).sort(), Object.keys(await needs()).sort());
+		// Its author's `npm install`: the package in its `node_modules`, whatever Pi has.
+		await mkdir(join(folder, "node_modules", "@earendil-works"), { recursive: true });
+		await symlink(join(RELEASED, "1.12.0"), join(folder, "node_modules", ROAM), "junction");
+		await rm(join(t.dataDir, "pi-roam-packages"), { recursive: true });
+		registry.down();
+		t = await t.restart(context);
+		assert.deepEqual(await asked(t), PINNED);
+		assert.deepEqual(await failing(t), []);
+	});
+});
+
+describe("the version a package was written for", () => {
 	const pinned = (dev: Record<string, string>, peer: Record<string, string> = {}) =>
 		JSON.stringify({ devDependencies: dev, peerDependencies: peer });
-	const ROAM = "@earendil-works/pi-roam";
-
-	/** The links made in a copy of `files` by a Pi Roam 1.13.0, each package's folder with its version. */
-	async function linked(files: Readonly<Record<string, string>>): Promise<Record<string, string>> {
-		const root = await temp();
-		const store = await temp();
-		await write(root, files);
-		const packages = new ContractPackages(store, "1.13.0", nodeNpm());
-		const versions = await packages.link(root);
-		const links: Record<string, string> = {};
-		for (const path of await readdir(root, { recursive: true })) {
-			if (!path.endsWith(join("@earendil-works", "pi-roam")) || !(await lstat(join(root, path))).isSymbolicLink())
-				continue;
-			links[path.slice(0, -join("node_modules", ROAM).length).replaceAll("\\", "/")] = (
-				await readlink(join(root, path))
-			).slice(store.length + 1);
-		}
-		assert.deepEqual([...versions].sort(), [...new Set(Object.values(links))].sort());
-		// Made again, nothing changes.
-		assert.deepEqual(await packages.link(root), versions);
-		return links;
-	}
 
 	it("is its exact pin, else its lockfile's, else the lowest of its ranges, never one before 1.12.0", async () => {
 		const lock = JSON.stringify({ packages: { [`node_modules/${ROAM}`]: { version: "1.12.4" } } });
-		const cases: readonly (readonly [string, Record<string, string>, Record<string, string>])[] = [
-			["an exact pin", { "package.json": pinned({ [ROAM]: "1.12.3" }, { [ROAM]: "^1.12.0" }) }, { "": "1.12.3" }],
+		const cases: readonly (readonly [string, Record<string, string>, string, string])[] = [
+			[
+				"an exact pin",
+				{ "package.json": pinned({ [ROAM]: "1.12.3" }, { [ROAM]: "^1.12.0" }) },
+				"1.12.3",
+				"package.json",
+			],
 			[
 				"a range, a lockfile",
 				{ "package.json": pinned({ [ROAM]: "^1.12.1" }), "package-lock.json": lock },
-				{ "": "1.12.4" },
+				"1.12.4",
+				"lockfile",
 			],
-			["a range alone", { "package.json": pinned({ [ROAM]: "^1.12.1" }, { [ROAM]: ">=1.12.0" }) }, { "": "1.12.1" }],
-			["a peer range alone", { "package.json": pinned({}, { [ROAM]: ">=1.12.2 <2" }) }, { "": "1.12.2" }],
-			["an older pin", { "package.json": pinned({ [ROAM]: "1.11.0" }) }, { "": "1.12.0" }],
-			["any", { "package.json": pinned({}, { [ROAM]: "*" }) }, { "": "1.12.0" }],
-			["a newer one than runs", { "package.json": pinned({ [ROAM]: "1.14.0" }) }, {}],
-			["none", { "package.json": pinned({ typescript: "5.0.0" }) }, {}],
+			[
+				"a range alone",
+				{ "package.json": pinned({ [ROAM]: "^1.12.1" }, { [ROAM]: ">=1.12.0" }) },
+				"1.12.1",
+				"package.json",
+			],
+			["a peer range alone", { "package.json": pinned({}, { [ROAM]: ">=1.12.2 <2" }) }, "1.12.2", "package.json"],
+			["an older pin", { "package.json": pinned({ [ROAM]: "1.11.0" }) }, "1.12.0", "package.json"],
+			["any", { "package.json": pinned({}, { [ROAM]: "*" }) }, "1.12.0", "package.json"],
+			["none", { "package.json": pinned({ typescript: "5.0.0" }) }, "1.12.0", "none"],
+			["no package.json", { "plugin.json": "{}" }, "1.12.0", "none"],
 		];
-		for (const [what, files, links] of cases) assert.deepEqual(await linked(files), links, what);
+		for (const [what, files, version, by] of cases) {
+			const root = await temp();
+			await write(root, files);
+			assert.deepEqual(await writtenFor(root, root), { version, by }, what);
+		}
 	});
 
-	it("is each package's own, where the one above has another; what npm put there stays", async () => {
-		const links = await linked({
-			"package.json": pinned({ [ROAM]: "1.12.0" }),
+	it("is each package's own, else that of what it is installed for; what npm put there stands, from 1.12.0 on", async () => {
+		const root = await temp();
+		await write(root, {
+			"package.json": pinned({ [ROAM]: "1.12.1" }),
 			"plugins/a/package.json": pinned({}, { [ROAM]: "^1.12.0" }),
+			"plugins/a/src/server.ts": 'import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";',
 			"plugins/b/package.json": pinned({ [ROAM]: "1.12.5" }),
-			"node_modules/same/package.json": pinned({ [ROAM]: "1.12.0" }),
+			"plugins/b/web.tsx":
+				'import {\n\tButton,\n} from "@earendil-works/pi-roam/v1/web/kit";\nimport "@earendil-works/pi-roam/v1/web";',
 			"node_modules/@acme/other/package.json": pinned({ [ROAM]: "1.12.6" }),
+			"node_modules/@acme/other/dist/contract.js": 'export * from "@earendil-works/pi-roam/v1/web/chrome";',
+			"node_modules/plain/lib/index.js": "",
 			"node_modules/plain/package.json": "{}",
 			"node_modules/npms/package.json": pinned({ [ROAM]: "1.12.7" }),
 			[`node_modules/npms/node_modules/${ROAM}/package.json`]: JSON.stringify({ version: "1.12.7" }),
+			"node_modules/npms/index.js": 'import "@earendil-works/pi-roam/v1/mcp";',
+			"node_modules/early/package.json": pinned({ [ROAM]: "1.11.0" }),
+			"node_modules/early/index.js": 'import "@earendil-works/pi-roam/v1/mcp";',
+			[`node_modules/early/node_modules/${ROAM}/package.json`]: JSON.stringify({ version: "1.11.0" }),
 		});
-		assert.deepEqual(links, { "": "1.12.0", "plugins/b/": "1.12.5", "node_modules/@acme/other/": "1.12.6" });
+		const version = async (at: string) => (await writtenFor(join(root, at), root)).version;
+		assert.equal(await version("plugins/a/src"), "1.12.1");
+		assert.equal(await version("plugins/b"), "1.12.5");
+		assert.equal(await version("node_modules/@acme/other"), "1.12.6");
+		assert.equal(await version("node_modules/plain/lib"), "1.12.1");
+		const packages = new ContractPackages({ store: await temp(), npm: undefined });
+		const plugins = ["plugins/a", "plugins/b"].map((at) => ({ dir: join(root, at), repo: root }));
+		// Of those whose code imports a contract: `plugins/b` needs the running Pi's own modules alone.
+		assert.deepEqual([...(await packages.neededBy(plugins))].sort(), ["1.12.0", "1.12.1", "1.12.6"]);
+	});
+});
+
+describe("the packages", () => {
+	it("a version a build lacked is fetched once it can be, and the repository that lacked it is told", async () => {
+		registry = await npmRegistry(["1.12.0"], temp);
+		registry.down();
+		const store = await temp();
+		const packages = new ContractPackages({ store, npm: nodeNpm(), againMs: 50 });
+		const repository = await temp();
+		const question = { from: repository, repository, installed: undefined };
+		const here = Promise.withResolvers<ReadonlySet<string>>();
+		const ended = new AbortController();
+		const keeping = packages.keepFetching(
+			async (repositories) => here.resolve(repositories),
+			withAbortSignal(ended.signal, context),
+		);
+		assert.equal((await packages.packageFor(question)).kind, "missing");
+		registry.up();
+		assert.deepEqual([...(await here.promise)], [repository]);
+		assert.deepEqual(await packages.packageFor(question), { kind: "found", dir: join(store, "1.12.0") });
+		ended.abort();
+		await assert.rejects(keeping);
+	});
+
+	it("npm runs on a copy without Pi Roam in it, and leaves the author's files as they were", async () => {
+		const root = await temp();
+		const files = {
+			"package.json": JSON.stringify({ name: "a", devDependencies: { [ROAM]: "1.10.0", typescript: "5.0.0" } }),
+			"plugins/b/package.json": JSON.stringify({ name: "b", devDependencies: { [ROAM]: "1.10.0" } }),
+		};
+		await write(root, files);
+		const seen = await withoutPiRoam(root, async () => {
+			await write(root, { "package-lock.json": "{}" });
+			return Promise.all(
+				Object.keys(files).map(async (file) => JSON.parse(await readFile(join(root, file), "utf8"))),
+			);
+		});
+		assert.deepEqual(
+			seen.map(({ devDependencies }) => devDependencies),
+			[{ typescript: "5.0.0" }, {}],
+		);
+		assert.deepEqual((await readdir(root)).sort(), ["package.json", "plugins"]);
+		for (const [file, text] of Object.entries(files)) assert.equal(await readFile(join(root, file), "utf8"), text);
 	});
 });

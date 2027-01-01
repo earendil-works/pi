@@ -39,8 +39,6 @@ export type Planning = {
 	asPreviewed(staged: Staged, context: Context): Promise<boolean>;
 	/** What an install of `staged` may turn on now (its preview's `offered`, as the switches stand now). */
 	offeredNow(staged: Staged): readonly PluginName[];
-	/** Whether `source` doesn't run for want of a Pi Roam package it was written for. */
-	lacksContracts(source: PluginSourceKey): boolean;
 };
 
 /**
@@ -231,9 +229,8 @@ export async function plannedChange(
 			// The entry it was staged for, in both directions: a file's entry gone (the app's row back) or come.
 			if (staged.against.generation !== view.generation)
 				return refused(`${label}: pi.json changed since it was looked at`);
-			// A follow makes a source match the list: one that does already takes nothing staged meanwhile, unless it can't
-			// run as it is.
-			if (change.kind === "follow" && view.case === "current" && !pi.lacksContracts(source))
+			// A follow makes a source match the list: one that does already takes nothing staged meanwhile.
+			if (change.kind === "follow" && view.case === "current")
 				return refused(`${label} is current already: nothing to follow`);
 			// A case that names its artifact (exact recovery, an unshadowing) takes that one exactly, never a newer.
 			if (change.kind === "follow" && view.wanted !== undefined && !sameArtifact(staged.artifact, view.wanted))

@@ -14,6 +14,8 @@ import {
 	discoverPlugins,
 	evaluateFacet,
 	HostExports,
+	type PackageAnswer,
+	type PackageAsked,
 	type Plugin,
 } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePackage, writePlugin } from "./support.ts";
@@ -780,22 +782,37 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 		expect(worker.tops).toEqual([plugin.dir]);
 	});
 
-	it("takes it through a link to a package kept elsewhere, and says so when the link leads nowhere", async () => {
+	it("takes it from the package the app says the plugin was written for, where its node_modules have none", async () => {
 		const dir = await apiPackage();
 		const root = await tempRoot();
-		const at = await writePlugin(root, "linked", { "worker.ts": READS_NOTES });
-		const kept = join(await tempRoot(), "3.1.0");
-		await mkdir(join(at, "node_modules/@acme"), { recursive: true });
-		await symlink(kept, join(at, "node_modules/@acme/app"), "junction");
-		const { plugin } = await discovered(root, "linked");
-		const build = () => buildFacet(plugin, "worker", publishing("worker", dir), context);
-		const link = join("node_modules", "@acme", "app");
-		const [gone, ...more] = errors(await build());
-		expect(more).toEqual([]);
-		expect(gone).toMatch(/^worker\.ts:1:23: "@acme\/app\/v3\/notes": /);
-		expect(gone).toContain(`${link.replaceAll("\\", "/")} leads to ${kept}`);
-		await releasedPackage(kept, "3.1.0");
-		expect(script(await build()).source).toContain("notes of 3.1.0");
+		const at = await writePlugin(root, "written", { "worker.ts": READS_NOTES });
+		const kept = await releasedPackage(join(await tempRoot(), "3.1.0"), "3.1.0");
+		const { plugin } = await discovered(root, "written");
+		const asked: PackageAsked[] = [];
+		const build = (answer: PackageAnswer | undefined) => {
+			const options = publishing("worker", dir);
+			const packageFor = async (each: PackageAsked) => {
+				asked.push(each);
+				return answer;
+			};
+			return buildFacet(
+				plugin,
+				"worker",
+				{ ...options, api: { ...API, files: { ...options.api!.files!, packageFor } } },
+				context,
+			);
+		};
+		expect(script(await build({ kind: "found", dir: kept })).source).toContain("notes of 3.1.0");
+		expect(script(await build(undefined)).source).toContain("acme.notes.notes");
+		expect(errors(await build({ kind: "missing", why: "3.1.0 is on no shelf" }))).toEqual([
+			'worker.ts:1:23: "@acme/app/v3/notes": 3.1.0 is on no shelf',
+		]);
+		expect(asked[0]).toEqual({ from: plugin.dir, repository: plugin.repo, installed: undefined });
+		// What npm put there is told to it, and stands unless it says otherwise.
+		const own = await releasedPackage(join(at, "node_modules/@acme/app"), "3.0.9");
+		expect(script(await build(undefined)).source).toContain("notes of 3.0.9");
+		expect(asked.at(-1)?.installed).toEqual({ dir: own, version: "3.0.9" });
+		expect(script(await build({ kind: "found", dir: kept })).source).toContain("notes of 3.1.0");
 	});
 
 	it("takes it for each package from its own node_modules: a dependency's contract is the release it names", async () => {

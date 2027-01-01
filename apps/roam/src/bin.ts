@@ -13,6 +13,7 @@ import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
+import { discoverPlugins } from "@earendil-works/chord/plugins";
 import { processLock } from "@earendil-works/chord/workers";
 import {
 	type ConfigFileReport,
@@ -32,6 +33,7 @@ import { configSourceText } from "./api/v1/shared/config-layer.ts";
 import { hostNameOf } from "./api/v1/shared/host-name.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
+import { KINDS } from "./app.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
 import { type PiConfig, shownPiPointer } from "./config/pi-config.ts";
 import { configPlaces, NO_ADMIN } from "./config/places.ts";
@@ -80,10 +82,12 @@ import { migrateDataDir } from "./migrate/migrate.ts";
 import { PRE_RESET_REASON, PreResetData } from "./migrate/pre-reset-check.ts";
 import { type CommandRun, type NewCommandPi, pluginCheckCommand, pluginNewCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
+import { contractPackagesIn } from "./plugin-sources/contract-package.ts";
 import { SourcesRefused } from "./plugin-sources/plugin-sources.ts";
 import { preRenameHeld, stopPreRename } from "./pre-rename.ts";
 import { renamedEnvWarnings } from "./renamed-env.ts";
 import { RequiredFailed, RequiredRefused } from "./required-plugins.ts";
+import { type LinkedSources, rootSetOf } from "./root-set.ts";
 import { ListenFailed, type RunningServer, type ServerEnd, startServer } from "./server.ts";
 import {
 	installCommand,
@@ -467,7 +471,7 @@ async function migrate(dataDir: string, dryRun: boolean): Promise<void> {
  * installed, built or loading; or the Pi's config as it is now, which the start would refuse (the device policy's file:
  * unreadable, or its plugins section with a problem). The server keeps running.
  */
-async function startable(dirs: PiDirs): Promise<void> {
+async function startable(dirs: PiDirs): Promise<PluginPolicy> {
 	const check = await commandStartCheck(CHECKOUT, context);
 	if (check.kind === "unbuilt") {
 		throw new Error(
@@ -476,31 +480,34 @@ async function startable(dirs: PiDirs): Promise<void> {
 			),
 		);
 	}
-	const refused = await configRefusal(dirs);
-	if (refused !== undefined) {
-		throw new Error(
-			[
-				"pi-roam: not restarted: the start would refuse its config; the server keeps running",
-				...startFailureLines(refused),
-			].join("\n  "),
-		);
-	}
+	const read = await policyNow(dirs);
+	if (read.kind === "policy") return read.policy;
+	throw new Error(
+		[
+			"pi-roam: not restarted: the start would refuse its config; the server keeps running",
+			...startFailureLines(read.why),
+		].join("\n  "),
+	);
 }
 
-/** Why a start now would refuse the config of the Pi with `dirs`, as `serve` reads and compiles it; none when it wouldn't. */
-async function configRefusal(dirs: PiDirs): Promise<StartFailure | undefined> {
+/** The device policy over plugins of the Pi with `dirs`, as `serve` reads and compiles it, or why a start would refuse its config. */
+async function policyNow(
+	dirs: PiDirs,
+): Promise<
+	{ readonly kind: "policy"; readonly policy: PluginPolicy } | { readonly kind: "refused"; readonly why: StartFailure }
+> {
 	let config: Awaited<ReturnType<typeof openConfig>>;
 	try {
 		config = await openConfig(await configPlaces(dirs.config), context);
 	} catch (error) {
-		if (error instanceof ConfigRefused) return startFailureOf(error);
+		if (error instanceof ConfigRefused) return { kind: "refused", why: startFailureOf(error) };
 		throw error;
 	}
 	try {
-		await pluginPolicyOf(config.boot, config.reader.adminPlaces, homedir(), context);
-		return undefined;
+		const policy = await pluginPolicyOf(config.boot, config.reader.adminPlaces, homedir(), context);
+		return { kind: "policy", policy };
 	} catch (error) {
-		if (error instanceof PolicyRefused) return startFailureOf(error);
+		if (error instanceof PolicyRefused) return { kind: "refused", why: startFailureOf(error) };
 		throw error;
 	} finally {
 		config.reader.close();
@@ -794,7 +801,7 @@ async function restart(
 	replacing: number | undefined,
 	flags: Flags,
 ): Promise<void> {
-	await startable(resolved);
+	const policy = await startable(resolved);
 	const dataDir = await existingDataDir(resolved.data);
 	const holders = dataDir === undefined ? [] : await holdersOf(dataDir);
 	if (holders === null) throw new Error(`pi-roam: not restarted: what runs the Pi on ${dataDir} does not answer`);
@@ -809,6 +816,8 @@ async function restart(
 		);
 		return start(resolved, listen, flags);
 	}
+	// This build may be newer than the one that runs: what its plugins need is here before that one stops.
+	await fetchContracts({ ...resolved, data: dataDir }, policy);
 	const asked = Object.keys(listen).length > 0 ? listen : listenBefore(await supervisorOn(dataDir));
 	const target = replacing === undefined ? holders : [replacing];
 	const helper = await handOver(dataDir, { dirs: resolved, listen: asked, waitMs, target });
@@ -831,6 +840,39 @@ async function restart(
 		throw other(`on port ${running.port}, not ${asked.port}`);
 	await sayRunning(dataDir, running, resolved.state, asked.publicHost, flags);
 }
+
+/**
+ * Has the Pi Roam packages the plugins of the Pi with `dirs` and the device policy `policy` were written for here (`contract-package.ts`), within
+ * `CONTRACTS_MS`; says each it fetches, and each it can't have: that plugin waits for it after the restart.
+ */
+async function fetchContracts(dirs: PiDirs, policy: PluginPolicy): Promise<void> {
+	const contracts = contractPackagesIn(dirs.data);
+	const sourcesRoot = sourceDirs(dirs.data).sources;
+	const links = (): LinkedSources => ({ sources: [], byLink: () => undefined });
+	const set = rootSetOf({
+		policy,
+		shipped: [],
+		installed: false,
+		tested: [],
+		ownRoots: dirs.plugins,
+		sourcesRoot,
+		links,
+	});
+	const roots = set.roots.map(({ path }) => path);
+	const { plugins, shadowed } = await discoverPlugins(roots, { kinds: Object.keys(KINDS) }, context);
+	const needed = await contracts.neededBy([...plugins, ...shadowed.map(({ plugin }) => plugin)]);
+	const deadline = withAbortSignal(AbortSignal.timeout(CONTRACTS_MS), context);
+	for (const version of needed) {
+		if (contracts.has(version)) continue;
+		console.log(`fetching Pi Roam ${version}, which a plugin was written for`);
+		await contracts.fetch(version, deadline, 0).catch((error: unknown) => {
+			console.error(`pi-roam: ${error instanceof Error ? error.message : String(error)}`);
+		});
+	}
+}
+
+/** How long a restart waits at most for the Pi Roam packages its plugins were written for. */
+const CONTRACTS_MS = 60_000;
 
 /**
  * The processes that run the Pi on `dataDir`: its supervisor and its server (a hung one as its supervisor names it),
