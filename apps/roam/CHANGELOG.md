@@ -331,7 +331,6 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 
 - A plugin's build leaves out the built-in plugins' contract files it doesn't use a name of: the median published plugin's page script is half the size
 - These contracts have a newer version, which you get once you build with 1.13.0; a plugin written for 1.12 or older keeps the one it knows, and Pi translates between them. What you have to change for it is under Breaking Changes: `ControlPlugins` with `InstallAnswer`, `PluginDetails`, `PreviewPlugin`, `SourcePreview` and `SOURCE_METHODS` (`/v1/control`), `ForwardsOn` (`/v1/ports`), `SignIns` (`/v1/server/sign-in`). In `AgentsFilesKind`, `SkillsKind`, `TemplatesKind` (`/v1/prompt`), `PublicAddressKind` (`/v1/public-address`) and `SessionDefaultsKind` (`/v1/sessions`) only `disabled` and `switchTool` are new
-
 - A widget fills its pane; the bar with its version and errors is gone. Every version is still stored, and an address naming one shows it
 - Tool sets are named as such: Documentation tools (was Docs), Subagent tools (Subagents), Agent to agent tools (Agent to agent), Places and things tools (Places and things), Port forward tools (Port forwards). A Pi that exists keeps the names its things have
 - The switch "Agents pick their own tools" reads "Agents in here can change this"

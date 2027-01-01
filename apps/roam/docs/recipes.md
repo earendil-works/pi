@@ -1295,8 +1295,10 @@ export default defineFacet((host) => {
 - **An older version stays served for as long as `accepts` names it**, and each entry maps from that version straight to
   the newest: with version 4 you add an entry for 3 and look at 1 and 2 again. The types say what an entry must map. The
   edits and their mappings: [`data.md`](data.md), "A contract's version".
+- **Other params** are no edit (`evolve` has none for them): declare a contract of another name beside it and serve both.
 - **Your plugin's version:** a minor one (1.5.0, 1.6.0) while every released version of the contract is served, also when
-  a method went. A major one when an entry leaves `accepts`: that ends it for those built against it.
+  a method went. A major one when an entry leaves `accepts`: that ends it for those built against it, so say it in
+  `CHANGELOG.md`.
 - **`local` or `remote`?** When in doubt, `local`: only server code of other plugins calls it, in `contract.server.ts`;
   it can hand over functions and live queries, and no page can reach it. A `remote` where pages or agents' tools (a
   session's worker) call it too; its arguments and results are data.
@@ -1308,11 +1310,11 @@ export default defineFacet((host) => {
 - **Calling it:** in server code `const voice = await ctx.get(Voice, {})`, then `voice.speakAll({ lines }, ctx)`; on a
   page `useHeld(Voice, {}, [], { required: true })` where the caller requires your plugin (the recipe above).
 - **Another kind of contract:** a `local` changes the same way (`evolve`, `accepts` in `host.serve`). A thing's kind does
-  with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface with
-  `evolveInterface`: [`target-api.md`](target-api.md#7-interfaces-one-contract-many-kinds) §7, "Versioning". A
-  registry is declared anew with the next `version`, and its `host.serve` maps both ways, `accepts: { 1: { contribution:
-  (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). Registries, components, schemas and helper code:
-  [`plugins.md`](plugins.md) §6, "When other plugins use yours".
+  with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface that
+  other plugins' kinds implement stays as you released it, as nothing maps an older kind: what is new goes into a second
+  interface beside it. A registry is declared anew with the next `version`, and its `host.serve` maps both ways,
+  `accepts: { 1: { contribution: (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). Registries, components,
+  schemas and helper code: [`plugins.md`](plugins.md) §6, "When other plugins use yours".
 - **A contract only your own plugin uses** (a store's, `own*.ts`) needs none of this: its two sides are always the same
   release, so write it anew with a higher `version`.
 
@@ -1947,10 +1949,12 @@ right after. It lives in a page hold too:
   },
 ```
 
-**On an older Pi Roam too.** 1.12.0 and before have no `TabMenuActions`. Your plugin is built by the Pi it runs on, where
-importing a name that isn't there fails the whole page part. Import the module instead and look: a missing name is
-`undefined` then, nothing is contributed and nothing reported. Types may be imported as always. Everything else this
-recipe uses is in 1.12.0 (`FilePane`, `segmentsPath`, `pageHold`, `useHost`, `withTicks`, `forbidden`).
+**On an older Pi Roam too.** 1.12.0 has no `TabMenuActions`, and builds your plugin with its own files, whatever version you
+develop with: importing a name that isn't there fails the whole page part. The peer range `"^1.13.0"` says so, and such a
+Pi neither installs your plugin nor updates to that version. To run on 1.12.0 too, leave the range at `"^1.12.0"`, import the
+module and look: a missing name is `undefined` then, nothing is contributed and nothing reported. Types may be imported as
+always. Everything else this recipe uses is in 1.12.0 (`FilePane`, `segmentsPath`, `pageHold`, `useHost`, `withTicks`,
+`forbidden`). Test with both versions.
 
 ```tsx
 import * as layout from "@earendil-works/pi-roam/v1/web/layout";
