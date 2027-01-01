@@ -45,9 +45,16 @@ it(
 		const page = await phone(ANDROID);
 		const { browser } = page;
 		try {
-			await page.open("/?modal=pi.chrome.me");
-			await browser.click(SECTION);
-			await browser.click("[data-this-device-add]");
+			// Not over Home: a new Pi's opens its own sheet, the model providers, over the settings a moment later.
+			await page.open("/?app=pi.chrome.plugins&modal=pi.chrome.me");
+			// The rows move down once, as the person's name comes in above them: a press meanwhile would miss its row.
+			await browser.wait(`document.querySelector("[data-me] [data-person-initial]") !== null`);
+			for (const press of [SECTION, "[data-this-device-add]"]) {
+				await browser.wait(`document.querySelector(${JSON.stringify(press)}) !== null`);
+				// The sheet and each of its pages slide in.
+				await browser.settled("[data-me]");
+				await browser.click(press);
+			}
 			await browser.wait(`document.querySelector("[data-this-device-done]") !== null`);
 			assert.equal(await startOf(page, await browser.evaluate<string>("window.prompted")), "/pwa/ /pwa/");
 			await browser.evaluate(`window.name = "app"`);

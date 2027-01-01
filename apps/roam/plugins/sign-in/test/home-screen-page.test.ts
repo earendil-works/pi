@@ -90,7 +90,10 @@ describe("Pi on an iPhone's home screen", { skip: BROWSER_SKIP }, () => {
 
 	it("shows the steps at once after the press on Pi's own page, and not after that", async () => {
 		const { browser } = page;
-		await page.open("/?modal=pi.chrome.me/pi-this-device");
+		// Not over Home: a new Pi's opens a sheet of its own over the settings a moment later.
+		await page.open("/?app=pi.chrome.plugins&modal=pi.chrome.me/pi-this-device");
+		await browser.wait(`document.querySelector("[data-home-screen-show]") !== null`);
+		await browser.settled("[data-me]");
 		await browser.click("[data-home-screen-show]");
 		await browser.wait(`location.pathname === ${JSON.stringify(HOME_SCREEN_PATH)} && ${shows("steps")}`);
 		await browser.reload();
