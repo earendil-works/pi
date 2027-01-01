@@ -137,15 +137,24 @@
   headers["Set-Cookie"] = `poll=${id}; Path=/; HttpOnly`;
   ```
 
-- Notifications from a plugin's own push worker (one registered under `/x/<plugin>/`) come from Chrome instead of Pi's app once Pi is installed on an Android phone, and not at all where Android doesn't allow Chrome to notify. A press that opens one of Pi's addresses with `clients.openWindow` shows a Chrome tab, no longer the app. Asked for in a tab of Chrome while the app is installed, the permission is denied without a question. Nothing changes on other systems. Until the plugin is updated, allow Chrome's notifications in Android's settings. In the app, register the worker under the app's prefix, make its push subscription there and drop the old one:
+- Notifications from a plugin's own push worker (one registered under `/x/<plugin>/`) come from Chrome instead of Pi's app once Pi is installed on an Android phone, and not at all where Android doesn't allow Chrome to notify. A press that opens one of Pi's addresses with `clients.openWindow` shows a Chrome tab, no longer the app. Asked for in a tab of Chrome while the app is installed, the permission is denied without a question. Nothing changes on other systems. Until the plugin is updated, allow Chrome's notifications in Android's settings. In the app, register the worker under the app's prefix, look it up there, make its push subscription anew, and drop the old one, on your server too: a phone with both gets each notification twice:
 
   ```ts
   // Before
   await navigator.serviceWorker.register("/x/acme.polls/worker.js"); // in Pi's page
   await clients.openWindow(`/at/w/${session}`); // in the worker
   // After: with "/pwa" in Pi's app on Android
-  const isInApp = location.pathname.startsWith("/pwa/");
-  await navigator.serviceWorker.register(`${isInApp ? "/pwa" : ""}/x/acme.polls/worker.js`);
+  const own = "/x/acme.polls/";
+  const scope = location.pathname.startsWith("/pwa/") ? `/pwa${own}` : own; // for getRegistration(scope) too
+  const registration = await navigator.serviceWorker.register(`${scope}worker.js`); // subscribe with this one
+  if (scope !== own) {
+    const old = await navigator.serviceWorker.getRegistration(own);
+    // Without one of its own, this answers with Pi's worker: leave that alone.
+    if (old !== undefined && new URL(old.scope).pathname === own) {
+      await (await old.pushManager.getSubscription())?.unsubscribe();
+      await old.unregister();
+    }
+  }
   const isOfApp = new URL(registration.scope).pathname.startsWith("/pwa/"); // in the worker
   await clients.openWindow(`${isOfApp ? "/pwa" : ""}/at/w/${session}`);
   ```

@@ -4596,7 +4596,10 @@ On Android there is more to know, since Pi's own app there lives under `/pwa/` t
   are under the prefix: in Pi's app register `/pwa/x/<plugin>/worker.js` and open `/pwa/at/w/<id>`. Registered under
   `/x/<plugin>/` they are Chrome's, unseen where Android doesn't allow Chrome to notify, and a press opens a tab. Ask for
   the permission in Pi's app: in a tab beside the installed app it is denied unasked. `location.pathname` starting with
-  `/pwa/` tells the app's window (the one reason to read it), the worker its `registration.scope`.
+  `/pwa/` tells the app's window (the one reason to read it), the worker its `registration.scope`. Look the worker up
+  under the prefix too (`getRegistration`), check the `scope` of what that answers (without yours it is Pi's own worker,
+  also for a moment after `register`: keep what `register` answers), and end the subscription and the worker a phone
+  still has under `/x/<plugin>/`, else each notification comes twice.
 - Chrome 157 and newer may say "already installed" in its menu after Pi's app moved to `/pwa/`, until Pi's app was opened
   once more. The page's own button comes at once.
 
