@@ -204,6 +204,7 @@ describe("the commands on a hosted view's target", () => {
 				await page.loaded();
 				await openMenu(page, "Copy link");
 				assert.equal(menuRows().includes("Share…"), offered, menuRows().join(", "));
+				assert.equal(menuRows().includes("Copy invite link…"), offered, menuRows().join(", "));
 				if (!offered) return;
 				await pickRow(page, "Share…");
 				await present('[data-things-manage="share"]');

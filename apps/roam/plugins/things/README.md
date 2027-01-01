@@ -19,7 +19,7 @@ and the forms people answer an agent's requests with.
 - **The move sheet** (`MoveDialog`): moves a workspace or a thing to another place.
 - **The person page** (view `pi.things.person`) and **the group page** (view `pi.things.group`).
 - **This Pi's overviews** (owners, on Global's Settings): All people, All groups, All invite links.
-- **Commands on a shown target** (`TargetCommands`): Copy link, Share… (for who may share it), Copy invite link….
+- **Commands on a shown target** (`TargetCommands`): Copy link, Share… and Copy invite link… (for who may share it).
 - **Request forms** for Question, Give role and Make, and the shared cards and sheets for plugin requests.
   The transcript card shows the waiting label. A sheet opened from that card repeats the request icon and title
   and shows the outcome when it arrives. The Inbox shows the waiting label in the detail view.

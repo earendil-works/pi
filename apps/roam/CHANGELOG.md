@@ -180,7 +180,7 @@
 
 ### Changed
 
-- The command menu offers Share… only where you may share what is shown, and not for what is shared only through its place (a login, a machine, a tool set). Everybody had it before
+- The command menu offers Share… and Copy invite link… only where you may share what is shown, and not for what is shared only through its place (a login, a machine, a tool set). Everybody had it before
 - The sidebar's menus have the order of a tab's: what changes a thing or place first, then Share…, Settings and plugins' items. Settings moved above plugins' items at the usual orders 70-89 of `CodingRailActions`, Disable here above Share…, and a thing has Share… too, where its kind is shared on its own and you may share it. "Open settings" on a thing reads "Settings"
 - These names mean something newer for plugins developed with this Pi Roam. Plugins written for 1.12 and older keep what they had, and the older one stays there under the second name, for a plugin that raises its dev dependency and still needs it, in its own stored data for example ([When other plugins use yours](docs/plugins.md#when-other-plugins-use-yours)):
 

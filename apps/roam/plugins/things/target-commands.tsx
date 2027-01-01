@@ -12,7 +12,7 @@
 // a menu page of the roles a link may give (the invite sheet's four rungs); a pick makes an invite link with the
 // invite sheet's defaults (unlimited uses, one for an Admin link, which the sheet would warn about; valid a day:
 // `Workspace.invite`, Share's) to the place, or to the thing there, and
-// copies it, absolute (the server's when the Pi has a public address); it has a handler only where the reader may share (the place's Share tick), so it isn't offered
+// copies it, absolute (the server's when the Pi has a public address); it has a handler only where Share… has one, so it isn't offered
 // to anyone else. Pi Roam has no reset of a link: each invite is a link of its own, shown again and ended by Revoke in
 // Share's open links.
 // Copy link and an invite's pick each answer their call's promise (its own action, so one still out never makes the
@@ -103,7 +103,7 @@ export function TargetCommandsView({ target }: { readonly target: Target }) {
 	useCommand(ShareTarget, shared && mayShare ? () => setSharing(true) : undefined);
 	useCommand(
 		CopyInviteLink,
-		shared && share !== undefined
+		shared && mayShare && share !== undefined
 			? () => ({
 					page: (
 						<InvitePage
