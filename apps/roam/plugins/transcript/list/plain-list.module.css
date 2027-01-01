@@ -43,6 +43,20 @@
 }
 
 /*
+ * A scroller that turns as a run starts and ends (Safari, below), on a device without touch (`data-turns`, the list's):
+ * a flex container on its top too, since a changed `display` has WebKit style and build every row anew. Not with touch:
+ * on iOS a flick right after such a turn was lost. Before the rule for its end, which is as specific and wins there.
+ */
+.scroller[data-turns] {
+	display: flex;
+	flex-direction: column;
+}
+
+.scroller[data-turns] > .content {
+	flex: none;
+}
+
+/*
  * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
  * (`edges.ts`).

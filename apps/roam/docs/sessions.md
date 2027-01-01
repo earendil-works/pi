@@ -488,7 +488,7 @@ stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-dire
 position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
 earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
 run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide (`list/gesture.ts`). It
-turns at rest, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
+turns at rest, without touch a flex container on both sides (`data-turns`: a changed `display` has WebKit build every row anew; with touch, a flick right after such a turn was lost), and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):

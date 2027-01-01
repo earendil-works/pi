@@ -1977,6 +1977,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 				await w.show(long);
 				await frames(w.page.browser, 3);
+				const turns = `document.querySelector("[data-transcript-scroller]").dataset.turns !== undefined`;
+				assert.equal(
+					await read<boolean>(w, turns),
+					false,
+					"the browser's anchoring keeps the row: the list never turns",
+				);
 				await gateFrames(w.page, '"descending"');
 				for (let i = 0; i < 40; i++) {
 					const edge = await read<string>(
@@ -2163,6 +2169,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await rested(w);
 					const reversed = `document.querySelector("[data-transcript-scroller]").dataset.reversed !== undefined`;
 					assert.equal(await read<boolean>(w, reversed), true, "standing on its end");
+					// Without touch (a Mac) a flex container on both sides: a changed `display` has WebKit build every row anew.
+					// With touch (an iPhone, an iPad) only on its end: there a flick right after such a turn was lost.
+					const layout = `(() => { const s = document.querySelector("[data-transcript-scroller]"); const { display, flexDirection } = getComputedStyle(s); return [s.dataset.turns !== undefined, display, flexDirection]; })()`;
+					const turns = !look.viewport.phone;
+					assert.deepEqual(await read(w, layout), [turns, "flex", "column-reverse"], "on its end");
 					await gateFrames(w.page, '"descending"');
 					await toTheLoadedStart(w);
 					await read(
@@ -2200,6 +2211,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					assert.ok(
 						turned !== undefined && Math.abs(turned.top - before.top) <= 1,
 						`the first visible row kept its place as it turned for the run (${before.top} px, then ${turned?.top ?? "not drawn"})`,
+					);
+					assert.deepEqual(
+						await read(w, layout),
+						turns ? [true, "flex", "column"] : [false, "block", "row"],
+						"on its top",
 					);
 					await w.writer(long, (probe) => probe.busy({ on: false }, context));
 					await w.page.browser.wait(reversed);
