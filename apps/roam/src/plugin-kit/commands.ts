@@ -63,8 +63,15 @@ export async function pluginCheckCommand(
 	if (json) return { output: `${JSON.stringify(findings)}\n`, code };
 	const compared = since.compared.map((text) => `${text}\n`).join("");
 	if (findings.length === 0) return { output: `${compared}${real}: no findings\n`, code };
-	return { output: `${findings.map(line).join("")}${compared}`, code };
+	const isStopped = since.findings.some(({ level }) => level === "error");
+	return { output: `${findings.map(line).join("")}${compared}${isStopped ? DECIDE : ""}`, code };
 }
+
+/** What an author does who wants a break all the same. */
+const DECIDE =
+	"An error here stops plugins somebody has installed. If it has to be, or if nobody else uses it: name it under " +
+	'"### Breaking Changes" of this version in CHANGELOG.md, and it is a warning. What only your own plugin uses belongs in ' +
+	"own.ts, which package.json doesn't export.\n";
 
 /** A finding as the command prints it: its level padded, its path, its text. */
 function line({ level, path, text }: CheckFinding): string {

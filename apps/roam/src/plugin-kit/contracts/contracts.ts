@@ -27,6 +27,8 @@ export type RegistryContract = {
 	readonly value: Shape;
 	/** What serves it wasn't found, or its `accepts` couldn't be read: `accepts` here says nothing. */
 	readonly unseen?: true;
+	/** Of `accepts`, where they are told apart: the versions whose readers alone are served, not who contributes. */
+	readonly readersOnly?: readonly number[];
 };
 
 /** A component token: its props, which who draws it gives and who replaces it gets. */
@@ -55,7 +57,12 @@ export type PluginContract = (
 ) & { readonly at: string };
 
 /** All of it, by name, with the named types the shapes refer to. */
-export type PluginContracts = { readonly contracts: Readonly<Record<string, PluginContract>>; readonly types: Shapes };
+export type PluginContracts = {
+	readonly contracts: Readonly<Record<string, PluginContract>>;
+	readonly types: Shapes;
+	/** What a plugin's server serves and no contract file exports: the contracts' names, and whether registries too. */
+	readonly unexported?: { readonly names: readonly string[]; readonly registries: boolean };
+};
 
 /** How a registry's provider takes the older versions, by version (Chord's `RegistryAccepts`). */
 export type RegistryMappings = Readonly<Record<number, { readonly contribution?: unknown; readonly value?: unknown }>>;

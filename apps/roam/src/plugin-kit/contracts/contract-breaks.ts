@@ -32,13 +32,28 @@ type Served = Readonly<
 
 /** What its author does about each kind of break. */
 const INSTEAD: Readonly<
-	Record<"inPlace" | "unserved" | "gone" | "entry" | "context" | "props" | "implemented" | "schema" | "value", string>
+	Record<
+		| "inPlace"
+		| "unserved"
+		| "gone"
+		| "unexported"
+		| "unfound"
+		| "entry"
+		| "context"
+		| "props"
+		| "implemented"
+		| "schema"
+		| "value",
+		string
+	>
 > = {
 	inPlace:
 		"put the released version back as it was and make the change its next one: `evolve(V1, (e) => e.…)`, its server naming the old one in `accepts` (`accepts: { 1: {} }` also where a member was only added)",
 	unserved:
 		"name the version in `accepts` where its server serves it (`host.serve`, `thingServer`), with what changed",
 	gone: "go on serving it: the plugins built on that release bring its declaration (one no contract file exports any more is fine; its author's next version reads the changelog)",
+	unexported: "export it again, or say in CHANGELOG.md what to write instead, before and after",
+	unfound: "serve it where its plugin's server is (`host.serve`), as it was: whoever reads it waits for it",
 	entry: "keep the old shape beside the new one (an optional member more breaks nobody), or declare the registry with its next `version` and map the old one both ways in its `host.serve`, `accepts: { 1: { contribution, value } }`",
 	context:
 		"keep what its readers get and add to it only what may be missing, or give the new value a context of its own beside it: hooks of older plugins read this one",
@@ -79,6 +94,11 @@ export function contractBreaks(
 		if (is === undefined || is.kind !== was.kind) {
 			// Nobody asks the running plugin for these: whoever has one keeps it.
 			if (was.kind === "schema" || was.kind === "value") add(`${name}: gone`, was.at, INSTEAD.value, "raised");
+			else if (is === undefined && now.unexported?.names.includes(name))
+				add(`${name}: served, and exported no more`, was.at, INSTEAD.unexported, "raised");
+			// A registry served from elsewhere has no name to tell it by.
+			else if (is === undefined && was.kind === "registry" && now.unexported?.registries)
+				add(`${name}: gone`, was.at, INSTEAD.gone, "unsure");
 			else add(`${name}: gone`, was.at, INSTEAD.gone);
 			continue;
 		}
@@ -95,8 +115,11 @@ export function contractBreaks(
 				shapes("gives", was.entry, is.entry, INSTEAD.entry);
 				shapes("gets", was.value, is.value, INSTEAD.entry);
 			}
+			if (is.unseen && !was.unseen) add(`${name}: nothing found that serves it`, is.at, INSTEAD.unfound, "unsure");
+			const isServed = (version: number) =>
+				is.accepts.includes(version) && (was.entry === "never" || !is.readersOnly?.includes(version));
 			for (const version of [...was.accepts, was.version])
-				if (version !== is.version && !is.accepts.includes(version))
+				if (version !== is.version && !isServed(version) && !(is.unseen && !was.unseen))
 					add(`${name} v${version}: no longer served`, is.at, INSTEAD.entry, is.unseen ? "unsure" : "installed");
 		}
 		if (was.kind === "component" && is.kind === "component") {

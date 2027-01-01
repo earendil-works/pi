@@ -47,12 +47,14 @@ export default defineFacet((host) => {
 		const runtime = self.registry(ServerRuntime).value;
 		const now = rules.value;
 		const allowed = ["/a", "/b"].filter((path) => now.check(path));
+		const saved = rules.value;
+		const list = async (_args: unknown, ctx: Ctx) => {
+			const then = (await ctx.registry(Rules)).value;
+			return [...allowed, String(whole.check("/c")), String(saved.check("/d")), String(runtime.plugins)].filter((path) => then.check(path)).join();
+		};
 		return {
+			list,
 			pass: async ({ path }) => String(check(path) && early && limit > 0 && rules.value.check(path)),
-			list: async (_args: unknown, ctx: Ctx) => {
-				const then = (await ctx.registry(Rules)).value;
-				return [...allowed, String(whole.check("/c")), String(runtime.plugins)].filter((path) => then.check(path)).join();
-			},
 		};
 	});
 });
@@ -63,5 +65,6 @@ export default defineFacet((host) => {
 	assert.deepEqual(keptValues(typescript, dir, [join(dir, "server.ts")], ["source"]), [
 		{ path: "server.ts", name: "check", registry: "Rules" },
 		{ path: "server.ts", name: "whole", registry: "Rules" },
+		{ path: "server.ts", name: "saved", registry: "Rules" },
 	]);
 });

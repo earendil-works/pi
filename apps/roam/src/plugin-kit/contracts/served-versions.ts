@@ -4,14 +4,16 @@
 // than its versions) can't be read, which is said.
 
 import type { Node } from "typescript/ast";
-import type { Symbol as TypeSymbol } from "typescript/sync";
+import type { Type, Symbol as TypeSymbol } from "typescript/sync";
 import type { RegistryMappings } from "./contracts.ts";
 import type { ShapeReader, TypeScript } from "./type-shapes.ts";
 
-/** What one call serves: the contract's own export, and the older versions beside it. */
+/** What one call serves: what declares it, and the older versions beside it. */
 export type ServedCall = {
 	/** The id of what declares the contract served (`ShapeReader.valuesOf`'s `symbol`). */
 	readonly symbol: number;
+	/** Its name, as its type says it: a contract's or a kind's; none for a registry, whose type has none. */
+	readonly name: string | undefined;
 	/** The older versions it names in `accepts`, but those it refuses; `unread`: what it gives there can't be read. */
 	readonly accepts: RegistryMappings | "unread";
 };
@@ -31,29 +33,35 @@ export function servedVersions({ is, sync }: TypeScript, reader: ShapeReader, fi
 			const symbol = what === undefined ? undefined : checker.getSymbolAtLocation(what);
 			if (symbol !== undefined) {
 				const from = symbol.flags & sync.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-				served.push({ symbol: from.id, accepts: acceptsIn(node.arguments.slice(at + 1)) });
+				const named = checker.getTypeOfPropertyOfType(checker.getTypeAtLocation(what!), "name");
+				const name = named?.isStringLiteralType() ? named.value : undefined;
+				served.push({ symbol: from.id, name, accepts: acceptsIn(node.arguments.slice(at + 1)) });
 			}
 		}
 		node.forEachChild(visit);
 	};
 	const acceptsIn = (given: readonly Node[]): ServedCall["accepts"] => {
 		for (const argument of given) {
-			const accepts = checker.getTypeOfPropertyOfType(checker.getTypeAtLocation(argument), "accepts");
-			if (accepts === undefined) continue;
+			const optional = checker.getTypeOfPropertyOfType(checker.getTypeAtLocation(argument), "accepts");
+			if (optional === undefined) continue;
+			const accepts = checker.getNonNullableType(optional);
 			const versions = checker.getPropertiesOfType(accepts);
 			if (versions.length === 0 && checker.getIndexInfosOfType(accepts).length > 0) return "unread";
 			return Object.fromEntries(versions.flatMap((version) => mappingOf(version) ?? []));
 		}
 		return {};
 	};
-	/** A version's entry, none where it is refused: a member refused cuts off everybody built with it. */
+	/** A version's entry, none where it is refused, whole or in one member: that cuts off everybody built with it. */
 	const mappingOf = (version: TypeSymbol): (readonly [string, RegistryMappings[number]])[] | undefined => {
 		const mapping = checker.getTypeOfSymbol(version);
-		const whole = checker.typeToString(mapping, undefined, sync.TypeFormatFlags.NoTruncation);
-		if (whole.includes('"refuse"')) return undefined;
+		if (isRefusal(mapping) || partsOf(mapping).flatMap(partsOf).some(isRefusal)) return undefined;
 		const has = (name: string) => checker.getPropertyOfType(mapping, name);
 		return [[version.name, { contribution: has("contribution"), value: has("value") }]];
 	};
+	/** The types of an object's members: of a version's entry its sections, of a section its members' mappings. */
+	const partsOf = (type: Type): readonly Type[] =>
+		type.isObjectType() ? checker.getTypeOfSymbol(checker.getPropertiesOfType(type)) : [];
+	const isRefusal = (type: Type) => type.isStringLiteralType() && type.value === "refuse";
 	for (const file of files) visit(program.getSourceFile(file)!);
 	return served;
 }

@@ -210,7 +210,8 @@ const TSCONFIG = `{
 
 /**
  * The scripts: format, check (tsc, Biome, `pi-roam plugin check`), the server tests and the page tests; `npm publish` runs
- * the check and the server tests first (the page tests need a browser, which a publishing machine may lack).
+ * the check, the server tests (the page tests need a browser, which a publishing machine may lack) and the comparison
+ * with the last published version first.
  */
 const SCRIPTS = {
 	format: "biome check --write .",
@@ -218,7 +219,7 @@ const SCRIPTS = {
 	test: 'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"',
 	"test:page":
 		'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',
-	prepublishOnly: "npm run check && npm test",
+	prepublishOnly: "npm run check && npm test && pi-roam plugin check --published .",
 };
 
 /**

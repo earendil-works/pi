@@ -45,6 +45,13 @@ function keptIn({ is, sync }: TypeScript, reader: ShapeReader, file: string): re
 	const made: { readonly name: Identifier; readonly registry: string; readonly within: Node | undefined }[] = [];
 	/** Every identifier used in a member of an object, with the function that member is. */
 	const used: { readonly name: Identifier; readonly members: readonly Node[] }[] = [];
+	/** The names of the variables that are a member of some object. */
+	const memberNames = new Set<string>();
+	const findMembers = (node: Node): void => {
+		if (is.isShorthandPropertyAssignment(node) && is.isIdentifier(node.name)) memberNames.add(node.name.text);
+		if (is.isPropertyAssignment(node) && is.isIdentifier(node.initializer)) memberNames.add(node.initializer.text);
+		node.forEachChild(findMembers);
+	};
 	const visit = (node: Node, within: Node | undefined, members: readonly Node[]): void => {
 		if (is.isVariableDeclaration(node)) {
 			const registry = registryOf(node);
@@ -54,8 +61,16 @@ function keptIn({ is, sync }: TypeScript, reader: ShapeReader, file: string): re
 		if (is.isIdentifier(node) && members.length > 0) used.push({ name: node, members });
 		const isFunction = is.isArrowFunction(node) || is.isFunctionExpression(node) || is.isMethodDeclaration(node);
 		const isNested = isFunction || is.isFunctionDeclaration(node);
-		// A method, or a function as a property's value: what its object's holder calls, whenever it does.
-		const isMember = is.isMethodDeclaration(node) || (isFunction && is.isPropertyAssignment(node.parent));
+		// A method, or a function as a property's value, in place or by its variable (`return { pass }`): what its object's
+		// holder calls, whenever it does.
+		const { parent } = node;
+		const isMember =
+			is.isMethodDeclaration(node) ||
+			(isFunction &&
+				(is.isPropertyAssignment(parent) ||
+					(is.isVariableDeclaration(parent) &&
+						is.isIdentifier(parent.name) &&
+						memberNames.has(parent.name.text))));
 		node.forEachChild((child) => visit(child, isNested ? node : within, isMember ? [...members, node] : members));
 	};
 	/** The registry another plugin serves that `declaration` takes its value of, by name; none else. */
@@ -100,7 +115,9 @@ function keptIn({ is, sync }: TypeScript, reader: ShapeReader, file: string): re
 		if (!type.isObjectType() && !type.isIntersectionType()) return false;
 		return isCalled(type) || checker.getTypeOfSymbol(checker.getPropertiesOfType(type)).some(isCalled);
 	};
-	visit(program.getSourceFile(file)!, undefined, []);
+	const source = program.getSourceFile(file)!;
+	findMembers(source);
+	visit(source, undefined, []);
 	return made.flatMap(({ name, registry, within }) => {
 		const symbol = checker.getSymbolAtLocation(name)?.id;
 		const isLater = used.some(

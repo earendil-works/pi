@@ -1328,6 +1328,9 @@ export default defineFacet((host) => {
 - **A contract only your own plugin uses** (a store's, `own*.ts`) needs none of this: its two sides are always the same
   release, so write it anew with a higher `version`.
 
+**Before you publish,** `pi-roam plugin check --published` says what your contract files break for plugins built with your
+last version: a contract edited at its version, one that `accepts` no longer names ([`plugins.md`](plugins.md) §6).
+
 **Test it with the releases you made.** Keep an older one whole under `test/releases/<version>/` (`git archive v1.5.0`,
 less its own tests), every contract file of it: nothing loads it, as a repository is one plugin, its top folder, unless
 `chord.plugins` says otherwise. The tests import the older contracts from there, never a version 1 written anew or your

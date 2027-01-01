@@ -24,10 +24,10 @@ async function folder(t: Test): Promise<string> {
 	return dir;
 }
 
-/** The package in `dir` at `version`, named so on npm. */
-const at = (dir: string, version: string, name: string | undefined = "@acme/voice"): PackageAt => ({
+/** The package in `dir` at `version`, `@acme/voice` on npm. */
+const at = (dir: string, version: string): PackageAt => ({
 	dir,
-	name,
+	name: "@acme/voice",
 	version,
 	top: dir,
 });
@@ -53,6 +53,7 @@ it("is npm's newest up to the package's own, fetched once, then needs the regist
 		assert.ok(found.dir.startsWith(join(dir, "node_modules", ".cache")), found.dir);
 	}
 	assert.deepEqual(registry.asked, ["@acme/voice@1.1.0"]);
+	assert.deepEqual(await publishedVersion(at(dir, "0.9.0"), context), { kind: "none" }, "all are newer");
 	registry.down();
 	const offline = await publishedVersion(at(dir, "1.2.0"), context);
 	assert.equal(offline.kind, "unread");
@@ -84,7 +85,7 @@ it("is the newest version tag before this commit for a package npm doesn't know"
 	assert.equal(await readFile(join(found.dir, "contract.ts"), "utf8"), "second");
 	// A private package is never asked of npm.
 	const before = registry.asked.length;
-	assert.equal((await publishedVersion(at(dir, "1.2.0", undefined), context)).kind, "found");
+	assert.equal((await publishedVersion({ ...at(dir, "1.2.0"), name: undefined }, context)).kind, "found");
 	assert.equal(registry.asked.length, before);
 	await assert.rejects(access(join(dir, "node_modules", "contract.ts")));
 });

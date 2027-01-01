@@ -147,6 +147,26 @@ export class ShapeReader {
 		return values.map((value, at) => ({ ...value, type: types[at]! }));
 	}
 
+	/**
+	 * What function the optional type-only member `member` of `type` is, as its parameter's and its result's shapes: how a
+	 * registry (`~types`: what it takes and gives) and a component token (`~props`) keep theirs, by whatever name `type`
+	 * is written; none without it.
+	 */
+	heldTypes(type: Type, member: string): { readonly takes: Shape; readonly gives: Shape } | undefined {
+		const held = this.#checker.getTypeOfPropertyOfType(type, member);
+		const [signature] =
+			held === undefined
+				? []
+				: this.#checker.getSignaturesOfType(
+						this.#checker.getNonNullableType(held),
+						this.#typescript.SignatureKind.Call,
+					);
+		const parameter = signature?.getParameters()[0];
+		if (signature === undefined || parameter === undefined) return undefined;
+		const takes = this.shapeOf(this.#checker.getTypeOfSymbol(parameter));
+		return { takes, gives: this.shapeOf(signature.getReturnType()) };
+	}
+
 	/** The arguments' shapes of the alias in `aliases` that `type` is written as (`Registry<Entry, Value>`), if it is. */
 	aliasShapes(type: Type, aliases: ReadonlySet<string>): readonly Shape[] | undefined {
 		// A component token is a component too: an intersection, the token its first part.

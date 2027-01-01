@@ -54,7 +54,8 @@ Pi Roam's own compiler options and rules. Keep them: TypeScript checks another p
 Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`; what
 `--import …/testing/register` is for: `pi:testing` "Commands" (`docs/testing.md`). `pi-roam plugin check` reads the files only and says what
 breaks the rules of steps 1 and 8, each finding with its fix. `npm publish` runs the check and the server tests first
-(`prepublishOnly`); run the component tests yourself before it.
+(`prepublishOnly`), and `pi-roam plugin check --published`, which says what your new version breaks for plugins built with
+the last one (step 8); run the component tests yourself before it.
 
 ## 3. Change it
 
@@ -240,7 +241,7 @@ with a contract of another plugin it imports:
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
 		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
-		"prepublishOnly": "npm run check && npm test"
+		"prepublishOnly": "npm run check && npm test && pi-roam plugin check --published ."
 	}
 }
 ```
@@ -253,7 +254,9 @@ with a contract of another plugin it imports:
   only if you test your plugin with that one too. Never in `dependencies`, nor React, React DOM, Elanor or the other host
   packages: the running Pi's are the ones your plugin gets.
 - Do other plugins use yours? Before you publish read `pi:plugins` §6, "When other plugins use yours": what you released
-  is used by plugins built with it.
+  is used by plugins built with it. `pi-roam plugin check --published` compares your contract files with your last version
+  on npm, or with the newest version tag of your repository: an error for what stops a plugin somebody has installed, a
+  warning for what its author has to change when they build with your new one.
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.

@@ -5,13 +5,18 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { version } from "../src/install.ts";
+import { pluginCheckCommand } from "../src/plugin-kit/commands.ts";
 import { checkPublished } from "../src/plugin-kit/published-check.ts";
+import { scaffoldPlugin } from "../src/plugin-kit/scaffold.ts";
+import { HELLO } from "../src/plugin-kit/templates.ts";
+import { npmRegistry } from "./plugin-sources/npm-registry.ts";
 
 /** This checkout's `apps/roam`, and where its packages are installed. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
@@ -59,7 +64,7 @@ export default defineFacet((host) => {
 `,
 };
 
-/** A folder of the published plugin and one of its repository, both finding what an author has installed. */
+/** The folder of all cases, where a plugin's imports find what an author has installed. */
 let installed: string;
 before(async () => {
 	installed = await realpath(await mkdtemp(join(tmpdir(), "published-check-")));
@@ -210,7 +215,74 @@ export default defineFacet((host) => {
 	});
 });
 
+describe("what serves a published plugin's contracts", () => {
+	it("is read whatever a registry's type is called, and missed once nothing serves it", async (t) => {
+		const named = changed(
+			"contract.server.ts",
+			"export const Sounds =",
+			"type AllSounds = Registry<readonly Sound[], ReadonlyMap<string, Sound>>;\nexport const Sounds: AllSounds =",
+		);
+		const typed = named["contract.server.ts"]!.replace(
+			"import",
+			'import type { Registry } from "@earendil-works/pi-roam/v1";\nimport',
+		);
+		assert.deepEqual(await told(t, { "contract.server.ts": typed }), []);
+		const [found, ...more] = await told(t, {
+			"server.ts": PUBLISHED["server.ts"]!.replace(/^.*serve\(Sounds.*\n/m, ""),
+		});
+		assert.match(found!, /^warning contract\.server\.ts: acme\.voice\.sounds: nothing found that serves it\./);
+		assert.deepEqual(more, []);
+	});
+
+	it('may map an older version by a function that says "refuse", may say accepts where it may be missing', async (t) => {
+		const evolved = PUBLISHED["contract.ts"]!.replace("export const Voice =", "export const VoiceV1 =").replace(
+			"int, method",
+			"evolve, int, method",
+		);
+		const contract = `${evolved}export const Voice = evolve(VoiceV1, (e) => e.result("speak", str()));\n`;
+		const server = (accepts: string) => PUBLISHED["server.ts"]!.replace("text.length }))", `text }), ${accepts})`);
+		const mapped =
+			'{ accepts: { 1: { methods: { speak: { result: (now: string): number => (now === "refuse" ? 0 : now.length) } } } } }';
+		assert.deepEqual(await told(t, { "contract.ts": contract, "server.ts": server(mapped) }), []);
+		const refused = await told(t, {
+			"contract.ts": contract,
+			"server.ts": server('{ accepts: { 1: { methods: { speak: "refuse" } } } }'),
+		});
+		assert.match(refused[0]!, /^error contract\.ts: acme\.voice\.voice v1: no longer served\./);
+	});
+
+	it("goes on for who has it when its file no longer exports it: a warning", async (t) => {
+		const files = {
+			"private.ts": PUBLISHED["contract.ts"]!,
+			"contract.ts": 'export { Line, loud, voicePlugin } from "./private.ts";\n',
+			"server.ts": PUBLISHED["server.ts"]!.replace("./contract.ts", "./private.ts"),
+		};
+		const [found, ...more] = await told(t, files);
+		assert.match(
+			found!,
+			/^warning contract\.ts: acme\.voice\.voice: served, and exported no more\. Plugins built with 1\.0\.0 keep their copy/,
+		);
+		assert.deepEqual(more, []);
+	});
+});
+
 describe("what else a published plugin's contract files export", () => {
+	it("two exports of one name are two, and a path of exports that went is a warning", async (t) => {
+		const two = {
+			"contract.server.ts": `${PUBLISHED["contract.server.ts"]}import { obj, str } from "@earendil-works/pi-roam/v1";\nexport const Line = obj({ server: str() });\n`,
+		};
+		const now = { "contract.server.ts": two["contract.server.ts"].replace("server: str()", "host: str()") };
+		const [found, ...more] = await told(t, now, two);
+		assert.match(found!, /^warning contract\.server\.ts: Line in contract\.server\.ts: another schema;/);
+		assert.deepEqual(more, []);
+		const renamed = PUBLISHED["package.json"]!.replace('"./contract":', '"./voice":');
+		const [path] = await told(t, { "package.json": renamed });
+		assert.match(
+			path!,
+			/^warning package\.json: exports has no "\.\/contract" any more\. Plugins built with 1\.0\.0 keep their copy/,
+		);
+	});
+
 	it("a component's prop that is required now is an error", async (t) => {
 		const found = await told(
 			t,
@@ -223,7 +295,7 @@ describe("what else a published plugin's contract files export", () => {
 		);
 	});
 
-	it("a schema that changed is an error also by an optional field: somebody's table has it", async (t) => {
+	it("a schema that changed is a warning, also by an optional field: somebody's table may have it", async (t) => {
 		const found = await told(t, {
 			"contract.ts": PUBLISHED["contract.ts"]!.replace(
 				"Line = obj({ text: str() })",
@@ -233,7 +305,7 @@ describe("what else a published plugin's contract files export", () => {
 		assert.deepEqual(found.length, 1, found.join("\n"));
 		assert.match(
 			found[0]!,
-			/^error contract\.ts: Line: another schema; it was \{ text: string \}, is \{ text: string; voice\?: string \}\. A plugin built with 1\.0\.0 that keeps it in a table can't open that table/,
+			/^warning contract\.ts: Line: another schema; it was \{ text: string \}, is \{ text: string; voice\?: string \}\. A plugin built with 1\.0\.0 that keeps it in a table can't open that table/,
 		);
 	});
 
@@ -266,10 +338,18 @@ describe("what else a published plugin's contract files export", () => {
 });
 
 describe("the published version", () => {
-	it("of somebody else's package is named, not compared", async (t) => {
+	it("of another plugin, or of none yet, is named, not compared", async (t) => {
 		const theirs = JSON.stringify({ name: "other.voice", version: "3.0.0", title: "V", description: "V." });
 		assert.deepEqual(await told(t, {}, { "plugin.json": theirs }), [
-			"error package.json: @acme/voice (1.0.0 on npm) is somebody else's package, it holds other.voice: give yours a name of its own",
+			"warning package.json: not compared with its last published version: 1.0.0 on npm holds other.voice, another plugin. Is @acme/voice your package's name?",
+		]);
+		assert.deepEqual(await told(t, {}, { "plugin.json": "", "server.ts": "", "contract.ts": "" }), []);
+	});
+
+	it("that needs a package the author no longer has is a warning naming it", async (t) => {
+		const needing = `import { Deck } from "@acme/deck/contract";\n${PUBLISHED["contract.ts"]}export const deck = Deck;\n`;
+		assert.deepEqual(await told(t, {}, { "contract.ts": needing }), [
+			'warning package.json: not compared with its last published version: 1.0.0 on npm: its contract files can\'t be read: contract.ts:1: Could not resolve "@acme/deck/contract"',
 		]);
 	});
 
@@ -283,5 +363,43 @@ globalThis.process.exit(3);
 `;
 		assert.deepEqual(await told(t, {}, { "contract.ts": `${reaching}${PUBLISHED["contract.ts"]}` }), []);
 		assert.equal(existsSync(mark), false);
+	});
+});
+
+describe("pi-roam plugin check --published", () => {
+	it("passes what plugin new writes once it is published, and stops a contract edited since", async (t) => {
+		const registry = await npmRegistry([], () => mkdtemp(join(installed, "registry-")));
+		t.after(registry.close);
+		const request = { folder: join(installed, "hello"), name: HELLO.name, description: HELLO.description };
+		const { folder, files } = await scaffoldPlugin(
+			request,
+			installed,
+			{ kind: "published", root: APP, version: version() },
+			[],
+			context,
+		);
+		const check = () => pluginCheckCommand(folder, { json: false, published: true }, version(), context);
+		assert.deepEqual(await check(), {
+			output: `package.json: no published version yet, nothing to compare with\n${folder}: no findings\n`,
+			code: 0,
+		});
+		const texts = await Promise.all(files.map(async (file) => [file, await readFile(join(folder, file), "utf8")]));
+		await registry.publish(Object.fromEntries(texts));
+		assert.deepEqual(await check(), {
+			output: `package.json: compared with 0.1.0 on npm\n${folder}: no findings\n`,
+			code: 0,
+		});
+		const contract = await readFile(join(folder, "contract.ts"), "utf8");
+		await writeFile(
+			join(folder, "contract.ts"),
+			contract.replace("increment: method(", "add: method(").replace('"increment"', '"add"'),
+		);
+		const { output, code } = await check();
+		assert.equal(code, 1, output);
+		assert.match(
+			output,
+			/^error {3}contract\.ts: acme\.hello\.counter v1: changed in place; increment is gone; add is new; the tick write gave /,
+		);
+		assert.match(output, /An error here stops plugins somebody has installed\. .*own\.ts/);
 	});
 });

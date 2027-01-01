@@ -683,8 +683,8 @@ release keeps serving the ones before it:
 - **A contract changes by its next version, made with `evolve` from the one before,** the old declarations staying in the
   file. Shipped, it is never edited in place, and version 2 is never written anew: neither serves anyone built against
   version 1. Only the export's name is yours to change: what 1.0.0 exported as `Voice` is `VoiceV1` from version 2 on, as a
-  caller asks for the name in `remote("voice", …)` and a version. (One only your own plugin uses has no such users: write
-  it anew with a higher version.)
+  caller asks for the name in `remote("voice", …)` and a version. (One only your own plugin uses has no such users: keep it
+  in `own.ts`, and write it anew with a higher version.)
 - **Its server names every older version it serves in `accepts`,** with a mapping for what changed. Also where you only
   added a member: without the entry, `accepts: { 1: {} }`, version 1 isn't served.
 - The whole of it, from version 1 to 3, with code and the other kinds of contract: the recipe "I want to change a
@@ -886,10 +886,22 @@ A named context (`namedContext`) is the same: one name, no version, so its value
 **Behaviour, defaults and tool names** nobody can adapt: agents' scripts and people's habits hold them. Say what changed in
 `CHANGELOG.md` under a new major version. Nothing stops a Pi from installing it: no plugin can ask for "below 2.0.0".
 
-**Before you publish:** keep each release you made under `test/releases/<version>/`, and run its contract and a plugin of
-that time against today's server: the recipe's "Test it with the releases you made". These tests can't show a Pi schema
-that changed when you raised Pi Roam: both releases are built with the one you have installed. `pi-roam plugin check`
-doesn't compare with your last published version yet; that is planned.
+**Before you publish,** run `pi-roam plugin check --published` (in a plugin that `pi-roam plugin new` wrote `npm publish`
+runs it first). It compares your contract files with those of your last version on npm, else of the newest version tag of
+your repository, and says what was, what is, whom it hits and what to do:
+
+| It says | When |
+| --- | --- |
+| an error | a plugin somebody has installed stops working: a contract, kind or registry edited at its version, an older version missing from `accepts`, a component's prop that no longer fits |
+| a warning | the author of such a plugin has work once they build with your new version: a schema or a function that changed, a name that is gone |
+
+What only your own plugin uses belongs in `own.ts`, not in a contract file: it isn't compared. If a break has to be, name it
+in `CHANGELOG.md` under "Breaking Changes" of the new version (`acme.voice.voice`), and it is a warning.
+
+It sees no behaviour: a default, a tick's rung, when a handler is called. For that keep each release you made under
+`test/releases/<version>/`, and run its contract and a plugin of that time against today's server: the recipe's "Test it
+with the releases you made". Neither shows a Pi schema that changed when you raised Pi Roam: both sides are built with the
+one you have installed.
 
 **When you use another plugin:**
 

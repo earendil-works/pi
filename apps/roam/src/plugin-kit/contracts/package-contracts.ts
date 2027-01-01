@@ -7,9 +7,9 @@ import { relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Type } from "typescript/sync";
 import { type Declared, readContractFiles } from "./contract-files.ts";
-import { type PluginContract, type PluginContracts, type RegistryMappings, registryAccepts } from "./contracts.ts";
+import type { PluginContract, PluginContracts, RegistryMappings } from "./contracts.ts";
 import { type ServedCall, servedVersions } from "./served-versions.ts";
-import { readTypes, type Shape, type ShapeReader, type TypeScript } from "./type-shapes.ts";
+import { readTypes, type ShapeReader, type TypeScript } from "./type-shapes.ts";
 
 /** A package on the disk: its folder (by its real path), its contract files and its server's, worker's and page's files. */
 export type PackageFilesAt = {
@@ -35,34 +35,48 @@ export async function packageContracts(
 	return readTypes(typescript, root, options, (reader) => {
 		const own = reader.project.program.getSourceFileNames().filter((file) => reader.isOurs(file));
 		const calls = servedVersions(typescript, reader, own);
-		const found: Record<string, PluginContract> = {};
-		for (const file of contracts) {
+		const exported = contracts.flatMap((file) => {
 			const at = relative(root, file).split(sep).join("/");
-			for (const { name, symbol, type } of reader.valuesOf(file)) {
-				const what = declared.get(file)![name] ?? { kind: "other" };
-				const served = calls.filter((call) => call.symbol === symbol.id);
-				const contract = contractOf(what, type, served, reader);
-				if (contract === undefined) continue;
-				// Named by what plugins ask for; a schema or a function by its export.
-				const key = "name" in what ? what.name : name;
-				const known = found[key];
-				found[key] = known === undefined ? { at: `${at} ${name}`, ...contract } : merged(known, contract);
-			}
+			return reader
+				.valuesOf(file)
+				.map((value) => ({ ...value, at, what: declared.get(file)![value.name] ?? OTHER }));
+		});
+		const found: Record<string, PluginContract> = {};
+		for (const { name, symbol, type, at, what } of exported) {
+			const served = calls.filter((call) => call.symbol === symbol.id);
+			const contract = contractOf(what, type, served, reader);
+			if (contract === undefined) continue;
+			if (contract === "unread") throw new Error(`the type of ${name} in ${at} can't be read`);
+			// Named by what plugins ask for; a schema or a function by its export, with its file where two have the name.
+			const isShared = exported.some((each) => each.name === name && each.at !== at && each.symbol.id !== symbol.id);
+			const key = "name" in what ? what.name : isShared ? `${name} in ${at}` : name;
+			const known = found[key];
+			found[key] = known === undefined ? { at: `${at} ${name}`, ...contract } : merged(known, contract);
 		}
-		return { contracts: found, types: reader.types };
+		const apart = calls.filter((call) => !exported.some(({ symbol }) => symbol.id === call.symbol));
+		const unexported = {
+			names: apart.flatMap(({ name }) => name ?? []),
+			registries: apart.some(({ name }) => name === undefined),
+		};
+		return { contracts: found, types: reader.types, unexported };
 	});
 }
+
+const OTHER: Declared = { kind: "other" };
 
 /** `T` less where it is exported. */
 type WithoutPlace<T> = T extends unknown ? Omit<T, "at"> : never;
 
-/** What `what`, an export of type `type` served by `calls`, is to other plugins; none for the plugin's texts. */
+/**
+ * What `what`, an export of type `type` served by `calls`, is to other plugins; none for the plugin's texts, `unread`
+ * where its type doesn't say.
+ */
 function contractOf(
 	what: Declared,
 	type: Type,
 	calls: readonly ServedCall[],
 	reader: ShapeReader,
-): WithoutPlace<PluginContract> | undefined {
+): WithoutPlace<PluginContract> | "unread" | undefined {
 	switch (what.kind) {
 		case "object": {
 			const current = what.versions.at(-1)!.version;
@@ -77,14 +91,29 @@ function contractOf(
 			};
 		}
 		case "registry": {
-			const [entry, value] = reader.aliasShapes(type, REGISTRY) as readonly [Shape, Shape];
-			const mappings = calls.map(({ accepts }) => (accepts === "unread" ? {} : accepts));
-			const accepts = registryAccepts(Object.assign({}, ...mappings) as RegistryMappings, entry);
-			const unseen = calls.length === 0 || calls.some(({ accepts }) => accepts === "unread");
-			return { kind: "registry", version: what.version, accepts, entry, value, ...(unseen ? { unseen: true } : {}) };
+			const held = reader.heldTypes(type, "~types");
+			if (held === undefined) return "unread";
+			const mappings: RegistryMappings = Object.assign(
+				{},
+				...calls.map(({ accepts }) => (accepts === "unread" ? {} : accepts)),
+			);
+			// Who reads an older version needs its `value`, who adds to it its `contribution` too.
+			const read = Object.entries(mappings).filter(([, { value: mapped }]) => mapped !== undefined);
+			const readersOnly = read.filter(([, { contribution }]) => contribution === undefined);
+			return {
+				kind: "registry",
+				version: what.version,
+				accepts: read.map(([version]) => Number(version)),
+				readersOnly: readersOnly.map(([version]) => Number(version)),
+				entry: held.takes,
+				value: held.gives,
+				...(calls.length === 0 || calls.some(({ accepts }) => accepts === "unread") ? { unseen: true } : {}),
+			};
 		}
-		case "component":
-			return { kind: "component", props: reader.aliasShapes(type, COMPONENT)![0]! };
+		case "component": {
+			const held = reader.heldTypes(type, "~props");
+			return held === undefined ? "unread" : { kind: "component", props: held.takes };
+		}
 		case "context": {
 			const shape = reader.shapeOf(type);
 			return { kind: "context", value: typeof shape !== "string" && "named" in shape ? shape.of[0]! : shape };
@@ -99,10 +128,6 @@ function contractOf(
 		}
 	}
 }
-
-const REGISTRY = new Set(["Registry"]);
-
-const COMPONENT = new Set(["ComponentToken"]);
 
 /** Two exports of one contract (`VoiceV1`, `Voice`): every version of either, those served by either. */
 function merged(known: PluginContract, more: WithoutPlace<PluginContract>): PluginContract {

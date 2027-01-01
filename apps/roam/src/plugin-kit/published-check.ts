@@ -21,67 +21,93 @@ import { installedTypeScript } from "./installed-typescript.ts";
 import { packageFiles } from "./package-files.ts";
 import { type PackageAt, type Published, publishedVersion } from "./published-version.ts";
 
-/** What the comparison found, and a line for each package it compared, or had nothing to compare with. */
+/** What the comparison found, and a line for each package: what it was compared with, or why with nothing. */
 export type PublishedCheck = { readonly findings: readonly CheckFinding[]; readonly compared: readonly string[] };
 
-/** Compares each package of the repository at `folder` (a real path) that exports contracts; `find` finds what with. */
+/** How the last published version is found: `publishedVersion`, unless a test has one. */
+type Find = (at: PackageAt, context: Context) => Promise<Published>;
+
+/** Compares each package of the repository at `folder` (a real path) with its last published version. */
 export async function checkPublished(
 	folder: string,
 	context: Context,
-	find: (at: PackageAt, context: Context) => Promise<Published> = publishedVersion,
+	find: Find = publishedVersion,
 ): Promise<PublishedCheck> {
 	const findings: CheckFinding[] = [];
 	const compared: string[] = [];
 	for (const own of await packagesIn(folder, context)) {
-		if (own.contracts.length === 0) continue;
 		const file = (path: string) => relative(folder, join(own.root, path)).split(sep).join("/");
-		const add = (level: CheckFinding["level"], path: string, text: string) =>
-			findings.push({ level, path: file(path), text });
-		const typescript = await installedTypeScript(own.top);
-		if (typescript === undefined) {
-			add(
-				"error",
-				"package.json",
-				"not compared with its last published version: TypeScript 7.1 isn't installed here, run npm install",
-			);
-			continue;
+		const answer = await comparePackage(own, find, context);
+		if (answer.kind === "compared") {
+			findings.push(...answer.findings.map((finding) => ({ ...finding, path: file(finding.path) })));
+			compared.push(`${file("package.json")}: compared with ${answer.with}`);
+		} else if (answer.kind === "nothing")
+			compared.push(`${file("package.json")}: ${answer.why}, nothing to compare with`);
+		else {
+			const text = `not compared with its last published version: ${answer.why}`;
+			findings.push({ level: answer.level, path: file("package.json"), text });
 		}
-		const published = await find({ ...own, dir: own.root }, context);
-		if (published.kind === "none") {
-			compared.push(`${file("package.json")}: no published version yet, nothing to compare with`);
-			continue;
-		}
-		if (published.kind === "unread") {
-			add("warning", "package.json", `not compared with its last published version: ${published.why}`);
-			continue;
-		}
-		const root = await realpath(published.dir);
-		const then = (await packagesIn(root, context)).find((each) => each.root === root);
-		if (then === undefined || !then.plugins.some((name) => own.plugins.includes(name))) {
-			const holds = then === undefined || then.plugins.length === 0 ? "no plugin" : then.plugins.join(", ");
-			add(
-				"error",
-				"package.json",
-				`${own.name} (${published.from}) is somebody else's package, it holds ${holds}: give yours a name of its own`,
-			);
-			continue;
-		}
-		const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
-		const was = await packageContracts(then, typescript, conditions, context);
-		const is = await packageContracts(own, typescript, conditions, context);
-		const decided = await saidToBreak(own);
-		for (const each of contractBreaks(was, is)) {
-			const isSaid = decided.has(each.name);
-			const isError = (each.hits === "installed" || each.hits === "stored") && !isSaid;
-			add(isError ? "error" : "warning", each.at.split(" ")[0]!, told(each, published.version, isSaid));
-		}
-		compared.push(`${file("package.json")}: compared with ${published.from}`);
 	}
 	return { findings, compared };
 }
 
+/** One package compared, its findings' paths from its folder; or nothing to compare with, or why it couldn't be. */
+type Compared =
+	| { readonly kind: "compared"; readonly with: string; readonly findings: readonly CheckFinding[] }
+	| { readonly kind: "nothing"; readonly why: string }
+	| { readonly kind: "failed"; readonly level: CheckFinding["level"]; readonly why: string };
+
+async function comparePackage(own: Packaged, find: Find, context: Context): Promise<Compared> {
+	const typescript = await installedTypeScript(own.top);
+	if (typescript === undefined)
+		return { kind: "failed", level: "error", why: "TypeScript 7.1 isn't installed here, run npm install" };
+	const published = await find({ ...own, dir: own.root }, context);
+	if (published.kind === "none") return { kind: "nothing", why: "no published version yet" };
+	if (published.kind === "unread") return { kind: "failed", level: "warning", why: published.why };
+	const root = await realpath(published.dir);
+	const then = (await packagesIn(root, context)).find((each) => each.root === root);
+	if (then === undefined || then.plugins.length === 0)
+		return { kind: "nothing", why: `${published.from} holds no plugin` };
+	if (!then.plugins.some((name) => own.plugins.includes(name))) {
+		const why = `${published.from} holds ${then.plugins.join(", ")}, another plugin. Is ${own.name} your package's name?`;
+		return { kind: "failed", level: "warning", why };
+	}
+	const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
+	// What an author's own files do wrong, the type check says; the published one's may need a package that is gone.
+	const read = async (files: Packaged, whose: string) => {
+		try {
+			return await packageContracts(files, typescript, conditions, context);
+		} catch (error) {
+			context.abortSignal?.throwIfAborted();
+			return `${whose} contract files can't be read: ${(error as Error).message}`;
+		}
+	};
+	const was = await read(then, `${published.from}: its`);
+	if (typeof was === "string") return { kind: "failed", level: "warning", why: was };
+	const is = await read(own, "this version's");
+	if (typeof is === "string") return { kind: "failed", level: "warning", why: is };
+	const decided = await saidToBreak(own);
+	const findings = contractBreaks(was, is).map((each): CheckFinding => {
+		const isSaid = decided.has(each.name);
+		// An error only where a plugin that somebody has installed stops working, and nobody decided it.
+		const level = each.hits === "installed" && !isSaid ? "error" : "warning";
+		return { level, path: each.at.split(" ")[0]!, text: told(each, published.version, isSaid) };
+	});
+	const gone = then.subpaths.filter((subpath) => !own.subpaths.includes(subpath));
+	for (const subpath of gone) {
+		const what = `exports has no ${JSON.stringify(subpath)} any more`;
+		findings.push({ level: "warning", path: "package.json", text: `${what}. ${HITS.raised(published.version)}` });
+	}
+	return { kind: "compared", with: published.from, findings };
+}
+
 /** A package of a repository: its contract and facet files, its plugins' names, and what finds its published version. */
-type Packaged = PackageFilesAt & Omit<PackageAt, "dir"> & { readonly plugins: readonly string[] };
+type Packaged = PackageFilesAt &
+	Omit<PackageAt, "dir"> & {
+		readonly plugins: readonly string[];
+		/** What its `exports` offers, as an importer writes it after the package's name. */
+		readonly subpaths: readonly string[];
+	};
 
 /** The packages of the plugins in the repository at `folder`, as a Pi finds them there. */
 async function packagesIn(folder: string, context: Context): Promise<readonly Packaged[]> {
@@ -101,6 +127,7 @@ async function packagesIn(folder: string, context: Context): Promise<readonly Pa
 				name: pkg.private === true || typeof pkg.name !== "string" ? undefined : pkg.name,
 				version: typeof pkg.version === "string" ? pkg.version : "",
 				plugins: names.filter((name) => typeof name === "string"),
+				subpaths: Object.keys(pkg.exports ?? {}).filter((key) => key.startsWith(".")),
 				contracts: [...files].filter((file) => /\.(?:[cm]?[jt]s|tsx)$/.test(file)).map((file) => join(root, file)),
 				facets: held.flatMap(({ facets }) => Object.values(facets)),
 			};

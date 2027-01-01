@@ -97,8 +97,8 @@ async function checkKeptValues(dir: string, plugins: readonly Plugin[], findings
 	for (const { path, name, registry } of keptValues(typescript, await realpath(dir), facets, conditions))
 		findings.warning(
 			join(dir, path),
-			`${name} keeps what ${registry} handed out when this ran: once its plugin is updated, that is the old one. Keep the ` +
-				"registry, and read its value at each use (`rules.value.check(…)`)",
+			`${name} keeps what ${registry} handed out when this ran, and a method uses it later: once its plugin is updated, ` +
+				"that is the old one. Keep the registry, and read its value at each use (`rules.value.check(…)`)",
 		);
 }
 

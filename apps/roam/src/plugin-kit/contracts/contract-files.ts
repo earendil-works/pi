@@ -11,10 +11,10 @@
 
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
-import { build, type Plugin } from "esbuild";
+import { type BuildFailure, build, type Plugin } from "esbuild";
 import { QuickJS } from "quickjs-wasi";
 import { KINDS } from "../../app.ts";
 
@@ -78,6 +78,12 @@ export async function readContractFiles(
 		logLevel: "silent",
 		tsconfigRaw: {},
 		plugins: [hostModules(root)],
+	}).catch((error: BuildFailure) => {
+		// esbuild's own text is a line per error, each by its file from the working folder.
+		const [first] = error.errors;
+		if (first === undefined) throw error;
+		const at = first.location === null ? "" : `${basename(first.location.file)}:${first.location.line}: `;
+		throw new Error(`${at}${first.text}`);
 	});
 	context.abortSignal?.throwIfAborted();
 	const wasm = await readFile(createRequire(import.meta.url).resolve("quickjs-wasi/quickjs.wasm"));
@@ -94,6 +100,9 @@ export async function readContractFiles(
 	return new Map(files.map((file, at) => [file, read[at]!]));
 }
 
+/** The one entry point that is real in the sandbox. */
+const API = "@earendil-works/pi-roam/v1";
+
 /** Chord's own reading of contracts, which no entry of its package has: the file beside its entry (`hostModules`). */
 const CHORD_CONTRACTS = "pi-roam:chord-contracts";
 
@@ -101,7 +110,7 @@ const CHORD_CONTRACTS = "pi-roam:chord-contracts";
 const INERT_MODULES: ReadonlySet<string> = new Set(
 	Object.values(KINDS)
 		.flatMap(({ hostPackages }) => hostPackages as readonly string[])
-		.filter((name) => name !== "@earendil-works/pi-roam/v1"),
+		.filter((name) => name !== API),
 );
 
 /** Resolves, for the package at `root`, Chord's own reading of contracts and the inert modules. */
@@ -110,12 +119,14 @@ const hostModules = (root: string): Plugin => ({
 	setup: ({ onResolve, onLoad, resolve }) => {
 		onResolve({ filter: /^pi-roam:chord-contracts$/ }, async ({ resolveDir }) => {
 			const options = { kind: "import-statement", resolveDir } as const;
-			const api = await resolve("@earendil-works/pi-roam/v1", options);
+			const api = await resolve(API, options);
 			if (api.errors.length > 0) return { errors: api.errors };
 			const chord = await resolve("@earendil-works/chord", { ...options, resolveDir: dirname(api.path) });
 			if (chord.errors.length > 0) return { errors: chord.errors };
 			return { path: join(dirname(chord.path), "contracts", `internal${extname(chord.path)}`) };
 		});
+		// The package offers it to an import alone, and an inert module is no ES module.
+		onResolve({ filter: /^pi-roam:api$/ }, () => resolve(API, { kind: "import-statement", resolveDir: root }));
 		onResolve({ filter: /.*/ }, ({ path }) => {
 			const inert =
 				INERT_MODULES.has(path) || path.startsWith("node:") || /^(?:@earendil-works\/elanor|@base-ui\/)/.test(path);
@@ -132,7 +143,7 @@ const hostModules = (root: string): Plugin => ({
 
 /** `/v1/web`: its makers of names, and everything else inert. */
 const WEB = `
-const { plugin } = require("@earendil-works/pi-roam/v1");
+const { plugin } = require("pi-roam:api");
 module.exports = inertModule({
 	plugin: (name) => {
 		const made = plugin(name);

@@ -76,11 +76,10 @@ async function kept(dir: string, fill: (aside: string) => Promise<void>): Promis
 	}
 }
 
-/** The newest of `versions` that isn't newer than `than`, the release a fix of an older line follows; else the newest. */
+/** The newest of `versions` that isn't newer than `than` (the release a fix of an older line follows); none: none. */
 function lastBefore(versions: readonly string[], than: string): string | undefined {
 	const newestFirst = versions.filter((version) => semver.valid(version) !== null).sort(semver.rcompare);
-	const known = semver.valid(than) === null ? undefined : newestFirst.find((version) => semver.lte(version, than));
-	return known ?? newestFirst[0];
+	return semver.valid(than) === null ? newestFirst[0] : newestFirst.find((version) => semver.lte(version, than));
 }
 
 /** npm's version of package `name` to compare with, asked from its folder (`.npmrc` may name a registry); none: none. */
@@ -96,9 +95,7 @@ async function npmVersion(
 		const printed: unknown = JSON.parse(await runCommand(command, args, `npm view ${name}`, bounds, context));
 		// npm's answer, a trust boundary: a list, or the one there is.
 		const versions = (Array.isArray(printed) ? printed : [printed]).filter((each) => typeof each === "string");
-		const last = lastBefore(versions, version);
-		if (last === undefined) throw new Error(`npm answered no version of ${name}`);
-		return last;
+		return lastBefore(versions, version);
 	} catch (error) {
 		if (error instanceof CommandFailed && /\bE404\b/.test(error.output)) return undefined;
 		throw error;
