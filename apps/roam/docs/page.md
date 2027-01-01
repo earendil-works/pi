@@ -163,9 +163,10 @@ frame starts over then.
 which elements, attributes and classes, changes with every release, and nothing says so to your plugin: it finds nothing, or
 the wrong thing. React draws a moved or changed node anew, and two plugins at the same element undo each other.
 
-What a shipped doc or a contract file names is a promise, and yours to use as it says: `data-selectable`,
-`data-scroll-anchor`, `data-scroll-wanted`, the composer's `data-composer` and `data-composer-field` in a view that places
-it, Elanor's variables. Anything else you can see in the page's inspector isn't.
+What a shipped doc or a contract file names is a promise, for the use it is named for: on your own elements
+`data-selectable`, `data-scroll-anchor` and `data-scroll-wanted`, for example; in a view that places the composer its
+`data-composer`, `data-composer-field`, `data-composer-footer` and `data-keyboard-up`; Elanor's variables. None is a way to
+find something elsewhere in the page, and anything else you can see in the page's inspector is no promise.
 
 There is a way for most things people reach in for. Import paths and details:
 [ui-extension-points.md](ui-extension-points.md).
@@ -173,28 +174,32 @@ There is a way for most things people reach in for. Import paths and details:
 | You want | Use |
 | --- | --- |
 | to know where the page is, or that it went somewhere | `useRoute()`, outside a component `currentAddress()` ("The address and links") |
-| the session or conversation your part is in | its props: every part of a session, its composer, a message, a run and a tool's card gets them |
+| the session or conversation your part is in | its props: `SessionParts`, `MessageFoot`, `RunHead` and `RunLine` get both, a tool's card its `call.session`, a composer's part `where` (none outside a session) |
+| what a conversation says | `AgentConversation` (`/v1/sessions`); an answer's text: `AnswerFoot`'s `answer.markdown` |
 | something at a message, an answer or a run of the agent | `MessageFoot`, `AnswerFoot`, `RunHead`, `RunLine` |
 | another look for a tool's call, an entry or a file | `toolCard`, `entryRenderer`, `fileViewer` |
-| to lead to a message | `TranscriptEntryLink` |
-| a button at the composer, or text put into it | `composerPart`, whose component gets `insert` and `focus` |
+| to lead to a message | `TranscriptEntryLink`; in a view that places `Transcript`, its `revealEntry` |
+| a button at the composer, or text put into it | `composerPart`, whose button gets `insert` and `focus`; a view that places the composer gets its handle (`fill`, `insert`, `quote`, `attach`) by `ref` |
 | another footer under the composer | `ComposerFooterView` |
-| something in the sidebar, or another look for rows of your kind | `CodingRailSections`, `CodingRailRows`, `CodingRailActions`, `RailFootView` |
-| something in a tab's menu, other tabs, the tabs of a session | `TabMenuActions`, `PaneTab`, `SessionStripView`, `useSessionTabs()` |
+| something in the sidebar, or another look for rows of your kind | `CodingRailSections`, `CodingRailRows`, `RailFootView` |
+| an item in the menu of a sidebar's row, also of one row alone | `CodingRailActions`, with `appliesTo` |
+| something in a tab's menu, other tabs, the tabs of the session your part is in | `TabMenuActions`, `PaneTab` (on a phone `SessionStripView`), `useSessionTabs()` |
+| to know whether your own sheet or menu is open | `useSheet().isOpen`, `usePopup().open` |
 | to know whether your pane shows | `usePaneShown()` |
 | something in the title bar, or another one | `TitleBarItem`, `TitleBarTitle`, `TitleBarView` |
 | settings of yours | your kind's Settings part, `PiSettings`, `profileRow`, `MachineSettingsParts` |
-| a key, an entry in the command menu | a command ("Commands and keys"), `CommandGroup` and `CommandItem` |
-| another look for what `@` names | `mentionType`, `MessageMention` |
-| a whole screen or page frame of your own | `appView`, or a replacement of `PaneLayout`, `Transcript`, `SessionComposer`, `PageRoot` |
+| a key, an entry in the command menu | a command ("Commands and keys"); on a page of its menu `CommandGroup` and `CommandItem` |
+| another look for what `@` names | `mentionType` with its `chip` for a type of yours |
+| a whole screen of your own | `appView`, or a replacement of `PaneLayout`, `Transcript` or `SessionComposer` |
 | other colours, spaces or fonts everywhere | Elanor's variables set on `:root` in a stylesheet of yours (`--semantic-color-background-canvas: light-dark(#fff, #111);`); no rule names an element of Pi's |
 | something that stays while your plugin is applied anew | a page slot ("State that outlives a component") |
 
-**Not possible yet:** to scroll a transcript, or read or mark text in it; to put something at the text a person selected; to
-hold the composer's editor or its caret, or press or move one of its buttons; to size the sidebar or a pane from outside; to
-add something to a single row of the sidebar that isn't of your kind; to know whether a menu or dialog is open; to read or
-type into a terminal; to change the window's name, icon or theme colour. Leave such a thing out, or draw the part
-yourself through its token: a way around it breaks.
+**Not possible yet:** to find the session, a message, a file's or a diff's line on the page from outside; to scroll a
+transcript that Pi's own view draws, or mark text in it; to put something at the text a person selected; to hold the
+composer's editor or its caret, or press or move one of its buttons; to size the sidebar or a pane from outside; to draw
+something into a sidebar's row that isn't of your kind; to know whether any menu or dialog of Pi's is open; to read or type
+into a terminal; to change the window's name, icon or theme colour. Leave such a thing out, or draw the part yourself
+through its token: a way around it breaks.
 
 Your own elements you reach by a `ref`, and style in your CSS module. Listening on `window` or `document` for what is
 nobody's element (a key's release, a resize, `visibilitychange`) is fine, in an effect with its cleanup.
