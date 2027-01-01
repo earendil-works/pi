@@ -460,7 +460,7 @@ as the selection reads them, each package's `@earendil-works/pi-roam` peer range
 install top either), no `.npmrc` at an install top; no text the preview shows from the package (a manifest's fields, a
 warning) holds a control character. Nothing of the package runs and no
 dependency is installed. npm runs as `[node, npm-cli.js]` from Node's own distribution beside `process.execPath`; git
-and tar from the system, each checked once per server (a check its caller stopped is not kept). The commands
+and tar from the system, each looked for until it is found once (git missing: the refusal says how to get it). The commands
 (`commands.ts`) run in their own process group (on Windows their process tree, through a bounded `taskkill`), killed
 and awaited, the killer too, at their deadline (30 s for metadata, 10 minutes for a fetch) or on abort; their output
 goes to the server's log only, its last 64 KiB, terminal controls stripped, as everything the sources log, but for npm's

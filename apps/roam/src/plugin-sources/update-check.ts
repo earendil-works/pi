@@ -3,6 +3,7 @@
 
 import type { Context } from "@earendil-works/chord/context";
 import type { Artifact, UpdateCheck } from "@earendil-works/pi-roam/v1";
+import { gitInstalled, noGit } from "./git-tool.ts";
 import { lsRemote, npmView } from "./registry.ts";
 import type { SourceSpec } from "./source.ts";
 import { npmUpdate } from "./versions.ts";
@@ -44,6 +45,7 @@ async function gitUpdate(
 				? "HEAD"
 				: undefined;
 	if (ref === undefined) return { kind: "current" };
+	if (!(await gitInstalled(context))) return { kind: "failed", why: noGit(process.platform) };
 	const commit = (await lsRemote(running.url, [ref], cwd, context)).get(ref);
 	if (commit === undefined) return { kind: "failed", why: `${running.url} has no ${ref}` };
 	if (commit === running.commit) return { kind: "current" };

@@ -141,6 +141,7 @@
 - Added the pieces the built-in tool sets and settings use: `switchedTools` also takes a function making the tools from the session's objects; `switchesTools` takes `namespace` (the set's own tools listed beside those it switches) and `makes`; `MANAGED`, `ManageOff`, `manageValue`, `serveManage`, `managedHeld`, `ManageSetting` and `ManageDraft` give a settings kind the "Agents in here can change this" switch. See [I want to give agents tools](docs/recipes.md#i-want-to-give-agents-tools)
 - Added `PluginNeed` (`/v1`), `versionAtLeast` and `ServerRuntime.nameLinks(names)` (`/v1/server`)
 - Added Grok 5 Beta to xAI's models, for teams with enterprise beta access
+- Added npm to the command-line install: plugins from npm, and the dependencies of plugins from git, install on a computer without Node or npm, and an `npm` on `PATH` is no longer used. Run the installer again to get it
 
 ### Changed
 
@@ -166,3 +167,4 @@
 - Fixed `pi-roam start`, `restart` and `status` only pointing to the log when the data is from before Pi Roam's first release: they say to run `pi-roam migrate`
 - Fixed agents being told that a widget can't open files of the person's computer: a file input or a drop zone does
 - Fixed every plugin install on Windows failing with `EPERM` for a person without Developer Mode or administrator rights ([#13872](https://github.com/earendil-works/pi/issues/13872))
+- Fixed a plugin from git only saying that git isn't installed: it says how to get git on that system, and the next try finds it without a restart of the Pi (Windows still needs one). On a Mac without Apple's developer tools, neither an install nor an update check opens Apple's window offering them any more

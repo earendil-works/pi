@@ -1,5 +1,5 @@
 // The pieces of the command-line install (`scripts/install-pieces.ts`): the manifest laid out as the `sh` installer
-// reads it, the Node pins and Windows pieces, where each system's pi-env daemon is and which version it
+// reads it, the Node pins and pieces (npm where Pi Roam looks for it), where each system's pi-env daemon is and which version it
 // says, and what the Pi Roam piece takes from a release's `node_modules`, leaves out, refuses and adds.
 
 import assert from "node:assert/strict";
@@ -27,6 +27,7 @@ import {
 	writeLinuxNodePiece,
 } from "../scripts/install-pieces.ts";
 import type { TarEntry } from "../scripts/tar-gz.ts";
+import { nodeNpm } from "../src/plugin-sources/commands.ts";
 
 const MAC_PINS = fileURLToPath(new URL("../../roam-mac/scripts/pins/", import.meta.url));
 
@@ -48,8 +49,8 @@ const MANIFEST: Manifest = {
 	pieces: {
 		"pi-roam": piece("pi-roam-202612140837.tar.gz", 31457280),
 		node: {
-			"linux-x64": piece(`node-v26.13.1-esbuild-0.28.2-linux-x64-atomic-${"ab".repeat(12)}.tar.gz`, 2),
-			"darwin-arm64": piece("node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", 1),
+			"linux-x64": piece(`node-v26.13.1-npm-11.21.3-esbuild-0.28.2-linux-x64-atomic-${"ab".repeat(12)}.tar.gz`, 2),
+			"darwin-arm64": piece("node-v26.13.1-npm-11.21.3-esbuild-0.28.2-darwin-arm64.tar.gz", 1),
 		},
 		piEnv: { "linux-x64": piece("pi-env-1.9.0-linux-x64.tar.gz", 3) },
 	},
@@ -70,8 +71,8 @@ describe("the manifest", () => {
 				'\t"pieces": {',
 				`\t\t"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "${hash}", "size": 31457280 },`,
 				'\t\t"node": {',
-				`\t\t\t"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "${hash}", "size": 1 },`,
-				`\t\t\t"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64-atomic-${hash.slice(0, 24)}.tar.gz", "sha256": "${hash}", "size": 2 }`,
+				`\t\t\t"darwin-arm64": { "file": "node-v26.13.1-npm-11.21.3-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "${hash}", "size": 1 },`,
+				`\t\t\t"linux-x64": { "file": "node-v26.13.1-npm-11.21.3-esbuild-0.28.2-linux-x64-atomic-${hash.slice(0, 24)}.tar.gz", "sha256": "${hash}", "size": 2 }`,
 				"\t\t},",
 				'\t\t"piEnv": {',
 				`\t\t\t"linux-x64": { "file": "pi-env-1.9.0-linux-x64.tar.gz", "sha256": "${hash}", "size": 3 }`,
@@ -164,7 +165,7 @@ describe("the Linux Node pieces", () => {
 			const notice = join(dir, "notice");
 			await writeFile(library, platform);
 			await writeFile(notice, "license and source");
-			const base = `node-v26.15.1-esbuild-0.28.2-${platform}`;
+			const base = `node-v26.15.1-npm-11.21.3-esbuild-0.28.2-${platform}`;
 			const made = await writeLinuxNodePiece(dir, base, [], library, notice);
 			const archive = join(dir, made.file);
 			const digest = createHash("sha256")
@@ -179,62 +180,103 @@ describe("the Linux Node pieces", () => {
 	}
 });
 
-describe("Windows Node pieces", () => {
-	for (const arch of ["arm64", "x64"] as const) {
-		it(`packs only LICENSE and the two ${arch} executables from the pinned zip and npm package`, async (t) => {
-			const { dir, build } = await windowsBuild(t, arch);
+describe("the macOS and Windows Node pieces", () => {
+	for (const platform of ["darwin-arm64", "darwin-x64", "windows-arm64", "windows-x64"] as const) {
+		it(`packs ${platform}'s Node, its npm with its licenses, and esbuild, and nothing else of the two archives`, async (t) => {
+			const { dir, build } = await upstream(t, platform);
 			const piece = await build();
-			assert.equal(piece.file, `node-v1.2.3-esbuild-4.5.6-windows-${arch}.tar.gz`);
+			assert.equal(piece.file, `node-v1.2.3-npm-7.8.9-esbuild-4.5.6-${platform}.tar.gz`);
 			const file = join(dir, piece.file);
+			const ext = platform.startsWith("windows-") ? ".exe" : "";
 			const listed = execFileSync("tar", ["-tzf", file], { encoding: "utf8", timeout: 30_000 });
-			assert.deepEqual(listed.trim().split("\n"), ["LICENSE", "bin/", "bin/esbuild.exe", "bin/node.exe"]);
-			execFileSync("tar", ["-xzf", file, "-C", dir], { timeout: 30_000 });
-			assert.equal(await readFile(join(dir, "LICENSE"), "utf8"), "license");
-			assert.equal(await readFile(join(dir, "bin/node.exe"), "utf8"), `node ${arch}`);
-			assert.equal(await readFile(join(dir, "bin/esbuild.exe"), "utf8"), `esbuild ${arch}`);
+			assert.deepEqual(listed.trim().split("\n"), [
+				"LICENSE",
+				"bin/",
+				`bin/esbuild${ext}`,
+				`bin/node${ext}`,
+				"lib/",
+				"lib/node_modules/",
+				"lib/node_modules/npm/",
+				"lib/node_modules/npm/LICENSE",
+				"lib/node_modules/npm/bin/",
+				"lib/node_modules/npm/bin/npm-cli.js",
+				"lib/node_modules/npm/node_modules/",
+				"lib/node_modules/npm/node_modules/abbrev/",
+				"lib/node_modules/npm/node_modules/abbrev/LICENSE",
+				"lib/node_modules/npm/package.json",
+			]);
+			const unpacked = join(dir, "unpacked");
+			await mkdir(unpacked);
+			execFileSync("tar", ["-xzf", file, "-C", unpacked], { timeout: 30_000 });
+			assert.equal(await readFile(join(unpacked, "LICENSE"), "utf8"), "license");
+			const node = join(unpacked, `bin/node${ext}`);
+			assert.equal(await readFile(node, "utf8"), `node ${platform}`);
+			assert.equal(await readFile(join(unpacked, `bin/esbuild${ext}`), "utf8"), `esbuild ${platform}`);
+			// Where the running Pi Roam looks for it, whatever the platform.
+			const npm = nodeNpm(node);
+			assert.deepEqual(npm, [node, join(unpacked, "lib/node_modules/npm/bin/npm-cli.js")]);
 		});
 	}
 
-	it("refuses a zip, node.exe or esbuild package that differs from its pin", async (t) => {
-		const { build, hashes, locked } = await windowsBuild(t, "arm64");
+	it("refuses an archive, Node binary or esbuild package that differs from its pin", async (t) => {
+		const { build, hashes, locked } = await upstream(t, "windows-arm64");
 		await assert.rejects(build({ ...hashes, archive: "wrong" }), /win-arm64.zip is not the pinned file/);
 		await assert.rejects(build({ ...hashes, binary: "wrong" }), /node.exe is not the pinned binary/);
 		await assert.rejects(build(hashes, { ...locked, integrity: "wrong" }), /win32-arm64.tgz is not the pinned file/);
 	});
 });
 
-/** The upstream layouts in miniature, served instead of the two downloads. The runner gives the cache its own tmpdir. */
-async function windowsBuild(t: TestContext, arch: "arm64" | "x64") {
+/**
+ * The upstream layouts of `platform` (macOS's or Windows') in miniature, served instead of the two downloads. The
+ * runner gives the cache its own tmpdir.
+ */
+async function upstream(t: TestContext, platform: "darwin-arm64" | "darwin-x64" | "windows-arm64" | "windows-x64") {
 	const dir = await tempDir(t);
-	const top = `node-v1.2.3-win-${arch}`;
-	await mkdir(join(dir, top));
-	await writeFile(join(dir, top, "LICENSE"), "license");
-	await writeFile(join(dir, top, "node.exe"), `node ${arch}`);
-	await mkdir(join(dir, "package"));
-	await writeFile(join(dir, "package/package.json"), "{}");
-	await writeFile(join(dir, "package/esbuild.exe"), `esbuild ${arch}`);
+	const windows = platform.startsWith("windows-");
+	const top = `node-v1.2.3-${platform.replace("windows-", "win-")}`;
+	// Windows' archive has npm beside node.exe, the others under lib/, with links to its commands in bin/.
+	const npm = windows ? "node_modules/npm" : "lib/node_modules/npm";
+	const esbuild = windows ? "esbuild.exe" : "bin/esbuild";
+	const files: Record<string, string> = {
+		[`${top}/LICENSE`]: "license",
+		[`${top}/README.md`]: "readme",
+		[`${top}/${windows ? "node.exe" : "bin/node"}`]: `node ${platform}`,
+		[`${top}/${npm}/package.json`]: JSON.stringify({ name: "npm", version: "7.8.9" }),
+		[`${top}/${npm}/LICENSE`]: "npm's license",
+		[`${top}/${npm}/bin/npm-cli.js`]: "",
+		[`${top}/${npm}/node_modules/abbrev/LICENSE`]: "abbrev's license",
+		[`${top}/${npm.replace(/npm$/, "corepack")}/package.json`]: "{}",
+		"package/package.json": "{}",
+		"package/README.md": "readme",
+		[`package/${esbuild}`]: `esbuild ${platform}`,
+	};
+	for (const [path, text] of Object.entries(files)) {
+		await mkdir(join(dir, path, ".."), { recursive: true });
+		await writeFile(join(dir, path), text);
+	}
+	if (!windows) await symlink("../lib/node_modules/npm/bin/npm-cli.js", join(dir, top, "bin/npm"));
 	const run = { cwd: dir, timeout: 30_000 };
-	const zip = execFileSync("zip", ["-qr", "-", top], run);
+	const archive = windows ? execFileSync("zip", ["-qr", "-", top], run) : execFileSync("tar", ["-cJf", "-", top], run);
 	const tgz = execFileSync("tar", ["-czf", "-", "package"], run);
 	const hashes = {
-		archive: createHash("sha256").update(zip).digest("hex"),
-		binary: createHash("sha256").update(`node ${arch}`).digest("hex"),
+		archive: createHash("sha256").update(archive).digest("hex"),
+		binary: createHash("sha256").update(`node ${platform}`).digest("hex"),
 	};
+	const esbuildPlatform = platform.replace("windows-", "win32-");
 	const locked = {
 		version: "4.5.6",
-		resolved: `https://example.invalid/win32-${arch}.tgz`,
+		resolved: `https://example.invalid/${esbuildPlatform}.tgz`,
 		integrity: `sha512-${createHash("sha512").update(tgz).digest("base64")}`,
 	};
 	t.mock.method(globalThis, "fetch", async (url: string) => {
 		if (url === locked.resolved) return new Response(tgz);
-		assert.equal(url, `https://nodejs.org/dist/v1.2.3/${top}.zip`);
-		return new Response(zip);
+		assert.equal(url, `https://nodejs.org/dist/v1.2.3/${top}.${windows ? "zip" : "tar.xz"}`);
+		return new Response(archive);
 	});
 	const pins = nodePins(await readFile(join(MAC_PINS, "pins.env"), "utf8"));
-	const platform = `windows-${arch}` as const;
 	const build = async (pin = hashes, pkg = locked) => {
 		const work = await tempDir(t);
-		const lock = { [`node_modules/@esbuild/win32-${arch}`]: pkg };
+		const lock = { [`node_modules/@esbuild/${esbuildPlatform}`]: pkg };
 		const { binary } = await esbuildPackage(platform, locked.version, lock, work);
 		return nodePiece(
 			{ version: "v1.2.3", hashes: { ...pins.hashes, [platform]: pin } },

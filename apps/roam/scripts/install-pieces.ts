@@ -1,8 +1,8 @@
 // The pieces of the command-line install (docs/install.md "The pieces", "The manifest") for this checkout, written into
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
-// archives checked against apps/roam-mac/scripts/pins/pins.env, each with esbuild's binary of Pi Roam's version from
-// npm, checked against the repository's package-lock.json. Linux Node also gets its own libatomic (build needs ar and a
-// C++17 compiler). The pi-env pieces come from the daemons in packages/env/bin (CI builds them from the commit,
+// archives checked against apps/roam-mac/scripts/pins/pins.env, each with the archive's own npm, which plugin installs
+// run, and esbuild's binary of Pi Roam's version from npm, checked against the repository's package-lock.json. Linux
+// Node also gets its own libatomic (build needs ar and a C++17 compiler). The pi-env pieces come from the daemons in packages/env/bin (CI builds them from the commit,
 // env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces). The
 // Pi Roam piece from `release:roam:local`'s install, built by the pinned Node, with what is not the same on every
 // platform taken out and replaced by relative links into the build's folder (`pi-env`, `node`), which the installer
@@ -199,8 +199,8 @@ export async function piRoamEntries(
 export type EsbuildPackages = ReadonlyMap<NodePlatform, string>;
 
 /**
- * Adds the entries of `folder` (as `path`) to `entries`, but what differs by platform or names something outside:
- * npm's `.bin` links, its hidden lock, pi-env's `bin/` (the daemons) and `@esbuild/` (esbuild's binary). Refuses a link.
+ * Adds the entries of `folder` (as `path`) to `entries`, but npm's `.bin` links and what the Pi Roam piece leaves out
+ * (`LEFT_OUT`). Refuses any other link.
  */
 async function walk(folder: string, path: string, entries: TarEntry[]): Promise<void> {
 	for (const name of (await readdir(folder)).sort(byBytes)) {
@@ -209,7 +209,7 @@ async function walk(folder: string, path: string, entries: TarEntry[]): Promise<
 		const source = join(folder, name);
 		const found = await lstat(source);
 		if (found.isSymbolicLink())
-			throw new Error(`install-pieces: ${source} is a link; the Pi Roam piece holds none of npm's`);
+			throw new Error(`install-pieces: ${source} is a link; a piece holds none but its own`);
 		if (found.isDirectory()) {
 			entries.push({ kind: "folder", path: at });
 			await walk(source, at, entries);
@@ -219,7 +219,10 @@ async function walk(folder: string, path: string, entries: TarEntry[]): Promise<
 	}
 }
 
-/** What the Pi Roam piece leaves out of the install's `node_modules`, besides every `.bin`. */
+/**
+ * What the Pi Roam piece leaves out of the install's `node_modules`, besides every `.bin`: npm's hidden lock, and what
+ * differs by platform, pi-env's `bin/` (the daemons) and `@esbuild/` (esbuild's binary).
+ */
 const LEFT_OUT = new Set([
 	"node_modules/.package-lock.json",
 	"node_modules/@earendil-works/pi-env/bin",
@@ -418,7 +421,13 @@ async function linuxTools(work: string): Promise<{ patchelf: string; notice: str
 	return { patchelf, notice };
 }
 
-/** Node piece of `platform`: the checked Node runtime and esbuild's binary. */
+/**
+ * Where every Node piece holds npm, as the POSIX archives do (Windows' has it beside node.exe): `nodeNpm`
+ * (src/plugin-sources/commands.ts) looks there.
+ */
+const PIECE_NPM = "lib/node_modules/npm";
+
+/** Node piece of `platform`: the checked Node runtime with its npm, and esbuild's binary. */
 export async function nodePiece(
 	pins: NodePins,
 	platform: NodePlatform,
@@ -431,7 +440,13 @@ export async function nodePiece(
 	const { file: archive, top } = await nodeArchive(pins, platform);
 	const folder = join(work, "node", platform);
 	const nodePath = windows ? "node.exe" : "bin/node";
-	await unpack(archive, folder, [`${top}/${nodePath}`, `${top}/LICENSE`]);
+	// unzip takes a folder's files by a pattern, tar by the folder's name.
+	const npmPath = windows ? "node_modules/npm" : PIECE_NPM;
+	await unpack(archive, folder, [
+		`${top}/${nodePath}`,
+		`${top}/LICENSE`,
+		windows ? `${top}/${npmPath}/*` : `${top}/${npmPath}`,
+	]);
 	const node = join(folder, top, nodePath);
 	if (sha256(await readFile(node)) !== pins.hashes[platform].binary) {
 		throw new Error(`install-pieces: ${platform}'s ${nodePath} is not the pinned binary`);
@@ -443,7 +458,16 @@ export async function nodePiece(
 		{ kind: "file", path: `bin/esbuild${ext}`, source: esbuild.binary, executable: true },
 		{ kind: "file", path: `bin/node${ext}`, source: node, executable: true },
 	];
-	const base = `node-${pins.version}-esbuild-${esbuild.version}-${platform}`;
+	// Whole, as Node ships it, with the license files it has.
+	const npm = join(folder, top, npmPath);
+	entries.push({ kind: "folder", path: "lib" }, { kind: "folder", path: "lib/node_modules" });
+	entries.push({ kind: "folder", path: PIECE_NPM });
+	await walk(npm, PIECE_NPM, entries);
+	const { version: npmVersion } = JSON.parse(await readFile(join(npm, "package.json"), "utf8")) as {
+		readonly version: string;
+	};
+	// Names every part: an install keeps a piece it has by its name, and dl never takes a name with other bytes.
+	const base = `node-${pins.version}-npm-${npmVersion}-esbuild-${esbuild.version}-${platform}`;
 	if (platform === "linux-x64" || platform === "linux-arm64") {
 		const pin = LIBATOMIC[platform];
 		const library = await debFile(
@@ -472,7 +496,6 @@ export async function writeLinuxNodePiece(
 	const staging = join(files, `${base}.part`);
 	const written = await writeTarGz(staging, [
 		...entries,
-		{ kind: "folder", path: "lib" },
 		{ kind: "file", path: "lib/libatomic.so.1", source: library, executable: false },
 		{ kind: "file", path: "LICENSE.libatomic", source: notice, executable: false },
 	]);

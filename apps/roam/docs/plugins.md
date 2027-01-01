@@ -126,9 +126,12 @@ plugin's own row.
 | they turn off or remove a plugin yours requires | the page and the command ask, naming yours; an agent is told and has to ask them. Yours keeps running and lacks it |
 | they remove yours | those it brought stay. The data of a removed plugin stays too |
 
-**npm sources need npm beside the Node that runs Pi.** A Pi Roam from the installer has none yet and refuses them ("npm
-isn't available to this Pi"), and with them the whole install; it takes git sources, with the `npm` on its `PATH` where
-the repository has a `package.json`. A Pi Roam run by a Node you installed yourself takes both.
+**What the computer needs.** npm comes with the Node that runs Pi: a Pi Roam from the installer or the Mac app brings its
+own, one installed from npm uses its Node's, whatever `npm` is on `PATH`. Only where that Node has no npm of its own are
+npm sources refused ("npm isn't available to this Pi") and git sources' dependencies left to the `npm` on `PATH`; the
+installer's and the Mac app's builds up to 202612251826 are such (`pi-roam status` says the build), until upgraded. A git
+source, or a dependency from a git repository, needs git on the computer, which Pi Roam doesn't bring: without it the
+install of a git source is refused and says how to get it.
 
 Pi Roam 1.12.0 and older don't know the field: they warn and install your plugin alone, so it needs no higher peer range
 of `@earendil-works/pi-roam`.

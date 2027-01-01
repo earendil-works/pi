@@ -153,6 +153,7 @@ describe("nodeNpm", () => {
 		for (const [executable, prefix] of [
 			["unix/bin/node", "unix/lib"],
 			["windows/node.exe", "windows"],
+			["piece/bin/node.exe", "piece/lib"],
 			["brew/bin/node", "brew/libexec/lib"],
 		] as const) {
 			const node = join(root, executable);

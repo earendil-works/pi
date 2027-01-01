@@ -307,8 +307,8 @@ export class SourcesBase implements PluginSources {
 	readonly #staging = new Set<string>();
 	/** What planning a change at its turn takes of this object. */
 	readonly #planning: Planning;
-	/** Whether each tool a staging runs is installed: told once per server. */
-	readonly #tools = new Map<string, boolean>();
+	/** The tools a staging runs that were found installed. */
+	readonly #tools = new Set<string>();
 	/** Writes `line` to the server's log, terminal controls stripped (it may hold a command's or Chord's text). */
 	readonly #log = (line: string): void => this.#options.log(shown(line));
 	/** The Chord names marked for install now (a folder source among them: its dependencies changed). */

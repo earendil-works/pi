@@ -16,6 +16,7 @@ import { after, describe, it } from "node:test";
 import { createGzip } from "node:zlib";
 import { BACKGROUND_CONTEXT, type PluginName, type PluginSourceKey, withCancel } from "@earendil-works/pi-roam/v1";
 import { KINDS } from "../../src/app.ts";
+import { noGit } from "../../src/plugin-sources/git-tool.ts";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
 import { type Staged, type StageResult, type StagingContext, stage } from "../../src/plugin-sources/staging.ts";
 
@@ -118,7 +119,7 @@ async function context(overrides: Partial<StagingContext> = {}): Promise<Staging
 		against: { generation: 3, revision: 0 },
 		stateOf: (name: PluginName) => (name === "pi.files" ? "off" : "missing"),
 		log: (line: string) => lines.push(line),
-		tools: new Map(),
+		tools: new Set(),
 		copyMade: () => {},
 		copyGone: () => {},
 		...overrides,
@@ -484,6 +485,20 @@ describe("stage: a folder", () => {
 		const shown = result.plugins[0]?.manifest;
 		assert.deepEqual([shown?.title, shown?.description, shown?.version], ["Mine", "One[1m two", "1"]);
 		assert.ok(result.warnings.length > 0 && result.warnings.every((warning) => !warning.includes("\u0007")));
+	});
+
+	it("says how to get git where there is none, and finds it at the next try once it is installed", async (t) => {
+		const repository = await gitRepository("late", pluginFiles());
+		const pi = await context();
+		const { PATH } = process.env;
+		t.after(() => {
+			process.env.PATH = PATH;
+		});
+		process.env.PATH = await temp();
+		const why = refusal(await stage(repository.source, undefined, pi, BACKGROUND_CONTEXT));
+		assert.equal(why, `${repository.source}: ${noGit(process.platform)}`);
+		process.env.PATH = PATH;
+		staged(await stage(repository.source, undefined, pi, BACKGROUND_CONTEXT));
 	});
 
 	it("keeps no tool check the caller stopped: the next staging checks again", async () => {

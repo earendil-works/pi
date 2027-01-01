@@ -211,11 +211,10 @@ with a contract of another plugin it imports:
   search finds plugins by `topic:pi-roam-plugin`. A topic is the repository's setting, not a file's.
 - What a person sees when yours is installed, updated, turned off or removed, with the plugins it requires:
   `pi:plugins` §1, "What an install brings along".
-- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page. A Pi Roam from the installer
-  has no npm yet and refuses `npm:` sources: there it is `git:github.com/<owner>/<repository>`, with npm on the `PATH`
-  where the repository has a `package.json` (`pi:plugins` §1, "npm sources need npm"). A pinned source
-  (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their ranges at each
-  install (no lockfile goes with it), so pin those exactly where a newer one must not come in.
+- Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page; from a repository
+  `git:github.com/<owner>/<repository>`, which needs git on that computer (`pi:plugins` §1, "What the computer needs").
+  A pinned source (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their
+  ranges at each install (no lockfile goes with it), so pin those exactly where a newer one must not come in.
 
 ## 9. Where it lives
 

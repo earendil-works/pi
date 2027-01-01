@@ -22,6 +22,7 @@ import { discoverOneRepository } from "../repository-discovery.ts";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
 import { COPY_MARK, COPY_PACKAGE, writeCopyRecord } from "./disk.ts";
 import { pinnedSpec } from "./effective.ts";
+import { gitInstalled, noGit, runs } from "./git-tool.ts";
 import { lsRemote, npmView } from "./registry.ts";
 import {
 	folderKind,
@@ -111,8 +112,8 @@ export type StagingContext = {
 	stateOf(name: PluginName): "on" | "off" | "missing";
 	/** Writes a line to the server's log (a command's output; never an answer). */
 	log(line: string): void;
-	/** Whether each tool a staging runs (`git`, `tar`) is installed, as told once per server. */
-	readonly tools: Map<string, boolean>;
+	/** The tools a staging runs (`git`, `tar`) this server found installed; a missing one is looked for again each time. */
+	readonly tools: Set<string>;
 	/** A copy folder is made (before anything is fetched into it), and one a failed staging removed. */
 	copyMade(id: string): void;
 	copyGone(id: string): void;
@@ -669,23 +670,17 @@ function hostDependency(fields: Record<string, unknown>, name: string, at: Stagi
 }
 
 /**
- * Refuses when `tool` isn't installed on this computer (`<tool> --version`, under the metadata deadline): told once per
- * server in `pi.tools`; a check the caller stopped tells nothing and is not kept.
+ * Refuses when `tool` isn't installed on this computer. One found is kept in `pi.tools`; a missing one isn't, so the
+ * next try after installing it finds it.
  */
-async function requireTool(tool: string, pi: StagingContext, context: Context): Promise<void> {
-	let present = pi.tools.get(tool);
-	if (present === undefined) {
-		try {
-			const bounds = { cwd: dirname(process.execPath), timeoutMs: METADATA_MS, maxBytes: 64 * 1024 };
-			await runCommand(tool, ["--version"], `${tool} --version`, bounds, context);
-			present = true;
-		} catch (error) {
-			if (!(error instanceof CommandFailed)) throw error;
-			present = false;
-		}
-		pi.tools.set(tool, present);
+async function requireTool(tool: "git" | "tar", pi: StagingContext, context: Context): Promise<void> {
+	if (pi.tools.has(tool)) return;
+	if (tool === "git") {
+		if (!(await gitInstalled(context))) throw new Refusal(noGit(process.platform));
+	} else if (!(await runs(tool, "--version", context))) {
+		throw new Refusal(`${tool} isn't installed on this computer`);
 	}
-	if (!present) throw new Refusal(`${tool} isn't installed on this computer`);
+	pi.tools.add(tool);
 }
 
 /**

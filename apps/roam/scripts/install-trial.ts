@@ -3,7 +3,9 @@
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
 // `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node
 // piece (esbuild) and pi-env (the daemons); the launcher starts Pi Roam on the build's Node, which applies (esbuild
-// builds the page), forks a session's worker (the test probe), says its build and restarts; none of Pi Roam's processes
+// builds the page), forks a session's worker (the test probe), says its build and restarts; it installs a plugin from git
+// with the one it requires from npm, each with a dependency, by the Node piece's npm (no other is on that `PATH`; git and
+// the registry are stand-ins on this machine); none of Pi Roam's processes
 // has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and
 // Pi Roam's release test passes on its Node. Run from the repository root, which must be built (the release test needs
 // it, as `release:roam:local` does):
@@ -11,12 +13,27 @@
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink } from "node:fs/promises";
+import {
+	cp,
+	lstat,
+	mkdir,
+	mkdtemp,
+	readdir,
+	readFile,
+	readlink,
+	realpath,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { askServer } from "../src/local-socket.ts";
+import { nodeNpm } from "../src/plugin-sources/commands.ts";
 import { bounded, boundedOutput } from "./bounded.ts";
 import { REPOSITORY, ROAM } from "./build-release.ts";
 import { type Manifest, nativeFile, type Piece, POSIX_NODE_PLATFORMS } from "./install-pieces.ts";
@@ -109,6 +126,102 @@ async function environmentOf(pid: number): Promise<string> {
 	return execFileSync("ps", ["eww", "-o", "command=", "-p", String(pid)], { encoding: "utf8", timeout: 30_000 });
 }
 
+/** The plugin source the trial installs (`serveTrialPlugins`). */
+const GIT_SOURCE = "git:git.test/trial/polls";
+
+/** A plugin whose server imports its one dependency, `trial-word`: it runs only once npm installed that. */
+function plugin(name: string, pkg: string, requires: Readonly<Record<string, unknown>>): Record<string, string> {
+	return {
+		"package.json": JSON.stringify({
+			name: pkg,
+			version: "1.0.0",
+			type: "module",
+			peerDependencies: { "@earendil-works/pi-roam": "*" },
+			dependencies: { "trial-word": "1.0.0" },
+		}),
+		"plugin.json": JSON.stringify({ name, version: "1.0.0", title: name, description: "A trial.", ...requires }),
+		"plugin.ts": `import { plugin } from "@earendil-works/pi-roam/v1";\nexport const trialPlugin = plugin("${name}");\n`,
+		"server.ts":
+			'import { defineFacet } from "@earendil-works/pi-roam/v1";\nimport { word } from "trial-word";\n' +
+			'export default defineFacet(() => {\n\tif (word !== "installed") throw new Error(word);\n});\n',
+	};
+}
+
+/**
+ * Serves, to the npm and git of a person whose home is `home`, what the trial installs: a registry on this machine with
+ * the plugin `trial.votes` (`@trial/votes`) and `trial-word`, and the repository of `GIT_SOURCE`, the plugin
+ * `trial.polls`, which requires `trial.votes` from npm. Their files go into `folder`.
+ */
+async function serveTrialPlugins(folder: string, home: string): Promise<Server> {
+	const write = async (at: string, files: Readonly<Record<string, string>>): Promise<void> => {
+		for (const [path, text] of Object.entries(files)) {
+			await mkdir(dirname(join(at, path)), { recursive: true });
+			await writeFile(join(at, path), text);
+		}
+	};
+	const packages = new Map<string, { readonly fields: Record<string, unknown>; readonly tarball: Buffer }>();
+	for (const [name, files] of [
+		["@trial/votes", plugin("trial.votes", "@trial/votes", {})],
+		[
+			"trial-word",
+			{
+				"package.json": JSON.stringify({
+					name: "trial-word",
+					version: "1.0.0",
+					type: "module",
+					exports: "./word.js",
+				}),
+				"word.js": 'export const word = "installed";\n',
+			},
+		],
+	] as const) {
+		const at = join(folder, name);
+		await write(join(at, "package"), files);
+		await bounded("tar", ["-czf", "package.tgz", "package"], { cwd: at, seconds: 60 });
+		packages.set(name, {
+			fields: JSON.parse(files["package.json"]!) as Record<string, unknown>,
+			tarball: await readFile(join(at, "package.tgz")),
+		});
+	}
+	const server = createServer((request, response) => {
+		const [name = "", tarball] = decodeURIComponent(request.url ?? "")
+			.slice(1)
+			.split("/-/");
+		const found = packages.get(name);
+		if (found === undefined) {
+			response.writeHead(404).end("{}");
+		} else if (tarball !== undefined) {
+			response.end(found.tarball);
+		} else {
+			const integrity = `sha512-${createHash("sha512").update(found.tarball).digest("base64")}`;
+			const dist = { tarball: `http://${request.headers.host}/${name}/-/package.tgz`, integrity };
+			const versions = { "1.0.0": { ...found.fields, dist } };
+			response.end(JSON.stringify({ name, "dist-tags": { latest: "1.0.0" }, versions }));
+		}
+	});
+	await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
+	await writeFile(join(home, ".npmrc"), `registry=http://127.0.0.1:${(server.address() as AddressInfo).port}/\n`);
+
+	const repository = join(folder, "git", "trial", "polls");
+	await write(
+		repository,
+		plugin("trial.polls", "trial-polls", {
+			requires: ["trial.votes"],
+			requiresFrom: { "trial.votes": { source: "npm:@trial/votes" } },
+		}),
+	);
+	const git = (...args: string[]): Promise<void> =>
+		bounded("git", ["-c", "user.name=trial", "-c", "user.email=trial@example.com", ...args], {
+			cwd: repository,
+			seconds: 60,
+		});
+	await git("init", "--quiet");
+	await git("add", "--all");
+	await git("-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "trial");
+	await writeFile(join(home, ".gitconfig"), `[url "file://${folder}/git/"]\n\tinsteadOf = https://git.test/\n`);
+	return server;
+}
+
 if (import.meta.main) {
 	const { values } = parseArgs({
 		options: { pieces: { type: "string" }, out: { type: "string" }, help: { type: "boolean", default: false } },
@@ -170,6 +283,7 @@ if (import.meta.main) {
 	};
 	await mkdir(env.HOME);
 	await mkdir(env.TMPDIR);
+	const trialPlugins = await serveTrialPlugins(join(scratch, "plugins"), env.HOME);
 	const pi = join(scratch, "pi");
 	await mkdir(pi, { mode: 0o700 });
 	await cp(join(ROAM, "test", "plugins", "probe"), join(pi, "plugins", "probe"), { recursive: true });
@@ -244,15 +358,27 @@ if (import.meta.main) {
 		console.log(
 			`install-trial: ${seen.size} processes on the build's Node and esbuild, none with ${OWN_VARIABLES.join(" or ")}`,
 		);
+		// The Node piece's own npm, and none on the PATH the Pi has.
+		const npm = nodeNpm(node);
+		check(npm?.[1] === join(dirname(node), "..", "lib", "node_modules", "npm", "bin", "npm-cli.js"), `npm is ${npm}`);
+		console.log(`install-trial: pi-roam plugin install:\n${await piRoam("plugin", "install", GIT_SOURCE, "--yes")}`);
+		const plugins = await piRoam("plugin", "list");
+		for (const name of ["trial.polls", "trial.votes"]) {
+			check(
+				new RegExp(`^installed\\s+${name.replace(".", "\\.")}\\s+on\\s`, "m").test(plugins),
+				`${name}: ${plugins}`,
+			);
+		}
 		const restarted = await piRoam("restart");
 		check(/^Pi Roam on /m.test(restarted), `pi-roam restarted: ${restarted}`);
 		check((await piRoam("stop")).trim() === "stopped", "pi-roam stop did not stop it");
 	} finally {
 		await piRoam("stop", "--wait", "1").catch(() => undefined);
+		trialPlugins.close();
 	}
 
 	// Pi Roam's release test against the build, on its Node, with test:release's flags. Skipped: "under a nested install
-	// too" installs the build's package.json again with npm, and the build has neither; "`pi-roam plugin new --release`"
+	// too" installs the build's package.json again, and the build has none; "`pi-roam plugin new --release`"
 	// makes a plugin against a local release's tarballs (`install/package.json` beside them), which the build is not;
 	// "forks a session's worker" finds the server's children through /proc, which only Linux has (the worker ran above).
 	const skipped = [
