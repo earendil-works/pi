@@ -9,7 +9,7 @@ Run repository commands from the repo root (two directories above this skill), u
 
 **Lockstep versioning**: all packages share one version; every release updates all together. `patch` = fixes + additions, `minor` = breaking changes (Pi Roam's in `apps/roam/CHANGELOG.md` count). No major releases.
 
-1. **Update CHANGELOGs**: ask the user whether they ran the `/cl` prompt on the latest commit on `main`. If not, they must run `/cl` first to audit and update each package's and Pi Roam's (`apps/roam/CHANGELOG.md`) `[Unreleased]` section before releasing.
+1. **Update CHANGELOGs**: ask the user whether they ran the `/cl` prompt on the latest commit on `main`. If not, they must run `/cl` first to audit and update each package's and Pi Roam's (`apps/roam/CHANGELOG.md`) `[Unreleased]` section before releasing. These sections become the GitHub release page: the coding agent's first, Pi Roam's second, then the other packages' (`node scripts/release-notes.mjs extract --version X.Y.Z` prints it for a version whose sections exist). A page over GitHub's limit of 125,000 characters is shortened, longest section first, with a link to that package's full changelog.
 
 2. **Local smoke test**: build an unpublished release and smoke test from outside the repo (so it can't resolve workspace files):
    ```bash

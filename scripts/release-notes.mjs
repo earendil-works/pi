@@ -4,10 +4,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { getReleasedChangelogs } from "./release-packages.mjs";
 
 const DEFAULT_REPO = "earendil-works/pi";
 const DEFAULT_BASE_PATH = "packages/coding-agent";
-const DEFAULT_CHANGELOG = "packages/coding-agent/CHANGELOG.md";
+// The packages whose notes come first, in this order.
+const FIRST_PACKAGES = ["@earendil-works/pi-coding-agent", "@earendil-works/pi-roam"];
+// GitHub refuses a longer release body.
+const MAX_RELEASE_BODY_LENGTH = 125_000;
 const DEFAULT_FIX_SINCE_TAG = "v0.74.0";
 const LEGACY_REPO_RE = /^https:\/\/github\.com\/(?:badlogic|earendil-works)\/pi-mono(?=\/|$)/;
 const URL_SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
@@ -17,16 +21,16 @@ function printUsage() {
 	console.log(`Usage: node scripts/release-notes.mjs <command> [options]
 
 Commands:
-  extract              Extract release notes from the coding-agent changelog
+  extract              Extract the release notes of every published package and Pi Roam
   fix-github-releases  Rewrite existing GitHub release note links in place
 
 extract options:
   --version <x.y.z>    Version to extract
   --tag <vX.Y.Z>       Release tag used for repository links (defaults to v<version>)
-  --changelog <path>   Changelog path (default: ${DEFAULT_CHANGELOG})
+  --changelog <path>   Extract this changelog only, without a package heading
   --out <path>         Output file (default: stdout)
   --repo <owner/repo>  GitHub repository for generated links (default: ${DEFAULT_REPO})
-  --base-path <path>   Base path for relative changelog links (default: ${DEFAULT_BASE_PATH})
+  --base-path <path>   Base path for relative links of --changelog (default: ${DEFAULT_BASE_PATH})
 
 fix-github-releases options:
   --repo <owner/repo>     GitHub repository to patch (default: ${DEFAULT_REPO})
@@ -59,8 +63,8 @@ function run(command, args, options = {}) {
 
 function parseOptions(args) {
 	const options = {
-		basePath: DEFAULT_BASE_PATH,
-		changelog: DEFAULT_CHANGELOG,
+		basePath: undefined,
+		changelog: undefined,
 		dryRun: false,
 		out: undefined,
 		repo: DEFAULT_REPO,
@@ -253,16 +257,75 @@ function extractReleaseNotes(options) {
 		throw new Error("extract requires --version or --tag");
 	}
 
+	const tag = normalizeTag(options.tag ?? version);
+	const notes = options.changelog ? extractOneChangelog(options, version, tag) : extractAllChangelogs(options, version, tag);
+	writeOutput(notes || `Release ${version}\n`, options.out);
+}
+
+function extractOneChangelog(options, version, tag) {
 	if (!existsSync(options.changelog)) {
 		throw new Error(`Changelog does not exist: ${options.changelog}`);
 	}
 
-	const tag = normalizeTag(options.tag ?? version);
-	const changelog = readFileSync(options.changelog, "utf8");
-	const section = extractChangelogSection(changelog, version);
-	const rawNotes = section ? `${section}\n` : `Release ${version}\n`;
-	const { markdown } = normalizeReleaseNoteLinks(rawNotes, { basePath: options.basePath, repo: options.repo, tag });
-	writeOutput(markdown, options.out);
+	const section = extractChangelogSection(readFileSync(options.changelog, "utf8"), version);
+	const basePath = options.basePath ?? DEFAULT_BASE_PATH;
+	return section && `${normalizeReleaseNoteLinks(section, { basePath, repo: options.repo, tag }).markdown}\n`;
+}
+
+/**
+ * The version's section of each published package's changelog under a heading of its own: the coding agent's, Pi Roam's,
+ * then the others' by folder name. A package without a changelog or without entries in the version is left out.
+ */
+function extractAllChangelogs(options, version, tag) {
+	if (options.basePath) {
+		throw new Error("--base-path requires --changelog: each package's links resolve against its own folder");
+	}
+
+	const packages = getReleasedChangelogs().map((changelog) => {
+		const directory = path.dirname(changelog);
+		const { name } = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8"));
+		return { changelog, directory, name };
+	});
+	const sections = [
+		...FIRST_PACKAGES.flatMap((name) => packages.filter((pkg) => pkg.name === name)),
+		...packages.filter((pkg) => !FIRST_PACKAGES.includes(pkg.name)),
+	].flatMap(({ changelog, directory, name }) => {
+		const section = extractChangelogSection(readFileSync(changelog, "utf8"), version);
+		// Headings alone are no entries.
+		if (!/^[^#\s]/m.test(section)) return [];
+		const { markdown } = normalizeReleaseNoteLinks(section, { basePath: directory, repo: options.repo, tag });
+		const url = `https://github.com/${options.repo}/blob/${tag}/${normalizePathPart(changelog)}`;
+		return [{ name, url, blocks: markdown.split(/\n(?=- |### )/), shortened: false }];
+	});
+	return fitReleaseBody(sections);
+}
+
+/**
+ * The release body of `sections`. One over GitHub's limit loses the last entries of whichever section is longest, until
+ * it fits; a shortened section ends with a link to its whole changelog. It never fails: the tag is already pushed then.
+ */
+function fitReleaseBody(sections) {
+	let body = sections.map(renderSection).join("\n");
+	while (body.length > MAX_RELEASE_BODY_LENGTH) {
+		const longest = sections.reduce((a, b) => (renderSection(b).length > renderSection(a).length ? b : a));
+		longest.blocks.pop();
+		// No heading without an entry below it.
+		while (longest.blocks.at(-1)?.startsWith("### ")) longest.blocks.pop();
+		longest.shortened = true;
+		body = sections.map(renderSection).join("\n");
+	}
+
+	for (const { name } of sections.filter((section) => section.shortened)) {
+		console.error(`Shortened the notes of ${name}: the release body is limited to ${MAX_RELEASE_BODY_LENGTH} characters`);
+	}
+	return body;
+}
+
+function renderSection({ name, url, blocks, shortened }) {
+	// As code: GitHub reads a bare `@earendil-works` as a mention.
+	const parts = [`## \`${name}\``, blocks.join("\n").trim()];
+	if (shortened) parts.push(`_Shortened to fit this page: see the [full changelog](${url})._`);
+	return `${parts.filter(Boolean).join("\n\n")}\n`;
 }
 
 function listGithubReleases(repo) {
@@ -321,7 +384,11 @@ function fixGithubReleases(options) {
 	for (const release of releases) {
 		const tag = release.tag_name;
 		const body = release.body ?? "";
-		const result = normalizeReleaseNoteLinks(body, { basePath: options.basePath, repo: options.repo, tag });
+		const result = normalizeReleaseNoteLinks(body, {
+			basePath: options.basePath ?? DEFAULT_BASE_PATH,
+			repo: options.repo,
+			tag,
+		});
 		if (result.markdown === body) {
 			continue;
 		}

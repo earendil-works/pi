@@ -22,6 +22,8 @@ Audit changelog entries for all commits since the last release.
    - apps/roam/CHANGELOG.md (Pi Roam, released with the packages)
    - any other `packages/*/CHANGELOG.md` a commit touches (chord, durable, env, …)
 
+   The GitHub release page shows every one of them, each under its package's heading.
+
 4. **For each commit, check:**
    - Skip: changelog updates, doc-only changes, release housekeeping
    - Skip: changes to generated model catalogs (for example `packages/ai/src/models.generated.ts`) unless accompanied by an intentional product-facing change in non-generated source/docs.
@@ -30,7 +32,7 @@ Audit changelog entries for all commits since the last release.
    - For external contributions (PRs), verify format: `Description ([#N](url) by [@user](url))`
 
 5. **Cross-package duplication rule:**
-   Changes in `ai`, `agent` or `tui` that affect end users should be duplicated to `coding-agent` changelog, since coding-agent is the user-facing package that depends on them. Changes in `ai`, `chord`, `durable`, `env` or `mcp` that Pi Roam's users or plugin authors notice are duplicated to `apps/roam/CHANGELOG.md`.
+   Changes in `ai`, `agent` or `tui` that affect end users should be duplicated to `coding-agent` changelog, since coding-agent is the user-facing package that depends on them. Changes in `ai`, `chord`, `durable`, `env` or `mcp` that Pi Roam's users or plugin authors notice are duplicated to `apps/roam/CHANGELOG.md`. The release page then shows such an entry under both packages; that is intended.
 
    For Pi Roam, also compare what plugins use with the last tag (`git diff <tag>..HEAD -- apps/roam/src/api 'apps/roam/plugins/*/contract*.ts'` and the files those export from): every break needs its entry under `### Breaking Changes`, with code before and after (`apps/roam/docs/process.md`, "What plugins use").
 
