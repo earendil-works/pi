@@ -20,7 +20,8 @@ export async function discoverOneRepository(
 ): Promise<Discovery> {
 	const root = await mkdtemp(join(tmpdir(), "pi-roam-repository-"));
 	try {
-		await symlink(dir, join(root, name), "dir");
+		// Windows makes a symbolic link only with a privilege most people lack; a junction needs none.
+		await symlink(dir, join(root, name), process.platform === "win32" ? "junction" : "dir");
 		return await discoverPlugins([root], { kinds }, context);
 	} finally {
 		await rm(root, { recursive: true, force: true });

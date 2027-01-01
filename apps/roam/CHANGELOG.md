@@ -165,3 +165,4 @@
 - Fixed `pi-roam` on Windows not finding a server of a build from before 2026-12-21: `status` said it wasn't running, `restart` started a second one beside it, and `migrate` failed. It now finds and stops it
 - Fixed `pi-roam start`, `restart` and `status` only pointing to the log when the data is from before Pi Roam's first release: they say to run `pi-roam migrate`
 - Fixed agents being told that a widget can't open files of the person's computer: a file input or a drop zone does
+- Fixed every plugin install on Windows failing with `EPERM` for a person without Developer Mode or administrator rights ([#13872](https://github.com/earendil-works/pi/issues/13872))
