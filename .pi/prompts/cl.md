@@ -19,6 +19,8 @@ Audit changelog entries for all commits since the last release.
    - packages/ai/CHANGELOG.md
    - packages/tui/CHANGELOG.md
    - packages/coding-agent/CHANGELOG.md
+   - apps/roam/CHANGELOG.md (Pi Roam, released with the packages)
+   - any other `packages/*/CHANGELOG.md` a commit touches (chord, durable, env, …)
 
 4. **For each commit, check:**
    - Skip: changelog updates, doc-only changes, release housekeeping
@@ -28,10 +30,12 @@ Audit changelog entries for all commits since the last release.
    - For external contributions (PRs), verify format: `Description ([#N](url) by [@user](url))`
 
 5. **Cross-package duplication rule:**
-   Changes in `ai`, `agent` or `tui` that affect end users should be duplicated to `coding-agent` changelog, since coding-agent is the user-facing package that depends on them.
+   Changes in `ai`, `agent` or `tui` that affect end users should be duplicated to `coding-agent` changelog, since coding-agent is the user-facing package that depends on them. Changes in `ai`, `chord`, `durable`, `env` or `mcp` that Pi Roam's users or plugin authors notice are duplicated to `apps/roam/CHANGELOG.md`.
+
+   For Pi Roam, also compare what plugins use with the last tag (`git diff <tag>..HEAD -- apps/roam/src/api 'apps/roam/plugins/*/contract*.ts'` and the files those export from): every break needs its entry under `### Breaking Changes`, with code before and after (`apps/roam/docs/process.md`, "What plugins use").
 
 6. **Add New Features section after changelog fixes:**
-   - Insert a `### New Features` section at the start of `## [Unreleased]` in `packages/coding-agent/CHANGELOG.md`.
+   - Insert a `### New Features` section at the start of `## [Unreleased]` in `packages/coding-agent/CHANGELOG.md`, and one in `apps/roam/CHANGELOG.md`.
    - Propose the top new features to the user for confirmation before writing them.
    - Link to relevant docs and sections whenever possible.
 

@@ -27,7 +27,7 @@
 - Never remove or downgrade code to fix type errors from outdated deps; upgrade the dep instead.
 - Use only erasable TypeScript syntax (Node strip-only mode) in code checked by the root config (`packages/*/src`, `packages/*/test`, `packages/coding-agent/examples`): no parameter properties, `enum`, `namespace`/`module`, `import =`, `export =`, or other constructs needing JS emit. Use explicit fields with constructor assignments.
 - Always ask before removing functionality or code that appears intentional.
-- Do not preserve backward compatibility unless the user asks for it.
+- Do not preserve backward compatibility unless the user asks for it. What Pi Roam's plugins use is the exception: there it is the rule ("Working on Pi Roam").
 - Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `TUI_KEYBINDINGS` (`packages/tui`) or `APP_KEYBINDINGS` (`packages/coding-agent`) so they stay configurable.
 - Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is gitignored: never stage it, and don't look for it in git history.
 
@@ -131,13 +131,20 @@ When closing issues via commit:
 
 Work on Pi Roam (`apps/roam`: its base, its plugins, its docs) starts by reading [apps/roam/docs/README.md](apps/roam/docs/README.md), then the reading path it gives for your role, in order, in full. Follow them.
 
+**Plugins built on an older Pi Roam keep working.** This binds every agent and person. Before you change a built-in plugin or anything else plugins use, think hard about whose plugin it breaks:
+
+- Avoid breaking changes: add beside what is there, and keep or adapt the old shape.
+- Breaking is whatever makes a plugin that worked fail or behave differently, not only a removed name: a required new prop or member, a narrowed type, a changed default, something no longer drawn, called or given, a tool's name or answer, stored data, an address. The full list: [process.md](apps/roam/docs/process.md), "What plugins use".
+- If it must break: Mario's yes first, then an entry under `### Breaking Changes` in `apps/roam/CHANGELOG.md` that says who is hit, what they see, and what they change, as code before and after.
+- Every change that people or plugin authors notice gets its entry in `apps/roam/CHANGELOG.md`, in the same commit.
+
 ## Testing pi Interactive Mode with tmux
 
 For testing pi's interactive mode, load and follow [.pi/skills/interactive-testing.md](.pi/skills/interactive-testing.md).
 
 ## Changelog
 
-Location: `packages/*/CHANGELOG.md` (one per package).
+Location: `packages/*/CHANGELOG.md` (one per package) and `apps/roam/CHANGELOG.md` (Pi Roam, released with the packages). A change in a package that Pi Roam's users or plugin authors notice gets an entry in both.
 
 Sections under `## [Unreleased]`: `### Breaking Changes` (API changes requiring migration), `### Added`, `### Changed`, `### Fixed`, `### Removed`.
 

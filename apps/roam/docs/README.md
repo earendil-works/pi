@@ -24,7 +24,7 @@ Read your task's row in order and in full, "Lookup" only on need. Never read who
 `packages/`. Tokens are bytes / 3.5.
 
 **Core** (every task but server code): this README to "Lookup"; `process.md`; `developing.md`; `names.md` ("The
-words" on need); `plugins.md`; `testing.md`, less the task's skips; about 39k.
+words" on need); `plugins.md`; `testing.md`, less the task's skips; about 40k.
 
 ## Tasks
 
@@ -184,12 +184,13 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 11k | the map; how we work; one name per thing |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 12k | the map; how we work; one name per thing |
 | `developing.md` | 3.2k | a Pi from your checkout that its own agent changes: setup, apply, restart, a broken base |
 | `plugins.md` | 12k | plugins and kinds; the shared rules |
 | `data.md` | 4.9k | changing stored data: versions, migrations, the test that opens the old store |
 | `testing.md` | 14k | tests |
 | `performance.md` | 4.9k | benches, profiles, counters, the worker budget, cost rules |
+| `../CHANGELOG.md` | 4.2k | what each release changed, and what breaks for plugins; every change people or authors notice adds its entry ([process.md](process.md), "What plugins use") |
 | `install.md` | 3.5k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
 | `things.md` | 8.3k | the things layer |
 | `base.md` | 9.1k | server, workers, runner, command, apply, the API, the test harness |
