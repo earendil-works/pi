@@ -6,6 +6,7 @@
 #   build.json                    which build this is: the commit, its time (UTC) and Node's version, so a runtime
 #                                 copy, named by the manifest's hash, can say which build it holds (ERNDL-1197)
 #   node/bin/node, node/LICENSE   the darwin-arm64 Node piece's: the official Node, checked against its pin by the build
+#   node/lib/node_modules/npm     that piece's too: the official Node's own npm, which Pi Roam installs plugins with
 #   pi-roam/node_modules          the Pi Roam piece's (pi-roam in @earendil-works/pi-roam/dist/pi-roam.js, its dependencies,
 #                                 esbuild), its links made what they name: pi-env's bin/ a folder of every pi-env
 #                                 piece's daemon (bin/pi-env-<system>/), @esbuild/darwin-arm64's bin/esbuild the Node
@@ -56,13 +57,14 @@ mkdir -p build
 stage="$(mktemp -d build/.payload-XXXXXX)"
 trap 'rm -rf "$stage"' EXIT
 assembled="$stage/runtime"
-mkdir -p "$assembled/node/bin" "$assembled/pi-roam" "$stage/node" "$stage/pi-roam"
+mkdir -p "$assembled/node/bin" "$assembled/node/lib/node_modules" "$assembled/pi-roam" "$stage/node" "$stage/pi-roam"
 piece="$(checked '.pieces.node["darwin-arm64"]')"
 tar -xzf "$piece" -C "$stage/node"
 piece="$(checked '.pieces["pi-roam"]')"
 tar -xzf "$piece" -C "$stage/pi-roam"
 mv "$stage/node/bin/node" "$assembled/node/bin/node"
 mv "$stage/node/LICENSE" "$assembled/node/LICENSE"
+mv "$stage/node/lib/node_modules/npm" "$assembled/node/lib/node_modules/npm"
 mv "$stage/pi-roam/node_modules" "$assembled/pi-roam/node_modules"
 
 # The Pi Roam piece's links, replaced by what they name (`rm` refuses a folder where the piece has a link).

@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's $scratch: test-scripts.sh sources it first
 # scripts/payload.sh on a small build laid out as `pieces:roam:local` writes it (a manifest, a Pi Roam piece with its five
-# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam piece's
-# node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
+# links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node with its npm, the Pi Roam
+# piece's node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
 # modes the app's copy keeps under any umask, also with CDPATH set. A call without a build folder or with "" for one
 # (also from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
 # manifest's, a build of another commit and a link of the Pi Roam piece besides its five are refused, and leave no runtime,
@@ -29,6 +29,8 @@ parts() {
 		echo "esbuild of $node" >"$scratch/node-$node/bin/esbuild"
 		chmod 755 "$scratch/node-$node/bin/node" "$scratch/node-$node/bin/esbuild"
 		echo "Node's license" >"$scratch/node-$node/LICENSE"
+		mkdir -p "$scratch/node-$node/lib/node_modules/npm/bin"
+		echo "npm of $node" >"$scratch/node-$node/lib/node_modules/npm/bin/npm-cli.js"
 		mkdir -p "$scratch/pi-env/$node/pi-env-$node"
 		echo "daemon of $node" >"$scratch/pi-env/$node/pi-env-$node/pi-env"
 		chmod 755 "$scratch/pi-env/$node/pi-env-$node/pi-env"
@@ -68,8 +70,8 @@ pieces() {
 			"pieces": {
 				"pi-roam": $(piece pi-roam-202612140837.tar.gz "$scratch/pi-roam" bin node_modules),
 				"node": {
-					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE bin),
-					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE bin)
+					"darwin-arm64": $(piece node-darwin-arm64.tar.gz "$scratch/node-darwin-arm64" LICENSE bin lib),
+					"linux-x64": $(piece node-linux-x64.tar.gz "$scratch/node-linux-x64" LICENSE bin lib)
 				},
 				"piEnv": {
 					"darwin-arm64": $(piece pi-env-darwin-arm64.tar.gz "$scratch/pi-env/darwin-arm64" pi-env-darwin-arm64),
@@ -105,6 +107,11 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 			./node/LICENSE
 			./node/bin
 			./node/bin/node
+			./node/lib
+			./node/lib/node_modules
+			./node/lib/node_modules/npm
+			./node/lib/node_modules/npm/bin
+			./node/lib/node_modules/npm/bin/npm-cli.js
 			./pi-roam
 			./pi-roam/node_modules
 			./pi-roam/node_modules/@earendil-works
@@ -130,6 +137,8 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 		-exec stat -f '%Lp %N' {} +)"
 	[ -z "$odd" ] || fail "modes: $odd"
 	[ "$(cat "$runtime/node/bin/node")" = "node of darwin-arm64" ] || fail "not darwin-arm64's Node"
+	[ "$(cat "$runtime/node/lib/node_modules/npm/bin/npm-cli.js")" = "npm of darwin-arm64" ] ||
+		fail "not darwin-arm64's npm"
 	[ "$(cat "$modules/@esbuild/darwin-arm64/bin/esbuild")" = "esbuild of darwin-arm64" ] ||
 		fail "not darwin-arm64's esbuild"
 	[ "$(cat "$modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env")" = "daemon of linux-x64" ] ||
