@@ -51,10 +51,8 @@ npm run test:page     # the component tests (*.test.tsx), in a page of Chrome or
 
 `tsconfig.json` extends `@earendil-works/pi-roam/tsconfig.plugin.json` and `biome.json` `@earendil-works/pi-roam/biome.plugin.json`:
 Pi Roam's own compiler options and rules. Keep them: TypeScript checks another plugin's contract with your options.
-Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`.
-`--import @earendil-works/pi-roam/v1/testing/register` strips the types of another plugin's contract installed from npm
-(plugins ship as source, and Node strips no file under `node_modules`); ESM only, so the package is `"type":
-"module"` (`pi:testing` "Commands", `docs/testing.md`). `pi-roam plugin check` reads the files only and says what
+Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`; what
+`--import …/testing/register` is for: `pi:testing` "Commands" (`docs/testing.md`). `pi-roam plugin check` reads the files only and says what
 breaks the rules of steps 1 and 8, each finding with its fix.
 
 ## 3. Change it
@@ -112,8 +110,8 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 - A list of things: of one workspace, recipe "I want a list of things in a view"; of a project with everything below it,
   "I want every document in a project, with those of its sessions and the projects below it".
 - One thing of your kind in the Pi: recipe "I want one thing of my kind in Pi".
-- Another plugin yours can't work without: recipe "I want my plugin to bring the plugins it needs", which also says when
-  its contract alone will do, and how to test it.
+- Another plugin yours needs, or does more with where it is there: recipe "I want my plugin to bring the plugins it
+  needs".
 - A contract other plugins use, and its next versions: recipe "I want to change a contract other plugins use".
 
 ## 5. Configuration and policy in your plugin

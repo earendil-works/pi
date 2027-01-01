@@ -234,9 +234,9 @@ export { preHoldLocate, type TargetNamesAnswer, useTargetNames } from "../../thi
 export { locatedThing } from "../../things/locate.ts";
 export { inEffectOf, overrideStateOf } from "../../things/override-state.ts";
 export { usePerson } from "../../things/people-page.ts";
-export { CheckRow } from "../../things/row-tokens.ts";
 // Other languages' titles and descriptions of plugins, which a translation plugin contributes.
-export { PluginTexts, type PluginTextsEntry } from "../../things/shown-plugins.ts";
+export { PluginTexts, type PluginTextsEntry } from "../../things/plugin-texts.ts";
+export { CheckRow } from "../../things/row-tokens.ts";
 export type { InterfaceHeading, InterfaceOffer, InterfaceSortKey } from "../../things/thing-page.ts";
 export { type LockedFields, useFilePolicy, useLockedFields } from "../../things/use-file-policy.ts";
 export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
@@ -266,6 +266,7 @@ export {
 // The Pi mark, the pixel π: Home in the corner button's menu and the apps sheet, and the coding app's start.
 export { PiMark } from "./web/pi-mark.ts";
 export { type Popup, usePopup } from "./web/popup.ts";
+export { type RegistryHold, useRegistryHold } from "./web/registry-hold.ts";
 export {
 	currentAddress,
 	homePath,

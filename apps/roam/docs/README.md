@@ -24,7 +24,7 @@ Read your task's row in order and in full, "Lookup" only on need. Never read who
 `packages/`. Tokens are bytes / 3.5.
 
 **Core** (every task but server code): this README to "Lookup"; `process.md`; `developing.md`; `names.md` ("The
-words" on need); `plugins.md`; `testing.md`, less the task's skips; about 40k.
+words" on need); `plugins.md`; `testing.md`, less the task's skips; about 53k.
 
 ## Tasks
 
@@ -33,7 +33,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### A kind: a thing with a store and ticks
 - **Docs:** core alone for a kind with neither view nor tools; `page.md` for its view, `harness.md` for its tools;
-  about 32k, 63k with both.
+  about 49k, 110k with both.
 - **Recipes:** "I want the smallest plugin: a counter" (the whole of a kind with a view, to copy), "I want a kind
   with a state and a method", "I want to say who may do what: ticks and their rungs", "I want to say who may make one,
   and what a make hands over", "I want to test my kind's server side"; a setting, one thing in Pi, events or a later
@@ -51,7 +51,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
   `apps.md`; Durable.
 
 ### Changing a table, a document or a kind's stored data
-- **Docs:** core, `data.md`; about 37k.
+- **Docs:** core, `data.md`; about 56k.
 - **Recipes:** "I want to change a kind after it shipped".
 - **target-api:** §4 "Older holders", §23.
 - **Source:** `packages/chord/test/examples/22-migrations.ts` (a table over two deployments); Chord's
@@ -69,7 +69,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Chord:** plugin-authoring "Contracts and versions"; design §27. **Skip:** as for a kind.
 
 ### A workspace kind (made with fixed or starter things)
-- **Docs:** core, `page.md` for its look; about 51k.
+- **Docs:** core, `page.md` for its look; about 89k.
 - **Recipes:** "I want a workspace kind".
 - **target-api:** §8 "A workspace kind", "Things a workspace is made with", "`makes` and `make`".
 - **Source:** `plugins/coding/contract.ts`, `project.ts`; `plugins/sessions/session.ts`; a starter thing:
@@ -77,7 +77,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`; Durable.
 
 ### The agent: a kind's tools, a harness part, prompt sections, hooks
-- **Docs:** core, `harness.md`; about 44k.
+- **Docs:** core, `harness.md`; about 70k.
 - **Recipes:** "I want to give agents tools" (start here), "I want an agent tool for my kind", "I want to put text in
   the agent's prompt", "I want to test an agent tool"; for hooks "I want a gate on my kind's tool", "I want a person
   to approve an agent's tool call". No kind yet: copy `docs/recipes/rc-dice/` (tools alone) or
@@ -93,7 +93,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### Sessions and the transcript
 - **Docs:** core, `sessions.md` (page work: its "The transcript", "Read marks", "Footguns"); `harness.md` for worker
-  or harness work, `page.md` for page work; about 49k; `harness.md` adds 12k, `page.md` 14k.
+  or harness work, `page.md` for page work; about 75k; `harness.md` adds 21k, `page.md` 38k.
 - **Recipes:** "I want to make a session and send it an input", "I want to read a session's transcript", "I want a
   mark that only rises (a read-at)"; for a part of the chat drawn by a plugin "I want to show who is speaking, or
   something else, above each run of the agent", "I want something under a message: a link to it, what it cost", "I want the
@@ -106,7 +106,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `apps.md`, `base.md`.
 
 ### A view or other page UI
-- **Docs:** core, `page.md`; about 51k.
+- **Docs:** core, `page.md`; about 89k.
 - **Recipes:** "I want a view for my kind, and its piece of the address", "I want it right on a phone and a desktop",
   "I want a control in the window's title bar", "I want a sheet that Back closes", "I want the
   built-in Settings and Share", "I want texts in the reader's language", "I want to test my page components".
@@ -117,7 +117,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### An app
-- **Docs:** core, `page.md`, `apps.md`; about 60k.
+- **Docs:** core, `page.md`, `apps.md`; about 108k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded", "I want a control in the
   window's title bar"; "I want a settings screen per
   level in my app", "I want my app on Home: a tile", "I want an app for home" or "I want a header item or a side pane in a session" only when you
@@ -131,7 +131,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `base.md`, `harness.md`; Durable.
 
 ### A plugin in its own repository (outside Pi Roam's checkout, shared on npm)
-- **Docs:** `writing-plugins.md` (about 5.2k), then the row above for what the plugin does; core where it sends you. One
+- **Docs:** `writing-plugins.md` (about 5.5k), then the row above for what the plugin does; core where it sends you. One
   that requires another plugin or is used by others: `plugins.md` §1 "What an install brings along" and §6.
 - **Recipes:** "I want the smallest plugin: a counter" (the starter `pi-roam plugin new` writes, renamed);
   "I want my plugin to bring the plugins it needs"; after its first release "I want to change a
@@ -142,7 +142,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `developing.md`, `names.md`; `plugins.md` §1; `testing.md`
-  "Which test", "Commands", "What runs where: the tiers", "The rules"; about 21k plus the recipes.
+  "Which test", "Commands", "What runs where: the tiers", "The rules"; about 34k plus the recipes.
 - **Recipes:** "I want to make a workspace and things in it from server code", "I want to give a person a role, invite,
   and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
@@ -152,7 +152,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** the rest of `plugins.md` and `testing.md`; `things.md`, `base.md`, `page.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the things layer
-- **Docs:** core, `things.md`; `page.md` for the page side; about 45k, 60k with `page.md`.
+- **Docs:** core, `things.md`; `page.md` for the page side; about 64k, 102k with `page.md`.
 - **target-api:** the section of the part in question: §3, §7, §8, §10, §11, §14, §22.
 - **Source:** `things.md` maps each part to its files: start at the write path in `src/things/store.ts`, then
   `checks.ts`, `access-rules.ts`, `world.ts`.
@@ -160,7 +160,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `harness.md`, `sessions.md`, `apps.md`; Durable.
 
 ### Understanding or debugging the base (`src/`, the API, the runner, the test harness)
-- **Docs:** core, `base.md`; about 46k.
+- **Docs:** core, `base.md`; about 76k.
 - **target-api:** §2 (entry points), §19 (registries).
 - **Source:** `base.md` maps each part to its files: start at `src/server.ts`, `src/worker.ts`, `src/app.ts`,
   `src/api/v1/`, `plugins/runner/`.
@@ -168,7 +168,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Skip:** `things.md`, `page.md`, `apps.md`, `sessions.md`.
 
 ### Performance work: measuring, profiling, cutting cost
-- **Docs:** core, `performance.md`; `page.md` for the page's cost, `things.md` for the World's; about 42k.
+- **Docs:** core, `performance.md`; `page.md` for the page's cost, `things.md` for the World's; about 57k.
 - **Source:** `bench/skeleton.ts`, `bench/support/result.ts`, `bench/support/memory.ts`, `bench/compare/`; counted work
   in `test/things/admission.test.ts`; the page's waves in `test/open-request-waves.test.ts`
   (`performance.md` "Reference code").
@@ -184,26 +184,26 @@ The task's path above, `process.md` "Review", the diff and its commit messages; 
 
 | Doc | Tokens | What it holds |
 | --- | --- | --- |
-| `README.md` (to "Lookup"), `process.md`, `names.md` | 12k | the map; how we work; one name per thing |
-| `developing.md` | 3.2k | a Pi from your checkout that its own agent changes: setup, apply, restart, a broken base |
-| `plugins.md` | 12k | plugins and kinds; the shared rules |
-| `data.md` | 4.9k | changing stored data: versions, migrations, the test that opens the old store |
-| `testing.md` | 14k | tests |
-| `performance.md` | 4.9k | benches, profiles, counters, the worker budget, cost rules |
-| `../CHANGELOG.md` | 4.2k | what each release changed, and what breaks for plugins; every change people or authors notice adds its entry ([process.md](process.md), "What plugins use") |
-| `install.md` | 3.5k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
-| `things.md` | 8.3k | the things layer |
-| `base.md` | 9.1k | server, workers, runner, command, apply, the API, the test harness |
-| `harness.md` | 12k | the agent's worker side |
-| `sessions.md` | 12k | sessions and the transcript |
-| `page.md` | 14k | the web facet; Elanor and Max's specs ("The look") |
-| `apps.md` | 8.4k | apps, the frame, settings, switching apps |
-| `ui-extension-points.md` | 4.5k | every page-side token a plugin replaces, registry it adds to and hook it reads, by area, with recipes |
-| `recipes.md` | 44k | task-first checked code, by heading |
-| `writing-plugins.md` | 5.2k | a plugin in its own repository: make, check, test, configure, share |
-| `target-api.md` | 209k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
-| `things-decisions.md` | 97k | why the things layer is as it is, by item number |
-| `radius-sharing.md` | 6.7k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
+| `README.md` (to "Lookup"), `process.md`, `names.md` | 19k | the map; how we work; one name per thing |
+| `developing.md` | 4.5k | a Pi from your checkout that its own agent changes: setup, apply, restart, a broken base |
+| `plugins.md` | 22k | plugins and kinds; the shared rules |
+| `data.md` | 6.8k | changing stored data: versions, migrations, the test that opens the old store |
+| `testing.md` | 12k | tests |
+| `performance.md` | 5.6k | benches, profiles, counters, the worker budget, cost rules |
+| `../CHANGELOG.md` | 4.7k | what each release changed, and what breaks for plugins; every change people or authors notice adds its entry ([process.md](process.md), "What plugins use") |
+| `install.md` | 7.9k | installing Pi Roam from a terminal (planned): the pieces on dl, the manifest, the install folder |
+| `things.md` | 12k | the things layer |
+| `base.md` | 24k | server, workers, runner, command, apply, the API, the test harness |
+| `harness.md` | 21k | the agent's worker side |
+| `sessions.md` | 24k | sessions and the transcript |
+| `page.md` | 38k | the web facet; Elanor and Max's specs ("The look") |
+| `apps.md` | 18k | apps, the frame, settings, switching apps |
+| `ui-extension-points.md` | 5.9k | every page-side token a plugin replaces, registry it adds to and hook it reads, by area, with recipes |
+| `recipes.md` | 79k | task-first checked code, by heading |
+| `writing-plugins.md` | 5.5k | a plugin in its own repository: make, check, test, configure, share |
+| `target-api.md` | 350k | the decided design, by section; "(ERNDL-…, planned)" marks the unbuilt |
+| `things-decisions.md` | 106k | why the things layer is as it is, by item number |
+| `radius-sharing.md` | 9.0k | sharing a Pi through Radius: links at its Radius address, Radius accounts, the access report |
 | `pi-roam.md` | 1.5k | what Pi and Pi Roam are, for agents in every Pi: the overview the docs tools start with |
 
 **Docs agents read.** A Pi's agents read the shipped docs through the docs plugin's tools as `pi:<topic>` (the list is

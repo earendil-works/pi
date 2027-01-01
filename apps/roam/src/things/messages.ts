@@ -28,6 +28,17 @@ export const messages = thingsPlugin.messages({
 		restartToContinue: "Pi was updated while it was running. Restart Pi to use this session.",
 		// A failure with no words of its own that can't be made text either (`useErrorText`): a call still says it failed.
 		unknownError: "Something went wrong.",
+		// A place that shows what another plugin gives and can't (`plugin-wait.ts`), to an owner and to anyone else. Here in a
+		// version that isn't served: the plugin's title and its version ("": one of Pi Roam's own).
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`This needs another version of ${title}${version === "" ? "" : ` (${version} is installed)`}. ${owner ? "Update" : "Ask an owner to update"} ${title}, or the plugin that shows this.`,
+		// The same one step further: what `title` serves waits for another plugin's version itself.
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title} needs another version of a plugin it uses. ${owner ? "Update your plugins." : "Ask an owner to update the plugins."}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`This needs ${title}, which isn't installed. ${owner ? "Install it to use this." : "Ask an owner to install it."}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`This needs ${title}, which is turned off. ${owner ? "Turn it on to use this." : "Ask an owner to turn it on."}`,
 		// A thing an agent's tool can't open by id: gone, of another kind, or no role where it is (one text for all).
 		notReachable: "This can't be reached from here.",
 		tickPresent: "Present",

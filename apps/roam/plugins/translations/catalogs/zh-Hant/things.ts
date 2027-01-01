@@ -17,6 +17,14 @@ export const catalog = {
 		restoreUnderway: "已有還原正在進行中。",
 		restartToContinue: "Pi 在執行期間已更新。請重新啟動 Pi 以使用此工作階段。",
 		unknownError: "發生錯誤。",
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`這裡需要 ${title} 的其他版本${version === "" ? "" : `（已安裝 ${version}）`}。請${owner ? "" : "擁有者"}更新 ${title}，或顯示此內容的外掛程式。`,
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title} 需要其所用外掛程式的其他版本。${owner ? "請更新你的外掛程式。" : "請擁有者更新外掛程式。"}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`這裡需要 ${title}，但尚未安裝。${owner ? "請安裝後使用。" : "請擁有者安裝它。"}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`這裡需要 ${title}，但已關閉。${owner ? "請開啟後使用。" : "請擁有者開啟它。"}`,
 		notReachable: "無法從此處存取。",
 		tickPresent: "進入此處",
 		tickRequest: "請求",

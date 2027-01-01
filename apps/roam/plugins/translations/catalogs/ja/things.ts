@@ -16,6 +16,14 @@ export const catalog = {
 		restoreUnderway: "すでに復元が進行中です。",
 		restartToContinue: "Piの実行中に更新が行われました。このセッションを使うには、Piを再起動してください。",
 		unknownError: "問題が発生しました。",
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`ここには${title}の別のバージョンが必要です${version === "" ? "" : `（インストール済み：${version}）`}。${title}、またはこれを表示しているプラグインを${owner ? "更新してください" : "更新するよう、オーナーに依頼してください"}。`,
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title}が使うプラグインの別のバージョンが必要です。${owner ? "プラグインを更新してください。" : "プラグインを更新するよう、オーナーに依頼してください。"}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`ここには${title}が必要ですが、インストールされていません。${owner ? "使うにはインストールしてください。" : "インストールするよう、オーナーに依頼してください。"}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`ここには${title}が必要ですが、オフになっています。${owner ? "使うにはオンにしてください。" : "オンにするよう、オーナーに依頼してください。"}`,
 		notReachable: "ここからはアクセスできません。",
 		tickPresent: "参加",
 		tickRequest: "リクエスト",

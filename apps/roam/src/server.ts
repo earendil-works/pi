@@ -140,6 +140,7 @@ import { pluginRootsToAvoid } from "./plugin-kit/roots.ts";
 import { scaffoldPlugin } from "./plugin-kit/scaffold.ts";
 import { deniedOf, type PluginPolicy } from "./plugin-policy.ts";
 import { PluginsPolicyView } from "./plugin-policy-view.ts";
+import { pluginRolloutFacet } from "./plugin-rollout-server.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
@@ -800,6 +801,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				name: "pi.page-plugins",
 				facet: pagePluginsFacet(failures, (error) => options.onError({ kind: "web_plugin_failed", error })),
 			},
+			{ name: "pi.plugin-rollout", facet: pluginRolloutFacet(changes) },
 			{ name: "pi.page-errors", facet: pageErrorsFacet(pageErrors) },
 			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },

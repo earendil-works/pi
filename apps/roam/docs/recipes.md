@@ -1119,17 +1119,42 @@ from, so whoever installs yours gets it too, with one yes:
 ```
 
 - **Require it, or only use its contract?** Require a plugin whose running code yours can't work without: an object it
-  calls, a component it draws inside. A contract you import (`@acme/voice/contract`) is a dependency in `package.json`,
-  copied into your plugin: for its types, a contribution to its registry, or a feature yours can do without, that is all
-  you need, and nothing is installed for it. Where it isn't there, `useComponent(MapView)` answers `undefined` and a
-  registry of its takes nothing from you. One you require you usually import too: then name it in both. The two files
-  spell a git repository differently:
+  calls, a component it draws inside, a registry it waits on. A contract you import (`@acme/voice/contract`) is a
+  dependency in `package.json`, copied into your plugin: for its types, a contribution to its registry, or a feature
+  yours can do without, that is all you need, and nothing is installed for it. One you require you usually import too:
+  then name it in both. The two files spell a git repository differently:
 
 | `plugin.json`, `requiresFrom` (what is installed) | `package.json`, `dependencies` (the contract you import) |
 | --- | --- |
 | `"source": "git:github.com/acme/desktop", "atLeast": "1.2.0"`, the newest | `"@acme/desktop": "github:acme/desktop#v1.2.0"`, the version you built against |
 | `"source": "npm:@acme/voice", "atLeast": "1.2.0"` | `"@acme/voice": "1.2.0"` |
 
+- **On the page, hold what you require with `required: true`.** It can still be missing, off or too old: somebody
+  turned it off or removed it. The place then says so, and what helps, instead of loading for good:
+
+  ```tsx
+  import { Voice } from "@acme/voice/contract";
+  import { ErrorLine, NotAvailable, useHeld } from "@earendil-works/pi-roam/v1/web";
+
+  function LastSaid() {
+  	const voice = useHeld(Voice, {}, ["last"], { required: true });
+  	switch (voice.kind) {
+  		case "loading":
+  			return null;
+  		case "unavailable":
+  			return <NotAvailable />; // not for this person
+  		case "failed":
+  			return <ErrorLine text={voice.error} />; // "This needs Voice, which is turned off. …"
+  		case "ready":
+  			return <p>{voice.held.data.last.text}</p>;
+  	}
+  }
+  ```
+
+  A registry you wait on: `useRegistryHold(Sounds)`, which says it by itself. Of a plugin you don't require, leave the
+  option out: the hold stays `loading`, `useRegistry` and `useComponent(MapView)` answer `undefined`, and your place goes
+  without. The words and when they come: [`page.md`](page.md), "Another plugin that doesn't answer". Server code that
+  asks for a plugin that isn't there waits, and fails after a minute.
 - **`source`** is its npm package or git repository, or a branch of it (`git:github.com/acme/desktop@next`), without a
   version: the newest is installed, for every plugin that uses it.
 - **`atLeast`** is at least the release whose contract you import: built against 1.6.0's contract, your plugin asks for
@@ -1154,7 +1179,6 @@ from, so whoever installs yours gets it too, with one yes:
   nothing. To see it again, `pi-roam plugin remove` them first (their data stays).
 - *An update that brings something*: install yours from a branch too, push a version that requires more, then `pi-roam
   plugin update <source> --pi try`. An Apply of a folder brings nothing along.
-
 - *In your tests*: `testServer({ plugins: [ROOT, "node_modules/@acme/voice"] })`, and in a component test the line
   `// roam-test: plugins node_modules/@acme/voice` after its head comment. A plugin you require is a dependency in
   `package.json` there too (a dev dependency where you don't import it): [`testing.md`](testing.md), "A plugin that
@@ -1281,7 +1305,7 @@ export default defineFacet((host) => {
   hold"; by what someone may do at a place, recipes "I want my plugin to work on a machine for a person" and "I want to
   check a caller's ticks from server code".
 - **Calling it:** in server code `const voice = await ctx.get(Voice, {})`, then `voice.speakAll({ lines }, ctx)`; on a
-  page `useHeld(Voice, {}, [])`. Where your plugin isn't there both wait, so the caller requires it (the recipe above).
+  page `useHeld(Voice, {}, [], { required: true })` where the caller requires your plugin (the recipe above).
 - **Another kind of contract:** a `local` changes the same way (`evolve`, `accepts` in `host.serve`). A thing's kind does
   with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface with
   `evolveInterface`: [`target-api.md`](target-api.md#7-interfaces-one-contract-many-kinds) §7, "Versioning". A

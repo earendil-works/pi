@@ -28,16 +28,19 @@ import {
 } from "./access.ts";
 import { answerCache } from "./answer-cache.ts";
 import { type Follow, type HeldRef, type HeldStore, heldStoreOf, paramsKey, type Taken } from "./held-store.ts";
+import { type PluginWait, type PluginWaitOptions, pluginWaitOf, waitedFor } from "./plugin-wait.ts";
 import { namedHolder, ReadTracker, siteHolder, Tracking } from "./read-tracker.ts";
 
 /**
- * One hold's answer: loading (its first load, a transient failure, no params or no id), unavailable (denied, revoked,
- * gone, or a member its holder reads not given by its grant: nothing of it is shown; `why`, the refusal's words in the
- * reader's language where the host refused with a message, as the machine rule does), failed (the host refused the
- * hold, the object is broken, or a member its holder reads failed: `error` in the reader's words), or ready with its
- * snapshot (also while a link drop or a rebind is under way: the last snapshot, calls wait; the page's connection is
- * `PageConnection`). A new object when its state, its rights or a read member's value changes, so it may be a memo's
- * dependency or a `memo` component's prop as it is; a reconnect alone answers the same object.
+ * One hold's answer: loading (its first load, a transient failure, no params or no id, a plugin that isn't there),
+ * unavailable (denied, revoked, gone, or a member its holder reads not given by its grant: nothing of it is shown;
+ * `why`, the refusal's words in the reader's language where the host refused with a message, as the machine rule does),
+ * failed (the host refused the hold, the object is broken, a member its holder reads failed, or a
+ * `required` plugin isn't installed, is off or serves another version, and nothing is under way that changes it,
+ * `plugin-wait.ts`: `error` in the reader's words), or ready with its snapshot (also while a link drop or a rebind is under way: the last snapshot,
+ * calls wait; the page's connection is `PageConnection`). A new object when its state, its rights or a read member's
+ * value changes, so it may be a memo's dependency or a `memo` component's prop as it is; a reconnect alone answers the
+ * same object.
  */
 export type Hold<C extends Contract, R extends Read<C> = readonly []> =
 	| { readonly kind: "loading" }
@@ -48,13 +51,15 @@ export type Hold<C extends Contract, R extends Read<C> = readonly []> =
 /**
  * The page's one reference to `Type(params)` (none while `params` is none: loading), shared by every component of every
  * plugin, its hold following the followed members `read` names (the first answer carries them); answered as a `Hold`.
+ * `options.required`: a place that can't do without the contract's plugin; once that isn't coming, it is `failed`.
  */
 export function useHeld<C extends Contract, const R extends Read<C> = readonly []>(
 	Type: C,
 	params: ParamsOf<C> | undefined,
 	read: R,
+	options?: PluginWaitOptions,
 ): Hold<C, R> {
-	return useNamedHeld(undefined, Type, params, read);
+	return useNamedHeld(undefined, Type, params, read, options);
 }
 
 /**
@@ -67,9 +72,11 @@ export function useNamedHeld<C extends Contract, const R extends Read<C> = reado
 	Type: C,
 	params: ParamsOf<C> | undefined,
 	read: R,
+	options?: PluginWaitOptions,
 ): Hold<C, R> {
 	const who: Who = name === undefined ? SITE : { kind: "named", name };
-	return (useHeldOf(who, Type, params === undefined ? NO_PARAMS : [params], read)[0] ?? LOADING) as Hold<C, R>;
+	const held = params === undefined ? NO_PARAMS : [params];
+	return (useHeldOf(who, Type, held, read, options)[0] ?? LOADING) as Hold<C, R>;
 }
 
 const NO_PARAMS: readonly never[] = [];
@@ -109,8 +116,9 @@ export function useHeldEach<C extends Contract, const R extends Read<C> = readon
 	Type: C,
 	params: readonly ParamsOf<C>[],
 	read: R,
+	options?: PluginWaitOptions,
 ): readonly Hold<C, R>[] {
-	return useHeldOf(SITE, Type, params, read);
+	return useHeldOf(SITE, Type, params, read, options);
 }
 
 /**
@@ -122,6 +130,7 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	Type: C,
 	params: readonly ParamsOf<C>[],
 	read: R,
+	{ required = false }: PluginWaitOptions = {},
 ): readonly Hold<C, R>[] {
 	const host = useHost();
 	const store = heldStoreOf(host);
@@ -181,10 +190,10 @@ function useHeldOf<C extends Contract, const R extends Read<C> = readonly []>(
 	// language) answers each reference both read as that one did; one a render React abandons is never written here.
 	const committed = useRef<HoldsWatch | undefined>(undefined);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `watchedKey` is `watched` by value.
-	const watch = useMemo(
-		() => new HoldsWatch(store, Type, same, watched, watchedKey, errorText, committed.current),
-		[store, Type, same, watchedKey, errorText],
-	);
+	const watch = useMemo(() => {
+		const words: Words = { plugins: required ? pluginWaitOf(host) : undefined, errorText };
+		return new HoldsWatch(store, Type, same, watched, watchedKey, words, committed.current);
+	}, [store, host, Type, same, watchedKey, required, errorText]);
 	useLayoutEffect(() => {
 		committed.current = watch;
 	}, [watch]);
@@ -314,6 +323,12 @@ function useSameSources(sources: readonly Source[]): readonly Source[] {
 	return last.current;
 }
 
+/** What an answer's words are made with: the page's watch of other plugins, for a `required` hold, and its language. */
+type Words = {
+	readonly plugins: PluginWait | undefined;
+	readonly errorText: (error: unknown) => string;
+};
+
 /**
  * The holds of one component's sources as React reads them: subscribed to each reference's state and to each read
  * member's watchable it has now (a grant change re-subscribes the members whose object changed), its snapshot the
@@ -325,7 +340,7 @@ class HoldsWatch {
 	readonly #sources: readonly Source[];
 	readonly #read: readonly string[];
 	readonly #readKey: string;
-	readonly #errorText: (error: unknown) => string;
+	readonly #words: Words;
 	#last: readonly Hold<Contract, Read<Contract>>[] = [];
 	// The hook call's current `Held` of each of this watch's references (`heldOf`'s `own`): kept by the watch, not by
 	// the reference, so a render React abandons leaves nothing behind; replaced at each change, so it keeps nothing
@@ -338,7 +353,7 @@ class HoldsWatch {
 		sources: readonly Source[],
 		read: readonly string[],
 		readKey: string,
-		errorText: (error: unknown) => string,
+		words: Words,
 		before: HoldsWatch | undefined,
 	) {
 		this.#store = store;
@@ -346,7 +361,7 @@ class HoldsWatch {
 		this.#sources = sources;
 		this.#read = read;
 		this.#readKey = readKey;
-		this.#errorText = errorText;
+		this.#words = words;
 		// Each reference the committed watch of this read set answered keeps its `Held` here (a copy of the pointer).
 		if (before === undefined || before.#readKey !== readKey) return;
 		for (const source of sources) {
@@ -361,8 +376,12 @@ class HoldsWatch {
 		let stopped = false;
 		const followed = followedNames(this.#Type);
 		const members = new Map<string, { readonly member: Member; readonly end: () => void }>();
+		// Followed by a `required` hold, from the first source that waits for another plugin on.
+		let plugins: (() => void) | undefined;
 		const resync = () => {
 			if (stopped) return;
+			if (plugins === undefined && this.#sources.some(waiting))
+				plugins = this.#words.plugins?.follow(this.#Type.name, changed);
 			this.#sources.forEach((source, at) => {
 				if (source.kind !== "held") return;
 				const ref = source.ref as unknown as Readonly<Record<string, unknown>>;
@@ -396,6 +415,7 @@ class HoldsWatch {
 		resync();
 		return () => {
 			stopped = true;
+			plugins?.();
 			for (const end of states) end();
 			for (const { end } of members.values()) end();
 		};
@@ -428,7 +448,7 @@ class HoldsWatch {
 			case "none":
 				return LOADING;
 			case "refused":
-				return failedOf(source.error, this.#errorText);
+				return failedOf(source.error, this.#words.errorText);
 			case "held":
 				return this.#readyOf(source.ref);
 		}
@@ -438,7 +458,13 @@ class HoldsWatch {
 	#readyOf(ref: HeldRef): Hold<Contract, Read<Contract>> {
 		const state = ref.state.value;
 		const reconnecting = state.kind === "loading" && this.#store.wasLive(ref);
-		if (state.kind !== "live" && !reconnecting) return notReady(state, this.#errorText);
+		if (state.kind !== "live" && !reconnecting) {
+			const { plugins, errorText } = this.#words;
+			const error = waitedFor(state);
+			const message = error === undefined ? undefined : plugins?.said(this.#Type.name, error);
+			// As an error that carries its words, which are the reader's language's.
+			return message === undefined ? notReady(state, errorText) : failedOf({ details: { message } }, errorText);
+		}
 		const members = ref as unknown as Readonly<Record<string, Member | undefined>>;
 		const values: unknown[] = [];
 		for (const name of this.#read) {
@@ -450,13 +476,18 @@ class HoldsWatch {
 			} catch (error) {
 				// A member with no value yet (`not_ready`: followed only now, its first value on its way) loads; one that
 				// failed on its own is its error.
-				return isChordError(error) && error.code === "not_ready" ? LOADING : failedOf(error, this.#errorText);
+				return isChordError(error) && error.code === "not_ready" ? LOADING : failedOf(error, this.#words.errorText);
 			}
 		}
 		const granted = (ref as { readonly granted?: ReadonlySet<string> }).granted;
 		const held = heldOf(this.#Type, ref, granted, this.#read, this.#readKey, values, this.#ownOf(ref));
 		return readyAnswerOf(held);
 	}
+}
+
+/** Whether `source` waits for what another plugin may give (`plugin-wait.ts`). */
+function waiting(source: Source): boolean {
+	return source.kind === "held" && waitedFor(source.ref.state.value) !== undefined;
 }
 
 /** What a reference's state is to a hold that is not ready: loading, unavailable or failed. */

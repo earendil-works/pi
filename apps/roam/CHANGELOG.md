@@ -142,6 +142,14 @@
 - Added `back` to `RowSheet` (`/v1/web`): an arrow back in the icon's place, for a sheet with pages of its own
 - Added `linksDevices: false` to `SignInProvider`: that provider's sign-ins can't sign in another device. Left out, they can, as before
 - Added the pieces the built-in tool sets and settings use: `switchedTools` also takes a function making the tools from the session's objects; `switchesTools` takes `namespace` (the set's own tools listed beside those it switches) and `makes`; `MANAGED`, `ManageOff`, `manageValue`, `serveManage`, `managedHeld`, `ManageSetting` and `ManageDraft` give a settings kind the "Agents in here can change this" switch. See [I want to give agents tools](docs/recipes.md#i-want-to-give-agents-tools)
+- Added `{ required: true }` to `useHeld`, `useHeldEach` and `useThing` (`/v1/web`), for what your plugin's `requires` names: once the other plugin is missing, off or at a version that doesn't serve yours, the hold answers `failed` with words for the person, such as "This needs Voice, which is turned off. Turn it on to use this." Without it the hold stays `loading`, as before. See [Another plugin that doesn't answer](docs/page.md#another-plugin-that-doesnt-answer)
+
+  ```tsx
+  const voice = useHeld(Voice, {}, ["last"], { required: true });
+  if (voice.kind === "failed") return <ErrorLine text={voice.error} />;
+  ```
+
+- Added `useRegistryHold(Registry)` (`/v1/web`): another plugin's registry read as a hold (`loading`, `failed` with the same words, `ready` with its `value`), for a place that shows nothing without it. `useRegistry` answers `undefined` as before
 - Added `PluginNeed` (`/v1`), `versionAtLeast` and `ServerRuntime.nameLinks(names)` (`/v1/server`)
 - Added Grok 5 Beta to xAI's models, for teams with enterprise beta access
 - Added npm to the command-line install: plugins from npm, and the dependencies of plugins from git, install on a computer without Node or npm, and an `npm` on `PATH` is no longer used. Run the installer again to get it

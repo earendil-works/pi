@@ -879,6 +879,7 @@ describe("the entry points", () => {
 				"usePopup",
 				"usePreHold",
 				"usePublicHref",
+				"useRegistryHold",
 				"useRequest",
 				"useRolePlaces",
 				"useRoute",

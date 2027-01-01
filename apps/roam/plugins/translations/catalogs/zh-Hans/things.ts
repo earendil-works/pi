@@ -17,6 +17,14 @@ export const catalog = {
 		restoreUnderway: "恢复已在进行中。",
 		restartToContinue: "Pi 在运行期间已更新。请重启 Pi 以使用此会话。",
 		unknownError: "出现错误。",
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`此处需要 ${title} 的其他版本${version === "" ? "" : `（已安装 ${version}）`}。请${owner ? "" : "所有者"}更新 ${title} 或显示此内容的插件。`,
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title} 需要其所用插件的其他版本。${owner ? "请更新你的插件。" : "请所有者更新插件。"}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`此处需要 ${title}，但它未安装。${owner ? "请安装后使用。" : "请所有者安装它。"}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`此处需要 ${title}，但它已关闭。${owner ? "请开启后使用。" : "请所有者开启它。"}`,
 		notReachable: "从此处无法访问。",
 		tickPresent: "可进入",
 		tickRequest: "请求",

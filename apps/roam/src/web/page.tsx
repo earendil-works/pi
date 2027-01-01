@@ -35,6 +35,7 @@ import * as ReactDomClient from "react-dom/client";
 import { setReportSink } from "../api/v1/shared/report-sink.ts";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { PageCommandScope } from "../api/v1/web/command-scope.ts";
+import { followPageScripts, pageScriptsOf } from "../api/v1/web/page-scripts.ts";
 import { RemountAtApplies } from "../api/v1/web/remount.ts";
 import { resetFocusOnRemount, startPageHistory } from "../api/v1/web/route.ts";
 import {
@@ -201,11 +202,15 @@ function start(token: string): void {
 			setConnection?.(state);
 			quiet.connection(state);
 		},
-		onError: (error) => quiet.error(error),
+		onError: (error) => {
+			if (error.kind === "update_failed") void host.promise.then((started) => pageScriptsOf(started).failed());
+			quiet.error(error);
+		},
 		render: (started) => {
 			reports.started(started);
 			quiet.started(started);
 			host.resolve(started);
+			followPageScripts(started);
 			// An apply's end on this page: its errors' keys and focus start over before the new root mounts.
 			const reloads = reloadState(started);
 			reloads.subscribe(() => {

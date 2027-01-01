@@ -16,6 +16,14 @@ export const catalog = {
 		restoreUnderway: "Ya hay una restauración en curso.",
 		restartToContinue: "Pi se actualizó mientras estaba en ejecución. Reinicia Pi para usar esta sesión.",
 		unknownError: "Algo salió mal.",
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`Esto necesita otra versión de ${title}${version === "" ? "" : ` (está instalada la ${version})`}. ${owner ? "Actualiza" : "Pide a un propietario que actualice"} ${title} o el plugin que muestra esto.`,
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title} necesita otra versión de un plugin que usa. ${owner ? "Actualiza tus plugins." : "Pide a un propietario que actualice los plugins."}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`Esto necesita ${title}, que no está instalado. ${owner ? "Instálalo para usar esto." : "Pide a un propietario que lo instale."}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`Esto necesita ${title}, que está desactivado. ${owner ? "Actívalo para usar esto." : "Pide a un propietario que lo active."}`,
 		notReachable: "No se puede acceder a esto desde aquí.",
 		tickPresent: "Presente",
 		tickRequest: "Solicitar",

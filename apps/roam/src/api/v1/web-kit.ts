@@ -64,6 +64,7 @@ export {
 	usePrivatePreview,
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";
+export type { PluginTextsIndex } from "../../things/plugin-texts.ts";
 export { recommendedAt } from "../../things/recommended.ts";
 export {
 	AskElevation,
@@ -91,7 +92,6 @@ export type {
 // A plugin as the page shows it, by its manifest: held once per plugin a list shows, translated, with its icon.
 export {
 	type ManifestWords,
-	type PluginTextsIndex,
 	pluginIcon,
 	type ShownPlugin,
 	usePluginInfo,

@@ -213,6 +213,21 @@ describe("the order of changes", () => {
 		assert.equal(await collected([error]), true, "the rollout's error collected");
 	});
 
+	it("says that a change is under way from its turn to its rollout's end, also one that fails", async () => {
+		const { changes, applies, loaded } = queue();
+		changes.bind(loaded);
+		for (const fails of [false, true]) {
+			assert.equal(changes.changing.value, false);
+			const apply = changes.apply(context);
+			const rollout = await applies.next();
+			assert.equal(changes.changing.value, true);
+			if (fails) rollout.reject(new Error("no apply"));
+			else rollout.resolve(CLEAN);
+			await Promise.allSettled([apply]);
+			assert.equal(changes.changing.value, false);
+		}
+	});
+
 	it("runs a change to its end once its turn came, its caller aborted meanwhile: the rollout runs, the debt is paid", async () => {
 		const { changes, applies, loaded } = queue();
 		changes.bind(loaded);

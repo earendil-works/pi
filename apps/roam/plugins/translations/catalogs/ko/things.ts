@@ -16,6 +16,14 @@ export const catalog = {
 		restoreUnderway: "이미 복원이 진행 중입니다.",
 		restartToContinue: "Pi가 실행되는 동안 업데이트되었습니다. 이 세션을 사용하려면 Pi를 다시 시작하세요.",
 		unknownError: "문제가 발생했습니다.",
+		versionNeeded: (title: string, version: string, owner: boolean) =>
+			`여기에는 ${title}의 다른 버전이 필요합니다${version === "" ? "" : ` (설치됨: ${version})`}. ${title} 또는 이 항목을 표시하는 플러그인을 ${owner ? "업데이트하세요" : "업데이트해 달라고 소유자에게 요청하세요"}.`,
+		versionNeededWithin: (title: string, owner: boolean) =>
+			`${title}에서 사용하는 플러그인의 다른 버전이 필요합니다. ${owner ? "플러그인을 업데이트하세요." : "플러그인을 업데이트해 달라고 소유자에게 요청하세요."}`,
+		pluginMissing: (title: string, owner: boolean) =>
+			`여기에는 ${title} 플러그인이 필요하지만 설치되어 있지 않습니다. ${owner ? "사용하려면 설치하세요." : "설치해 달라고 소유자에게 요청하세요."}`,
+		pluginOff: (title: string, owner: boolean) =>
+			`여기에는 ${title} 플러그인이 필요하지만 꺼져 있습니다. ${owner ? "사용하려면 켜세요." : "켜 달라고 소유자에게 요청하세요."}`,
 		notReachable: "여기서는 이 항목에 접근할 수 없습니다.",
 		tickPresent: "참여",
 		tickRequest: "요청",

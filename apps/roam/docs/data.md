@@ -208,7 +208,8 @@ thingServer(host, NoteKind, {
   name isn't served, also when members were only added: `accepts: { 1: {} }`. Who depends on it: [plugins.md](plugins.md)
   §6, "Your contracts have users".
 - A plain member becoming given (or the reverse), or a params change, is a new history base: holders of the old one
-  wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
+  wait `contract_mismatch` ([page.md](page.md), "Another plugin that doesn't answer"). Decide in version 1 what each tick
+  gives ([plugins.md](plugins.md) §2).
 - A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
   stores its input (with each pending make, for the `made` job); one gaining a `made` starts storing it from that
   version on (its earlier versions stored none, so nothing migrates).

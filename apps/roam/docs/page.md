@@ -327,6 +327,38 @@ const press = () => {
 <a href={href} onPointerDown={press}>…</a>
 ```
 
+### Another plugin that doesn't answer
+
+While the plugin a place holds something of is missing, off or at a version that doesn't serve the contract yours was
+built against, the hold answers `loading`, as while it is on its way: right for a place that does without it. A place
+that can't asks for the words, and draws them as any failure:
+
+```tsx
+const voice = useHeld(Voice, {}, ["last"], { required: true }); // useHeldEach and useThing take it too
+if (voice.kind === "failed") return <ErrorLine text={voice.error} />; // "This needs Voice, which is turned off. …"
+```
+
+Pi Roam's own components and hooks that hold for you (`SessionComposer`, `useSessionModels`) don't ask for the words.
+
+**What your `plugin.json` names in `requires` is what your page holds with `required: true`.** Nothing compares the two.
+
+| The other plugin | An owner reads |
+| --- | --- |
+| isn't installed | This needs acme.voice, which isn't installed. Install it to use this. |
+| is off | This needs Voice, which is turned off. Turn it on to use this. |
+| is at another version (its `accepts` doesn't name yours) | This needs another version of Voice (1.6.0 is installed). Update Voice, or the plugin that shows this. |
+| gives you an object that waits for such a version itself | Voice needs another version of a plugin it uses. Update your plugins. |
+
+Anyone else reads "Ask an owner to …" instead. The hold loads first, and the words go as soon as what it waits for is
+there. They come 10 s after the last of these, so an apply or a restart never shows them: the server has nothing under
+way, the page runs the newest scripts, its link stands (`src/api/v1/web/plugin-wait.ts`). The two about a version also
+wait until every plugin's code on disk is what runs: an edit nobody applied keeps them back. After a script that didn't
+load, the page says none of them until it is loaded again.
+
+**A registry** reads as `undefined` in `useRegistry` in all these cases, and a component token in `useComponent`: right
+for a place that only adds what there is. One that shows nothing without the registry reads it with
+`useRegistryHold(Sounds)`: `loading`, `failed` with these words, or `ready` with its `value`.
+
 ## The first wave
 
 A wave is the requests the page sends before reading an answer; each costs a round trip.

@@ -112,6 +112,8 @@ export class PluginChanges {
 	 * (`ServerRuntime.plugins.projection`): published at each commit and each installed discovery.
 	 */
 	readonly projection = new FollowedValue<SwitchProjection>([]);
+	/** Whether a change of what runs has its turn now, its rollout with it, followed (`PluginRollout`). */
+	readonly changing = new FollowedValue<boolean>(false);
 	/** What the queue works with, once the plugins loaded. */
 	#loaded: Loaded | undefined;
 	/** The last `pi.json` generation a turn took: the same one is not taken twice, and each discovery reports it again. */
@@ -230,7 +232,12 @@ export class PluginChanges {
 			// continuation.
 			this.#own.abortSignal?.throwIfAborted();
 			context.abortSignal?.throwIfAborted();
-			return work(loaded);
+			this.changing.set(true);
+			try {
+				return await work(loaded);
+			} finally {
+				this.changing.set(false);
+			}
 		})();
 		// The next turn waits for this one to settle, rejected or not, and keeps nothing of its outcome.
 		this.#tail = result.then(

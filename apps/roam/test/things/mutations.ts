@@ -941,7 +941,7 @@ const MOVED_IN: readonly Mutation[] = [
 	},
 	{
 		rule: "of two plugin texts for one plugin and locale the first by plugin wins",
-		file: "src/things/shown-plugins.ts",
+		file: "src/things/plugin-texts.ts",
 		find: "if (taken !== undefined) {",
 		replace: 'if (taken === "") {',
 		tests: [HOOKS.page],

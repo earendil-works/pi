@@ -67,6 +67,7 @@ import {
 	usePreHold,
 	usePublicHref,
 	useRegistry,
+	useRegistryHold,
 	useRequest,
 	useRolePlaces,
 	useScreenId,
@@ -376,6 +377,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	// `undefined` until `PublicBase` answered, then the function while the origin stays.
 	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
+	useRegistryHold: () => useRegistryHold(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),
 	useRequest: ({ request }) => {
 		const state = useRequest(request);

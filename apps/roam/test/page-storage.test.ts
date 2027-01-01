@@ -72,6 +72,8 @@ async function page(
 			},
 		},
 		"@earendil-works/chord/react": { HostProvider: "HostProvider", useHost: () => ({}) },
+		// No Chord host here whose scripts to follow; page-scripts.test.ts covers that.
+		"../api/v1/web/page-scripts.ts": { followPageScripts: () => {} },
 		"../api/v1/web/route.ts": { startPageHistory: () => {} },
 		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"@earendil-works/elanor-markdown/react": { MarkdownEnginesProvider: "MarkdownEnginesProvider" },

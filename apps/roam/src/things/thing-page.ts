@@ -28,6 +28,7 @@ import {
 import { type ComponentType, createElement, useCallback } from "react";
 import { NO_READ } from "../api/v1/web/access.ts";
 import { useNamedHeld } from "../api/v1/web/held.ts";
+import type { PluginWaitOptions } from "../api/v1/web/plugin-wait.ts";
 import type { ErasedRoute } from "../api/v1/web/route.ts";
 import { collect } from "./collect.ts";
 import type { MakeProps } from "./hooks.ts";
@@ -339,18 +340,21 @@ const NO_READS: ReadonlyMap<string, readonly string[]> = new Map();
 
 /**
  * Thing `thing` of kind `Kind`, seen from `workspace` (none: nothing held, loading): the page's one reference
- * (`useHeld`) while it is mounted, its hold following what `read` names (its first answer carries them).
+ * (`useHeld`, its `options` too) while it is mounted, its hold following what `read` names (its first answer carries
+ * them).
  */
 export function useThing<K extends AnyKind, const R extends Read<K["contract"]> = readonly []>(
 	Kind: K,
 	workspace: WorkspaceId,
 	thing: IdOf<K> | undefined,
 	read: R,
+	options?: PluginWaitOptions,
 ): Hold<K["contract"], R> {
 	return useHeld<K["contract"], R>(
 		Kind.contract,
 		thing === undefined ? undefined : paramsOf<K>(workspace, thing),
 		read,
+		options,
 	);
 }
 

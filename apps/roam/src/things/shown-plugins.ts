@@ -5,7 +5,7 @@
 // (`usePluginInfo`), so no answer grows with the number of plugins; the Plugins page translates its own rows' manifests
 // (`usePluginWords`).
 
-import type { ComposeContext, PluginName, RegistryTable } from "@earendil-works/pi-roam/v1";
+import type { PluginName } from "@earendil-works/pi-roam/v1";
 import {
 	AddIcon,
 	AppsIcon,
@@ -109,71 +109,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, useMemo, useRef, useState } from "react";
 import { messages } from "./messages.ts";
-import { thingsPlugin } from "./plugin.ts";
 import { PluginInfo, type PluginInfoRow } from "./plugin-info.ts";
-
-/** Other languages' titles and descriptions of plugins, by plugin name, for one locale: what a translation plugin gives. */
-export type PluginTextsEntry = {
-	readonly locale: string;
-	readonly plugins: Readonly<Record<string, { readonly title?: string; readonly description?: string }>>;
-};
-
-/** A plugin's words in one language: its title and description, each where the language has it. */
-type PluginWordsIn = { readonly title?: string; readonly description?: string };
-
-/** The plugins' words by canonical locale, then by plugin name. */
-export type PluginTextsIndex = ReadonlyMap<string, ReadonlyMap<string, PluginWordsIn>>;
-
-/**
- * Other languages' titles and descriptions of plugins (`PluginTextsEntry`): by canonical locale then name; of two for
- * one plugin and locale the first by plugin wins and the other is reported. Served on the page by the things layer.
- */
-export const PluginTexts = thingsPlugin.registry<readonly PluginTextsEntry[], PluginTextsIndex>("plugin-texts", {
-	version: 1,
-});
-
-/** `PluginTexts`' index of `table` (see `PluginTexts`): a locale that is no language tag reported and left out. */
-export function composePluginTexts(
-	table: RegistryTable<readonly PluginTextsEntry[]>,
-	{ report }: ComposeContext,
-): PluginTextsIndex {
-	const index = new Map<string, Map<string, PluginWordsIn>>();
-	const takenBy = new Map<string, string>();
-	for (const { value, plugin } of table) {
-		for (const entry of value) {
-			const locale = canonical(entry.locale);
-			if (locale === undefined) {
-				report({ message: `plugin texts: "${entry.locale}" is no locale`, plugins: [plugin] });
-				continue;
-			}
-			let byName = index.get(locale);
-			if (byName === undefined) {
-				byName = new Map();
-				index.set(locale, byName);
-			}
-			for (const [name, words] of Object.entries(entry.plugins)) {
-				const key = `${locale}\0${name}`;
-				const taken = takenBy.get(key);
-				if (taken !== undefined) {
-					report({ message: `plugin texts: ${name} in ${locale} is contributed twice`, plugins: [taken, plugin] });
-					continue;
-				}
-				takenBy.set(key, plugin);
-				byName.set(name, words);
-			}
-		}
-	}
-	return index;
-}
-
-/** `locale` canonical (`pt-br` is `pt-BR`), or `undefined` when it is no language tag. */
-function canonical(locale: string): string | undefined {
-	try {
-		return Intl.getCanonicalLocales(locale)[0];
-	} catch {
-		return undefined;
-	}
-}
+import { PluginTexts, wordsIn } from "./plugin-texts.ts";
 
 /** A plugin as a list shows it: what everyone may see of it, its title and description in the reader's language, its icon. */
 export type ShownPlugin = {
@@ -249,16 +186,10 @@ export function usePluginWords(): Words {
 	const texts = useRegistry(PluginTexts);
 	const { locale } = useMessages(messages);
 	return useMemo(() => {
-		const languages =
-			texts === undefined || locale === undefined
-				? []
-				: [texts.get(locale), texts.get(locale.split("-")[0]!)].filter((each) => each !== undefined);
+		const own = wordsIn(texts, locale);
 		return ({ name, title, description }) => {
-			const found = languages.map((byName) => byName.get(name));
-			return {
-				title: found.find((words) => words?.title !== undefined)?.title ?? title,
-				description: found.find((words) => words?.description !== undefined)?.description ?? description,
-			};
+			const words = own(name);
+			return { title: words.title ?? title, description: words.description ?? description };
 		};
 	}, [texts, locale]);
 }
