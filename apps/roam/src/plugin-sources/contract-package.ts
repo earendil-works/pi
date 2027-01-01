@@ -12,9 +12,15 @@
 
 import { type Dirent, existsSync, statSync, utimesSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, parse, relative, sep } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
-import { fetchPlugin, installedPackage, type PackageAnswer, type PackageAsked } from "@earendil-works/chord/plugins";
+import {
+	fetchPlugin,
+	type InstalledPackage,
+	installedPackage,
+	type PackageAnswer,
+	type PackageAsked,
+} from "@earendil-works/chord/plugins";
 import { awaitWithContext, BACKGROUND_CONTEXT, sleep, type WrittenFor } from "@earendil-works/pi-roam/v1";
 import semver from "semver";
 import { INSTALLED, PLUGIN_API_FILES, version as piRoamVersion } from "../install.ts";
@@ -294,7 +300,7 @@ export class ContractPackages {
 		installed,
 	}: PackageAsked): Promise<WrittenFor & { readonly from: "node_modules" | "running" | "store" }> {
 		const { running } = this.#options;
-		const has = installed !== undefined && semver.valid(installed.version) !== null && !early(installed.version);
+		const has = givesContracts(installed);
 		const wants: WrittenFor = has
 			? { version: installed.version, by: "node_modules", names: null }
 			: await writtenFor(from, repository);
@@ -311,6 +317,21 @@ export class ContractPackages {
 	#dir(version: string): string {
 		return join(this.#options.store, version);
 	}
+}
+
+/** Whether `installed` is a Pi Roam with contracts to give a plugin: a release since the first that had them. */
+function givesContracts(installed: InstalledPackage | undefined): installed is InstalledPackage {
+	return installed !== undefined && semver.valid(installed.version) !== null && !early(installed.version);
+}
+
+/**
+ * The package whose contracts the files of folder `from` get where its `node_modules` have another Pi Roam than the
+ * running one, by the rule of the file's head; `undefined`: the running one's. For a build that fetches none.
+ */
+export async function installedContracts(from: string): Promise<string | undefined> {
+	const installed = await installedPackage(from, parse(from).root, PI_ROAM_PACKAGE);
+	if (!givesContracts(installed) || installed.dir === PLUGIN_API_FILES.dir) return undefined;
+	return semver.gt(installed.version, piRoamVersion()) ? undefined : installed.dir;
 }
 
 /** The packages of this Pi Roam with its data in `dataDir`, fetched with Node's own npm; `log` as in the options. */
@@ -480,7 +501,8 @@ async function importsContracts(dir: string): Promise<boolean> {
 const IMPORTED = /(?:\bfrom|\bimport|\brequire\s*\()\s*["']([^"'\n]+)["']/g;
 
 /** A built-in plugin's contract: a path below `/v1` that is none of the running Pi's own modules. */
-const CONTRACT = /^@earendil-works\/pi-roam\/v1\/(?!(?:server|worker|web|web\/kit|testing(?:\/[\w-]+)?)$)[\w/-]+$/;
+export const CONTRACT =
+	/^@earendil-works\/pi-roam\/v1\/(?!(?:server|worker|web|web\/kit|testing(?:\/[\w-]+)?)$)[\w/-]+$/;
 
 /** The folders in `dir`. */
 async function foldersIn(dir: string): Promise<string[]> {

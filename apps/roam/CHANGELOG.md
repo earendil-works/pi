@@ -229,7 +229,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
   // Before
   const page = await componentPage({ builtIns: [] });
   // After: with TimeAgo
-  const page = await componentPage({ builtIns: ["sessions"] });
+  const page = await componentPage({ builtIns: ["sessions", "transcript", "mentions", "preferences"] });
   // After: with LimitRow or ManageRow
   const page = await componentPage({ builtIns: ["things", "harness", "transcript", "preferences", "mentions"] });
   ```
@@ -361,6 +361,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 
 ### Fixed
 
+- Fixed a plugin's own tests refusing it (`outside the plugin's root`) where Pi Roam is installed in the plugin's folder, as `npm install` does, and the plugin imports a built-in plugin's contract: `testServer` and `componentPage` build it
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
 - Fixed the steps for an iPhone's home screen naming no place for Share on iOS 27, where it is behind ≡ in the address bar
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure

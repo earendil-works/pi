@@ -10,11 +10,12 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { KINDS } from "../../../../app.ts";
 import { INSTALLED, PLUGINS, ROOT } from "../../../../install.ts";
+import { CONTRACT, installedContracts } from "../../../../plugin-sources/contract-package.ts";
 import { nodeAssertModule, nodeAssertSources } from "./node-assert.ts";
 
 /** The page's module `name` beside this one: a checkout's source, a release's compiled one, as the page's own build. */
@@ -248,9 +249,20 @@ function inPage(own: readonly string[]): Plugin {
 			});
 			builder.onResolve({ filter: /^@earendil-works\/pi-roam\/v1\/testing$/ }, () => page("page-testing"));
 			// What a page gives every plugin is Pi Roam's own, wherever the plugin is: one copy of each, as on a Pi's page.
-			builder.onResolve({ filter: /^@earendil-works\/pi-roam\// }, ({ path }) => ({
-				path: fileURLToPath(import.meta.resolve(path)),
-			}));
+			// A built-in plugin's contract is the one of the Pi Roam the plugin was written for, as a Pi builds it, and what a
+			// contract imports of its own package is that package's.
+			const older = new Set<string>();
+			builder.onResolve({ filter: /^@earendil-works\/pi-roam\// }, async ({ path, importer, kind, pluginData }) => {
+				if (pluginData === HERE) return undefined;
+				const from = dirname(importer);
+				const own = CONTRACT.test(path) && importer !== "";
+				const dir = own
+					? ([...older].find((each) => from.startsWith(each + sep)) ?? (await installedContracts(from)))
+					: undefined;
+				if (dir === undefined) return { path: fileURLToPath(import.meta.resolve(path)) };
+				older.add(dir);
+				return builder.resolve(path, { resolveDir: dir, kind, pluginData: HERE });
+			});
 			builder.onResolve({ filter: HOSTED }, ({ path, kind, pluginData }) =>
 				pluginData === HERE ? undefined : builder.resolve(path, { resolveDir: ROOT, kind, pluginData: HERE }),
 			);
