@@ -1298,7 +1298,7 @@ export default defineFacet((host) => {
 
 - **An older version stays served for as long as `accepts` names it**, and each entry maps from that version straight to
   the newest: with version 4 you add an entry for 3 and look at 1 and 2 again. Inside an entry the types say what it must
-  map. **TypeScript doesn't miss an entry you forget:** who asks for version 1 then gets `contract_mismatch`
+  map. **TypeScript won't tell you that an entry is missing:** who asks for version 1 then gets `contract_mismatch`
   ("acme.voice.voice v1 is not served here"). `pi-roam plugin check --published` says it, and so does the test with your
   releases, below. The edits and their mappings: [`data.md`](data.md), "A contract's version".
 - **TypeScript says `'"remote"' is not assignable to type '"registry"'`?** It means what the function returned. A state

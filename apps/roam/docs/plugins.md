@@ -893,7 +893,7 @@ your repository, and says what was, what is, whom it hits and what to do:
 | It says | When |
 | --- | --- |
 | an error | a plugin somebody has installed stops working: a contract, kind or registry edited at its version, an older version missing from `accepts`, a component's prop that no longer fits |
-| a warning | the author of such a plugin has work once they build with your new version: a schema or a function that changed, a name that is gone |
+| a warning | the author of such a plugin has work once they build with your new version: a schema or a function that changed, a name that is gone. Or the check couldn't find what serves a contract, or couldn't compare, and says so |
 
 What only your own plugin uses belongs in `own.ts`, not in a contract file: it isn't compared. If a break has to be, name it
 in `CHANGELOG.md` under "Breaking Changes" of the new version (`acme.voice.voice`), and it is a warning.
