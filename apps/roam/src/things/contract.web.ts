@@ -30,6 +30,7 @@ import { type MakeFields, makeThrough } from "./held-make.ts";
 import type { AnyKind, ThingKind } from "./kind.ts";
 import type { ListKind } from "./lists-page.ts";
 import type { PageShown } from "./page-view.ts";
+import type { More } from "./row-tokens.ts";
 import type { SettingsManage } from "./thing-page.ts";
 import { Workspace } from "./workspace.ts";
 
@@ -219,6 +220,11 @@ export type RowSheetProps = {
 	 * closes once a name is saved or the edit cancelled.
 	 */
 	readonly rename?: "only";
+	/**
+	 * The sheet shows a page of its own, deeper than the one it opened at: an arrow in the icon's place goes back
+	 * (`onChoose`), `label` its words. Left out: none. The pages are one sheet, so Back closes it at any of them.
+	 */
+	readonly back?: More;
 	readonly data?: Readonly<Record<`data-${string}`, string>>;
 };
 

@@ -64,6 +64,16 @@
 	color: var(--semantic-color-icon-primary);
 }
 
+/* The arrow of a deeper page over the icon's square, reaching past it, so neither the name nor the height moves. */
+.back {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+	block-size: calc(var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-small));
+}
+
 .icon > svg {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
