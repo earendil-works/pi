@@ -2,13 +2,15 @@
 // repository now, and what its author is told of each change. A change made the right way passes; one that breaks a
 // plugin built with the published version is an error saying what was, what is, whom it hits and what to do. Nothing of
 // the published version reaches this computer.
+//
+// roam-test: parts 3 (each case reads two plugins through TypeScript, one to four times)
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { before, describe, it } from "node:test";
+import { before, describe, it as each } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { version } from "../src/install.ts";
@@ -17,6 +19,9 @@ import { checkPublished } from "../src/plugin-kit/published-check.ts";
 import { scaffoldPlugin } from "../src/plugin-kit/scaffold.ts";
 import { HELLO } from "../src/plugin-kit/templates.ts";
 import { npmRegistry } from "./plugin-sources/npm-registry.ts";
+import { inParts } from "./test-part.ts";
+
+const it = inParts(each);
 
 /** This checkout's `apps/roam`, and where its packages are installed. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
