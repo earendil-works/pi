@@ -79,6 +79,11 @@ const AHEAD_ROWS = 3 * STEP_ROWS;
  * reach the top of the drawn rows.
  */
 const EARLIER_WITHIN = ANCHORS ? 3 : 10;
+/**
+ * Back at the end, what hung past it is counted from 0 again only after this many milliseconds without a scroll: the one
+ * write for it shows for a frame under a finger that goes up right after it (Safari).
+ */
+const IDLE_MS = 3000;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
@@ -189,6 +194,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		owner: END as Owner,
 		gesture: undefined as ScrollGesture | undefined,
 		stay: 0 as ReturnType<typeof setTimeout> | 0,
+		/** The wait until `settleEnd`. */
+		idle: 0 as ReturnType<typeof setTimeout> | 0,
 		/**
 		 * The first row drawn after the edge, by its anchor: rows before it are not drawn (let go of, or arrived above it
 		 * with an earlier page). Pinned to the first row drawn after each commit, so a page arriving above is drawn a step
@@ -347,18 +354,30 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		redraw((n) => n + 1);
 	}, []);
 
+	/** At the end and at rest: nothing hangs past it any more, the same rows counted from 0 again. */
+	const settleEnd = useCallback(() => {
+		const s = state.current;
+		s.idle = 0;
+		if (scroller.current === null || s.owner.kind !== "end" || gestured()) return;
+		s.pinnedFrom = undefined;
+		setHeld(0);
+		write(0);
+		again.current?.();
+	}, [gestured, setHeld, write]);
+
 	/** Puts the list at its end, unless the reader moves it. */
 	const pin = useCallback(() => {
 		const element = scroller.current;
 		if (element === null || gestured()) return;
-		// Back at the end and at rest, nothing hangs past it any more: the same rows, counted from 0 again.
-		const hung = held(element) > 0;
-		if (hung) setHeld(0);
-		const end = endTop(element);
-		if (!hung && element.scrollTop === end) return;
-		state.current.pinnedFrom = hung ? undefined : element.scrollTop;
-		write(end);
-	}, [gestured, setHeld, write]);
+		if (held(element) > 0) {
+			// Where the browser scrolls on into what hangs there (`reachOn`), the end is reached as it is.
+			if (element.scrollHeight < content.current!.offsetHeight) settleEnd();
+			else if (state.current.idle === 0) state.current.idle = setTimeout(settleEnd, IDLE_MS);
+		}
+		if (element.scrollTop === endTop(element)) return;
+		state.current.pinnedFrom = element.scrollTop;
+		write(endTop(element));
+	}, [gestured, settleEnd, write]);
 
 	/** `owner` moves the scroll position from now on. */
 	const own = useCallback(
@@ -418,7 +437,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			};
 			if (s.owner.kind === "end") {
 				// Filling a tall viewport stops short of the trim's bound, so the two never take turns.
-				if (!gestured() && length - s.from > TRIM_PAST)
+				// Not while something hangs past the end: what is left must reach over it.
+				if (!gestured() && held(element) === 0 && length - s.from > TRIM_PAST)
 					drawFrom(Math.min(length - KEEP_ROWS, selected(content.current, s) ?? length));
 				else if (room < view && above && length - s.from + STEP_ROWS <= TRIM_PAST) drawFrom(s.from - STEP_ROWS);
 				else if (room < view && !above) asks();
@@ -685,6 +705,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const s = state.current;
 			if (s.owner.kind === "glide") s.owner.glide.stop();
 			clearTimeout(s.stay);
+			clearTimeout(s.idle);
 			cancelAnimationFrame(s.steerFrame);
 			cancelAnimationFrame(s.revealFrame);
 			cancelAnimationFrame(s.seenFrame);
@@ -783,6 +804,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		if (element === null) return;
 		s.gesture?.scrolled();
+		clearTimeout(s.idle);
+		s.idle = 0;
 		s.steps = 0;
 		const ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
 		s.programmatic = undefined;
