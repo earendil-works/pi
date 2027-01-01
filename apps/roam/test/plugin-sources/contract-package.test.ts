@@ -361,6 +361,17 @@ describe("the packages", () => {
 		await assert.rejects(keeping);
 	});
 
+	it("a folder it can't write is a reason as any other, no failed build of everything", async () => {
+		registry = await npmRegistry(["1.12.0"], temp);
+		const dir = await temp();
+		// A file where the folder should be: what a full or read-only disk does, on every system.
+		await write(dir, { packages: "" });
+		const packages = new ContractPackages({ running: RUNNING, store: join(dir, "packages"), npm: nodeNpm() });
+		const answer = await packages.packageFor({ from: dir, repository: dir, installed: undefined });
+		assert.ok(answer.kind === "missing");
+		assert.match(answer.why, /^Pi Roam 1\.12\.0, which it was written for, can't be had from npm \(E\w+: /);
+	});
+
 	it("npm runs on a copy without Pi Roam in it, and leaves the author's files as they were", async () => {
 		const root = await temp();
 		const files = {

@@ -34,8 +34,8 @@ export type PluginAt = {
 	readonly root: string;
 };
 
-/** A version builds lack: the repositories that need it, why, and whether a person has asked for it since (`askAgain`). */
-type Lacking = { readonly repositories: Set<string>; error: ContractsMissing; asked: boolean };
+/** A version builds lack: the repositories that need it, why, and whether one tried it since a person asked (`askAgain`). */
+type Lacking = { readonly repositories: Set<string>; error: ContractsMissing; tried: boolean };
 
 /**
  * The Pi Roam that runs: its version and its package's real directory; `shipped` unless it is a checkout, whose files
@@ -81,7 +81,7 @@ export class ContractPackages {
 		let lacking = this.#lacking.get(version);
 		lacking?.repositories.add(asked.repository);
 		// `keepFetching` asks for it: no build waits for the same network again until a person asks.
-		if (lacking?.asked === true) return missing(lacking.error);
+		if (lacking?.tried === true) return missing(lacking.error);
 		const deadline = withAbortSignal(AbortSignal.timeout(BUILD_MS), BACKGROUND_CONTEXT);
 		try {
 			await this.fetch(version, deadline, 0);
@@ -93,14 +93,14 @@ export class ContractPackages {
 			// Several builds waited: each adds its repository to the one entry.
 			lacking = this.#lacking.get(version);
 			if (lacking === undefined) {
-				lacking = { repositories: new Set(), error, asked: true };
+				lacking = { repositories: new Set(), error, tried: true };
 				this.#lacking.set(version, lacking);
 				this.#options.log?.(error.message);
 				this.#lacks.resolve();
 			}
 			lacking.repositories.add(asked.repository);
 			lacking.error = error;
-			lacking.asked = true;
+			lacking.tried = true;
 			return missing(error);
 		}
 	};
@@ -135,7 +135,7 @@ export class ContractPackages {
 							.split("/")
 							.slice(0, specifier!.startsWith("@") ? 2 : 1)
 							.join("/");
-						const dependency = await installedPackage(from, repo, name).catch(() => undefined);
+						const dependency = await installedPackage(from, repo, name);
 						// One linked from elsewhere lies in no repository of the root: a build gives it the running Pi's.
 						if (dependency === undefined || !inside(repo, dependency.dir) || seen.has(dependency.dir)) continue;
 						seen.add(dependency.dir);
@@ -154,7 +154,7 @@ export class ContractPackages {
 
 	/** The next build that lacks a version asks for it again, which one that lacked it just now doesn't: a person's. */
 	askAgain(): void {
-		for (const lacking of this.#lacking.values()) lacking.asked = false;
+		for (const lacking of this.#lacking.values()) lacking.tried = false;
 	}
 
 	/**
@@ -189,22 +189,18 @@ export class ContractPackages {
 		const { npm, store } = this.#options;
 		const missing = (why: string) => this.#missing(version, why);
 		if (npm === undefined) throw missing("this Pi has no npm");
-		await mkdir(store, { recursive: true });
-		// Fetched aside and renamed: a version's folder is whole.
-		const aside = await mkdtemp(join(store, ".new-"));
+		let aside: string | undefined;
 		try {
+			await mkdir(store, { recursive: true });
+			// Fetched aside and renamed: a version's folder is whole.
+			aside = await mkdtemp(join(store, ".new-"));
 			const whole = join(aside, "package");
 			await fetchPlugin(
 				{ kind: "npm", npm: PI_ROAM_PACKAGE, version },
 				whole,
 				withAbortSignal(AbortSignal.timeout(FETCH_MS), context),
 				{ npmCommand: retries === undefined ? npm : [...npm, `--fetch-retries=${retries}`] },
-			).catch((error: unknown) => {
-				if (error instanceof Error && error.name === "TimeoutError") throw missing("it took too long");
-				context.abortSignal?.throwIfAborted();
-				const said = error instanceof Error ? error.message : String(error);
-				throw missing(npmReason(said) ?? said);
-			});
+			);
 			const { name, version: got } = ((await manifestIn(whole)) ?? {}) as {
 				readonly name?: unknown;
 				readonly version?: unknown;
@@ -214,8 +210,15 @@ export class ContractPackages {
 				// Another process with the same folder was first.
 				if (!this.has(version)) throw error;
 			});
+		} catch (error) {
+			if (error instanceof ContractsMissing) throw error;
+			if (error instanceof Error && error.name === "TimeoutError") throw missing("it took too long");
+			context.abortSignal?.throwIfAborted();
+			// npm's, or the disk's: full, or not this Pi's to write.
+			const said = error instanceof Error ? error.message : String(error);
+			throw missing(npmReason(said) ?? said);
 		} finally {
-			await rm(aside, { recursive: true, force: true });
+			if (aside !== undefined) await rm(aside, { recursive: true, force: true }).catch(() => {});
 		}
 	}
 
@@ -262,7 +265,11 @@ export class ContractPackages {
 		if (!this.#taken.has(version)) {
 			this.#taken.add(version);
 			const now = new Date();
-			utimesSync(dir, now, now);
+			try {
+				utimesSync(dir, now, now);
+			} catch {
+				// A folder this Pi may only read keeps its time: it is fetched again should a sweep take it.
+			}
 		}
 		return { kind: "found", dir };
 	}
