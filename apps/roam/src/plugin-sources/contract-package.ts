@@ -326,9 +326,11 @@ function givesContracts(installed: InstalledPackage | undefined): installed is I
 
 /**
  * The package whose contracts the files of folder `from` get where its `node_modules` have another Pi Roam than the
- * running one, by the rule of the file's head; `undefined`: the running one's. For a build that fetches none.
+ * running one, by the rule of the file's head; `undefined`: the running one's, which the running Pi Roam's own files
+ * get whatever lies above them. For a build that fetches none.
  */
 export async function installedContracts(from: string): Promise<string | undefined> {
+	if (from.startsWith(PLUGIN_API_FILES.dir + sep)) return undefined;
 	const installed = await installedPackage(from, parse(from).root, PI_ROAM_PACKAGE);
 	if (!givesContracts(installed) || installed.dir === PLUGIN_API_FILES.dir) return undefined;
 	return semver.gt(installed.version, piRoamVersion()) ? undefined : installed.dir;
