@@ -32,6 +32,7 @@ import {
 	useRegistry,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
+import { MeAddress } from "@earendil-works/pi-roam/v1/web/chrome";
 import {
 	CommandScopeProvider,
 	Commands,
@@ -485,6 +486,7 @@ function CommandRow({ offered }: { readonly offered: Offered }) {
 function RowMore({ command, title }: { readonly command: string; readonly title: string }) {
 	const { t } = useMessages(messages);
 	const menu = useMenu();
+	const address = useRegistry(MeAddress);
 	const container = use(PopupElement);
 	return (
 		<Menu.Root>
@@ -518,7 +520,11 @@ function RowMore({ command, title }: { readonly command: string; readonly title:
 					<Menu.Popup data-command-more-popup="" data-base-ui-swipe-ignore="">
 						<Menu.Item
 							data-command-change-keys=""
-							onClick={() => menu.pick({ name: command, title: t("changeKeys") }, () => openKeysFor(command))}
+							disabled={address === undefined}
+							onClick={() =>
+								address &&
+								menu.pick({ name: command, title: t("changeKeys") }, () => openKeysFor(command, address))
+							}
 						>
 							{t("changeKeys")}
 						</Menu.Item>

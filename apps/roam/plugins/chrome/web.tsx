@@ -23,8 +23,8 @@ import {
 	HostKeepsSignIn,
 	HostNeedsSeparateBar,
 	HostPhoneRail,
+	MeAddress,
 	MeModalRoute,
-	meRoute,
 	PersonInitial,
 	PluginsApp,
 	TitleBarItem,
@@ -35,6 +35,7 @@ import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
 import { Language } from "./language-preference.ts";
 import { MeModalRoutePart } from "./me-modal-route.tsx";
+import { meRoute } from "./me-route.ts";
 import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
@@ -52,6 +53,7 @@ import { TitleBarViewImpl } from "./title-bar-view.tsx";
 export default defineFacet((host, self) => {
 	host.serve(HostKeepsSignIn, { compose: (table) => table.some((entry) => entry.value) });
 	host.serve(HostNeedsSeparateBar, { compose: (table) => table.some((entry) => entry.value) });
+	host.serve(MeAddress, { compose: () => ({ format: meRoute.format }) });
 	host.serve(HostPhoneRail, { compose: (table) => table[0]?.value ?? null });
 	self.contribute(PageRoot, Frame);
 	self.contribute(Components, [

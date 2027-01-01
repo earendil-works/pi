@@ -15,7 +15,8 @@ import {
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
 import { CommandScopeProvider, useModalRouteHref, useOverlayCommandScope } from "@earendil-works/pi-roam/v1/web/kit";
-import { MeModalRoute, meRoute, type PhoneNavigation } from "./contract.web.ts";
+import { MeModalRoute, type PhoneNavigation } from "./contract.web.ts";
+import { meRoute } from "./me-route.ts";
 import { messages } from "./messages.ts";
 import styles from "./top-bar.module.css";
 

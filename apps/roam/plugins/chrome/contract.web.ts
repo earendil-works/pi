@@ -4,7 +4,7 @@
 // an app shares (`useTitleRow`: its free space, the regions taken in it). The components are tokens; their
 // implementations come with the chrome's web facet (`Components`), as the modal route's does (`modalRouteView`).
 
-import { plugin, type RouteShape } from "@earendil-works/pi-roam/v1/web";
+import { plugin } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, type ReactNode, useContext, useLayoutEffect } from "react";
 import { ChromeChoice, SharedPhoneBar } from "./chrome-choice.ts";
 
@@ -13,7 +13,13 @@ export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";
 export { type DeviceWay, isPhoneWay, useDeviceWay } from "./this-device.ts";
-export { type RowSpan, type TitleRow, useTitleRow, useTitleRowRegion, widestFree } from "./title-row.ts";
+export {
+	type RowSpan,
+	type TitleRow,
+	useTitleRow,
+	useTitleRowRegion,
+	widestFree,
+} from "./title-row.ts";
 
 /** The plugin's names on the page: its component tokens, its modal route. */
 const chromeWeb = plugin("pi.chrome");
@@ -87,28 +93,17 @@ export type MeRoute = { readonly kind: "start" } | MeSection;
  */
 export const ThisDeviceSection = { kind: "section", name: "pi-this-device" } as const satisfies MeSection;
 
-/** The modal route's own sections by their one segment, in the order it lists them. */
-const OWN: readonly Exclude<MeSection["kind"], "section">[] = ["profile", "preferences", "another-device", "sign-ins"];
-
-/** A plugin's section's name: kebab case, as every short name. */
-const SECTION_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+/** The running chrome's functions, whatever plugin asks. */
+export type MeAddress = {
+	/** The address pieces of `at` in the person's own modal route, for a link to `MeModalRoute`. */
+	format(at: MeRoute): readonly string[];
+};
 
 /**
- * The piece of the person's own modal route: none at its start, else its section's segment: one of its own sections'
- * alone, or a plugin's section's name followed by that section's own segments (`inner`).
+ * Where a place of the person's own modal route is in the address, for other plugins' links to it (see the type):
+ * `useRegistry(MeAddress)` in a component, which hands it to code outside one. `undefined` until the chrome is there.
  */
-export const meRoute: RouteShape<MeRoute> = {
-	parse: (segments) => {
-		const [segment, ...rest] = segments;
-		if (segment === undefined) return { value: { kind: "start" }, inner: [] };
-		// A segment read back from the address (a trust boundary): one of the own sections', alone, or a section's
-		// name.
-		const kind = OWN.find((each) => each === segment);
-		if (kind !== undefined) return rest.length > 0 ? undefined : { value: { kind }, inner: [] };
-		return SECTION_NAME.test(segment) ? { value: { kind: "section", name: segment }, inner: rest } : undefined;
-	},
-	format: (value) => (value.kind === "start" ? [] : value.kind === "section" ? [value.name] : [value.kind]),
-};
+export const MeAddress = chromeWeb.registry<never, MeAddress>("me-address", { version: 1 });
 
 /**
  * One control for the window's title bar, rendered where it is declared (it keeps its context), shown at the bar's

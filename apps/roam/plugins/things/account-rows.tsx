@@ -14,13 +14,14 @@ import {
 	SettingsIcon,
 	useMe,
 	useMessages,
+	useRegistry,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	isPhoneWay,
+	MeAddress,
 	MeModalRoute,
 	type MeSection,
-	meRoute,
 	ThisDeviceSection,
 	useDeviceWay,
 } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -34,11 +35,12 @@ export function AccountRows() {
 	const href = useModalRouteHref();
 	const me = useMe();
 	const way = useDeviceWay();
-	if (me?.kind !== "person") return null;
+	const address = useRegistry(MeAddress);
+	if (me?.kind !== "person" || address === undefined) return null;
 	const row = (section: MeSection, label: string, Icon: ComponentType, value?: string) => (
 		<ValueRow
-			data={{ "data-things-account-row": meRoute.format(section)[0]! }}
-			href={href(MeModalRoute, meRoute.format(section))}
+			data={{ "data-things-account-row": address.format(section)[0]! }}
+			href={href(MeModalRoute, address.format(section))}
 			Icon={Icon}
 			label={label}
 			{...(value === undefined ? {} : { value })}

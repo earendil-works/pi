@@ -48,9 +48,10 @@ import {
 	useMessageText,
 	useNames,
 	usePeople,
+	useRegistry,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { MeAddress, MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useAllPeople, useModalRouteHref } from "@earendil-works/pi-roam/v1/web/kit";
 import { type ComponentType, createElement, memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { AddPeople, AddPeopleDialog } from "./add-people.tsx";
@@ -391,10 +392,11 @@ function PartySheet({
 	const me = useMe();
 	const own = me?.kind === "person" && row.party.kind === "person" && row.party.person === me.person;
 	const modalHref = useModalRouteHref();
+	const address = useRegistry(MeAddress);
 	const target = row.opens ? targetOf(row.party, workspace) : undefined;
 	// The reader's own row leads to their account, the one place they edit themself, not to their person page.
 	const opens = own
-		? { label: t("yourAccount"), href: modalHref(MeModalRoute, meRoute.format(PROFILE)) }
+		? address && { label: t("yourAccount"), href: modalHref(MeModalRoute, address.format(PROFILE)) }
 		: target === undefined
 			? undefined
 			: { label: t("openPage", name), href: links.href(target) };

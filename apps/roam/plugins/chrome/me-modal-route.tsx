@@ -59,18 +59,12 @@ import {
 	useRef,
 	useState,
 } from "react";
-import {
-	MeModalRoute,
-	type MeRoute,
-	type MeSection,
-	meRoute,
-	PersonInitial,
-	ThisDeviceSection,
-} from "./contract.web.ts";
+import { MeModalRoute, type MeRoute, type MeSection, PersonInitial, ThisDeviceSection } from "./contract.web.ts";
 import { AnotherDevice } from "./me-another-device.tsx";
 import styles from "./me-modal-route.module.css";
 import { Preferences } from "./me-preferences.tsx";
 import { Profile } from "./me-profile.tsx";
+import { meRoute } from "./me-route.ts";
 import { SignIns } from "./me-sign-ins.tsx";
 import { ThisDevice } from "./me-this-device.tsx";
 import { messages } from "./messages.ts";

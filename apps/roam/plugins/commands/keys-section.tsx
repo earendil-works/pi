@@ -5,7 +5,7 @@
 // away in place, as every change inside the modal route is.
 
 import { type RouteShape, useHostedRoute } from "@earendil-works/pi-roam/v1/web";
-import { MeModalRoute, meRoute } from "@earendil-works/pi-roam/v1/web/chrome";
+import { type MeAddress, MeModalRoute } from "@earendil-works/pi-roam/v1/web/chrome";
 import { openModalRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import type { PreferenceSectionProps } from "@earendil-works/pi-roam/v1/web/preferences";
 import { KeysEditor } from "./keys-editor.tsx";
@@ -44,10 +44,13 @@ export function KeysSection({ piece, onPiece }: PreferenceSectionProps) {
 	);
 }
 
-/** Opens the person's settings at Keyboard shortcuts, showing command `command` alone (the menu's "Change keys…"). */
-export function openKeysFor(command: string): void {
+/**
+ * Opens the person's settings at Keyboard shortcuts, showing command `command` alone (the menu's "Change keys…"), by the
+ * chrome's `address`.
+ */
+export function openKeysFor(command: string, address: MeAddress): void {
 	openModalRoute(MeModalRoute, [
-		...meRoute.format({ kind: "section", name: KEYS_SECTION }),
+		...address.format({ kind: "section", name: KEYS_SECTION }),
 		...keysRoute.format({ kind: "command", command }),
 	]);
 }
