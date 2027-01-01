@@ -114,7 +114,8 @@
 	padding-block-start: var(--semantic-dimension-space-padding-x-small);
 }
 
-.source:has(.path) > :first-child {
+/* On the child it styles: past a `:has()` on its parent, the browser would style the whole page anew for each element added. */
+.source > :first-child:has(~ .path) {
 	margin-block: calc(-1 * var(--semantic-dimension-space-padding-x-small));
 }
 
