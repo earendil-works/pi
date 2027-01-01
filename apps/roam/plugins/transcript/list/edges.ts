@@ -9,8 +9,9 @@ export function reversed(element: HTMLElement): boolean {
 }
 
 /**
- * How much of the content hangs past the end `element` stands on, in pixels (`data-held`, with a negative margin at the
- * content's end): what came below a reader away from it. They scroll on into it, to positions past 0.
+ * How much of the content hangs past the end `element` stands on, in pixels (`data-held`, the opposite margin at the
+ * content's end): what came below a reader away from it. They scroll on into it, to positions past 0. Less than 0: it got
+ * shorter there, and as much room stands below it.
  */
 export function held(element: HTMLElement): number {
 	return Number(element.dataset.held ?? 0);

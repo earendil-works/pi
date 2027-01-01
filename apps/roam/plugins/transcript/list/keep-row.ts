@@ -13,7 +13,7 @@ export type KeptRow = {
 	readonly element: HTMLElement;
 	readonly anchor: string;
 	readonly top: number;
-	/** From its top down to the rows box's end. */
+	/** How far the rows box goes on below the viewport of the row at the viewport's top: its top down to the end, less the viewport. */
 	readonly below: number;
 };
 
@@ -37,7 +37,12 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 		const element = rows[at] as HTMLElement;
 		if (element.dataset.rowKey === "edge") continue;
 		const top = element.getBoundingClientRect().top;
-		kept.push({ element, anchor: element.dataset.scrollAnchor!, top: top - view, below: end - top });
+		kept.push({
+			element,
+			anchor: element.dataset.scrollAnchor!,
+			top: top - view,
+			below: end - top - scroller.clientHeight,
+		});
 	}
 	return kept;
 }
@@ -50,11 +55,18 @@ export function keptAt(scroller: HTMLElement, kept: readonly KeptRow[]): number 
 	return Math.abs(moved) < 0.5 ? undefined : scroller.scrollTop + moved;
 }
 
-/** How much came below the first of `kept` still drawn since it was read, in pixels; less than 0: it got shorter there. */
-export function grownBelow(rowsBox: HTMLElement, kept: readonly KeptRow[]): number {
+/**
+ * How much came below the first of `kept` still drawn since it was read, in pixels; less than 0: it got shorter there. A
+ * viewport that got lower (a keyboard coming up) counts as grown: as much more lies below it.
+ */
+export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: readonly KeptRow[]): number {
 	const row = still(kept);
 	if (row === undefined) return 0;
-	const grown = rowsBox.getBoundingClientRect().bottom - row.element.getBoundingClientRect().top - row.below;
+	const grown =
+		rowsBox.getBoundingClientRect().bottom -
+		row.element.getBoundingClientRect().top -
+		scroller.clientHeight -
+		row.below;
 	return Math.abs(grown) < 0.5 ? 0 : grown;
 }
 

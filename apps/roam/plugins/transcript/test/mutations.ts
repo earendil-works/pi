@@ -976,7 +976,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "in Safari what an answer adds below the reader hangs past the end, with no write",
 		file: `${T}/list/plain-list.tsx`,
-		find: "setHeld(Math.max(0, held(element) + grown));",
+		find: "setHeld(held(element) + grown);",
 		replace: "",
 		tests: PAGE,
 		fails: "kept its place as an answer grew below",

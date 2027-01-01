@@ -309,7 +309,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		readKept();
 	}, [readKept, write]);
 
-	/** Lets `pixels` of the content hang past the scroller's own end (`edges.ts`). */
+	/** Lets `pixels` of the content hang past the scroller's own end; less than 0: as much room below it (`edges.ts`). */
 	const setHeld = useCallback((pixels: number) => {
 		const element = scroller.current;
 		if (element === null || content.current === null || held(element) === pixels) return;
@@ -319,17 +319,18 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, []);
 
 	/**
-	 * In Safari, what came below the reader since their rows were read (an answer growing, a row arriving) hangs past the
-	 * scroller's end: it stands on its end, so it would push them up. No write, so it holds under a finger and during a
-	 * glide too; scrolling down goes on into it.
+	 * In Safari, what came below the reader since their rows were read (an answer growing, a row arriving, a keyboard
+	 * taking the viewport's lower part) hangs past the scroller's end: it stands on its end, so it would push them up. What
+	 * got shorter there leaves room in its place. No write, so it holds under a finger and during a glide too; scrolling
+	 * down goes on into it.
 	 */
 	const hold = useCallback(() => {
 		const element = scroller.current;
 		const s = state.current;
 		if (!s.fallback || s.hidden || element === null || content.current === null || s.owner.kind !== "place") return;
-		const grown = grownBelow(content.current, s.kept);
+		const grown = grownBelow(element, content.current, s.kept);
 		if (grown === 0) return;
-		setHeld(Math.max(0, held(element) + grown));
+		setHeld(held(element) + grown);
 		s.kept = s.kept.map((row) => ({ ...row, below: row.below + grown }));
 	}, [setHeld]);
 
@@ -341,7 +342,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const reachOn = useCallback(() => {
 		const element = scroller.current;
 		const s = state.current;
-		if (element === null || held(element) === 0 || s.owner.kind !== "place" || gestured()) return;
+		if (element === null || held(element) <= 0 || s.owner.kind !== "place" || gestured()) return;
 		if (element.scrollHeight >= content.current!.offsetHeight || element.scrollTop < -AT_END) return;
 		const top = element.scrollTop - held(element);
 		setHeld(0);
@@ -369,9 +370,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const pin = useCallback(() => {
 		const element = scroller.current;
 		if (element === null || gestured()) return;
-		if (held(element) > 0) {
-			// Where the browser scrolls on into what hangs there (`reachOn`), the end is reached as it is.
-			if (element.scrollHeight < content.current!.offsetHeight) settleEnd();
+		if (held(element) !== 0) {
+			// Where the browser scrolls on into what hangs there (`reachOn`), the end is reached as it is; room below the end
+			// (something got shorter) goes at once.
+			if (held(element) < 0 || element.scrollHeight < content.current!.offsetHeight) settleEnd();
 			else if (state.current.idle === 0) state.current.idle = setTimeout(settleEnd, IDLE_MS);
 		}
 		if (element.scrollTop === endTop(element)) return;
@@ -398,6 +400,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		},
 		[readKept],
 	);
+
+	/** So much got shorter below a resting reader that the end came up into their view: they are at the end. */
+	const endCameUp = useCallback(() => {
+		const element = scroller.current;
+		if (element === null || state.current.owner.kind !== "place" || gestured()) return;
+		if (held(element) < 0 && fromEnd(element) <= AT_END) own(END);
+	}, [gestured, own]);
 
 	/**
 	 * Whether the list may ask for earlier entries now (`reading`: the reader scrolls): a visit's message placed first,
@@ -670,10 +679,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const settled = useCallback(() => {
 		const s = state.current;
 		s.steps = 0;
+		endCameUp();
 		if (s.owner.kind === "end") pin();
 		else reachOn();
 		check();
-	}, [check, pin, reachOn]);
+	}, [check, endCameUp, pin, reachOn]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -692,11 +702,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
 			hold();
+			endCameUp();
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 			sawHeights(element, s);
 		});
-	}, [hold, keepRow, pin]);
+	}, [endCameUp, hold, keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -804,10 +815,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		if (element === null) return;
 		s.gesture?.scrolled();
-		clearTimeout(s.idle);
-		s.idle = 0;
 		s.steps = 0;
 		const ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
+		if (!ours) {
+			clearTimeout(s.idle);
+			s.idle = 0;
+		}
 		s.programmatic = undefined;
 		// Not as the chrome puts the list back or a message is steered to: those scrolls are no finger's.
 		if (s.fallback && !ours && s.owner.kind === "place") s.gesture?.unheard();

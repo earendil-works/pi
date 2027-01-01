@@ -2138,6 +2138,55 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
+			// Under the reader's own move nothing is written, so what changes below them has to be held out at once: the next
+			// scroll takes the rows as they then stand for theirs.
+			it("in WebKit, a row leaving below and a lower viewport move no row under the reader's finger, nor once it lifts", async () => {
+				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
+				try {
+					const long = await w.session("Shorter below");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					// Its own message last, so that the run's working line is a row of its own.
+					await w.writer(long, (probe) => probe.say({ text: "Once more, please.", from: w.reader }, context));
+					await w.writer(long, (probe) => probe.busy({ on: true }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
+					await wheel(w.page.browser, -900);
+					await w.page.browser.wait(TO_END_SHOWN);
+					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					const still = async (what: string) => {
+						const now = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
+						assert.ok(
+							now !== undefined && Math.abs(now.top - before.top) <= 1,
+							`the reader's row kept its place ${what} (${before.top} px, then ${now?.top ?? "not drawn"})`,
+						);
+					};
+					const finger = (type: string) =>
+						read(w, `document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("${type}"))`);
+					await finger("touchstart");
+					const drawn = await read<number>(w, rows);
+					await w.writer(long, (probe) => probe.busy({ on: false }, context));
+					await w.page.browser.wait(`${rows} < ${drawn}`);
+					await frames(w.page.browser, 3);
+					await still("as the run's line left below");
+					await w.page.browser.size({ ...look.viewport, height: look.viewport.height - 250 });
+					await frames(w.page.browser, 4);
+					// A scroll event meanwhile reads the rows anew.
+					await finger("scroll");
+					await still("as the viewport got lower");
+					await finger("touchend");
+					await rested(w);
+					await still("once the finger lifted");
+					await w.page.browser.size(look.viewport);
+					await frames(w.page.browser, 4);
+					await still("as the viewport came back");
+				} finally {
+					await w.page.browser.size(look.viewport);
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
 			// Safari before 27 has no scroll anchoring (and drops a position written while its scroll moves): there the
 			// scroller stands on its end while nothing grows there (`list/edges.ts`), so an earlier page arriving above the
 			// reader moves nothing, with no write, also with a finger down; while a run goes on it stands on its top, and it
