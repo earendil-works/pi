@@ -6293,3 +6293,29 @@ and "A watch waits through a first failure" (natives).
   passed the released apps' check by path); registering routes twice (each wrap, socket and check by path would have a
   second spelling to forget); a redirect from the prefix to the path (the window would be outside the scope).
 - (Tests: `mirror.test.ts`.)
+
+## A published name as the plugin's release had it (2027-01-01; the owner: yes to the design, the change in Chord and old versions kept for all of 1.x)
+
+Restores "Contracts come from where the plugin's code came from" (2026-11-01) for the files an app's API publishes, and
+supersedes ERNDL-1704's rule for plugins outside the app ("every plugin copies the running app's file"): they still copy
+the running app's file, but a name that moved since their release is the older thing. Built-in plugins are as before.
+
+- **Problem:** a plugin of another repository is built again after an app's update, with the running app's published
+  files. So its version-1 code imported version 2 and claimed it, `accepts` was never used and it read members that were
+  gone: what the November decision was written against.
+- **Rule:** `AppApi.files.releaseOf(packages)` names the release a package was written for, by its `package.json`s, the
+  nearest first, and what moved since: `{ "./v3/notes": { Notes: "NotesV1" } }`. An import of that subpath from the
+  package's files gets a module of the build's own, `export { NotesV1 as Notes }` of the running file and every other
+  name of it, those added since too. The plugin asks for version 1, and `accepts` maps.
+- **Code is the running app's:** functions, components and hooks talk to the running app, so an older copy of them fits
+  worse than today's.
+- **Whose release:** an installed dependency's is its own `package.json`'s alone, as where it is a plugin itself, so a
+  contract two plugins share stays one; a file several plugins of a repository share, its own `package.json`'s first.
+- **Nothing old is shipped:** the running app holds every version it serves, so it keeps each exported under a name of
+  its own and lists it. An interface plugins implement is never listed: its older version alone hides their kinds.
+- **Limits:** two `export *` that both have a name added since lose it, as with any name ever added. A release known only
+  by a lockfile or a nested `package.json` counts at the next build for another reason (an edit, a restart).
+- **Rejected:** a release's files whole (old helpers against today's registries: a model provider written for 1.11 offered
+  no models); generated files of each release's declarations (built and run: 0.9 MB a release, every old interface
+  pinned); names that never move in `/v3` (needs no release, but every new version takes another name for good).
+- (Tests: `build.test.ts`, "a package written for an earlier release of the API"; `plugins.test.ts`, "ERNDL-1704".)

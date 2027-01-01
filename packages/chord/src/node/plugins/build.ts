@@ -62,6 +62,27 @@ export type ApiFiles = {
 	 * copy); every other import of the build resolves as without `files`.
 	 */
 	readonly conditions?: readonly string[];
+	/**
+	 * The earlier release of the app the files below `packages` were written for (`undefined`: none, the running app's
+	 * files): an API import from one of them gets the release's declarations (`ApiRelease`), everything else the running
+	 * app's. Asked with the packages a file belongs to, the nearest first: every `package.json` from its folder up to
+	 * its repository's, or an installed dependency's own. Asked once per folder and build.
+	 */
+	readonly releaseOf?: (packages: readonly PackageManifest[]) => Promise<ApiRelease | undefined>;
+};
+
+/** A package a file belongs to: its folder and its parsed `package.json` (a trust boundary for who reads it). */
+export type PackageManifest = { readonly dir: string; readonly manifest: unknown };
+
+/**
+ * What a package written for an earlier release of the app imports under names that mean something newer now: by subpath
+ * of the API package (`./v3`, `./v3/notes`), each such name with the one the running module has the older thing under
+ * (`{ Notes: "NotesV1" }`). Every other name is the running module's.
+ */
+export type ApiRelease = {
+	/** Its name, as a build answers it (`BuiltFacet`'s `release`). */
+	readonly name: string;
+	readonly moved: Readonly<Record<string, Readonly<Record<string, string>>>>;
 };
 
 /** What `buildFacet` takes besides the plugin and the kind. */
@@ -119,6 +140,8 @@ export type BuiltFacet =
 			 * evaluation refuses other versions and Chord to a computed `require` as the build did to imports.
 			 */
 			readonly api?: { readonly name: string; readonly version: string | undefined };
+			/** The earlier release whose declarations the plugin's own files got (`ApiFiles.releaseOf`). */
+			readonly release?: string;
 	  }
 	| { readonly kind: "failed"; readonly plugin: string; readonly facet: string; readonly errors: readonly string[] };
 
@@ -277,6 +300,7 @@ async function buildOnce(
 			.filter((file) => file !== script && file !== css)
 			.map((file) => ({ name: relative(plugin.dir, file.path), bytes: file.contents })),
 		...(api === undefined ? {} : { api }),
+		...(rules.release() === undefined ? {} : { release: rules.release() }),
 	};
 }
 
@@ -284,6 +308,29 @@ async function buildOnce(
 function stubSource(specifier: string, names: ReadonlySet<string>): string {
 	const list = [...names].map((name) => JSON.stringify(name)).join(", ");
 	return `export { ${list} } from ${JSON.stringify(specifier)};`;
+}
+
+/**
+ * The module of an API specifier for a package written for an earlier release: the names that moved since, from what the
+ * running module has under the older one, and every other name (an explicit export hides the one behind `export *`). One
+ * whose older one a host lacks is left out, so that its import fails the build: a checkout pulled and not restarted.
+ */
+function releasedSource({ moved, host }: Released): string {
+	const older = Object.entries(moved)
+		.filter(([, now]) => host === undefined || host.has(now))
+		.map(([name, now]) => `${JSON.stringify(now)} as ${JSON.stringify(name)}`);
+	const others = [...(host ?? [])].filter((name) => !Object.hasOwn(moved, name)).map((name) => JSON.stringify(name));
+	const rest = host === undefined ? 'export * from "running:";' : "";
+	return `export { ${[...older, ...others].join(", ")} } from "running:";${rest}`;
+}
+
+/** `text` parsed as JSON; `undefined` when it is none. */
+function parsed(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
+	}
 }
 
 /** Where a build error points for what a plugin script cannot have. */
@@ -398,6 +445,21 @@ const LOADERS: Readonly<Record<string, Loader>> = {
  */
 const HOST_STUB = "chord-host";
 
+/**
+ * The namespace of an API module as a package written for an earlier release gets it: the release's declarations, and
+ * everything else from the running app.
+ */
+const RELEASED = "chord-release";
+
+/** What the resolution of such a module carries to its load. */
+type Released = {
+	readonly specifier: string;
+	readonly subpath: string;
+	readonly moved: Readonly<Record<string, string>>;
+	/** A host module's names; `undefined`: esbuild reads them (a published file), or nobody knows them. */
+	readonly host: ReadonlySet<string> | undefined;
+};
+
 /** What an asset import's resolution carries to its load (the `file` loader whatever its extension). */
 const ASSET = Symbol("chord.plugins.asset");
 
@@ -447,6 +509,10 @@ class ImportRules {
 	readonly #ownersByPackage = new Map<string, Owner>();
 	/** The repositories of the plugins of its root lying outside the root's real path (linked into it). */
 	readonly #linked: readonly string[];
+	/** The release each folder's package was written for, read once per build. */
+	readonly #releases = new Map<string, Promise<ApiRelease | undefined>>();
+	/** The release the plugin's own files got declarations of. */
+	#release: string | undefined;
 	/** When the build checks its imports. */
 	readonly #checks: Checks;
 	/** Checked after: the imports esbuild resolves itself, in the order they were resolved. */
@@ -478,11 +544,15 @@ class ImportRules {
 					if (args.pluginData === RESOLVING) return undefined;
 					// A stub's import of its host package: the package itself, external.
 					if (args.namespace === HOST_STUB) return { path: args.path, external: true };
+					// A released module's own import: the running module.
+					if (args.namespace === RELEASED) return this.#releasedImport(args.pluginData);
 					// A scoped stylesheet is named relative to the plugin (its map's name): its imports resolve from its
 					// file, by its absolute path.
 					const importer = args.namespace === SCOPED_CSS ? resolve(this.#own.dir, args.importer) : args.importer;
 					const resolved = await this.#resolve(args.path, importer, args.kind);
 					if (resolved.kind === "error") return { errors: [{ text: resolved.text }] };
+					const released = await this.#released(args.path, importer, args.kind, resolved);
+					if (released !== undefined) return released;
 					if (resolved.kind === "external") return this.#external(args.path, args.kind);
 					if (resolved.kind === "api-file") return this.#publishedFile(args.path, resolved);
 					// Checked after: esbuild resolves it itself (no round trip back here), its result is checked from the
@@ -549,6 +619,8 @@ class ImportRules {
 				builder.onLoad({ filter: /.*/ }, async (args) => {
 					if (args.namespace === HOST_STUB)
 						return { contents: stubSource(args.path, args.pluginData), loader: "js" };
+					if (args.namespace === RELEASED)
+						return { contents: releasedSource(args.pluginData), loader: "js", pluginData: args.pluginData };
 					if (args.namespace === SCOPED_CSS) {
 						// Its `url()` and `@import` resolve relative to the module file.
 						const resolveDir = dirname(resolve(this.#own.dir, args.path));
@@ -586,6 +658,81 @@ class ImportRules {
 				: undefined;
 		if (names === undefined) return { path: specifier, external: true };
 		return { path: specifier, namespace: HOST_STUB, pluginData: names };
+	}
+
+	/**
+	 * An import of `specifier` of the app's API (`resolved`) from `importer`, a file of a package written for an earlier
+	 * release: the module of both (`releasedSource`). `undefined` for every other import, those of the API's own files
+	 * among them.
+	 */
+	async #released(specifier: string, importer: string, kind: ImportKind, resolved: Resolution) {
+		const files = this.#options.api?.files;
+		if (files?.releaseOf === undefined || (kind !== "import-statement" && kind !== "require-call")) return undefined;
+		if (resolved.kind !== "external" && resolved.kind !== "api-file") return undefined;
+		const name = this.#options.api!.name;
+		if (!specifier.startsWith(`${name}/`)) return undefined;
+		const own = inside(this.#own.dir, importer);
+		if (!own && inside(files.dir, importer)) return undefined;
+		const release = await this.#releaseFor(dirname(importer));
+		if (release === undefined) return undefined;
+		if (own && !importer.includes(`${sep}node_modules${sep}`)) this.#release = release.name;
+		const subpath = `.${specifier.slice(name.length)}`;
+		const moved = release.moved[subpath];
+		if (moved === undefined) return undefined;
+		const { hostExports, platform } = this.#options;
+		const host = resolved.kind === "external" ? await hostExports?.names(specifier, platform) : undefined;
+		const pluginData: Released = { specifier, subpath, moved, host };
+		return { path: `${specifier}@${release.name}`, namespace: RELEASED, pluginData, sideEffects: false };
+	}
+
+	/** A released module's import of the running one. */
+	async #releasedImport({ specifier, subpath }: Released) {
+		if (this.#hostPackages.has(specifier)) return { path: specifier, external: true, sideEffects: false };
+		const found = await this.#publishedFile(specifier, {
+			kind: "api-file",
+			subpath,
+			files: this.#options.api!.files!,
+		});
+		return { ...found, sideEffects: false };
+	}
+
+	/**
+	 * The release the files in `dir` were written for (`ApiFiles.releaseOf`): an installed package's by its own
+	 * `package.json` alone, as where it is a plugin itself (a contract the two share stays one); every other file's by
+	 * those of its repository, then by the plugin's (a folder several plugins share may have one of its own, or none).
+	 */
+	#releaseFor(dir: string): Promise<ApiRelease | undefined> {
+		let release = this.#releases.get(dir);
+		if (release === undefined) {
+			release = (async () => {
+				const packages = await this.#packagesOf(dir);
+				const installed = `${dir}${sep}`.includes(`${sep}node_modules${sep}`);
+				const own = installed || inside(this.#own.dir, dir) ? [] : await this.#packagesOf(this.#own.dir);
+				return this.#options.api!.files!.releaseOf!([...packages, ...own]);
+			})();
+			this.#releases.set(dir, release);
+		}
+		return release;
+	}
+
+	/** The packages of the files in `dir`, the nearest first: up to their repository, or an installed package's own. */
+	async #packagesOf(dir: string): Promise<readonly PackageManifest[]> {
+		const packages: PackageManifest[] = [];
+		const repository = this.#repositoryOf(dir) ?? this.#own.repo;
+		for (let at = dir; ; at = dirname(at)) {
+			const text = await readFile(join(at, "package.json"), "utf8").catch(() => undefined);
+			if (text !== undefined) packages.push({ dir: at, manifest: parsed(text) });
+			const above = dirname(at);
+			// An installed package's folder: in `node_modules`, or in a scope's folder there (`node_modules/@acme`).
+			const holder = basename(above).startsWith("@") ? dirname(above) : above;
+			const installed = basename(holder) === "node_modules" && !basename(at).startsWith("@");
+			if (at === repository || above === at || installed) return packages;
+		}
+	}
+
+	/** The release the plugin's own files got declarations of, if any. */
+	release(): string | undefined {
+		return this.#release;
 	}
 
 	/**
@@ -1029,7 +1176,7 @@ function describe(plugin: Plugin, message: Message): string {
 		text = "a plugin script has no top-level await (a facet declares synchronously)";
 	} else {
 		// A name a host package lacks: the package by its specifier, not its stub's namespace.
-		text = text.replaceAll(`"${HOST_STUB}:`, '"');
+		text = text.replaceAll(`"${HOST_STUB}:`, '"').replaceAll(`"${RELEASED}:`, '"');
 	}
 	const location = message.location;
 	if (location === null || location === undefined) return text;

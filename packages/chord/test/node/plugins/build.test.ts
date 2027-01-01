@@ -5,6 +5,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
 import { join } from "node:path";
+import { runInThisContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import {
@@ -14,6 +15,7 @@ import {
 	discoverPlugins,
 	evaluateFacet,
 	HostExports,
+	type PackageManifest,
 	type Plugin,
 } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePackage, writePlugin } from "./support.ts";
@@ -1148,5 +1150,191 @@ describe("building a facet: a name its host package lacks (ERNDL-1887)", () => {
 		expect(script(await buildFacet(plugin, "web", apiKind("web"), context)).source).toContain(
 			'require("@acme/app/v3/web")',
 		);
+	});
+});
+
+describe("building a facet: a package written for an earlier release of the API", () => {
+	/** An API whose `notes` contract had `Notes` at version 1 in release `3.1`, and has it at version 2 now. */
+	async function movedApi(): Promise<string> {
+		const dir = await realpath(await tempRoot());
+		await writeFiles(dir, {
+			"package.json": JSON.stringify({
+				name: "@acme/app",
+				type: "module",
+				exports: { "./v3": "./api/index.js", "./v3/*": "./plugins/*/contract.ts" },
+			}),
+			"plugins/notes/contract.ts": [
+				'export const NotesV1 = "notes-1";',
+				'export const Notes = "notes-2";',
+				'export const label = (notes: string) => "label:" + notes;',
+			].join("\n"),
+			"plugins/other/contract.ts": 'export { Notes as Inner } from "@acme/app/v3/notes";',
+			"plugins/fresh/contract.ts": 'export const Fresh = "fresh";',
+		});
+		return dir;
+	}
+
+	/** A package is written for `3.1` when its `package.json` says so, for the running API when it says `3.2`. */
+	const RELEASE = {
+		name: "3.1",
+		moved: { "./v3": { Shape: "ShapeV1" }, "./v3/notes": { Notes: "NotesV1" } },
+	};
+	const NOW = { name: "3.2", moved: {} };
+
+	function options(dir: string): BuildOptions {
+		const releaseOf = async (packages: readonly PackageManifest[]) => {
+			const written = packages.map(({ manifest }) => (manifest as { writtenFor?: string }).writtenFor);
+			const first = written.find((each) => each !== undefined);
+			return first === undefined ? undefined : first === "3.1" ? RELEASE : NOW;
+		};
+		const kind = apiKind("worker");
+		return { ...kind, api: { ...API, files: { dir, modules: ["worker", "web"], releaseOf } } };
+	}
+
+	/** The facet's default export, its script evaluated with the host's module `v3`. */
+	async function evaluated(
+		files: Record<string, string>,
+		manifest: Record<string, unknown>,
+		more?: (dir: string) => Promise<unknown>,
+	) {
+		const root = await tempRoot();
+		const dir = await writePlugin(root, "old", files, manifest);
+		await more?.(dir);
+		const { plugin } = await discovered(root, "old");
+		const built = await buildFacet(plugin, "worker", options(await movedApi()), context);
+		if (built.kind === "failed") return { built, value: undefined };
+		const module = { exports: {} as { default?: unknown } };
+		const host = { Shape: "shape-2", ShapeV1: "shape-1", defineFacet: "facet", Added: "added" };
+		(runInThisContext(built.source) as (...args: unknown[]) => void)(() => host, module, module.exports);
+		return { built, value: module.exports.default };
+	}
+
+	const OLD = { writtenFor: "3.1" };
+
+	it("gets a moved name as that release had it, in every form of import, and everything else of the running API", async () => {
+		const { built, value } = await evaluated(
+			{
+				"worker.ts": [
+					'import { Shape, defineFacet } from "@acme/app/v3";',
+					'import * as all from "@acme/app/v3/notes";',
+					'import { Notes, label } from "@acme/app/v3/notes";',
+					'import { Again } from "./again.ts";',
+					'import { Inner } from "@acme/app/v3/other";',
+					'import { Fresh } from "@acme/app/v3/fresh";',
+					"export default [Shape, defineFacet, Notes, all.Notes, Again, label(Notes), Inner, Fresh];",
+				].join("\n"),
+				"again.ts": 'export { Notes as Again } from "@acme/app/v3/notes";',
+			},
+			OLD,
+		);
+		// The API's own files import each other as they are now; a module the release had none of is the running one.
+		const notes = ["notes-1", "notes-1", "notes-1", "label:notes-1"];
+		expect(value).toEqual(["shape-1", "facet", ...notes, "notes-2", "fresh"]);
+		expect(script(built).release).toBe("3.1");
+	});
+
+	it("re-exports it whole as that release had it, with the names added since", async () => {
+		const { value } = await evaluated(
+			{
+				"worker.ts": 'import * as all from "./all.ts";\nexport default { ...all };',
+				"all.ts": 'export * from "@acme/app/v3/notes";\nexport const mine = "mine";',
+			},
+			OLD,
+		);
+		expect(value).toMatchObject({ Notes: "notes-1", NotesV1: "notes-1", mine: "mine" });
+	});
+
+	it("loses a name two star exports both have, one of them added since (the limit of a star export)", async () => {
+		const { value } = await evaluated(
+			{
+				"worker.ts": 'import * as all from "./all.ts";\nexport default { ...all };',
+				"all.ts": 'export * from "@acme/app/v3/notes";\nexport * from "./mine.ts";',
+				"mine.ts": 'export const NotesV1 = "mine";\nexport const other = "other";',
+			},
+			OLD,
+		);
+		expect(value).toMatchObject({ Notes: "notes-1", other: "other" });
+		expect(value).not.toHaveProperty("NotesV1");
+	});
+
+	it("names the module where a plugin imports a name it has no more", async () => {
+		const { built } = await evaluated(
+			{ "worker.ts": 'import { gone } from "@acme/app/v3/notes";\nexport default gone;' },
+			OLD,
+		);
+		expect(errors(built)).toEqual([
+			'worker.ts:1:10: No matching export in "@acme/app/v3/notes@3.1" for import "gone"',
+		]);
+	});
+
+	it("follows an installed package's own release, one that names none the running API, the repository's files the plugin's", async () => {
+		const theirs = 'export { Notes } from "@acme/app/v3/notes";';
+		const { value } = await evaluated(
+			{
+				"worker.ts": [
+					'import { Notes as older } from "older/dist/contract.ts";',
+					'import { Notes as newer } from "newer/contract.ts";',
+					'import { Notes as scoped } from "@acme/scoped/dist/contract.ts";',
+					'import { Notes as silent } from "silent/contract.ts";',
+					'import { Notes as own } from "./shared/notes.ts";',
+					"export default { older, newer, scoped, silent, own };",
+				].join("\n"),
+				"shared/notes.ts": theirs,
+			},
+			{
+				writtenFor: "3.1",
+				dependencies: { newer: "1.0.0", older: "1.0.0", "@acme/scoped": "1.0.0", silent: "1.0.0" },
+			},
+			async (dir) => {
+				await writePackage(dir, "older", { "dist/contract.ts": theirs }, OLD);
+				await writePackage(dir, "newer", { "contract.ts": theirs }, { writtenFor: "3.2" });
+				await writePackage(dir, "@acme/scoped", { "dist/contract.ts": theirs }, OLD);
+				await writePackage(dir, "silent", { "contract.ts": theirs });
+			},
+		);
+		expect(value).toEqual({
+			older: "notes-1",
+			newer: "notes-2",
+			scoped: "notes-1",
+			silent: "notes-2",
+			own: "notes-1",
+		});
+	});
+
+	it("follows the package.json of a folder two plugins of a repository share, for both of them", async () => {
+		const root = await tempRoot();
+		const shared = 'export { Notes } from "@acme/app/v3/notes";';
+		await writeFiles(root, {
+			"suite/package.json": JSON.stringify({ chord: { plugins: ["old", "new"] } }),
+			"suite/old/package.json": JSON.stringify(OLD),
+			"suite/old/worker.ts": 'import { Notes } from "../shared/notes.ts";\nexport default Notes;',
+			"suite/new/package.json": JSON.stringify({ writtenFor: "3.2" }),
+			"suite/new/worker.ts": 'import { Notes } from "../shared/notes.ts";\nexport default Notes;',
+			"suite/shared/package.json": JSON.stringify(OLD),
+			"suite/shared/notes.ts": shared,
+		});
+		const api = options(await movedApi());
+		for (const name of ["suite/old", "suite/new"]) {
+			const { plugin } = await discovered(root, name);
+			expect(script(await buildFacet(plugin, "worker", api, context)).source).toContain("notes-1");
+			expect(script(await buildFacet(plugin, "worker", api, context)).source).not.toContain("notes-2");
+		}
+	});
+
+	it("gives a `require` the same module", async () => {
+		const { value } = await evaluated(
+			{ "worker.ts": 'const { Notes } = require("@acme/app/v3/notes");\nexport default Notes;' },
+			OLD,
+		);
+		expect(value).toBe("notes-1");
+	});
+
+	it("leaves a plugin that names no release the running API whole", async () => {
+		const { built, value } = await evaluated(
+			{ "worker.ts": 'import { Notes } from "@acme/app/v3/notes";\nexport default Notes;' },
+			{},
+		);
+		expect(value).toBe("notes-2");
+		expect(script(built).release).toBeUndefined();
 	});
 });

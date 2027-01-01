@@ -6,6 +6,11 @@
 
 - `host.updatePrincipal(update, ctx)`: what the principals of open links are now, for what the principal key leaves out (a renamed person's name). No link closes; calls that start after it see the new principal, here and at the hosts behind this one's routes (the new `principal` message). `PROTOCOL_VERSION` is 6: hosts of another version refuse each other at the handshake.
 - `createHttp(host, { mirror: { prefix: "/pwa", covers: ["", "notes"] } })` (`HttpOptions.mirror`, type `Mirror`): the paths with these first segments (`""`: the root) answer under that prefix too, for an installed web app whose scope leaves the origin's other paths free. The prefix is taken off before admission, so routes, wraps, relays and authenticators see the path without it; a redirect to a covered path answers under it. Every other path has one address. A proxy in front that decides by path has to treat both addresses of a covered path alike.
+- `AppApi`'s `files.releaseOf(packages)`: the earlier release of the app a package was written for, with what its published names meant then (`ApiRelease`, `{ moved: { "./v3/notes": { Notes: "NotesV1" } } }`). The package's imports of those names get the older thing, so its contracts bind through `accepts`; `BuiltFacet` has the `release`.
+
+### Changed
+
+- A hold of a contract changed without a new version says so, instead of "v1 does not match the served v1".
 
 ## [1.12.0] - 2026-12-25
 

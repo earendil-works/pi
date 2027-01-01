@@ -148,7 +148,10 @@ forEachCodec(() => {
 			[
 				"another fingerprint",
 				{ fingerprint: "0000000000000000" },
-				{ code: "contract_mismatch", message: "app.notes v1 does not match the served v1" },
+				{
+					code: "contract_mismatch",
+					message: "app.notes v1 was changed without a new version: what asks has another definition of it",
+				},
 			],
 		])("keep %s refused, failed { waiting }", async (_, override, error) => {
 			const { peer } = await notesServer();

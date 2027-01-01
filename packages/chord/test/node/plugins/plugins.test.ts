@@ -2442,13 +2442,24 @@ describe("the app's API, required roots and installs (slice 12 §1, §5)", () =>
 		plugins.close();
 	});
 
-	it("rebuilds a plugin of another root that copied a file the API publishes, at one apply after its edit (ERNDL-1704)", async () => {
+	/** The running API, or the one a plugin written for release `3.1` gets: `VOTES` was `VOTES_V1` then. */
+	const WRITTEN_FOR = [
+		{ plugin: "a plugin of another root that copied a file the API publishes", releaseOf: undefined, votes: 1 },
+		{
+			plugin: "one that gets an older release's name of that file",
+			releaseOf: async () => ({ name: "3.1", moved: { "./v3/polls": { VOTES: "VOTES_V1" } } }),
+			votes: 10,
+		},
+	];
+
+	it.each(WRITTEN_FOR)("rebuilds $plugin, at one apply after its edit (ERNDL-1704)", async ({ releaseOf, votes }) => {
 		// The app's package: its plugins' root and, through an `exports` pattern, their contracts as `@acme/app/v3/<p>`.
 		const app = await realpath(await tempRoot());
 		const contract = (votes: number) =>
 			[
 				'import { constant, defineFacet, int, local } from "@acme/app/v3";',
 				`export const VOTES = ${votes};`,
+				`export const VOTES_V1 = ${votes * 10};`,
 				'export const Tally = local("polls.tally", { version: 1, params: {}, members: { votes: int() } });',
 			].join("\n");
 		await writeFiles(app, {
@@ -2484,7 +2495,12 @@ describe("the app's API, required roots and installs (slice 12 §1, §5)", () =>
 				api: {
 					name: "@acme/app",
 					versions: ["v3"],
-					files: { dir: app, modules: ["worker"], conditions: ["source"] },
+					files: {
+						dir: app,
+						modules: ["worker"],
+						conditions: ["source"],
+						...(releaseOf === undefined ? {} : { releaseOf }),
+					},
 				},
 				kinds: kindsOf(modules),
 				onError: () => {},
@@ -2495,13 +2511,13 @@ describe("the app's API, required roots and installs (slice 12 §1, §5)", () =>
 		const host = createHost({ onError: () => {} });
 		await plugins.load(host, { kind: "worker", core: [], modules }, context);
 		const shown = await host.get(Shown, {}, context);
-		expect(shown.label.value).toBe("1 1");
+		expect(shown.label.value).toBe(`${votes} 1`);
 		await writeFile(join(app, "plugins", "polls", "contract.ts"), contract(2));
 		// Both readers of the edited file: its own plugin and the other root's copy.
 		await waitFor(() => expect(plugins.state.value.dirty).toEqual(["polls", "shower"]));
 		const rolled = await plugins.apply([plugins.step("worker", host)], context);
 		expect(reportOf(rolled.steps[0]!.hosts).plugins.changed).toEqual(["polls", "shower"]);
-		await waitFor(() => expect(shown.label.value).toBe("2 2"));
+		await waitFor(() => expect(shown.label.value).toBe(`${votes * 2} 2`));
 		await host.close(context);
 		plugins.close();
 	});

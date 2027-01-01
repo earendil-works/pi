@@ -2246,7 +2246,10 @@ function unboundCause(
 	}
 	const { contract } = served;
 	if (binds(served.provider, version, fingerprint)) return undefined;
-	const message = `${name} v${version} does not match the served v${contract.version}`;
+	const message =
+		version === contract.version
+			? `${name} v${version} was changed without a new version: what asks has another definition of it`
+			: `${name} v${version} does not match the served v${contract.version}`;
 	return { kind: "waiting", error: new ChordError({ code: "contract_mismatch", message }) };
 }
 

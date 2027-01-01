@@ -4412,7 +4412,9 @@ Order: the server, then every running worker by the same rules, then the clients
 Decisions "Contracts come from where the plugin's code came from", "Plugins import only the app's versioned API",
 "The plugin model, points 3, 4, 5 and 8, imports and builds", "Single-file plugins", "Testing a plugin alone". The
 rule underneath: a plugin carries what it was written against, never the running app's newest file; the files the
-app's API publishes are the API's, so a plugin copies the running app's, as it uses the running API.
+app's API publishes are the API's, so a plugin copies the running app's, as it uses the running API, but a name that
+means something newer now is the older thing for a package written for an earlier release (`ApiFiles.releaseOf`; decision
+"A published name as the plugin's release had it").
 
 - **What a plugin may import:** its own files; the app's versioned API (`@acme/app/v3`, never Chord directly: Chord is
   not a host package plugins may name; the API re-exports the Chord surface the app supports); the npm `dependencies` of
