@@ -10,10 +10,13 @@ import type { ShapeReader, TypeScript } from "./type-shapes.ts";
 
 /** What one call serves: what declares it, and the older versions beside it. */
 export type ServedCall = {
+	/** A contract, a kind or a registry (`host.serve`, `thingServer`), or a component token (`componentOf`). */
+	readonly kind: "served" | "component";
 	/** The id of what declares the contract served (`ShapeReader.valuesOf`'s `symbol`). */
 	readonly symbol: number;
-	/** Its name, as its type says it: a contract's or a kind's; none for a registry, whose type has none. */
+	/** Its name and version, as its type says them: a contract's or a kind's; a registry's and a token's type has none. */
 	readonly name: string | undefined;
+	readonly version: number | undefined;
 	/** The older versions it names in `accepts`, but those it refuses; `unread`: what it gives there can't be read. */
 	readonly accepts: RegistryMappings | "unread";
 };
@@ -28,17 +31,33 @@ export function servedVersions({ is, sync }: TypeScript, reader: ShapeReader, fi
 			const callee = is.isPropertyAccessExpression(expression) ? expression.name : expression;
 			const name = is.isIdentifier(callee) ? callee.text : "";
 			// A kind's server is given the host first; a contract's is a method of it.
-			const at = name === "serve" ? 0 : SERVES_A_KIND.test(name) ? 1 : -1;
+			const at = name === "serve" || name === "componentOf" ? 0 : SERVES_A_KIND.test(name) ? 1 : -1;
 			const what = node.arguments[at];
 			const symbol = what === undefined ? undefined : checker.getSymbolAtLocation(what);
 			if (symbol !== undefined) {
 				const from = symbol.flags & sync.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-				const named = checker.getTypeOfPropertyOfType(checker.getTypeAtLocation(what!), "name");
-				const name = named?.isStringLiteralType() ? named.value : undefined;
-				served.push({ symbol: from.id, name, accepts: acceptsIn(node.arguments.slice(at + 1)) });
+				const type = checker.getTypeAtLocation(what!);
+				served.push({
+					kind: name === "componentOf" ? "component" : "served",
+					symbol: from.id,
+					name: literal(member(type, "name")),
+					version: versionOf(type),
+					accepts: acceptsIn(node.arguments.slice(at + 1)),
+				});
 			}
 		}
 		node.forEachChild(visit);
+	};
+	const member = (type: Type | undefined, name: string) =>
+		type === undefined ? undefined : checker.getTypeOfPropertyOfType(type, name);
+	const literal = (type: Type | undefined) => (type?.isStringLiteralType() ? type.value : undefined);
+	/** A contract's version, its history's last (`Contract`'s `~shape`); a kind's is its contract's. */
+	const versionOf = (type: Type): number | undefined => {
+		const shape = member(member(type, "contract") ?? type, "~shape");
+		const history = shape === undefined ? undefined : member(checker.getNonNullableType(shape), "history");
+		if (history === undefined || !sync.isTypeReference(history) || !checker.isTupleType(history)) return undefined;
+		const version = literal(member(checker.getTypeArguments(history).at(-1), "version"));
+		return version === undefined ? undefined : Number(version);
 	};
 	const acceptsIn = (given: readonly Node[]): ServedCall["accepts"] => {
 		for (const argument of given) {

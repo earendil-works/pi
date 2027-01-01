@@ -251,6 +251,30 @@ describe("what serves a published plugin's contracts", () => {
 		assert.match(refused[0]!, /^error contract\.ts: acme\.voice\.voice v1: no longer served\./);
 	});
 
+	it("is judged apart for who reads a registry's older version and who adds to it", async (t) => {
+		const sounds = `import { voicePlugin } from "./contract.ts";
+export type Sound = { readonly name: string; readonly seconds: number };
+export const Sounds = voicePlugin.registry<readonly Sound[], ReadonlyMap<string, Sound>>("sounds", { version: 2 });
+`;
+		const at2 = (accepts: string) => ({
+			"contract.server.ts": sounds,
+			"server.ts": PUBLISHED["server.ts"]!.replace(
+				"[sound.name, sound]))) });",
+				`[sound.name, sound]))), ${accepts} });`,
+			),
+		});
+		const reads = "accepts: { 1: { value: (now: unknown) => now } }";
+		const adds = "accepts: { 1: { contribution: () => [] } }";
+		// Served to its readers alone in both: nothing changed.
+		assert.deepEqual(await told(t, at2(reads), at2(reads)), []);
+		const left = /^error contract\.server\.ts: acme\.voice\.sounds v1: what plugins add to it is left out now\./;
+		for (const now of [reads, ""]) {
+			const [found, ...more] = await told(t, at2(now), at2(adds));
+			assert.match(found!, left);
+			assert.deepEqual(more, []);
+		}
+	});
+
 	it("goes on for who has it when its file no longer exports it: a warning", async (t) => {
 		const files = {
 			"private.ts": PUBLISHED["contract.ts"]!,
@@ -263,6 +287,46 @@ describe("what serves a published plugin's contracts", () => {
 			/^warning contract\.ts: acme\.voice\.voice: served, and exported no more\. Plugins built with 1\.0\.0 keep their copy/,
 		);
 		assert.deepEqual(more, []);
+		// Its next version, served from there without the one plugins have, then with it.
+		const evolved = `${PUBLISHED["contract.ts"]!.replace("export const Voice =", "const VoiceV1 =").replace("int, method", "evolve, int, method")}export const Voice = evolve(VoiceV1, (e) => e.addMethod("stop", obj({}), int()));\n`;
+		const server = files["server.ts"].replace("text.length }))", "text.length, stop: async () => 0 }))");
+		const [dropped, ...rest] = await told(t, { ...files, "private.ts": evolved, "server.ts": server });
+		assert.match(dropped!, /^error contract\.ts: acme\.voice\.voice v1: no longer served\./);
+		assert.deepEqual(rest, []);
+		const accepting = server.replace("stop: async () => 0 }))", "stop: async () => 0 }), { accepts: { 1: {} } })");
+		const [kept] = await told(t, { ...files, "private.ts": evolved, "server.ts": accepting });
+		assert.match(kept!, /^warning contract\.ts: acme\.voice\.voice: served, and exported no more\./);
+	});
+
+	it("is found where the server names it by a constant no contract file exports", async (t) => {
+		const files = {
+			"private.ts": `${PUBLISHED["contract.ts"]!.replace("export const Voice =", "export const Newest =")}export const Voice = Newest;\n`,
+			"contract.ts": 'export { Line, loud, Voice, voicePlugin } from "./private.ts";\n',
+			"server.ts": PUBLISHED["server.ts"]!.replace("{ Voice }", "{ Newest }")
+				.replace("./contract.ts", "./private.ts")
+				.replace("serve(Voice", "serve(Newest"),
+		};
+		assert.deepEqual(await told(t, files), []);
+	});
+
+	it("is unsure of a component that is still given somewhere, sure of one that isn't", async (t) => {
+		const unexported = PUBLISHED["package.json"]!.replace(',"./contract.web":"./contract.web.ts"', "");
+		assert.notEqual(unexported, PUBLISHED["package.json"]);
+		const web = `import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
+import { VoiceBadge } from "./contract.web.ts";
+export default defineFacet((_host, self) => {
+	self.contribute(Components, [componentOf(VoiceBadge, ({ name }) => name)]);
+});
+`;
+		const badge = (found: readonly string[]) => found.find((text) => text.includes("acme.voice.badge"));
+		const given = badge(await told(t, { "package.json": unexported, "web.tsx": web }, { "web.tsx": web }));
+		assert.match(
+			given!,
+			/^warning contract\.web\.ts: acme\.voice\.badge: gone\. .*unless it is served where this check didn't find it/,
+		);
+		const gone = badge(await told(t, { "package.json": unexported }, { "web.tsx": web }));
+		assert.match(gone!, /^error contract\.web\.ts: acme\.voice\.badge: gone\./);
 	});
 });
 

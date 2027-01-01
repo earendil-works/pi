@@ -43,7 +43,11 @@ export async function packageContracts(
 		});
 		const found: Record<string, PluginContract> = {};
 		for (const { name, symbol, type, at, what } of exported) {
-			const served = calls.filter((call) => call.symbol === symbol.id);
+			// A server may name it by a constant that no contract file exports (`VoiceV3`, exported as `Voice`).
+			const named = what.kind === "object" ? what.name : undefined;
+			const served = calls.filter(
+				(call) => call.symbol === symbol.id || (named !== undefined && call.name === named),
+			);
 			const contract = contractOf(what, type, served, reader);
 			if (contract === undefined) continue;
 			if (contract === "unread") throw new Error(`the type of ${name} in ${at} can't be read`);
@@ -55,8 +59,15 @@ export async function packageContracts(
 		}
 		const apart = calls.filter((call) => !exported.some(({ symbol }) => symbol.id === call.symbol));
 		const unexported = {
-			names: apart.flatMap(({ name }) => name ?? []),
-			registries: apart.some(({ name }) => name === undefined),
+			objects: Object.fromEntries(
+				apart.flatMap(({ name, version, accepts }) => {
+					if (name === undefined) return [];
+					const isRead = version !== undefined && accepts !== "unread";
+					return [[name, isRead ? [...Object.keys(accepts).map(Number), version] : ("unread" as const)]];
+				}),
+			),
+			registries: apart.some(({ kind, name }) => kind === "served" && name === undefined),
+			components: apart.some(({ kind }) => kind === "component"),
 		};
 		return { contracts: found, types: reader.types, unexported };
 	});
@@ -81,11 +92,14 @@ function contractOf(
 		case "object": {
 			const current = what.versions.at(-1)!.version;
 			const read = calls.filter(({ accepts }) => accepts !== "unread");
-			const older = read.flatMap(({ accepts }) => Object.keys(accepts).map(Number));
+			const served = read.flatMap(({ version, accepts }) => [
+				...Object.keys(accepts).map(Number),
+				version ?? current,
+			]);
 			return {
 				kind: "object",
 				versions: Object.fromEntries(what.versions.map((each) => [each.version, each.fingerprint ?? ""])),
-				served: read.length === 0 ? [] : [...new Set([...older, current])],
+				served: [...new Set(served)],
 				made: Object.fromEntries(what.versions.map((each) => [each.version, each])),
 				...(what.of === "interface" ? { implemented: true } : {}),
 			};
@@ -97,14 +111,16 @@ function contractOf(
 				{},
 				...calls.map(({ accepts }) => (accepts === "unread" ? {} : accepts)),
 			);
-			// Who reads an older version needs its `value`, who adds to it its `contribution` too.
-			const read = Object.entries(mappings).filter(([, { value: mapped }]) => mapped !== undefined);
-			const readersOnly = read.filter(([, { contribution }]) => contribution === undefined);
+			// Who reads an older version needs its `value`, who adds to it its `contribution`.
+			const versionsWith = (part: "value" | "contribution") =>
+				Object.entries(mappings).flatMap(([version, mapping]) =>
+					mapping[part] === undefined ? [] : [Number(version)],
+				);
 			return {
 				kind: "registry",
 				version: what.version,
-				accepts: read.map(([version]) => Number(version)),
-				readersOnly: readersOnly.map(([version]) => Number(version)),
+				accepts: versionsWith("value"),
+				adds: versionsWith("contribution"),
 				entry: held.takes,
 				value: held.gives,
 				...(calls.length === 0 || calls.some(({ accepts }) => accepts === "unread") ? { unseen: true } : {}),

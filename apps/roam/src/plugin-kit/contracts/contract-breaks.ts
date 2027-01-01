@@ -94,12 +94,17 @@ export function contractBreaks(
 		if (is === undefined || is.kind !== was.kind) {
 			// Nobody asks the running plugin for these: whoever has one keeps it.
 			if (was.kind === "schema" || was.kind === "value") add(`${name}: gone`, was.at, INSTEAD.value, "raised");
-			else if (is === undefined && now.unexported?.names.includes(name))
-				add(`${name}: served, and exported no more`, was.at, INSTEAD.unexported, "raised");
-			// A registry served from elsewhere has no name to tell it by.
-			else if (is === undefined && was.kind === "registry" && now.unexported?.registries)
-				add(`${name}: gone`, was.at, INSTEAD.gone, "unsure");
-			else add(`${name}: gone`, was.at, INSTEAD.gone);
+			else if (is === undefined && was.kind === "object" && now.unexported?.objects[name] !== undefined)
+				for (const { key, instead, hits } of unexportedBreaks(name, was, now.unexported.objects[name]))
+					add(key, was.at, instead, hits);
+			else {
+				// A registry and a token served from elsewhere have no name to tell them by; a context's provider isn't looked for.
+				const isUnsure =
+					(was.kind === "registry" && now.unexported?.registries) ||
+					(was.kind === "component" && now.unexported?.components) ||
+					(was.kind === "context" && now.unexported !== undefined);
+				add(`${name}: gone`, was.at, INSTEAD.gone, is === undefined && isUnsure ? "unsure" : "installed");
+			}
 			continue;
 		}
 		const shapes = (side: Side, before: Shape, after: Shape, instead: string) => {
@@ -116,11 +121,18 @@ export function contractBreaks(
 				shapes("gets", was.value, is.value, INSTEAD.entry);
 			}
 			if (is.unseen && !was.unseen) add(`${name}: nothing found that serves it`, is.at, INSTEAD.unfound, "unsure");
-			const isServed = (version: number) =>
-				is.accepts.includes(version) && (was.entry === "never" || !is.readersOnly?.includes(version));
-			for (const version of [...was.accepts, was.version])
-				if (version !== is.version && !isServed(version) && !(is.unseen && !was.unseen))
-					add(`${name} v${version}: no longer served`, is.at, INSTEAD.entry, is.unseen ? "unsure" : "installed");
+			// Who read a version and who added to it, each as the release served them.
+			const [readers, adders] = [new Set([...was.accepts, was.version]), new Set(was.adds ?? was.accepts)];
+			if (was.entry !== "never") adders.add(was.version);
+			const hits = is.unseen ? "unsure" : "installed";
+			for (const version of new Set([...readers, ...adders])) {
+				// Said of all its versions at once, just above.
+				if (version === is.version || (is.unseen && !was.unseen)) continue;
+				if (readers.has(version) && !is.accepts.includes(version))
+					add(`${name} v${version}: no longer served`, is.at, INSTEAD.entry, hits);
+				else if (adders.has(version) && !(is.adds ?? is.accepts).includes(version))
+					add(`${name} v${version}: what plugins add to it is left out now`, is.at, INSTEAD.entry, hits);
+			}
 		}
 		if (was.kind === "component" && is.kind === "component") {
 			shapes("gives", was.props, is.props, INSTEAD.props);
@@ -150,6 +162,25 @@ function servesStill(name: string, was: ObjectContract, serves: Served | undefin
 		was.served.length > 0 &&
 		was.served.every((version) => hosts.some(({ objects }) => objects[name]?.[version] === was.versions[version]))
 	);
+}
+
+/** What is left of object contract `name`, which no contract file exports any more, served at versions `served`. */
+function unexportedBreaks(
+	name: string,
+	was: ObjectContract,
+	served: readonly number[] | "unread",
+): readonly VersionBreak[] {
+	const then = was.served.length > 0 ? was.served : Object.keys(was.versions).map(Number);
+	const isServed = (version: number) => served !== "unread" && served.includes(version);
+	const left = then.filter((version) => !isServed(version));
+	if (left.length === 0)
+		return [{ key: `${name}: served, and exported no more`, instead: INSTEAD.unexported, hits: "raised" }];
+	const hits = served === "unread" ? "unsure" : "installed";
+	return left.map((version) => ({
+		key: `${name} v${version}: no longer served`,
+		instead: INSTEAD.unserved,
+		hits,
+	}));
 }
 
 /** A break of one version, its contract known. */
