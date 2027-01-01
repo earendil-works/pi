@@ -228,7 +228,10 @@ main {
 body:has(#steps:not([hidden])) { place-items: start center; }
 body:has(#steps:not([hidden])) main { padding-block-start: var(--semantic-dimension-space-gap-medium); }
 body:has(#steps:not([hidden])) img { display: none; }
-@media (width >= 48rem) { body:has(#steps:not([hidden])) { place-items: start; } }
+@media (width >= 40rem) {
+	body:has(#steps:not([hidden])) { place-items: start; }
+	body:has(#steps:not([hidden])) main { inline-size: 21rem; }
+}
 img { border-radius: 22%; margin-block-end: var(--semantic-dimension-space-gap-medium); }
 h1 { margin: 0; outline: 0; font: var(--semantic-typography-ui-label); font-size: 1.25rem; line-height: 1.75rem; }
 p { margin: var(--semantic-dimension-space-gap-small) 0 0; color: var(--semantic-color-text-secondary); }

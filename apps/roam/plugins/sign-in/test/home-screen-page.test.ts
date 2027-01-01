@@ -115,6 +115,17 @@ describe("Pi on an iPhone's home screen", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	it("keeps the steps beside Safari's Share sheet on the smallest iPad", async () => {
+		const { browser } = page;
+		// An iPad mini, whose sheet hangs from the top right, 350 px from the left (seen on iOS 26.5).
+		await browser.size({ width: 744, height: 1024, phone: true });
+		await page.open(HOME_SCREEN_PATH);
+		await browser.click("#begin");
+		await browser.wait(shows("steps"));
+		const right = await browser.evaluate<number>(`document.querySelector("#steps ol").getBoundingClientRect().right`);
+		assert.ok(right < 350, String(right));
+	});
+
 	it("asks to sign in first where nobody is, and is for an iPhone or iPad alone", async () => {
 		const { browser } = page;
 		await browser.evaluate("localStorage.clear()");
