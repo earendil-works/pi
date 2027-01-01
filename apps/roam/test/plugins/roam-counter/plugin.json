@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-counter",
+	"version": "0.0.0",
+	"title": "Counter",
+	"description": "A test contributor to Roam MCP."
+}

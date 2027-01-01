@@ -12,7 +12,8 @@ write against the preference's declaration, and lists their controls in "Your se
 - **Their rows in Your settings**: a plugin adds a preference's row (its title, an optional line under it, its value
   or control at the end, as on a Settings face) to the Preferences section, under a group heading.
 - **Sections in Your settings**: a plugin adds an editor too big for a row as a section of its own, listed under
-  "Your preferences" after Preferences (the keyboard shortcuts).
+  "Your preferences" after Preferences (the keyboard shortcuts). With `group: "security"` in `preferenceSection`,
+  it follows Sign-ins under "Sign-ins and security" instead (Connected apps).
 - The choice row those preferences draw: the chosen value at its end, a press offering the others (a menu, a small
   sheet on a phone), a pick saved at once.
 

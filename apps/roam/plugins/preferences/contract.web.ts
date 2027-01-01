@@ -1,6 +1,6 @@
 // Preferences' page contract (`@earendil-works/pi-roam/v1/web/preferences`): bindings, the rows the person's own modal route
-// (the chrome's) puts in its Preferences section by group (`PreferenceViews`), the sections a plugin adds under
-// "Your preferences" (`PreferenceSections`), the rows a plugin adds to its profile (`ProfileRows`, drawn with the kit's
+// (the chrome's) puts in its Preferences section by group (`PreferenceViews`), the sections a plugin adds
+// (`PreferenceSections`), the rows a plugin adds to its profile (`ProfileRows`, drawn with the kit's
 // `ValueRow`), and the one choice row those preferences draw (`PreferenceChoice`, a token: its implementation comes
 // with the plugin's web facet).
 
@@ -51,13 +51,15 @@ export function preferenceView(self: FacetSelf, entry: PreferenceView): void {
 }
 
 /**
- * A section a plugin adds to the person's own modal route, under "Your preferences" after Preferences (the keys
- * editor's): its `name`, its piece of the address (`?modal=pi.chrome.me/<name>`: kebab case, none of the modal route's
- * own sections' names, `profile`, `preferences`, `sign-ins`), its title and icon in the navigation, and its component,
+ * A section a plugin adds to the person's own modal route: its `name`, its piece of the address
+ * (`?modal=pi.chrome.me/<name>`: kebab case, none of the modal route's own sections' names, `profile`,
+ * `preferences`, `another-device`, `sign-ins`), its title and icon in the navigation, and its component,
  * drawn in the section's pane under its title.
  */
 export type PreferenceSection = {
 	readonly name: string;
+	/** Under "Sign-ins and security" after Sign-ins; omitted: under "Your preferences" after Preferences. */
+	readonly group?: "security";
 	readonly title: MessageData;
 	readonly icon: ComponentType;
 	readonly component: ComponentType<PreferenceSectionProps>;
@@ -76,7 +78,7 @@ export const PreferenceSections = preferencesPlugin.registry<
 	readonly PreferenceSection[]
 >("sections", { version: 1 });
 
-/** Adds a section to the person's own modal route, under "Your preferences". */
+/** Adds a section to the person's own modal route, in its group. */
 export function preferenceSection(self: FacetSelf, entry: PreferenceSection): void {
 	collect(self, PreferenceSections, [entry]);
 }

@@ -304,6 +304,24 @@ export type PresentRow = Static<typeof PresentRow>;
  */
 export const WidgetView = htmlWidgetsPlugin.view("widget");
 
+/** Methods for a widget's versions and shared state, independent of its open frames. */
+export const WIDGET_CONTENT_METHODS = {
+	/** Version `version` whole (the newest when left out); refused for a version the widget doesn't have. */
+	readVersion: method(obj({ version: opt(WidgetVersion) }), VersionRead),
+	/** Writes the next version whole; answers its number. */
+	writeVersion: method(obj({ html: WidgetHtml }), WidgetVersion),
+	/**
+	 * Writes the next version as the newest with `edits` applied in order, each `old` occurring exactly once in the
+	 * text it applies to; answers its number. Refused, writing nothing, when one doesn't apply.
+	 */
+	edit: method(obj({ edits: WidgetEdits }), WidgetVersion),
+	/**
+	 * Applies `ops` to the widget's state in one step (all or none); answers the revision that holds them. Refused for
+	 * an op Delta's validator refuses and for a state past `STATE_BYTES_MAX`.
+	 */
+	changeState: method(obj({ ops: StateOps }), obj({ revision: int({ min: 1 }) })),
+} as const;
+
 /**
  * A widget: Read sees its newest version and its errors, frames any version (`frame`: a one-time address of the widget
  * route, sandboxed), reports what an open widget hit and sends a value to the agent of the session it lives in
@@ -330,8 +348,7 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		present: arr(PresentRow),
 	},
 	methods: {
-		/** Version `version` whole (the newest when left out); refused for a version the widget doesn't have. */
-		readVersion: method(obj({ version: opt(WidgetVersion) }), VersionRead),
+		readVersion: WIDGET_CONTENT_METHODS.readVersion,
 		/**
 		 * A one-time address of the widget route showing version `version` (the newest when left out) in a sandboxed
 		 * frame, for the calling person's sign-in; refused for a version the widget doesn't have and for a caller with no
@@ -345,18 +362,9 @@ export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
 		report: method(obj({ version: WidgetVersion, errors: ErrorReports })),
 		/** Delivers a frame's value to the main agent of the session the widget lives in, by the calling person. */
 		send: method(SendArgs, nul()),
-		/**
-		 * Applies `ops` to the widget's state in one step (all or none); answers the revision that holds them. Refused for
-		 * an op Delta's validator refuses and for a state past `STATE_BYTES_MAX`.
-		 */
-		changeState: method(obj({ ops: StateOps }), obj({ revision: int({ min: 1 }) })),
-		/** Writes the next version whole; answers its number. */
-		writeVersion: method(obj({ html: WidgetHtml }), WidgetVersion),
-		/**
-		 * Writes the next version as the newest with `edits` applied in order, each `old` occurring exactly once in the
-		 * text it applies to; answers its number. Refused, writing nothing, when one doesn't apply.
-		 */
-		edit: method(obj({ edits: WidgetEdits }), WidgetVersion),
+		changeState: WIDGET_CONTENT_METHODS.changeState,
+		writeVersion: WIDGET_CONTENT_METHODS.writeVersion,
+		edit: WIDGET_CONTENT_METHODS.edit,
 		/** Runs code in open frame `frame`; answers what it returned or threw, or that it didn't answer in time. */
 		run: method(RunArgs, RunAnswer),
 	},

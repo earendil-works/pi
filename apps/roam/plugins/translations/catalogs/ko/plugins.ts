@@ -131,6 +131,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Radius",
 			description: "Pi의 Radius 로그인: Radius를 통한 모델, MCP 서버, 머신, 원격 액세스.",
 		},
+		"pi.roam-mcp": {
+			title: "Roam MCP",
+			description:
+				"선택한 워크스페이스에 MCP 클라이언트를 연결할 수 있습니다. 접근 권한을 제한하거나 언제든지 취소할 수 있습니다.",
+		},
 		"pi.runner": {
 			title: "세션 러너",
 			description: "각 세션의 워커를 별도의 프로세스로 실행합니다.",

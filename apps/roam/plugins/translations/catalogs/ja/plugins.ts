@@ -140,6 +140,11 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Radius",
 			description: "PiのRadiusへのサインイン：そのモデル、MCPサーバー、マシン、Radius経由のリモートアクセス。",
 		},
+		"pi.roam-mcp": {
+			title: "Roam MCP",
+			description:
+				"選択したワークスペースにMCPクライアントを接続できます。アクセス権は制限でき、いつでも取り消せます。",
+		},
 		"pi.runner": {
 			title: "セッションランナー",
 			description: "各セッションのワーカーを、それぞれ独立したプロセスとして実行します。",

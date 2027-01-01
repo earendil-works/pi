@@ -126,6 +126,10 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Radius",
 			description: "Pi 在 Radius 上的登录：它的模型、MCP 服务器、机器，以及通过 Radius 的远程访问。",
 		},
+		"pi.roam-mcp": {
+			title: "Roam MCP",
+			description: "允许用户将 MCP 客户端连接到选定的工作区，并可限制或随时撤销访问权限。",
+		},
 		"pi.runner": {
 			title: "会话运行器",
 			description: "将每个会话的工作进程作为独立进程运行。",

@@ -2,9 +2,9 @@
 // add to those (the keys editor's Keyboard shortcuts) and their sign-ins, over whatever page shows, and Sign out; only
 // they see it. The account opens it. Its head is the person on one line (their initial, their name, the dialog's title;
 // their role is the profile's); its sections are listed in groups under small headings: You (Profile), Your preferences
-// (Preferences, then each plugin's section: `PreferenceSections`), Sign-ins and security (Sign in another device,
-// Sign-ins), then Sign out. On a desktop a modal of one size whatever its section: the head, the groups in a side
-// navigation and Sign out at its foot, the chosen section beside them under its heading and the close button, the
+// (Preferences), Sign-ins and security (Sign in another device, Sign-ins), then Sign out. Plugins' `PreferenceSections`
+// follow each group's built-in sections. On a desktop, a modal of one size: the head, the groups in a side navigation
+// and Sign out at its foot, the chosen section beside them under its heading and the close button, the
 // section's link focused as it opens. On a phone a sheet at the window's height, in pages: the head, the groups as rows
 // and Sign out below them, then a section with Back to them. A failed Sign out shows under it, kept while the modal
 // route shows: the page stays signed in and Sign out stays offered. Where the page's host keeps its sign-in
@@ -112,22 +112,26 @@ export function MeModalRoutePart({ route, close }: ModalRouteProps<MeRoute>) {
 function useGroups(sections: readonly PreferenceSection[] | undefined): readonly Group[] {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	return useMemo(
-		() => [
+	return useMemo(() => {
+		const added = (group?: PreferenceSection["group"]) =>
+			(sections ?? [])
+				.filter((entry) => entry.group === group)
+				.map(
+					(entry): Listed => ({
+						kind: "section",
+						entry,
+						key: entry.name,
+						title: text(entry.title),
+						Icon: entry.icon,
+					}),
+				);
+		return [
 			{ heading: t("you"), sections: [{ kind: "profile", key: "profile", title: t("profile"), Icon: PersonIcon }] },
 			{
 				heading: t("yourPreferences"),
 				sections: [
 					{ kind: "preferences", key: "preferences", title: t("preferences"), Icon: SettingsIcon },
-					...(sections ?? []).map(
-						(entry): Listed => ({
-							kind: "section",
-							entry,
-							key: entry.name,
-							title: text(entry.title),
-							Icon: entry.icon,
-						}),
-					),
+					...added(),
 				],
 			},
 			{
@@ -135,11 +139,11 @@ function useGroups(sections: readonly PreferenceSection[] | undefined): readonly
 				sections: [
 					{ kind: "another-device", key: "another-device", title: t("anotherDevice"), Icon: LinkIcon },
 					{ kind: "sign-ins", key: "sign-ins", title: t("signIns"), Icon: KeyIcon },
+					...added("security"),
 				],
 			},
-		],
-		[t, text, sections],
-	);
+		];
+	}, [t, text, sections]);
 }
 
 /** What the modal route shows for `asked` (see `Shown`): on a desktop its start is the first section. */

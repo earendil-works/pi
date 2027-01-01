@@ -293,6 +293,30 @@ export const BoardView = canvasPlugin.view("board");
 /** A person's selection in a session's transcript (see `CanvasSendData`). */
 export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
 
+/** Every item on the board, by `z` (the lowest first): read whole, as the view draws it. */
+export const BoardItems = listOf(Item);
+
+const batch = { min: 1, max: ITEMS_PER_CALL };
+
+/** Methods for reading and changing the board's items, independent of its open views. */
+export const BOARD_ITEM_METHODS = {
+	/** The items in `region` past stacking position `after`, the first `first` of them, and how many more follow. */
+	readItems: method(
+		obj({ region: opt(Rect), after: opt(int()), first: opt(int({ min: 1, max: ITEMS_MAX })) }),
+		obj({ items: arr(Item), more: int() }),
+	),
+	/** Adds items, drawn now by the caller; answers the ids taken (an id already on the board is taken as it is). */
+	add: method(obj({ items: arr(NewItem, batch) }), arr(ItemId)),
+	/** Changes items by what each change names, in one transaction; answers those applied. */
+	change: method(obj({ changes: arr(ItemChange, batch) }), arr(ItemId)),
+	/** Removes items, anyone's; answers those removed. */
+	erase: method(obj({ items: arr(ItemId, batch) }), arr(ItemId)),
+	/** Puts erased items back as they were before their erase, those still gone; answers those restored. */
+	restore: method(obj({ items: arr(ItemId, batch) }), arr(ItemId)),
+	/** Removes every item of the board. */
+	clear: method(),
+} as const;
+
 /**
  * A board. Read looks: the items (`items`, the whole board), who has it open (`here`), what moves (`motion`), one's own
  * cursor shown to the others (`point`), the board read now (`readItems`: the items in `region`, past stacking position
@@ -311,8 +335,7 @@ export const BoardKind = canvasPlugin.thing("board", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
-		/** Every item on the board, by `z` (the lowest first): read whole, as the view draws it. */
-		items: listOf(Item),
+		items: BoardItems,
 		/** Who has the board open now where the caller sees it, one row per open view. */
 		here: arr(Viewer),
 	},
@@ -322,27 +345,14 @@ export const BoardKind = canvasPlugin.thing("board", {
 		point: method(Point),
 		/** Shows everyone holding the board what the caller draws or drags, as it happens. */
 		sketch: method(Sketch),
-		/** Adds items, drawn now by the caller; answers the ids taken (an id already on the board is taken as it is). */
-		add: method(obj({ items: arr(NewItem, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
-		/** Removes items, anyone's; answers those removed. */
-		erase: method(obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
-		/** Removes every item of the board. */
-		clear: method(),
+		add: BOARD_ITEM_METHODS.add,
+		erase: BOARD_ITEM_METHODS.erase,
+		clear: BOARD_ITEM_METHODS.clear,
 		/** Delivers the calling person's view of the board to the main agent of the session the board lives in. */
 		send: method(SendArgs, nul()),
-		/** The items in `region` past stacking position `after`, the first `first` of them, and how many more follow. */
-		readItems: method(
-			obj({
-				region: opt(Rect),
-				after: opt(int()),
-				first: opt(int({ min: 1, max: ITEMS_MAX })),
-			}),
-			obj({ items: arr(Item), more: int() }),
-		),
-		/** Changes items by what each change names, in one transaction; answers those applied. */
-		change: method(obj({ changes: arr(ItemChange, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
-		/** Puts erased items back as they were before their erase, those still gone; answers those restored. */
-		restore: method(obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
+		readItems: BOARD_ITEM_METHODS.readItems,
+		change: BOARD_ITEM_METHODS.change,
+		restore: BOARD_ITEM_METHODS.restore,
 	},
 	ticks: {
 		// Sending comes with looking: what a person may send is decided by the session's agent (`send` checks Send

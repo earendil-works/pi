@@ -1,0 +1,49 @@
+/* Same insets as the person's other settings. Workspace names, tool names and credentials can be long single words. */
+.section {
+	max-inline-size: var(--semantic-dimension-size-max-width-content-medium);
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+}
+
+/* Keep the public tag visible even with a long app name. */
+.appName {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.tag {
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+}
+
+.tag,
+.code {
+	font: var(--semantic-typography-code-secondary);
+}
+
+.facts {
+	display: flex;
+	flex-direction: column;
+}
+
+.facts,
+.code {
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+.name.name {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+.chosen {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.submit.submit {
+	align-self: end;
+}
