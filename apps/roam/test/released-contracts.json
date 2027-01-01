@@ -1,5 +1,6 @@
 {
 	"release": "1.12.0",
+	"releases": ["1.12.0"],
 	"contracts": {
 		"chord.http": {"at":"src/api/v1/server.ts Http","kind":"registry","version":1,"accepts":[],"entry":{"named":"HttpContribution","of":[]},"value":{"named":"Router","of":[]}},
 		"chord.http.authenticators": {"at":"src/api/v1/server.ts Authenticators","kind":"registry","version":1,"accepts":[],"entry":{"named":"Authenticator","of":[]},"value":{"items":{"named":"AuthenticatorEntry","of":[]}}},

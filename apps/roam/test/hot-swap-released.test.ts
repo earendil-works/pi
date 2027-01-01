@@ -24,7 +24,7 @@ describe("hot swap of a plugin written for an earlier release", { skip: BROWSER_
 		const seen: string[] = [];
 		const dir = await mkdtemp(join(tmpdir(), "hot-swap-released-"));
 		after(() => rm(dir, { recursive: true }));
-		const plugin = await installed("1.12.0/everywhere", join(dir, "plugins"), dir);
+		const plugin = await installed("1.12.0/everywhere", join(dir, "plugins"));
 		const report = await hotSwapRun(
 			{
 				lane: "idle",

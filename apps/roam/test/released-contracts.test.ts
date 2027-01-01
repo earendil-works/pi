@@ -10,11 +10,12 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { it } from "node:test";
 import { type ContractBreak, contractBreaks } from "../scripts/contracts/contract-breaks.ts";
 import { contractsNow, type PluginContracts } from "../scripts/contracts/contracts-now.ts";
-import type { ReleasedNames } from "../scripts/contracts/released-names.ts";
-import { RELEASES, releasedDeclarations } from "../scripts/contracts/released-packages.ts";
+import { releasedDeclarations } from "../scripts/contracts/released-packages.ts";
+import { haveReleased, RELEASED } from "./released-package.ts";
 
 /**
  * The breaks decided on since a release, by that release: each by its key, as the test names it, with why no additive
@@ -26,14 +27,10 @@ const DECIDED: Readonly<Record<string, Readonly<Record<string, string>>>> = {};
 /** This checkout's contracts, read once. */
 const now = contractsNow();
 
-/** What every name of release `release` stood for in it. */
-const namesOf = (release: string) =>
-	JSON.parse(readFileSync(new URL(`./released-names/${release}.json`, import.meta.url), "utf8")) as ReleasedNames;
-
 /** The newest release's contracts, as its release commit wrote them. */
 const released = JSON.parse(
 	readFileSync(new URL("./released-contracts.json", import.meta.url), "utf8"),
-) as PluginContracts & { readonly release: string };
+) as PluginContracts & { readonly release: string; readonly releases: readonly string[] };
 
 it("compares with the newest release: the one whose version Pi Roam has", () => {
 	const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -54,24 +51,24 @@ it("breaks no plugin built against the newest release, but for what was decided"
 	assert.deepEqual(mended, [], "no break any more: take it off DECIDED and out of CHANGELOG.md");
 });
 
-for (const release of RELEASES)
-	it(`serves every contract and registry that ${release}'s files ask for, as they make them on today's base`, async () => {
+for (const release of released.releases)
+	it(`serves what the contract files of ${release} ask for, as a plugin written for it has them`, async (t) => {
+		const missing = await haveReleased(release).then(
+			() => undefined,
+			(error: Error) => error,
+		);
+		// The release commit's own run: npm gets the version after it.
+		if (release === released.release && missing?.message.includes("No matching version"))
+			return t.skip("not on npm yet");
+		if (missing !== undefined) throw missing;
 		const { serves, contracts } = await now;
-		const then = Object.values(namesOf(release)).flatMap((names) => Object.values(names));
 		const wrong: string[] = [];
-		for (const { at, exported, kind, name, version, fingerprint } of await releasedDeclarations(release)) {
-			const line = `${kind === "interface" ? "interface " : ""}contract ${name} v${version} ${fingerprint}`;
-			// What a base module makes of the same file changed: an exported schema, or what `plugin()` or `obj()` answer.
-			if (exported && kind !== "registry" && !then.includes(line) && DRIFTED[`${release} ${name}`] === undefined)
-				wrong.push(
-					`${at}: ${line} is another declaration than it was: a base module or a schema it exports changed`,
-				);
+		for (const { at, kind, name, version, fingerprint } of await releasedDeclarations(join(RELEASED, release))) {
 			const declared = contracts[name];
+			const versions = serves.registries[name] ?? (declared?.kind === "registry" ? [declared.version] : []);
 			const served =
 				kind === "registry"
-					? (serves.registries[name] ?? [declared?.kind === "registry" ? declared.version : version]).includes(
-							version,
-						)
+					? versions.includes(version)
 					: kind === "interface"
 						? declared?.kind === "object" && declared.versions[version] === fingerprint
 						: serves.objects[name]?.some(
@@ -79,13 +76,8 @@ for (const release of RELEASES)
 							) === true;
 			if (!served) wrong.push(`${at}: ${kind} ${name} v${version} ${fingerprint ?? ""} isn't served`);
 		}
-		assert.ok(wrong.length === 0, ["Plugins written for an earlier release break by this:", ...wrong].join("\n- "));
+		assert.ok(wrong.length === 0, [`Plugins written for ${release} break by this:`, ...wrong].join("\n- "));
 	});
-
-/** What 1.11.0's files no longer make as it released them, by release and name: 1.12.0 changed base schemas in them. */
-const DRIFTED: Readonly<Record<string, string>> = {
-	"1.11.0 pi.control.plugins": "`PluginMarks`, `ApplyRecord` and `Rollout` of `/v1`",
-};
 
 /** What the author of `breaks` reads. */
 function told(breaks: readonly ContractBreak[]): string {
