@@ -16,6 +16,7 @@ it("has a text for every key, and a second catalog renders in its place", () => 
 		alsoOnRow: plugins,
 		alsoFrom: plugins,
 		removeWhat: plugins,
+		removeWhole: ["Its plugins stop.", ["Polls needs Votes"]],
 		groupNames: [["Kids", "Parents"]],
 	});
 });
