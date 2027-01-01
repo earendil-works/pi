@@ -4,7 +4,7 @@
 // the app's switch, the manifest's `default`. `requires` never excludes anything: it only shapes what a switch asks to
 // turn off or on with it (`proposalFor`).
 
-import type { PluginManifestV2, PluginName, PluginRowV2 } from "@earendil-works/pi-roam/v1";
+import type { PluginManifest, PluginName, PluginRow } from "@earendil-works/pi-roam/v1";
 import type { ConfigSource } from "./api/v1/shared/config-layer.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import {
@@ -68,10 +68,10 @@ function entriesOf<A>(
 }
 
 /** A plugin the rule judges: its declared name and its manifest. */
-export type ListedPlugin = { readonly name: PluginName; readonly manifest: PluginManifestV2 };
+export type ListedPlugin = { readonly name: PluginName; readonly manifest: PluginManifest };
 
 /** The chosen rows' plugins, by their manifests: what the rule judges and a switch is checked against. */
-export function chosenPlugins(rows: readonly PluginRowV2[]): ListedPlugin[] {
+export function chosenPlugins(rows: readonly PluginRow[]): ListedPlugin[] {
 	return rows.flatMap((row) =>
 		row.verdict.kind === "chosen" && row.manifest !== null
 			? [{ name: row.manifest.name, manifest: row.manifest }]
@@ -80,7 +80,7 @@ export function chosenPlugins(rows: readonly PluginRowV2[]): ListedPlugin[] {
 }
 
 /** The required set as judged rows have it: each chosen row whose switch is required, with why. */
-export function requiredOfRows(rows: readonly PluginRowV2[]): ReadonlyMap<PluginName, RequiredWhy> {
+export function requiredOfRows(rows: readonly PluginRow[]): ReadonlyMap<PluginName, RequiredWhy> {
 	const required = new Map<PluginName, RequiredWhy>();
 	for (const { verdict, manifest, switch: current } of rows)
 		if (verdict.kind === "chosen" && manifest !== null && current?.kind === "required")
@@ -111,7 +111,7 @@ export function selected(current: PluginSwitch | null): boolean {
 /** One plugin's switch, listed or not here yet: the first source in the rule's order that names it. */
 export function switchOf(
 	name: PluginName,
-	manifest: Pick<PluginManifestV2, "default">,
+	manifest: Pick<PluginManifest, "default">,
 	inputs: SwitchInputs,
 ): PluginSwitch {
 	const required = inputs.required.get(name);

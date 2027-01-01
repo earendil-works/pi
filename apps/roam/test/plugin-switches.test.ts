@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { PluginManifestV2 } from "@earendil-works/pi-roam/v1";
+import type { PluginManifest } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
 import type { SwitchRequest } from "../src/api/v1/shared/plugin-state.ts";
@@ -334,7 +334,7 @@ describe("what the Pi's pi.json on and off entries did", () => {
 
 /** A plugin of `name` requiring `requires`, on or off by default. */
 function plugin(name: string, requires: readonly string[] = [], on: "on" | "off" = "on"): ListedPlugin {
-	const manifest: PluginManifestV2 = {
+	const manifest: PluginManifest = {
 		name: ids.plugin(name),
 		version: "1.0.0",
 		title: name,

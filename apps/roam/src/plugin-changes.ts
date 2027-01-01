@@ -30,8 +30,8 @@ import type {
 	PluginName,
 	PluginOnOff,
 	PluginPath,
+	PluginRow,
 	PluginRowKey,
-	PluginRowV2,
 	PluginSourceKey,
 	PluginSwitch,
 	RecheckAnswer,
@@ -54,6 +54,7 @@ import type { AppliedRollout, Applying, RolloutEvidence } from "./applying.ts";
 import { type CaptureRefusal, capture, targetWords, withCaptured } from "./captured-identity.ts";
 import { FollowedValue } from "./followed-value.ts";
 import { sameManifest } from "./observed-plugins.ts";
+import { sameRequiresFrom } from "./plugin-manifest.ts";
 import type { PluginRows } from "./plugin-rows.ts";
 import {
 	chosenPlugins,
@@ -94,10 +95,15 @@ type Answered = { readonly switched: PluginOnOff[]; readonly sources: SourceOutc
 
 /** The plugins chosen before and after an apply whose manifest changed with it. */
 function changedManifests(before: PluginRows, after: PluginRows): PluginName[] {
-	return after.all.flatMap(({ verdict, manifest }) => {
+	return after.all.flatMap((row) => {
+		const { verdict, manifest } = row;
 		if (verdict.kind !== "chosen" || manifest === null) return [];
-		const earlier = before.byName(manifest.name)?.manifest ?? null;
-		return earlier === null || sameManifest(earlier, manifest) ? [] : [manifest.name];
+		const earlier = before.byName(manifest.name);
+		if (earlier === undefined || earlier.manifest === null) return [];
+		const same =
+			sameManifest(earlier.manifest, manifest) &&
+			sameRequiresFrom(before.requiresFrom(earlier), after.requiresFrom(row));
+		return same ? [] : [manifest.name];
 	});
 }
 
@@ -543,13 +549,13 @@ function identityWords(name: string, why: CaptureRefusal): string {
  * Whether `row`'s plugin runs, as `applied` records it: off (`on` false) asks whether some kind still runs its folder;
  * on asks whether every kind of its facets runs it. A kind with no set yet runs nothing: nothing says its facet builds.
  */
-function runs(row: PluginRowV2, applied: AppliedIdentity, on: boolean): boolean {
+function runs(row: PluginRow, applied: AppliedIdentity, on: boolean): boolean {
 	if (!on) return Object.keys(applied.kinds).some((kind) => runsAt(row, applied, kind));
 	return row.facets.every((kind) => runsAt(row, applied, kind));
 }
 
 /** Whether `applied` records `kind` running `row`'s folder. */
-function runsAt(row: PluginRowV2, applied: AppliedIdentity, kind: string): boolean {
+function runsAt(row: PluginRow, applied: AppliedIdentity, kind: string): boolean {
 	return (
 		applied.kinds[kind]?.some(
 			({ plugin, root, dir }) => plugin === row.plugin && root === row.root && dir === row.dir,
@@ -567,7 +573,7 @@ function runsAt(row: PluginRowV2, applied: AppliedIdentity, kind: string): boole
 function notSwitched(
 	{ record, evidence }: AppliedRollout,
 	applied: AppliedIdentity,
-	row: PluginRowV2 | undefined,
+	row: PluginRow | undefined,
 	name: string,
 	owed: "on" | "off",
 ): string | undefined {

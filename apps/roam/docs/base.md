@@ -458,7 +458,7 @@ Pi's always, and Pi Roam's own plugins take their contracts from the package the
 
 - **Kept** once per version in `<data>/pi-roam-packages/<version>/`: npm's whole package, its scripts never run, its
   dependencies left out (a contract file imports the host's modules and its own package's files alone). Fetched aside and
-  renamed, so a folder there is whole. A version no plugin needed for 60 days goes at a start.
+  renamed, so a folder there is whole. A version no build took for 180 days goes at a start.
 - **Fetched before it is needed:** an install before it is answered (one that can't have it is refused with npm's reason,
   the version that runs stays); `pi-roam restart` before it stops the server it replaces, at most a minute, so an update
   by the installer, the Mac app or a checkout has what its plugins need. Only for plugins whose files import a contract.

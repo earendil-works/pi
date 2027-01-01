@@ -3,7 +3,7 @@
 
 import { arr, nul, obj, PluginName, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
 // From its module: `/v1`'s index evaluates this file before its own export of the manifest's schemas.
-import { type PluginManifestV2, PluginOrigin } from "../api/v1/shared/plugin-manifest.ts";
+import { type PluginManifest, PluginOrigin } from "../api/v1/shared/plugin-manifest.ts";
 import { thingsPlugin } from "./plugin.ts";
 
 /** The display fields' schemas, shared by `PluginManifestFields` and `PluginInfoRow`. */
@@ -28,7 +28,7 @@ export const PluginInfoRow = obj({ ...DISPLAY_FIELDS, origin: PluginOrigin });
 export type PluginInfoRow = Static<typeof PluginInfoRow>;
 
 /** `manifest`'s display fields (see `PluginManifestFields`): what a row or an answer carries of it. */
-export function manifestFields(manifest: PluginManifestV2): PluginManifestFields {
+export function manifestFields(manifest: PluginManifest): PluginManifestFields {
 	const { name, version, title, description, icon } = manifest;
 	return { name, version, title, description, icon };
 }

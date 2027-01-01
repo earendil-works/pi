@@ -16,8 +16,8 @@ import {
 	invalid,
 	type OrderedMember,
 	type PiRoamPrincipal,
+	type PluginRow,
 	type PluginRowKey,
-	type PluginRowV2,
 	type Schema,
 	type Static,
 	sortedSplices,
@@ -53,6 +53,7 @@ import {
 	needsOf,
 	pluginsStatus,
 	type SourceLabel,
+	sourcesIn,
 	toApplyOf,
 } from "./plugin-states.ts";
 import { restartSupervised } from "./restart.ts";
@@ -91,7 +92,14 @@ export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 						view().projection,
 					] as const,
 					([rows, marks, failures, applied, owed, projection]) =>
-						entryRows(rows.plugins, { marks, failures, applied, owed, projection }),
+						entryRows(rows.plugins, {
+							marks,
+							failures,
+							applied,
+							owed,
+							projection,
+							requiresFrom: sourcesIn(rows),
+						}),
 					PluginEntryOrder,
 				),
 			),
@@ -202,7 +210,7 @@ const NO_ROW = "control: no such plugin folder is listed";
 const NO_TOPIC = "control: the plugin lists no such topic";
 
 /** `key`'s row, looked up in the rows now; an unknown one refused. */
-function rowOf(rows: PluginRows, key: PluginRowKey): PluginRowV2 {
+function rowOf(rows: PluginRows, key: PluginRowKey): PluginRow {
 	const row = rows.byPath(key.plugin, key.root);
 	if (row === undefined) throw invalid("args", NO_ROW);
 	return row;
@@ -241,6 +249,8 @@ function detailsOf(
 				return { switch: shown.get(required) ?? holder.switch, version: holder.manifest?.version ?? "" };
 			},
 			label,
+			// None on a base from before it (this plugin applied, the server not restarted since).
+			(rows as Partial<PluginRows>).requiresFrom?.(row),
 		),
 		neededBy: name === undefined ? [] : [...rows.neededBy(name)],
 		docs: row.docs,

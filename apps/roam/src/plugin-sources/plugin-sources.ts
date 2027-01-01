@@ -21,7 +21,7 @@ import {
 	type PluginName,
 	type PluginOnOff,
 	type PluginOrigin,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginSourceKey,
 	type PluginSwitch,
 	type Rollout,
@@ -251,7 +251,7 @@ export type SourcesBinding = {
 };
 
 /** A judged discovery nobody installed: its rows, and its candidates as a candidate check starts from them. */
-export type Discovered = { readonly rows: readonly PluginRowV2[]; readonly candidates: readonly CandidateRead[] };
+export type Discovered = { readonly rows: readonly PluginRow[]; readonly candidates: readonly CandidateRead[] };
 
 /** The sources' part of the base's store (`PluginStateStore`). */
 export type SourcesStore = {
@@ -780,6 +780,7 @@ export class SourcesBase implements PluginSources {
 						row.root === root &&
 						row.manifest?.name === manifest?.name,
 				)?.manifest ?? undefined,
+			requiresFrom: (row) => rows().requiresFrom(row),
 			chosen: rows().all.filter(({ verdict }) => verdict.kind === "chosen"),
 			switchOf: switches(),
 			refusal: (staged) => this.#stagedRefusal(staged, discovered.candidates),

@@ -46,11 +46,11 @@ import {
 	type Host,
 	type LoadReport,
 	type PluginFacet,
-	type PluginManifestV2,
+	type PluginManifest,
 	type PluginMarks,
 	type PluginName,
 	type PluginPath,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginSwitch,
 	type PluginVerdict,
 	type Principal,
@@ -441,7 +441,11 @@ export class ObservedPlugins implements Plugins {
 		this.#names = namesOf(snapshot);
 		const rows = rowsOf(snapshot);
 		const last = this.discoveryRows.value;
-		if (sameRows(rows.plugins, last.plugins, samePlugin) && sameRows(rows.problems, last.problems, sameProblem))
+		if (
+			sameRows(rows.plugins, last.plugins, samePlugin) &&
+			sameRows(rows.problems, last.problems, sameProblem) &&
+			sameRows(rows.requiresFrom ?? [], last.requiresFrom ?? [], sameSources)
+		)
 			return;
 		this.discoveryRows.set(rows);
 	}
@@ -466,9 +470,15 @@ const WEB_KIND = "web";
 
 /** A judged discovery as rows: each plugin folder (by Chord name, then root) and each of Chord's problems. */
 function rowsOf(snapshot: SelectionSnapshot): DiscoveryRows {
+	const requiresFrom = snapshot.verdicts.flatMap(({ candidate: { plugin }, manifest }) => {
+		const from = manifest?.requiresFrom;
+		// The discovery names the plugins it found: a plugin's Chord name enters Pi Roam here.
+		return from === undefined ? [] : [{ plugin: plugin.name as PluginPath, root: plugin.root, from: [...from] }];
+	});
 	return {
 		plugins: [...snapshot.rows].sort((a, b) => compare(a.plugin, b.plugin) || compare(a.root, b.root)),
 		problems: snapshot.discovery.problems.map(({ path, root, error }) => ({ path, root, error })),
+		...(requiresFrom.length === 0 ? {} : { requiresFrom }),
 	};
 }
 
@@ -483,7 +493,7 @@ function sameRows<R>(a: readonly R[], b: readonly R[], same: (x: R, y: R) => boo
 }
 
 /** Whether two plugin rows are the same, field by field. */
-function samePlugin(a: PluginRowV2, b: PluginRowV2): boolean {
+function samePlugin(a: PluginRow, b: PluginRow): boolean {
 	return (
 		a.plugin === b.plugin &&
 		a.root === b.root &&
@@ -500,8 +510,16 @@ function samePlugin(a: PluginRowV2, b: PluginRowV2): boolean {
 	);
 }
 
+/** Whether two plugins' sources of those they require are the same. */
+function sameSources(a: RequirementSources, b: RequirementSources): boolean {
+	return a.plugin === b.plugin && a.root === b.root && sameRequiresFrom(a.from, b.from);
+}
+
+/** Where the plugins one requires come from (`DiscoveryRows.requiresFrom`). */
+type RequirementSources = NonNullable<DiscoveryRows["requiresFrom"]>[number];
+
 /** Whether two manifests are the same, field by field. */
-export function sameManifest(a: PluginManifestV2 | null, b: PluginManifestV2 | null): boolean {
+export function sameManifest(a: PluginManifest | null, b: PluginManifest | null): boolean {
 	if (a === null || b === null) return a === b;
 	return (
 		a.name === b.name &&
@@ -510,8 +528,7 @@ export function sameManifest(a: PluginManifestV2 | null, b: PluginManifestV2 | n
 		a.description === b.description &&
 		a.icon === b.icon &&
 		a.default === b.default &&
-		sameNames(a.requires, b.requires) &&
-		sameRequiresFrom(a, b)
+		sameNames(a.requires, b.requires)
 	);
 }
 

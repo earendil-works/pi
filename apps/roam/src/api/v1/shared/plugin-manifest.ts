@@ -6,8 +6,11 @@ import { arr, int, lit, nul, obj, oneOf, opt, type Static, str, union } from "@e
 import { PluginName } from "./ids.ts";
 import { pluginNameMax } from "./plugin.ts";
 
-/** What every manifest says. */
-const MANIFEST = {
+/**
+ * A plugin's manifest as the base read it (`plugin.json`): defaults applied, a shipped plugin's version Pi Roam's. Never
+ * changed: plugins store it. What a manifest says besides has a schema of its own (`RequirementSource`).
+ */
+export const PluginManifest = obj({
 	name: PluginName,
 	version: str(),
 	title: str(),
@@ -15,25 +18,20 @@ const MANIFEST = {
 	// A name of Pi Roam's icon set, or null (none, or an unknown name: a warning).
 	icon: union([str(), nul()]),
 	requires: arr(PluginName),
-};
-
-/** A plugin's manifest as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginManifestV2`. */
-export const PluginManifest = obj({ ...MANIFEST, default: oneOf("on", "off") });
-
-/** A plugin's manifest as 1.12.0 released it (see `PluginManifestV2`). */
-export type PluginManifest = Static<typeof PluginManifest>;
-
-/** A plugin's manifest as the base read it (`plugin.json`): defaults applied, a shipped plugin's version Pi Roam's. */
-export const PluginManifestV2 = obj({
-	...MANIFEST,
-	// Where plugins of `requires` come from, in the file's order; absent when it says none. `source` is the request an
-	// install fetches (npm or git), `atLeast` the lowest version (of its manifest) that will do.
-	requiresFrom: opt(arr(obj({ plugin: PluginName, source: str(), atLeast: opt(str()) }))),
 	default: oneOf("on", "off"),
 });
 
-/** A plugin's manifest (see `PluginManifestV2`). */
-export type PluginManifestV2 = Static<typeof PluginManifestV2>;
+/** A plugin's manifest (see `PluginManifest`). */
+export type PluginManifest = Static<typeof PluginManifest>;
+
+/**
+ * Where a plugin's manifest says one it requires comes from (`requiresFrom`): `source` the request an install fetches
+ * (npm or git), `atLeast` the lowest version (of its manifest) that will do.
+ */
+export const RequirementSource = obj({ plugin: PluginName, source: str(), atLeast: opt(str()) });
+
+/** Where a required plugin comes from (see `RequirementSource`). */
+export type RequirementSource = Static<typeof RequirementSource>;
 
 /**
  * The manifest's bounds: the file (and the maker beside it) 16 KiB, read before anything is trusted, for every folder of

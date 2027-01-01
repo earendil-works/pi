@@ -13,11 +13,12 @@
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import {
 	type Artifact,
-	type PluginManifestV2,
+	type PluginManifest,
 	type PluginName,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginSourceKey,
 	type PluginSwitch,
+	type RequirementSource,
 	switchedOff,
 } from "@earendil-works/pi-roam/v1";
 import { configSourceText } from "../api/v1/shared/config-layer.ts";
@@ -68,11 +69,13 @@ export type StagedInstallResult = StagedInstall | Exclude<StageResult, Staged>;
  */
 export type InstalledNow = {
 	/** The chosen plugin holding `name`, on or off. */
-	plugin(name: PluginName): PluginRowV2 | undefined;
+	plugin(name: PluginName): PluginRow | undefined;
 	/** The manifest of the plugin of `row` as that discovery finds it; undefined when it wouldn't choose it there. */
-	found(row: PluginRowV2): PluginManifestV2 | undefined;
+	found(row: PluginRow): PluginManifest | undefined;
+	/** Where the plugin of `row` says those it requires come from. */
+	requiresFrom(row: PluginRow): readonly RequirementSource[];
 	/** Every chosen plugin, on or off. */
-	readonly chosen: readonly PluginRowV2[];
+	readonly chosen: readonly PluginRow[];
 	/** The switch a plugin of `name` has, or would have once it is here, `byDefault` its manifest's default. */
 	switchOf(name: PluginName, byDefault: "on" | "off"): PluginSwitch;
 	/** Why the candidate check refuses `sources` published together, if it refuses one. */
@@ -262,7 +265,7 @@ function offeredNow(install: Bringing, now: InstalledNow): PluginName[] {
 }
 
 /** Whether the plugin here of `row` is off, by its manifest as found now: what the install's rollout goes by. */
-function isOff(row: PluginRowV2 | undefined, now: InstalledNow): boolean {
+function isOff(row: PluginRow | undefined, now: InstalledNow): boolean {
 	const manifest = row === undefined ? null : (now.found(row) ?? row.manifest);
 	return manifest !== null && switchedOff(now.switchOf(manifest.name, manifest.default));
 }
@@ -292,7 +295,7 @@ function notesOf(install: Bringing, now: InstalledNow): string[] {
 			const name = row.manifest?.name;
 			// Only one that stays as it is: what is staged was judged by the walk. One that is off needs nothing now.
 			if (name === undefined || here(name) === undefined || isOff(row, now)) return [];
-			return (row.manifest?.requiresFrom ?? []).flatMap(({ plugin, atLeast }) => {
+			return now.requiresFrom(row).flatMap(({ plugin, atLeast }) => {
 				const by = given.get(plugin);
 				return by === undefined || meets(by.version, atLeast)
 					? []
@@ -343,7 +346,7 @@ type AfterInstall = {
 		{ readonly by: Staged; readonly version: string; readonly byDefault: "on" | "off" }
 	>;
 	/** The plugin here that stays as it is: none whose source the install updates (`given` says what that one holds then). */
-	here(name: PluginName): PluginRowV2 | undefined;
+	here(name: PluginName): PluginRow | undefined;
 };
 
 /** The plugins as `install` leaves those here `now`. */
@@ -365,7 +368,7 @@ function afterInstall(install: Bringing, now: InstalledNow): AfterInstall {
 }
 
 /** The source link a plugin's Chord name starts with, if it is a source's. */
-function linkOf(row: PluginRowV2): string {
+function linkOf(row: PluginRow): string {
 	return row.plugin.split("/")[0] ?? "";
 }
 
@@ -429,7 +432,7 @@ type Judging = {
 };
 
 /** What `requirement` of plugin `by` takes: met by a staged plugin or one here, its source to stage, or a refusal. */
-function stepFor(by: PluginName, requirement: Requirement, judging: Judging): Step {
+function stepFor(by: PluginName, requirement: RequirementSource, judging: Judging): Step {
 	const { plugin: name, atLeast } = requirement;
 	const needed = `${name}, which ${by} requires`;
 	// Before anything can meet it: one that can't be on helps nobody, wherever it is.
@@ -467,8 +470,8 @@ function stepFor(by: PluginName, requirement: Requirement, judging: Judging): St
 /** What `requirement` of plugin `by` takes of the plugin `here`: kept while it will do, else its own source's update. */
 function stepForHere(
 	by: PluginName,
-	{ plugin: name, atLeast }: Requirement,
-	here: PluginRowV2,
+	{ plugin: name, atLeast }: RequirementSource,
+	here: PluginRow,
 	now: InstalledNow,
 ): Step {
 	const needed = `${name}, which ${by} requires`;
@@ -495,9 +498,6 @@ function updateStep(view: SourceView, needed: string, why: string): Step {
 	if (view.mayRun === undefined) return refused(`${why}, which isn't settled: retry it first`);
 	return { kind: "update", request: view.request, needed, from: view.mayRun };
 }
-
-/** One entry of a manifest's `requiresFrom`. */
-type Requirement = NonNullable<Staged["plugins"][number]["manifest"]["requiresFrom"]>[number];
 
 /** A requirement's source: its request, read, with its key and label. */
 type RequestedSource = {

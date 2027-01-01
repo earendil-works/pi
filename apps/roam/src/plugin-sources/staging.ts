@@ -9,7 +9,6 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { FetchRefused, fetchPlugin, type Plugin } from "@earendil-works/chord/plugins";
 import {
 	type Artifact,
-	type PluginManifestV2,
 	type PluginName,
 	type PluginOrigin,
 	type PluginSourceKey,
@@ -17,7 +16,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { hostDependencyIn } from "../host-packages.ts";
 import { readPluginFile } from "../plugin-files.ts";
-import { pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
+import { type FullManifest, pluginTsName, readManifest, reservedName } from "../plugin-manifest.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";
 import { COPY_MARK, COPY_PACKAGE, writeCopyRecord } from "./disk.ts";
@@ -47,7 +46,7 @@ export type StagedPlugin = {
 	readonly dir: string;
 	/** Its facet kinds as discovery found them, sorted. */
 	readonly facets: readonly string[];
-	readonly manifest: PluginManifestV2;
+	readonly manifest: FullManifest;
 	readonly requires: readonly PluginName[];
 	/**
 	 * Chord's record of it as discovered under its final name (its root a scratch one: the base's check puts its own).

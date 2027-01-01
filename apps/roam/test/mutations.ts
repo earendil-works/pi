@@ -4183,7 +4183,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a folder that names other sources than it was shown with is looked up again",
 		file: "src/plugin-sources/publication.ts",
-		find: "sameRequiresFrom(x, y)",
+		find: "sameRequiresFrom(x.requiresFrom ?? [], y.requiresFrom ?? [])",
 		replace: "true",
 		tests: ["test/plugin-sources/install-server.test.ts"],
 	},

@@ -12,7 +12,7 @@ import type {
 	HostFailures,
 	PluginMarks,
 	PluginName,
-	PluginRowV2,
+	PluginRow,
 	PluginSourceKey,
 	PluginsPolicy,
 	PluginVerdict,
@@ -245,7 +245,7 @@ describe("the chip's status", () => {
 });
 
 /** Folder `plugin` of root `root`, judged `verdict`, its manifest naming `acme.<plugin>` with `warnings`. */
-function folder(plugin: string, root: string, verdict: PluginVerdict, warnings: string[] = []): PluginRowV2 {
+function folder(plugin: string, root: string, verdict: PluginVerdict, warnings: string[] = []): PluginRow {
 	return {
 		plugin: ids.pluginPath(plugin),
 		root,
@@ -346,12 +346,12 @@ describe("a folder's row", () => {
 		const requiresFrom = [from("acme.gone", "1.2.0"), from("acme.b", "9.0.0"), from("acme.c", "0.1.0")];
 		const [row] = judgedRows(
 			[
-				{ ...needing, manifest: { ...needing.manifest!, requires, requiresFrom } },
+				{ ...needing, manifest: { ...needing.manifest!, requires } },
 				{ ...folder("o", "/own", { kind: "chosen" }), switch: { kind: "free", on: false, from: "app" } },
 				folder("b", "/own", { kind: "chosen" }),
 				folder("c", "/own", { kind: "chosen" }),
 			],
-			inputs,
+			{ ...inputs, requiresFrom: ({ plugin }) => (plugin === "n" ? requiresFrom : []) },
 			(request) => `<${request}>`,
 		);
 		const source = (name: string) => ({ request: `npm:${name}`, label: `<npm:${name}>` });

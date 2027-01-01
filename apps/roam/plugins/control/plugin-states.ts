@@ -16,14 +16,16 @@ import {
 	type PluginName,
 	type PluginNeed,
 	type PluginPath,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginSwitch,
 	type PluginsPolicy,
+	type RequirementSource,
 	type RunningHost,
 	switchedOff,
 } from "@earendil-works/pi-roam/v1";
 import {
 	type AppliedIdentity,
+	type DiscoveryRows,
 	type OwedState,
 	type PluginSources,
 	type SwitchProjection,
@@ -49,16 +51,24 @@ export type EntryInputs = {
 	readonly applied: AppliedIdentity;
 	readonly owed: OwedState;
 	readonly projection: SwitchProjection;
+	/** Where a row's plugin says those it requires come from (`PluginRows.requiresFrom`); none on a base from before it. */
+	readonly requiresFrom?: ((row: PluginRow) => readonly RequirementSource[]) | undefined;
 };
 
 /** A row's state by the one rule the Plugins page's rows use (see the file's head). */
-export function entryState(row: PluginRowV2, inputs: EntryInputs): PluginEntryState {
+export function entryState(row: PluginRow, inputs: EntryInputs): PluginEntryState {
 	return stateOf(row, inputs, lookupsOf(inputs));
+}
+
+/** `discovery`'s own answer of where a row's plugin says those it requires come from (`EntryInputs.requiresFrom`). */
+export function sourcesIn({ requiresFrom = [] }: DiscoveryRows): EntryInputs["requiresFrom"] {
+	const sources = new Map(requiresFrom.map(({ plugin, root, from }) => [`${plugin}\0${root}`, from] as const));
+	return ({ plugin, root }) => sources.get(`${plugin}\0${root}`) ?? [];
 }
 
 /** A row as the one rule judges it: its state, the switch it shows, and what its requirements lack (`needsOf`). */
 export type JudgedRow = {
-	readonly row: PluginRowV2;
+	readonly row: PluginRow;
 	readonly state: PluginEntryState;
 	readonly switch: PluginSwitch | null;
 	readonly needs: PluginNeed[];
@@ -68,7 +78,7 @@ export type JudgedRow = {
  * Each of `rows` judged by the one rule (see the file's head), its inputs' lookups made once for them all; `label` names
  * the source a missing requirement comes from.
  */
-export function judgedRows(rows: readonly PluginRowV2[], inputs: EntryInputs, label: SourceLabel = same): JudgedRow[] {
+export function judgedRows(rows: readonly PluginRow[], inputs: EntryInputs, label: SourceLabel = same): JudgedRow[] {
 	const lookups = lookupsOf(inputs);
 	const shown = new Map<PluginName, Holder>();
 	for (const row of rows)
@@ -79,12 +89,12 @@ export function judgedRows(rows: readonly PluginRowV2[], inputs: EntryInputs, la
 		state: stateOf(row, inputs, lookups),
 		switch: switchOf(row, lookups),
 		// A requirement no chosen plugin holds is missing: needed as an off one is.
-		needs: needsOf(row, (name) => shown.get(name), label),
+		needs: needsOf(row, (name) => shown.get(name), label, inputs.requiresFrom?.(row)),
 	}));
 }
 
 /** The rows as the page lists them, each with its state, by Chord name then root. */
-export function entryRows(rows: readonly PluginRowV2[], inputs: EntryInputs): PluginEntry[] {
+export function entryRows(rows: readonly PluginRow[], inputs: EntryInputs): PluginEntry[] {
 	return judgedRows(rows, inputs)
 		.map(entryOf)
 		.sort((a, b) => compare(a.plugin, b.plugin) || compare(a.root, b.root));
@@ -121,7 +131,7 @@ function lookupsOf(inputs: EntryInputs): Lookups {
 }
 
 /** The switch `row` shows: a chosen plugin's from the projection when it has one, else the row's. */
-function switchOf(row: PluginRowV2, lookups: Lookups): PluginSwitch | null {
+function switchOf(row: PluginRow, lookups: Lookups): PluginSwitch | null {
 	if (row.verdict.kind !== "chosen" || row.manifest === null) return row.switch;
 	return lookups.switches.get(row.manifest.name) ?? row.switch;
 }
@@ -135,7 +145,7 @@ function runKey(plugin: string, root: string, dir: string): string {
 }
 
 /** `row`'s state over `lookups` (see the file's head). */
-function stateOf(row: PluginRowV2, inputs: EntryInputs, lookups: Lookups): PluginEntryState {
+function stateOf(row: PluginRow, inputs: EntryInputs, lookups: Lookups): PluginEntryState {
 	switch (row.verdict.kind) {
 		case "refused":
 			return {
@@ -182,15 +192,16 @@ export function labelOf(sources: PluginSources): SourceLabel {
 /**
  * The requirements of `row` that don't run as it needs, in its manifest's order: held by no chosen plugin (`holderOf`
  * answers none: missing), switched off, or older than its `atLeast` (an update of `row` never checks that where nobody
- * said yes to more); with where its manifest says each comes from. The one rule for the page's count, `details` and
+ * said yes to more); with where its manifest says each comes from (`requiresFrom`). The one rule for the page's count, `details` and
  * `pi-roam plugin list`.
  */
 export function needsOf(
-	row: PluginRowV2,
+	row: PluginRow,
 	holderOf: (name: PluginName) => Holder | undefined,
 	label: SourceLabel,
+	requiresFrom: readonly RequirementSource[] = [],
 ): PluginNeed[] {
-	const { requires = [], requiresFrom = [] } = row.manifest ?? {};
+	const requires = row.manifest?.requires ?? [];
 	return requires.flatMap((plugin): PluginNeed[] => {
 		const from = requiresFrom.find((each) => each.plugin === plugin);
 		const holder = holderOf(plugin);
@@ -290,7 +301,7 @@ export function pluginsStatus(
 }
 
 /** How many changes an Apply would take now, over every row (never only the rows a page loaded; see `applyChangesOf`). */
-export function toApplyOf(rows: readonly PluginRowV2[], marks: PluginMarks, owed: OwedState): number {
+export function toApplyOf(rows: readonly PluginRow[], marks: PluginMarks, owed: OwedState): number {
 	return applyChangesOf(rows, marks, owed).length;
 }
 
@@ -300,9 +311,9 @@ export function toApplyOf(rows: readonly PluginRowV2[], marks: PluginMarks, owed
  * name; by its name when no row shows it), and each owed repository (its rows' Chord names; the repository itself when
  * no row is under it: a source published and never installed). Each counted once, with every reason it has.
  */
-export function applyChangesOf(rows: readonly PluginRowV2[], marks: PluginMarks, owed: OwedState): ApplyChange[] {
+export function applyChangesOf(rows: readonly PluginRow[], marks: PluginMarks, owed: OwedState): ApplyChange[] {
 	const nameOf = new Map<string, PluginName>();
-	const byName = new Map<string, PluginRowV2>();
+	const byName = new Map<string, PluginRow>();
 	for (const row of rows)
 		if (row.verdict.kind === "chosen" && row.manifest !== null) {
 			byName.set(row.manifest.name, row);

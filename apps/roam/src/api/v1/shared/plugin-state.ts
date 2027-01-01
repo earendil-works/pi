@@ -1,24 +1,10 @@
 // The base's plugin state as data (target §21), which the control plugin shows to the owner.
 // The base keeps it (`ServerRuntime.plugins`); server code only reads it.
 
-import {
-	arr,
-	type Brand,
-	bool,
-	int,
-	lit,
-	nul,
-	obj,
-	oneOf,
-	opt,
-	type Schema,
-	type Static,
-	str,
-	union,
-} from "@earendil-works/chord";
+import { arr, type Brand, bool, int, lit, nul, obj, oneOf, opt, type Static, str, union } from "@earendil-works/chord";
 import { ConfigSource } from "./config-layer.ts";
 import { EpochMs, PluginName, PluginPath, SessionId } from "./ids.ts";
-import { PluginManifest, PluginManifestV2, PluginOrigin } from "./plugin-manifest.ts";
+import { PluginManifest, PluginOrigin } from "./plugin-manifest.ts";
 
 /**
  * One plugin's failure on one host: Chord's message as Chord formats it (`file:line:column: text` where located), a
@@ -225,7 +211,22 @@ export type PluginVerdict = Static<typeof PluginVerdict>;
  * (`null`: none could be read whole), the manifest's warnings, which of README and CHANGELOG it has, the selection's
  * verdict and its switch (`null`: refused or shadowed, nothing to switch).
  */
-export const PluginRowV2 = obj(rowWith(PluginManifestV2));
+export const PluginRow = obj({
+	plugin: PluginPath,
+	root: str(),
+	rootRequired: bool(),
+	dir: str(),
+	facets: arr(str()),
+	origin: PluginOrigin,
+	manifest: union([nul(), PluginManifest]),
+	warnings: arr(str()),
+	docs: obj({ readme: bool(), changelog: bool() }),
+	verdict: PluginVerdict,
+	switch: union([nul(), PluginSwitch]),
+});
+
+/** A plugin the last discovery found (see `PluginRow`). */
+export type PluginRow = Static<typeof PluginRow>;
 
 /**
  * The Pi Roam whose contracts of built-in plugins a plugin builds with, and where that is from: installed in its
@@ -240,32 +241,6 @@ export const WrittenFor = obj({
 
 /** The Pi Roam a plugin was written for (see `WrittenFor`). */
 export type WrittenFor = Static<typeof WrittenFor>;
-
-/** A plugin folder's row as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginRowV2`. */
-export const PluginRow = obj(rowWith(PluginManifest));
-
-/** A plugin folder's row as 1.12.0 released it (see `PluginRowV2`). */
-export type PluginRow = Static<typeof PluginRow>;
-
-/** A row's fields, its manifest's schema `manifest`. */
-function rowWith<M extends Schema>(manifest: M) {
-	return {
-		plugin: PluginPath,
-		root: str(),
-		rootRequired: bool(),
-		dir: str(),
-		facets: arr(str()),
-		origin: PluginOrigin,
-		manifest: union([nul(), manifest]),
-		warnings: arr(str()),
-		docs: obj({ readme: bool(), changelog: bool() }),
-		verdict: PluginVerdict,
-		switch: union([nul(), PluginSwitch]),
-	};
-}
-
-/** A plugin the last discovery found (see `PluginRowV2`). */
-export type PluginRowV2 = Static<typeof PluginRowV2>;
 
 /** A path discovery reported (not a plugin, or a plugin left out), its root, and why. */
 export const ProblemRow = obj({ path: str(), root: str(), error: str() });

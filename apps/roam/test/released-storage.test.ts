@@ -10,18 +10,13 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	evolveTable,
-	json,
 	method,
 	nul,
 	obj,
 	oneOf,
 	openStore,
 	type PiRoamPrincipal,
-	PluginManifest,
-	PluginManifestV2,
 	PluginName,
-	type Static,
 	sqliteBackend,
 	str,
 	union,
@@ -99,7 +94,7 @@ async function open(dir: string) {
 	};
 }
 
-it("opens a saved PluginManifestV2 and ModelChoice with an unchanged 1.11.0 plugin", async () => {
+it("opens a saved PluginManifest and ModelChoice with an unchanged 1.11.0 plugin", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-released-store-"));
 	try {
 		const prior = await open(dir);
@@ -119,65 +114,6 @@ it("opens a saved PluginManifestV2 and ModelChoice with an unchanged 1.11.0 plug
 			);
 		} finally {
 			await now.close();
-		}
-	} finally {
-		await rm(dir, { recursive: true, force: true });
-	}
-});
-
-/** The row both versions of the table below hold. */
-const MANIFEST = {
-	name: ids.plugin("acme.catalog"),
-	version: "1.0.0",
-	title: "Kept",
-	description: "",
-	icon: null,
-	requires: [],
-	default: "on" as const,
-};
-
-// As plugins.md §6 shows it: what the author's version 1 said as `PluginManifestV2` before he raised his Pi Roam.
-const RowsV1 = catalog.table("rows", {
-	version: 1,
-	columns: { id: str(), manifest: json(PluginManifest, { version: 1 }) },
-	key: ["id"],
-});
-const Rows = evolveTable(RowsV1, (t) =>
-	t.json("manifest", json(PluginManifestV2, { version: 2, migrate: (old) => old as Static<typeof PluginManifestV2> })),
-);
-
-/** The store over `table`, either version of it. */
-const Kept = catalog.local("kept", { version: 1, params: {}, members: { put: method(), title: method(nul(), str()) } });
-const keeping = (table: typeof Rows) =>
-	defineFacet((host) =>
-		host.serve(Kept, (_params, self) => {
-			const rows = self.table(table);
-			return {
-				put: async (ctx) => {
-					await self.tx((tx) => tx.put(rows, { id: "a", manifest: MANIFEST }), ctx);
-					return null;
-				},
-				title: async (ctx) => (await self.tx((tx) => tx.get(rows, { id: "a" }), ctx))?.manifest.title ?? "gone",
-			};
-		}),
-	);
-
-it("opens an author's table with a Pi schema that moved, its version 1 taking the older one by its name of now", async () => {
-	const dir = await mkdtemp(join(tmpdir(), "pi-released-table-"));
-	try {
-		// The two versions hold the same row; only the schema's definition differs.
-		for (const table of [RowsV1 as unknown as typeof Rows, Rows]) {
-			const at = await open(dir);
-			try {
-				await at.host.load([{ name: "catalog", facet: keeping(table) }], context);
-				await at.host.root(async (ctx) => {
-					const kept = await ctx.get(Kept, {});
-					if (table !== Rows) await kept.put(ctx);
-					assert.equal(await kept.title(ctx), "Kept");
-				}, context);
-			} finally {
-				await at.close();
-			}
 		}
 	} finally {
 		await rm(dir, { recursive: true, force: true });

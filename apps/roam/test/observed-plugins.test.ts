@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { createPlugins, type Discovery, type RolloutStep } from "@earendil-works/chord/plugins";
-import type { PluginMarks } from "@earendil-works/pi-roam/v1";
+import { checkValue, type PluginMarks, PluginRow } from "@earendil-works/pi-roam/v1";
 import type { DiscoveryRows } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { BaseCodeChanges, codeOf } from "../src/base-code-changes.ts";
@@ -178,6 +178,19 @@ describe("the observed plugins component", () => {
 			},
 			(rows) => rows !== undefined && shown(rows)[0]![1] === "Alpha",
 		);
+	});
+
+	it("gives every row in the shape 1.12.0 released, where its requirements come from apart", async () => {
+		const source = { "acme.base": { source: "npm:@acme/base", atLeast: "1.2.0" } };
+		await pluginFolder("gamma", "server.ts", { requires: ["acme.base"], requiresFrom: source });
+		await plugins.scripts("server", context);
+		const { all, requiresFrom } = plugins.rows();
+		// A plugin of 1.12.0 holds such a row against its own copy of the schema, which takes no field it doesn't know.
+		for (const row of all) assert.equal(checkValue(PluginRow, row), undefined, row.plugin);
+		const from = [{ plugin: "acme.base", source: "npm:@acme/base", atLeast: "1.2.0" }];
+		assert.deepEqual(requiresFrom(all.find(({ plugin }) => plugin === "gamma")!), from);
+		assert.deepEqual(requiresFrom(all.find(({ plugin }) => plugin === "alpha")!), []);
+		assert.deepEqual(plugins.discoveryRows.value.requiresFrom, [{ plugin: "gamma", root, from }]);
 	});
 
 	it("takes a scoped apply's judgement as an apply's: its discovery's rows published, only the plugin it took shipped", async () => {

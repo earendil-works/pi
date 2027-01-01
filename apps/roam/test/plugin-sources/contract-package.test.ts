@@ -13,7 +13,12 @@ import { BACKGROUND_CONTEXT as context, type PluginRowKey, sleep, withAbortSigna
 import { type PluginSources, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { owner, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { nodeNpm } from "../../src/plugin-sources/commands.ts";
-import { ContractPackages, withoutPiRoam, writtenFor } from "../../src/plugin-sources/contract-package.ts";
+import {
+	ContractPackages,
+	type PluginAt,
+	withoutPiRoam,
+	writtenFor,
+} from "../../src/plugin-sources/contract-package.ts";
 import { Needs } from "../plugins-by-release/1.12.0/needs/contract.ts";
 import { RELEASED } from "../released-package.ts";
 import { type NpmRegistry, npmRegistry, PI_ROAM } from "./npm-registry.ts";
@@ -208,6 +213,7 @@ describe("the version a package was written for", () => {
 			["a peer range alone", { "package.json": pinned({}, { [ROAM]: ">=1.12.2 <2" }) }, "1.12.2", "package.json"],
 			["an older pin", { "package.json": pinned({ [ROAM]: "1.11.0" }) }, "1.12.0", "package.json", "1.11.0"],
 			["any", { "package.json": pinned({}, { [ROAM]: "*" }) }, "1.12.0", "package.json"],
+			["a range of nothing", { "package.json": pinned({ [ROAM]: ">=1.13.0 <1.12.0" }) }, "1.12.0", "none"],
 			["none", { "package.json": pinned({ typescript: "5.0.0" }) }, "1.12.0", "none"],
 			["no package.json", { "plugin.json": "{}" }, "1.12.0", "none"],
 		];
@@ -223,7 +229,9 @@ describe("the version a package was written for", () => {
 		await write(root, {
 			"package.json": pinned({ [ROAM]: "1.12.1" }),
 			"plugins/a/package.json": pinned({}, { [ROAM]: "^1.12.0" }),
-			"plugins/a/src/server.ts": 'import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";',
+			"plugins/a/src/server.ts":
+				'import "../../../shared/plugins.ts";\nimport other from "@acme/other";\nimport "plain";\nimport "npms";\nimport early from "early/x";',
+			"shared/plugins.ts": 'export {\n\tControlPlugins,\n} from "@earendil-works/pi-roam/v1/control";',
 			"plugins/b/package.json": pinned({ [ROAM]: "1.12.5" }),
 			"plugins/b/web.tsx":
 				'import {\n\tButton,\n} from "@earendil-works/pi-roam/v1/web/kit";\nimport "@earendil-works/pi-roam/v1/web";',
@@ -244,8 +252,12 @@ describe("the version a package was written for", () => {
 		assert.equal(await version("node_modules/@acme/other"), "1.12.6");
 		assert.equal(await version("node_modules/plain/lib"), "1.12.1");
 		const packages = new ContractPackages({ store: await temp(), npm: undefined });
-		const plugins = ["plugins/a", "plugins/b"].map((at) => ({ dir: join(root, at), repo: root }));
-		// Of those whose code imports a contract: `plugins/b` needs the running Pi's own modules alone.
+		const plugins: PluginAt[] = [
+			{ facets: { server: join(root, "plugins/a/src/server.ts") }, repo: root },
+			{ facets: { web: join(root, "plugins/b/web.tsx") }, repo: root },
+		];
+		// Of what its files reach that imports a contract: `plugins/b` needs the running Pi's own modules alone, and the
+		// file shared by the repository has what the repository names.
 		assert.deepEqual([...(await packages.neededBy(plugins))].sort(), ["1.12.0", "1.12.1", "1.12.6"]);
 	});
 });
@@ -268,6 +280,29 @@ describe("the packages", () => {
 		registry.up();
 		assert.deepEqual([...(await here.promise)], [repository]);
 		assert.deepEqual(await packages.packageFor(question), { kind: "found", dir: join(store, "1.12.0") });
+		ended.abort();
+		await assert.rejects(keeping);
+	});
+
+	it("builds lacking one version at once share its fetch and its failure, and each repository is told", async () => {
+		registry = await npmRegistry(["1.12.0"], temp);
+		registry.down();
+		const store = await temp();
+		const packages = new ContractPackages({ store, npm: nodeNpm(), againMs: 50 });
+		const repositories = [await temp(), await temp(), await temp()];
+		const ask = (repository: string) => packages.packageFor({ from: repository, repository, installed: undefined });
+		const answers = await Promise.all(repositories.map(ask));
+		const [first] = answers;
+		assert.ok(first?.kind === "missing");
+		for (const answer of answers) assert.deepEqual(answer, first);
+		registry.up();
+		assert.deepEqual(await ask(repositories[0]!), first, "no build waits for the network again by itself");
+		packages.askAgain();
+		assert.equal((await ask(repositories[0]!)).kind, "found", "a person asked");
+		const told = Promise.withResolvers<ReadonlySet<string>>();
+		const ended = new AbortController();
+		const keeping = packages.keepFetching(async (each) => told.resolve(each), withAbortSignal(ended.signal, context));
+		assert.deepEqual([...(await told.promise)].sort(), [...repositories].sort());
 		ended.abort();
 		await assert.rejects(keeping);
 	});

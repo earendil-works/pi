@@ -9,8 +9,8 @@
 // the server it replaces. One that isn't there when a build needs it is fetched then, in one short attempt: a build
 // waits for no network that is gone. It fails with why, and the version is asked for again and again (`keepFetching`).
 
-import { type Dirent, existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { type Dirent, existsSync, statSync, utimesSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { fetchPlugin, installedPackage, type PackageAnswer, type PackageAsked } from "@earendil-works/chord/plugins";
@@ -25,8 +25,11 @@ export const FIRST_CONTRACTS = "1.12.0";
 /** Why a version of Pi Roam's package isn't here, in words for a person. */
 export class ContractsMissing extends Error {}
 
-/** A plugin's folder and its repository's, as discovery found them. */
-export type PluginAt = { readonly dir: string; readonly repo: string };
+/** A plugin's facet files and its repository, as discovery found them. */
+export type PluginAt = { readonly facets: Readonly<Record<string, string>>; readonly repo: string };
+
+/** A version builds lack: the repositories that need it, why, and whether a person has asked for it since (`askAgain`). */
+type Lacking = { readonly repositories: Set<string>; error: ContractsMissing; asked: boolean };
 
 /** How the packages are kept and fetched. */
 export type ContractPackagesOptions = {
@@ -46,7 +49,9 @@ export class ContractPackages {
 	/** The fetch of each version under way. */
 	readonly #fetching = new Map<string, Promise<void>>();
 	/** Each version a build lacked and the repositories that did, with its last failure. */
-	readonly #lacking = new Map<string, { readonly repositories: Set<string>; error: ContractsMissing; at: number }>();
+	readonly #lacking = new Map<string, Lacking>();
+	/** The versions a build took since the start. */
+	readonly #taken = new Set<string>();
 	#lacks = Promise.withResolvers<void>();
 
 	constructor(options: ContractPackagesOptions) {
@@ -57,52 +62,68 @@ export class ContractPackages {
 	readonly packageFor = async (asked: PackageAsked): Promise<PackageAnswer> => {
 		const { version, by } = await contractsOf(asked);
 		if (by === "node_modules") return { kind: "found", dir: asked.installed!.dir };
+		if (this.has(version)) return this.#found(version);
 		const missing = (error: ContractsMissing): PackageAnswer => ({ kind: "missing", why: error.message });
-		if (this.has(version)) return { kind: "found", dir: this.#dir(version) };
-		const lacking = this.#lacking.get(version);
+		let lacking = this.#lacking.get(version);
 		lacking?.repositories.add(asked.repository);
-		// The builds of one apply ask one after another: a failure just now is theirs too.
-		if (lacking !== undefined && Date.now() - lacking.at < SAME_FAILURE_MS) return missing(lacking.error);
+		// `keepFetching` asks for it: no build waits for the same network again until a person asks.
+		if (lacking?.asked === true) return missing(lacking.error);
 		const deadline = withAbortSignal(AbortSignal.timeout(BUILD_MS), BACKGROUND_CONTEXT);
 		try {
 			await this.fetch(version, deadline, 0);
-			return { kind: "found", dir: this.#dir(version) };
+			return this.#found(version);
 		} catch (thrown) {
 			const late = deadline.abortSignal?.aborted === true;
 			const error = late ? this.#missing(version, "it took too long") : thrown;
 			if (!(error instanceof ContractsMissing)) throw error;
-			this.#options.log?.(error.message);
-			const repositories = lacking?.repositories ?? new Set([asked.repository]);
-			this.#lacking.set(version, { repositories, error, at: Date.now() });
-			this.#lacks.resolve();
+			// Several builds waited: each adds its repository to the one entry.
+			lacking = this.#lacking.get(version);
+			if (lacking === undefined) {
+				lacking = { repositories: new Set(), error, asked: true };
+				this.#lacking.set(version, lacking);
+				this.#options.log?.(error.message);
+				this.#lacks.resolve();
+			}
+			lacking.repositories.add(asked.repository);
+			lacking.error = error;
+			lacking.asked = true;
 			return missing(error);
 		}
 	};
 
 	/**
-	 * The versions the builds of `plugins` need here: theirs, and those of the packages installed for them, of each
-	 * whose files import a contract. What a plugin imports through a file outside its folder its build asks for.
+	 * The versions the builds of `plugins` need here: read from the text of every file their facets reach by relative
+	 * imports, in their folder or beside it, and of the packages installed for them that those name.
 	 */
 	async neededBy(plugins: readonly PluginAt[]): Promise<ReadonlySet<string>> {
 		const needed = new Set<string>();
-		// Plugins of one repository share most of it.
 		const seen = new Set<string>();
 		const need = async (from: string, repository: string) => {
-			if (seen.has(from)) return;
-			seen.add(from);
-			if (!(await importsContracts(from))) return;
 			const installed = await installedPackage(from, repository, PI_ROAM_PACKAGE);
 			const { version, by } = await contractsOf({ from, repository, installed });
 			if (by !== "node_modules") needed.add(version);
 		};
-		for (const { dir, repo } of plugins) {
-			await need(dir, repo);
-			for (let at = dir; ; at = dirname(at)) {
-				if (!seen.has(join(at, "node_modules"))) {
-					seen.add(join(at, "node_modules"));
-					for (const each of await installedNaming(at)) await need(each, repo);
+		for (const { facets, repo } of plugins) {
+			const pending = Object.values(facets);
+			for (let file = pending.pop(); file !== undefined; file = pending.pop()) {
+				if (seen.has(file)) continue;
+				seen.add(file);
+				const from = dirname(file);
+				const text = await readFile(file, "utf8").catch(() => "");
+				for (const [, specifier] of text.matchAll(IMPORTED)) {
+					if (specifier!.startsWith(".")) pending.push(...sourceAt(join(from, specifier!)));
+					else if (CONTRACT.test(specifier!)) await need(from, repo);
+					else if (!specifier!.startsWith(PI_ROAM_PACKAGE)) {
+						const name = specifier!
+							.split("/")
+							.slice(0, specifier!.startsWith("@") ? 2 : 1)
+							.join("/");
+						const dependency = await installedPackage(from, repo, name).catch(() => undefined);
+						if (dependency === undefined || seen.has(dependency.dir)) continue;
+						seen.add(dependency.dir);
+						if (await importsContracts(dependency.dir)) await need(dependency.dir, repo);
+					}
 				}
-				if (at === repo) break;
 			}
 		}
 		return needed;
@@ -111,6 +132,11 @@ export class ContractPackages {
 	/** Whether `version` is here. */
 	has(version: string): boolean {
 		return existsSync(join(this.#dir(version), "package.json"));
+	}
+
+	/** The next build that lacks a version asks for it again, which one that lacked it just now doesn't: a person's. */
+	askAgain(): void {
+		for (const lacking of this.#lacking.values()) lacking.asked = false;
 	}
 
 	/**
@@ -122,11 +148,15 @@ export class ContractPackages {
 			if (this.has(version)) return;
 			const other = this.#fetching.get(version);
 			if (other === undefined) break;
-			// Another's: one that ended with its caller leaves it to this one.
-			await awaitWithContext(
-				other.catch(() => {}),
+			const failed = await awaitWithContext(
+				other.then(
+					() => undefined,
+					(error: unknown) => error,
+				),
 				context,
 			);
+			// Its failure is this one's too; one that ended with its caller leaves it to this one.
+			if (failed instanceof ContractsMissing) throw failed;
 		}
 		const fetching = this.#fetch(version, context, retries);
 		this.#fetching.set(version, fetching);
@@ -157,6 +187,11 @@ export class ContractPackages {
 				const said = error instanceof Error ? error.message : String(error);
 				throw missing(npmReason(said) ?? said);
 			});
+			const { name, version: got } = ((await manifestIn(whole)) ?? {}) as {
+				readonly name?: unknown;
+				readonly version?: unknown;
+			};
+			if (name !== PI_ROAM_PACKAGE || got !== version) throw missing(`it gave ${String(name)}@${String(got)}`);
 			await rename(whole, this.#dir(version)).catch((error: unknown) => {
 				// Another process with the same folder was first.
 				if (!this.has(version)) throw error;
@@ -193,19 +228,25 @@ export class ContractPackages {
 		}
 	}
 
-	/**
-	 * Notes which versions `plugins`, all there are, need, and deletes those none needed for `UNUSED_MS`: a plugin that
-	 * comes back in that time finds its own without a network.
-	 */
-	async sweep(plugins: readonly PluginAt[]): Promise<void> {
-		const now = new Date();
-		const needed = await this.neededBy(plugins);
+	/** Deletes the versions no build took for `UNUSED_MS`, and what an interrupted fetch left: once a start has built. */
+	async sweep(): Promise<void> {
 		for (const name of await readdir(this.#options.store).catch(() => [])) {
+			if (this.#taken.has(name) || this.#fetching.has(name)) continue;
 			const dir = join(this.#options.store, name);
-			if (needed.has(name)) await utimes(dir, now, now);
-			else if (now.getTime() - (await stat(dir)).mtimeMs > UNUSED_MS)
-				await rm(dir, { recursive: true, force: true });
+			const age = Date.now() - (await stat(dir)).mtimeMs;
+			if (age > (name.startsWith(".") ? FETCH_MS * 2 : UNUSED_MS)) await rm(dir, { recursive: true, force: true });
 		}
+	}
+
+	/** `version`'s package, here: its folder says when one was last taken. */
+	#found(version: string): PackageAnswer {
+		const dir = this.#dir(version);
+		if (!this.#taken.has(version)) {
+			this.#taken.add(version);
+			const now = new Date();
+			utimesSync(dir, now, now);
+		}
+		return { kind: "found", dir };
 	}
 
 	#missing(version: string, why: string): ContractsMissing {
@@ -230,15 +271,12 @@ export function contractPackagesIn(dataDir: string, log?: (line: string) => void
 const FETCH_MS = 5 * 60_000;
 const BUILD_MS = 20_000;
 
-/** How long a failed fetch answers the builds after it. */
-const SAME_FAILURE_MS = 1_000;
-
 /** How long after a failure a version is asked for again at first, and at most. */
 const AGAIN_MS = 60_000;
 const AGAIN_MAX_MS = 10 * 60_000;
 
 /** How long a version no plugin needs any more is kept. */
-const UNUSED_MS = 60 * 24 * 60 * 60_000;
+const UNUSED_MS = 180 * 24 * 60 * 60_000;
 
 /** The Pi Roam whose contracts the files of a folder get (the file's head), given what their `node_modules` have. */
 async function contractsOf({ from, repository, installed }: PackageAsked): Promise<WrittenFor> {
@@ -313,9 +351,12 @@ async function namedBy(
 		const locked = await lockedVersion(folder);
 		if (locked !== undefined) return { version: locked, by: "lockfile", exact: true };
 	}
-	const range = [...developed, ...asked("peerDependencies")].find((request) => semver.validRange(request) !== null);
-	if (range === undefined) return undefined;
-	return { version: semver.minVersion(range)!.version, by: "package.json", exact: false };
+	for (const request of [...developed, ...asked("peerDependencies")]) {
+		// None for what isn't a range (a folder, a tag), and for one that admits nothing.
+		const lowest = semver.validRange(request) === null ? null : semver.minVersion(request);
+		if (lowest !== null) return { version: lowest.version, by: "package.json", exact: false };
+	}
+	return undefined;
 }
 
 /**
@@ -358,22 +399,13 @@ async function packagesOf(root: string): Promise<string[]> {
 	return found;
 }
 
-/** The packages installed in `dir`'s `node_modules`, and for those, that name Pi Roam. */
-async function installedNaming(dir: string): Promise<string[]> {
-	const packages = (
-		await Promise.all(
-			(
-				await foldersIn(join(dir, "node_modules"))
-			).map((each) => (basename(each).startsWith("@") ? foldersIn(each) : [each])),
-		)
-	).flat();
-	const found = await Promise.all(
-		packages.map(async (each) => [
-			...(namesPiRoam(await manifestIn(each)) ? [each] : []),
-			...(await installedNaming(each)),
-		]),
-	);
-	return found.flat();
+/** The source file an import by relative path `at` names, as a build finds it; none for what isn't there. */
+function sourceAt(at: string): string[] {
+	const named = ["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", "/index.ts", "/index.tsx", "/index.js"];
+	const found = named
+		.map((ending) => `${at}${ending}`)
+		.find((each) => statSync(each, { throwIfNoEntry: false })?.isFile());
+	return found === undefined ? [] : [found];
 }
 
 /** Whether a source file in `dir` imports a contract of a built-in plugin, by its text. */
@@ -382,14 +414,19 @@ async function importsContracts(dir: string): Promise<boolean> {
 		const at = join(dir, entry.name);
 		if (entry.isDirectory()) {
 			if (!/^(?:\.|node_modules$)/.test(entry.name) && (await importsContracts(at))) return true;
-		} else if (/\.[cm]?[jt]sx?$/.test(entry.name) && CONTRACT_IMPORT.test(await readFile(at, "utf8"))) return true;
+		} else if (/\.[cm]?[jt]sx?$/.test(entry.name)) {
+			for (const [, specifier] of (await readFile(at, "utf8")).matchAll(IMPORTED))
+				if (CONTRACT.test(specifier!)) return true;
+		}
 	}
 	return false;
 }
 
-/** An import of a built-in plugin's contract: a path below `/v1` that is none of the running Pi's own modules. */
-const CONTRACT_IMPORT =
-	/["']@earendil-works\/pi-roam\/v1\/(?!(?:server|worker|web|web\/kit|testing(?:\/[\w-]+)?)["'])[\w/-]+["']/;
+/** The modules a file imports, by its text. */
+const IMPORTED = /(?:\bfrom|\bimport|\brequire\s*\()\s*["']([^"'\n]+)["']/g;
+
+/** A built-in plugin's contract: a path below `/v1` that is none of the running Pi's own modules. */
+const CONTRACT = /^@earendil-works\/pi-roam\/v1\/(?!(?:server|worker|web|web\/kit|testing(?:\/[\w-]+)?)$)[\w/-]+$/;
 
 /** The folders in `dir`. */
 async function foldersIn(dir: string): Promise<string[]> {
@@ -402,10 +439,6 @@ async function entriesOf(dir: string): Promise<Dirent[]> {
 		if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
 		throw error;
 	});
-}
-
-function namesPiRoam(manifest: unknown): boolean {
-	return requestIn(manifest, "devDependencies") !== undefined || requestIn(manifest, "peerDependencies") !== undefined;
 }
 
 /** `dir`'s parsed `package.json` (a trust boundary); `undefined` without one, or when it is no JSON. */

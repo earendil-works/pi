@@ -23,7 +23,7 @@ import {
 	type PageError,
 	type PiRoamPrincipal,
 	type PluginMarks,
-	type PluginRowV2,
+	type PluginRow,
 	type PluginsPolicy,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -89,7 +89,7 @@ before(async () => {
 after(() => rm(folder, { recursive: true, force: true }));
 
 /** Plugin folder `plugin` of root `/r` at the test's folder, chosen, its manifest naming `acme.<plugin>` (none for `a`). */
-function rowOf(plugin: string): PluginRowV2 {
+function rowOf(plugin: string): PluginRow {
 	return {
 		plugin: ids.pluginPath(plugin),
 		root: "/r",

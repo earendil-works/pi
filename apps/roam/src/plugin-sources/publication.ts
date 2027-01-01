@@ -461,7 +461,7 @@ function samePlugin(a: StagedPlugin, b: StagedPlugin): boolean {
 		x.icon === y.icon &&
 		x.default === y.default &&
 		sameList(x.requires, y.requires, (f, g) => f === g) &&
-		sameRequiresFrom(x, y)
+		sameRequiresFrom(x.requiresFrom ?? [], y.requiresFrom ?? [])
 	);
 }
 

@@ -321,7 +321,7 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 						{group.length === 0 ? null : (
 							<RowList data={{ "data-chrome-plugins-list": "" }}>
 								{group.map((each) => (
-									<PluginRowV2
+									<PluginRow
 										held={held}
 										key={`${each.row.plugin}\0${each.row.root}`}
 										listed={each}
@@ -774,7 +774,7 @@ const GROUP_WORDS = { earendil: "groupEarendil", yours: "groupYours" } as const;
  * A plugin folder's row, a link to the plugin's view: with its switch (free, or locked: disabled) a target of its own;
  * a required plugin's, or a refused or shadowed folder's, without one.
  */
-function PluginRowV2({
+function PluginRow({
 	listed,
 	held,
 	pageErrors,
