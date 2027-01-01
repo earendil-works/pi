@@ -16,7 +16,7 @@ source; with no Pi running the command makes it and says to `pi-roam plugin inst
 ```text
 reading-list/
   package.json      description, keyword pi-roam-plugin, MIT; type module; @earendil-works/pi-roam as peer (^ the
-                    running version) and dev dependency; the scripts
+                    running version) and dev dependency (exactly the running version, step 7); the scripts
   plugin.json       name, version 0.1.0, title, description: the manifest (pi:plugins §1 "The manifest")
   plugin.ts         export const readingListPlugin = plugin("acme.reading-list"): the maker of every name
   messages.ts       the texts people read, in English and German
@@ -53,7 +53,8 @@ npm run test:page     # the component tests (*.test.tsx), in a page of Chrome or
 Pi Roam's own compiler options and rules. Keep them: TypeScript checks another plugin's contract with your options.
 Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`; what
 `--import …/testing/register` is for: `pi:testing` "Commands" (`docs/testing.md`). `pi-roam plugin check` reads the files only and says what
-breaks the rules of steps 1 and 8, each finding with its fix.
+breaks the rules of steps 1 and 8, each finding with its fix. `npm publish` runs the check and the server tests first
+(`prepublishOnly`); run the component tests yourself before it.
 
 ## 3. Change it
 
@@ -213,15 +214,21 @@ with a contract of another plugin it imports:
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\"",
+		"prepublishOnly": "npm run check && npm test"
 	}
 }
 ```
 
 - Publish the repository on npm as source: no build, `"type": "module"`, `exports` naming your contracts only
   (`"./contract": "./contract.ts"`), never an `own*.ts` (`pi:plugins` §1 "Your plugin's API is its contract files").
-- `@earendil-works/pi-roam` stays a peer (`^` the version you tested) and a dev dependency at that exact version (no
-  range: it says which contracts your plugin knows), never in `dependencies`, nor React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
+- `@earendil-works/pi-roam` is a dev dependency at one exact version (no range: it says which contracts your plugin knows)
+  and a peer with `^` that version, raised together (step 7): an older Pi Roam builds your plugin with its own contract
+  files, which lack what came since. `pi-roam plugin check` warns about a range that admits an older one; leave it wider
+  only if you test your plugin with that one too. Never in `dependencies`, nor React, React DOM, Elanor or the other host
+  packages: the running Pi's are the ones your plugin gets.
+- Do other plugins use yours? Before you publish read `pi:plugins` §6, "When other plugins use yours": what you released
+  is used by plugins built with it.
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.

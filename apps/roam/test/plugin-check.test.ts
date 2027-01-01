@@ -130,6 +130,12 @@ describe("pi-roam plugin check", () => {
 			],
 			[
 				withPackage(plugin(), (pkg) => {
+					pkg.peerDependencies = { "@earendil-works/pi-roam": ">=1.11" };
+				}),
+				/^warning package\.json: the @earendil-works\/pi-roam peer range >=1\.11 admits Pi Roam 1\.11\.0, older than the 1\.12\.0 you develop with, .*: write "\^1\.12\.0", or test the plugin with 1\.11\.0 too$/,
+			],
+			[
+				withPackage(plugin(), (pkg) => {
 					pkg.version = "1.0.1";
 				}),
 				/^error package\.json: version "1\.0\.1" is not plugin\.json's 1\.0\.0/,

@@ -13,7 +13,13 @@ import { KINDS } from "../app.ts";
 import { HOST_PACKAGES, hostDependencyIn } from "../host-packages.ts";
 import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-manifest.ts";
-import { exactVersion, PI_ROAM_PACKAGE, peerRangeFits, piRoamPeerRange } from "../plugin-sources/versions.ts";
+import {
+	exactVersion,
+	olderAdmitted,
+	PI_ROAM_PACKAGE,
+	peerRangeFits,
+	piRoamPeerRange,
+} from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { exposedFiles, type PackageFiles } from "./exports.ts";
 import { addressReads } from "./page-address.ts";
@@ -264,7 +270,7 @@ async function checkPackage(
 	const top = plugins[0]!.package!.top;
 	const topPkg = top === dir ? undefined : await packageJson(join(top, "package.json"), findings);
 	if (topPkg !== undefined) hostDependencies(join(top, "package.json"), topPkg, findings);
-	checkWrittenFor(path, pkg, topPkg, version, findings);
+	checkWrittenFor(path, pkg, topPkg, typeof range === "string" ? range : undefined, version, findings);
 	if (only !== undefined && pkg.version !== only.version)
 		findings.error(
 			path,
@@ -278,19 +284,30 @@ async function checkPackage(
 /**
  * A warning unless `pkg`, or the workspace's `topPkg`, develops with one exact version of Pi Roam: a Pi gives the plugin
  * the contract files of that version (`plugin-sources/contract-package.ts`), and a range says only the lowest. Files (`file:`)
- * stay for a plugin under development against a checkout.
+ * stay for a plugin under development against a checkout. And one where the peer range `range` admits an older Pi Roam than
+ * that: it builds the plugin with its own contract files, which lack what came later.
  */
 function checkWrittenFor(
 	path: string,
 	pkg: Record<string, unknown>,
 	topPkg: Record<string, unknown> | undefined,
+	range: string | undefined,
 	version: string,
 	findings: Findings,
 ): void {
 	const dev = [pkg, topPkg]
 		.map((each) => record(each?.devDependencies)[PI_ROAM_PACKAGE])
 		.find((each) => each !== undefined);
-	if (typeof dev === "string" && (exactVersion(dev) || /^(?:file|link|portal|workspace):/.test(dev))) return;
+	if (typeof dev === "string" && exactVersion(dev)) {
+		const older = range === undefined ? undefined : olderAdmitted(range, dev);
+		if (older !== undefined)
+			findings.warning(
+				path,
+				`the ${PI_ROAM_PACKAGE} peer range ${range} admits Pi Roam ${older}, older than the ${dev} you develop with, and without what came since: write "^${dev}", or test the plugin with ${older} too`,
+			);
+		return;
+	}
+	if (typeof dev === "string" && /^(?:file|link|portal|workspace):/.test(dev)) return;
 	findings.warning(
 		path,
 		`devDependencies ${dev === undefined ? "has no" : `has ${JSON.stringify(dev)} for`} ${PI_ROAM_PACKAGE}: write the exact version you develop and test with ("${version}"). A newer Pi Roam gives the plugin that version's contracts; without it, those of the lowest version the plugin's range admits`,

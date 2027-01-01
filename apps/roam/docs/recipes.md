@@ -1313,8 +1313,9 @@ export default defineFacet((host) => {
   with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface that
   other plugins' kinds implement stays as you released it, as nothing maps an older kind: what is new goes into a second
   interface beside it. A registry is declared anew with the next `version`, and its `host.serve` maps both ways,
-  `accepts: { 1: { contribution: (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). Registries, components,
-  schemas and helper code: [`plugins.md`](plugins.md) §6, "When other plugins use yours".
+  `accepts: { 1: { contribution: (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). A function others
+  call is handed out by a registry too, so it is always today's: [`plugins.md`](plugins.md) §6, "Functions the running
+  plugin hands out". Registries, components, schemas and helper code: the same §6, "When other plugins use yours".
 - **A contract only your own plugin uses** (a store's, `own*.ts`) needs none of this: its two sides are always the same
   release, so write it anew with a higher `version`.
 

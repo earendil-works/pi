@@ -120,9 +120,10 @@ function readme({ title, description }: NewPluginNames): string {
 		"`npm run test:page` runs the view in a page of a real browser: it needs Chrome or Chromium (`CHROMIUM_BIN` names one it",
 		"doesn't find by itself).",
 		"",
-		"`package.json` names one exact version of `@earendil-works/pi-roam` in `devDependencies`: a newer Pi gives this plugin the",
-		"contracts of that version. Raise it with `npm install --save-dev --save-exact @earendil-works/pi-roam@<version>`, then run the",
-		"check and the tests, also when a bot proposes it (`pi:writing-plugins` §7).",
+		"`package.json` names one exact version of `@earendil-works/pi-roam` in `devDependencies`: a newer Pi goes on giving this",
+		"plugin the contracts of that version. To use something newer, raise it with `npm install --save-dev --save-exact",
+		"@earendil-works/pi-roam@<version>` and the peer range with it (`^<version>`), then run the check and the tests, also when a",
+		"bot proposes it (`pi:writing-plugins` §7).",
 		"",
 		"## Tools for agents",
 		"",
@@ -132,8 +133,11 @@ function readme({ title, description }: NewPluginNames): string {
 		"## Other plugins",
 		"",
 		"A plugin this one can't work without goes into `plugin.json`: `requires`, and `requiresFrom` with where it comes from, so",
-		'an install brings it along: the recipe "I want my plugin to bring the plugins it needs" (`pi:recipes`). Once other',
-		"plugins use this one's contract, each release keeps serving its earlier versions: `pi:plugins` §6.",
+		'an install brings it along: the recipe "I want my plugin to bring the plugins it needs" (`pi:recipes`).',
+		"",
+		"Other plugins may use what `contract.ts` exports, each built with the release of this one it was written for. So once",
+		'released, a contract changes only by its next version, the older ones still served: `pi:plugins` §6, "When other plugins',
+		'use yours".',
 		"",
 	].join("\n");
 }
@@ -204,13 +208,17 @@ const TSCONFIG = `{
 }
 `;
 
-/** The scripts: format, check (tsc, Biome, `pi-roam plugin check`), the server tests and the page tests. */
+/**
+ * The scripts: format, check (tsc, Biome, `pi-roam plugin check`), the server tests and the page tests; `npm publish` runs
+ * the check and the server tests first (the page tests need a browser, which a publishing machine may lack).
+ */
 const SCRIPTS = {
 	format: "biome check --write .",
 	check: "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 	test: 'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"',
 	"test:page":
 		'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',
+	prepublishOnly: "npm run check && npm test",
 };
 
 /**
@@ -223,8 +231,9 @@ export const PI_ROAM_KEYWORD = "pi-roam-plugin";
 /**
  * `package.json`: the plugin's name with `.` as `-` (the author scopes it before publishing), the manifest's
  * description, the keyword npm finds it by and a license (MIT, the author's to change), its contract exported,
- * `@earendil-works/pi-roam` a peer (`^` its version: `/v1` changes only by a `/v2`) and an exact dev dependency (a
- * release's tarball with its workspace packages as `overrides`), the tools Pi Roam is checked with. No `repository`:
+ * `@earendil-works/pi-roam` a peer (`^` its version, as an older Pi Roam builds the plugin with its own contract files)
+ * and an exact dev dependency, whose contracts every Pi gives the plugin (a release's tarball with its workspace packages
+ * as `overrides`), the tools Pi Roam is checked with. No `repository`:
  * the new folder has no remote yet (step 8 of writing-plugins.md says to add it).
  */
 function packageJson({ name, description }: NewPluginNames, roam: PiRoamSource): string {

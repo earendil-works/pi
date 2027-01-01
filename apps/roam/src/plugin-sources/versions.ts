@@ -19,6 +19,12 @@ export function peerRangeFits(range: string, version: string): boolean {
 	return semver.satisfies(version, range, { includePrerelease: true });
 }
 
+/** The lowest version `range` admits where it is older than `version`; undefined where it admits none. */
+export function olderAdmitted(range: string, version: string): string | undefined {
+	const lowest = semver.minVersion(range);
+	return lowest !== null && semver.lt(lowest, version) ? lowest.version : undefined;
+}
+
 /** Whether `request` (a dependency's in a `package.json`) is one exact version, no range. */
 export function exactVersion(request: string): boolean {
 	return semver.valid(request) !== null;
