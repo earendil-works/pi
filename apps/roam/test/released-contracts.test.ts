@@ -66,7 +66,9 @@ for (const [release, then] of Object.entries(released.served)) {
 		const { serves, contracts } = await now;
 		const declarations = await releasedDeclarations(join(RELEASED, release));
 		// Where its own Pi Roam served each, then as its files declare them on today's base.
-		const wrong = [...servedBreaks(then, serves, new Set(declarations.map(({ name }) => name)))];
+		// What the base's entry points export too: those only grow, so the newest release's list holds every older one's.
+		const asked = new Set([...declarations.map(({ name }) => name), ...Object.keys(released.contracts)]);
+		const wrong = [...servedBreaks(then, serves, asked)];
 		for (const { at, kind, name, version, fingerprint } of declarations) {
 			const declared = contracts[name];
 			const hosts = Object.values(serves);
