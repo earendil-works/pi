@@ -16,14 +16,17 @@ import {
 	owner,
 	person,
 	refused,
+	TEST_MODEL_PROVIDER,
 	type TestServer,
+	testHarness,
 	testPlugin,
 	testServer,
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { StopsDoc } from "@earendil-works/pi-roam/v1/worker/sessions";
 import { AtServer, AtWorker } from "./plugins-by-release/1.12.0/everywhere/contract.ts";
-import { Called, Reached } from "./plugins-by-release/1.12.0/helpers/contract.ts";
+import { Called, Reached, Stopper } from "./plugins-by-release/1.12.0/helpers/contract.ts";
 import { Needs } from "./plugins-by-release/1.12.0/needs/contract.ts";
 import * as OwnFile from "./plugins-by-release/1.12.0/own-file/contract.ts";
 import { BY } from "./things/kind-server.ts";
@@ -137,9 +140,38 @@ it("1.12.0: the helpers a plugin carries in its build ask the running Pi, and sa
 	}
 });
 
+it("1.12.0: the Stop a plugin's worker carries in its build stops today's run", async () => {
+	t = await withPlugin("1.12.0/helpers", { plugins: [TEST_MODEL_PROVIDER] });
+	const h = await testHarness(t, { plugins: [join(t.userRoot, "helpers")] }, context);
+	try {
+		const asked = Promise.withResolvers<void>();
+		h.respond([
+			(_context, options) => {
+				asked.resolve();
+				return new Promise((_answer, reject) =>
+					options?.signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true }),
+				);
+			},
+		]);
+		const settled = h.ask("run until it is stopped", context);
+		await asked.promise;
+		const stopped = await h.host.root(
+			async (ctx) => (await ctx.get(Stopper, { session: h.session })).stop({}, ctx),
+			context,
+		);
+		assert.equal(stopped, "stopped");
+		assert.equal((await settled).status, "unanswered");
+		const { durable } = await h.harness(context);
+		const main = (await durable.root(context)).id;
+		assert.equal((await durable.snapshot(StopsDoc, main, context))?.count, 1, "counted, as a person's Stop is");
+	} finally {
+		await h.close(context);
+	}
+});
+
 /** A server with the plugin in folder `name` of `plugins-by-release/` put in its plugin folder and applied. */
-async function withPlugin(name: string): Promise<TestServer> {
-	const server = await testServer({}, context);
+async function withPlugin(name: string, options: Parameters<typeof testServer>[0] = {}): Promise<TestServer> {
+	const server = await testServer(options, context);
 	await installed(name, server.userRoot);
 	const { stopped, record } = await server.apply(context);
 	assert.equal(stopped, undefined);

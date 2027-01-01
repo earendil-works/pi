@@ -1,4 +1,4 @@
-import { method, obj, Server, SessionId, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { method, obj, Server, Session, SessionId, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { helpersPlugin } from "./plugin.ts";
 
@@ -28,4 +28,13 @@ export const Called = helpersPlugin.remote("called", {
 		folders: method(obj({ folder: str() }), str()),
 		device: method(obj({}), str()),
 	},
+});
+
+/** A session's main conversation stopped by this release's own Stop, on its worker. */
+export const Stopper = helpersPlugin.remote("stopper", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	state: {},
+	methods: { stop: method(obj({}), str()) },
 });
