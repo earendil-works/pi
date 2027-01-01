@@ -81,7 +81,7 @@ export type PackageAsked = {
 	readonly installed: InstalledPackage | undefined;
 };
 
-/** An API package by its real directory, or why there is none: the build fails with it. */
+/** An API package by its directory, or why there is none: the build fails with it. */
 export type PackageAnswer =
 	| { readonly kind: "found"; readonly dir: string }
 	| { readonly kind: "missing"; readonly why: string };
@@ -946,7 +946,9 @@ class ImportRules {
 		if (installed?.dir === files.dir) return running;
 		const answer = await files.packageFor?.({ from, repository, installed });
 		if (answer?.kind === "missing") return answer;
-		return answer ?? (installed === undefined ? running : { kind: "found", dir: installed.dir });
+		const dir = answer?.dir ?? installed?.dir;
+		// Its files are told by their real paths, whatever links lead to it.
+		return dir === undefined ? running : { kind: "found", dir: await this.#real(dir) };
 	}
 
 	/**

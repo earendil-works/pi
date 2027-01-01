@@ -4,7 +4,7 @@
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile, realpath, rm, symlink } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../../src/context/index.ts";
 import {
@@ -803,6 +803,10 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 			);
 		};
 		expect(script(await build({ kind: "found", dir: kept })).source).toContain("notes of 3.1.0");
+		// The folder the app keeps them in may be a link to another disk.
+		const linked = join(await tempRoot(), "kept");
+		await symlink(dirname(kept), linked, "junction");
+		expect(script(await build({ kind: "found", dir: join(linked, "3.1.0") })).source).toContain("notes of 3.1.0");
 		expect(script(await build(undefined)).source).toContain("acme.notes.notes");
 		expect(errors(await build({ kind: "missing", why: "3.1.0 is on no shelf" }))).toEqual([
 			'worker.ts:1:23: "@acme/app/v3/notes": 3.1.0 is on no shelf',
