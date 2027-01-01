@@ -270,9 +270,9 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   failed live) does not wake it. There is no backoff between wakes: wake an object on sources that change rarely
   (models, a harness), not on every event (a writable set per message retries a failing object per message).
 - `host.root(fn, ctx, { principal? })` (slice 8 D3): `fn(ctx)` with a handler's `Ctx<P>`: the host's principal (an
-  omitted `principal`) or the given one (an explicit `undefined`: anonymous, slice 10), this host's incarnation, `ctx`'s telemetry, a signal linked to `ctx`'s, `ctx.get`. When `fn` settles,
+  omitted `principal`) or the given one (an explicit `undefined`: anonymous, slice 10), this host's incarnation, `ctx`'s telemetry, a signal linked to `ctx`'s, `ctx.get`, `ctx.registry`. When `fn` settles,
   `ctx` aborts or the host closes, the scope is sealed: its references released (their calls reject `released`), a
-  waiting `ctx.get` gives up, a later one is refused `released/settled`, its signal aborted. An abort rejects
+  waiting `ctx.get` or `ctx.registry` gives up, a later one is refused `released/settled`, its signal aborted. An abort rejects
   `host.root` at once (an uncooperative `fn` runs on and fails at its next use of Chord); an aborted `ctx` runs no
   `fn`; `host.close` rejects it at once `released/closed`, as a method's caller when its object ends; after `close`
   it rejects `released/closed`. Not counted in `host.activity`.
