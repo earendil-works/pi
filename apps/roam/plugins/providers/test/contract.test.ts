@@ -19,7 +19,7 @@ import {
 	type ProviderTypeId,
 } from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
-import type { DeviceId } from "../own.server.ts";
+import type { DeviceId } from "../sign-in-device.ts";
 
 describe("the built-in kinds", () => {
 	it("are one per built-in provider, named pi.providers.<id>, none named like the interface", () => {

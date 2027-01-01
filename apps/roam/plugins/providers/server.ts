@@ -14,6 +14,7 @@ import {
 	ModelDefinitions,
 	type ModelProviderType,
 	ModelProviderTypes,
+	ProviderTexts,
 } from "./contract.server.ts";
 import {
 	builtInModelProviders,
@@ -38,12 +39,14 @@ import { serveProviderVariables } from "./provider-variables.ts";
 import { firstByKey } from "./registries.ts";
 import { contributeCarryOver } from "./restore-carry-over.ts";
 import { serveSessionModels } from "./session-models.ts";
+import { redactedAnswer } from "./stored-credential.ts";
 
 export default defineFacet((host, self) => {
 	// Device policy may restrict the kinds implementing it (an admin's entry for the interface binds them all).
 	thingInterface(host, ModelProvider, { restrict: true });
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
+	host.serve(ProviderTexts, { compose: () => ({ redacted: ({ text, secret }) => redactedAnswer(text, secret) }) });
 	serveModelProviderStore(host);
 	serveProviderVariables(host);
 	serveProviderSetup(host);

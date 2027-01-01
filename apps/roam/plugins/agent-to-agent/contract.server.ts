@@ -2,10 +2,19 @@
 // a session's inbox set by the server code that made it (a bot's channel, a game lab), right after its make, as the
 // session's Settings sets it, with whether the session is Private now.
 
-import { type Ctx, invalid, type PiRoamPrincipal, type SessionId } from "@earendil-works/pi-roam/v1";
-import type { Inbox, InboxState } from "./contract.ts";
-import { sessionNow } from "./facts.ts";
-import { inboxSet } from "./inbox.ts";
+import { type Ctx, method, obj, type PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
+import { Inbox, InboxState } from "./contract.ts";
+import { agentToAgentPlugin } from "./plugin.ts";
+
+/** The sessions' inboxes for trusted server code: no caller is checked. */
+export const SessionInboxes = agentToAgentPlugin.local("session-inboxes", {
+	version: 1,
+	params: {},
+	members: {
+		/** Sets live session `session`'s inbox; answers it as its Settings shows it then. Refused for no live session. */
+		set: method(obj({ session: SessionId, inbox: Inbox }), InboxState),
+	},
+});
 
 /**
  * Sets live session `session`'s inbox to `inbox` as trusted server code (`ctx` the server's: no caller is checked),
@@ -16,7 +25,5 @@ export async function setSessionInbox(
 	inbox: Inbox,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<InboxState> {
-	const live = await sessionNow(session, ctx);
-	if (live === undefined) throw invalid("args", `agent-to-agent: no live session ${session}`);
-	return inboxSet(session, inbox, live.private, ctx);
+	return (await ctx.get(SessionInboxes, {})).set({ session, inbox }, ctx);
 }

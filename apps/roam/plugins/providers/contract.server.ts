@@ -28,7 +28,8 @@ export { listOffers } from "./list-offers.ts";
 export { modelDefinition, modelInfo, typedModelInfo } from "./model-definitions.ts";
 export { ModelRows, modelRows } from "./model-rows.ts";
 export { setPromptCache } from "./prompt-cache.ts";
-export { authorizeStored, CredentialChange, redactedAnswer, settleStored } from "./stored-credential.ts";
+export { type DeviceId, SignInDevice } from "./sign-in-device.ts";
+export { authorizeStored, CredentialChange, settleStored } from "./stored-credential.ts";
 
 /**
  * A pi-ai credential stored in Secrets under thing `thing` at `token`, as the owner's row selecting it has it: how it
@@ -100,6 +101,22 @@ export type ModelDefinitionSource = {
 	 */
 	typed?(provider: ProviderId, ctx: Ctx<PiRoamPrincipal>): Promise<readonly TypedModelInfo[]>;
 };
+
+/** These are the running plugin's functions, whatever plugin asks. */
+export type ProviderTexts = {
+	/**
+	 * A provider's answer `text` as a log or an error may show it: without `secret` (sent with the request; `""`: none,
+	 * whole), and without the value of any bearer or authorization header in it.
+	 */
+	redacted(of: { readonly text: string; readonly secret: string }): string;
+};
+
+/**
+ * Texts of model providers for other plugins' server code (see the type): `self.registry(ProviderTexts)` in an object,
+ * `ctx.registry(ProviderTexts)` in a call. Read `.value` at each use: a function kept from it is the old one once this
+ * plugin is updated. Without this plugin show no answer of a provider, rather than one as it came.
+ */
+export const ProviderTexts = providersPlugin.registry<never, ProviderTexts>("texts", { version: 1 });
 
 /** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */
 export const ModelDefinitions = providersPlugin.registry<

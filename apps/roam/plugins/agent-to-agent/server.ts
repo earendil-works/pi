@@ -6,12 +6,15 @@
 // (`network-object.ts`), and its Selection of a network's sessions (`list.ts`). The plugin makes no thing itself but
 // through its `seed`.
 
-import { defineFacet } from "@earendil-works/pi-roam/v1";
+import { defineFacet, invalid } from "@earendil-works/pi-roam/v1";
 import { MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type Broker, brokerMethods } from "./broker.ts";
+import { SessionInboxes } from "./contract.server.ts";
 import { A2A_SWITCHES, MessagesKind } from "./contract.ts";
+import { sessionNow } from "./facts.ts";
+import { inboxSet } from "./inbox.ts";
 import { serveSessionInbox } from "./inbox-object.ts";
 import { NetworkSessions } from "./list.ts";
 import { serveNetwork } from "./network-object.ts";
@@ -26,6 +29,13 @@ const inKindOrder = (names: readonly string[]) => KNOWN.filter((name) => names.i
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveSessionInbox(host);
+	host.serve(SessionInboxes, () => ({
+		set: async ({ session, inbox }, ctx) => {
+			const live = await sessionNow(session, ctx);
+			if (live === undefined) throw invalid("args", `agent-to-agent: no live session ${session}`);
+			return inboxSet(session, inbox, live.private, ctx);
+		},
+	}));
 	serveNetwork(host);
 	// A session removed for good takes its inbox and every grant it gave or holds.
 	self.contribute(SessionRemoved, async (session, ctx) => {

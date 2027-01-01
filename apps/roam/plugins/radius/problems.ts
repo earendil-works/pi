@@ -4,9 +4,17 @@
 // (`gateway-models.ts`) shows the gateway's answer with the bearer redacted, in the log and in a refused Refresh, unlike
 // the flow's errors.
 
-import { type MessageData, PluginError, type Problem } from "@earendil-works/pi-roam/v1";
+import {
+	contribute,
+	type FacetHost,
+	type MessageData,
+	type PiRoamPrincipal,
+	PluginError,
+	type Problem,
+	type RegistryValue,
+} from "@earendil-works/pi-roam/v1";
 import { ModelsError } from "@earendil-works/pi-roam/v1/server";
-import { redactedAnswer } from "@earendil-works/pi-roam/v1/server/providers";
+import { ProviderTexts } from "@earendil-works/pi-roam/v1/server/providers";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The code of the plugin's errors. */
@@ -42,12 +50,39 @@ export function problemOf(error: unknown, otherwise: MessageData): Problem {
 	return { message: otherwise, details: text.trim() };
 }
 
-/** `text` without `bearer`, other bearers (`redactedAnswer`) or echoed channel tickets: for the server's log. */
+/** The providers plugin's texts while it runs (`followTexts`): Radius works without it, and then shows no answer. */
+let texts: RegistryValue<ProviderTexts> | undefined;
+
+/** Reads the providers plugin's texts for `redacted`, on `host`. */
+export function followTexts(host: FacetHost<PiRoamPrincipal>): void {
+	contribute(host, radiusPlugin.id("texts"), (self) => {
+		const now = self.registry(ProviderTexts);
+		self.open(
+			async () => {
+				texts = now;
+			},
+			() => {
+				if (texts === now) texts = undefined;
+			},
+		);
+	});
+}
+
+/**
+ * `text` without `bearer`, other bearers (`ProviderTexts`) or echoed channel tickets: for the server's log. Left out
+ * whole while the providers plugin, which knows what to take out, isn't there.
+ */
 export function redacted(text: string, bearer: string): string {
-	return redactedAnswer(text, bearer).replace(
-		/((?:x-radius-channel-ticket|channel_ticket)"?\s*:)[^\r\n]*/gi,
-		"$1 [redacted]",
-	);
+	let now: ProviderTexts | undefined;
+	try {
+		now = texts?.value;
+	} catch {
+		// Its provider went: no value.
+	}
+	if (now === undefined) return "[its answer is left out: the model providers plugin is off]";
+	return now
+		.redacted({ text, secret: bearer })
+		.replace(/((?:x-radius-channel-ticket|channel_ticket)"?\s*:)[^\r\n]*/gi, "$1 [redacted]");
 }
 
 /** pi-ai's `ModelsError` codes: fixed texts, the only part of a thrown value that is shown or logged. */

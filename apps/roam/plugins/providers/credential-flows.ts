@@ -6,7 +6,7 @@ import type { Credential, JsonValue, MessageData, Provider } from "@earendil-wor
 import type { FlowName } from "@earendil-works/pi-roam/v1/auth";
 import type { CredentialFlow, CredentialMethod } from "@earendil-works/pi-roam/v1/server/auth";
 import { messages } from "./messages.ts";
-import { ModelProviderStore } from "./own.server.ts";
+import { SignInDevice } from "./sign-in-device.ts";
 
 /**
  * The labels of a provider's sign-in methods (pi-ai's texts): OAuth's, and its API key's when the key has a login; and
@@ -56,7 +56,7 @@ export function piAiFlow(flow: FlowName, labels: PiAiLabels, load: () => Promise
 			let credential: Credential;
 			if (method === OAUTH && oauth !== undefined) {
 				// The device id some providers sign in with, made at the first sign-in that needs it.
-				const deviceId = await (await ctx.get(ModelProviderStore, {})).device({}, ctx);
+				const deviceId = await (await ctx.get(SignInDevice, {})).id({}, ctx);
 				interaction.signal.throwIfAborted();
 				credential = await oauth.login(interaction, { getDeviceId: () => deviceId });
 			} else if (method === API_KEY && apiKey?.login !== undefined) {

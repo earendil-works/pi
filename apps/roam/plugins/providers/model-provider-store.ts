@@ -77,7 +77,6 @@ import { messages } from "./messages.ts";
 import { ModelsFile } from "./models-file.ts";
 import {
 	type CarriedLogin,
-	DeviceId,
 	type EffectiveSetup,
 	type KeyFrom,
 	type LoginPlace,
@@ -119,6 +118,7 @@ import {
 	withConfiguredAuth,
 } from "./provider-request.ts";
 import { type SetupIndex, setupIndex, signedForHere } from "./setup-index.ts";
+import { DeviceId, SignInDevice } from "./sign-in-device.ts";
 import {
 	authorizeStored,
 	decodeCredential,
@@ -199,6 +199,10 @@ const PI_SLOT = "pi";
 
 /** Serves `ModelProviderStore` on `host`. */
 export function serveModelProviderStore(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(SignInDevice, (_params, self) => {
+		const store = self.get(ModelProviderStore, {});
+		return { id: (_args, ctx) => store.device({}, ctx) };
+	});
 	host.serve(
 		ModelProviderStore,
 		(_params, self) => {

@@ -36,6 +36,7 @@ import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { type Applied, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { placedLocation } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveManage } from "@earendil-works/pi-roam/v1/server/harness";
+import { NearestDefaults } from "./contract.server.ts";
 import {
 	DefaultsFields,
 	FIRST_DEFAULTS,
@@ -129,8 +130,9 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 /** Whether agents in a defaults thing's place can change it, a value per thing. */
 const DefaultsManage = sessionsPlugin.thingValue(SessionDefaultsKind, "defaults-manage", manageValue);
 
-/** Serves `DefaultsStore` and the defaults kind on `host`. */
+/** Serves `DefaultsStore`, `NearestDefaults` and the defaults kind on `host`. */
 export function serveDefaults(host: FacetHost<PiRoamPrincipal>): void {
+	host.serve(NearestDefaults, () => ({ at: ({ workspace }, ctx) => nearestDefaults(workspace, ctx) }));
 	host.serve(DefaultsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		/** Puts defaults thing `sessionDefaults`' row: its values and the things they name. */

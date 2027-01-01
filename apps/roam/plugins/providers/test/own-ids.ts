@@ -4,7 +4,7 @@
 
 import type { AttemptId, FlowName, PromptId } from "@earendil-works/pi-roam/v1/auth";
 import type { ConfigRevision, ModelId, ProviderTypeId } from "../contract.ts";
-import type { DeviceId } from "../own.server.ts";
+import type { DeviceId } from "../sign-in-device.ts";
 
 /** The plugin's ids a test writes as literals, each typed as the code's own. */
 export const own = {

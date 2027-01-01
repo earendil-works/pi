@@ -3,7 +3,6 @@
 
 import {
 	arr,
-	type Brand,
 	bool,
 	ConfigLayer,
 	int,
@@ -52,6 +51,7 @@ import {
 } from "./contract.ts";
 import { ModelRows } from "./model-rows.ts";
 import { providersPlugin } from "./plugin.ts";
+import { DeviceId } from "./sign-in-device.ts";
 import { CredentialChange } from "./stored-credential.ts";
 
 /**
@@ -133,11 +133,6 @@ export const ModelProviderRow = obj({
 
 /** A model provider as its many holders read it (see `ModelProviderRow`). */
 export type ModelProviderRow = Static<typeof ModelProviderRow>;
-
-/** This Pi's device id, which some providers' OAuth sign-ins send: made by the store at its first use. */
-export type DeviceId = Brand<string, "pi.providers.device">;
-
-export const DeviceId = str<DeviceId>();
 
 /** A person's finished, unbound sign-in of the provider kind's flow. */
 const ProviderSignInInput = obj({
