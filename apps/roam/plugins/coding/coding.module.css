@@ -488,7 +488,9 @@
 		padding-block: var(--semantic-dimension-space-padding-x-large);
 	}
 
-	.frame:has([data-main-foot]:not([hidden] *)) {
+	/* Chat is hidden while another view shows. Named by its class: with a `*` in the `:has()`, WebKit would check the
+	 * `:has()` anew for each key typed. */
+	.frame:has(.stripChat:not([hidden]) [data-main-foot]) {
 		padding-block-end: 0;
 	}
 
@@ -685,8 +687,9 @@
 	padding-block-start: 0;
 }
 
-/* A view shown on a phone runs to the window's bottom edge, clear of the system's own controls there (its safe area). */
-.frame:has(> .area .stripView) {
+/* A view shown on a phone runs to the window's bottom edge, clear of the system's own controls there (its safe area).
+ * `.frame` twice: as specific as the rule for Chat above, which a session's frame inside the view would meet too. */
+.frame.frame:has(> .area .stripView) {
 	padding-block-end: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 

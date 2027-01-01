@@ -67,6 +67,11 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 				"12px",
 			);
 			await checkSides("[data-coding-session] [data-composer-field]", 12);
+			assert.equal(
+				await browser.evaluate(`getComputedStyle(document.querySelector("[data-coding-session]")).paddingBlockEnd`),
+				"0px",
+				"Chat's dock alone keeps the room below the composer",
+			);
 			await recall(w, doc);
 			await checkSides(`[data-coding-view='${thingPane(doc)}']`, 0);
 			const strip = await browser.box("[data-coding-strip]");
