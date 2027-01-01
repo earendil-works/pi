@@ -2,8 +2,7 @@
 // or schema, by running the files in a QuickJS sandbox, the one agents' scripts run in. So a fingerprint is Chord's own,
 // and nothing a file does reaches this computer: it has no files, no network, no process, and is stopped after
 // `RUN_MS`. That holds for a published version as npm has it too, whose files may be anybody's: its package's name may
-// have been taken by somebody else before its author first publishes. Bundled for it are the files of the package itself
-// and of the packages installed: an import that leads anywhere else, by its path or by a link, fails the build.
+// have been taken by somebody else before its author first publishes.
 //
 // Of Pi Roam's entry points only `/v1` is real in there, with the contract files of built-in plugins and of other
 // packages. What a file takes from `/v1/server`, `/v1/worker`, the page's packages or Node is inert: it can be passed on,
@@ -12,7 +11,7 @@
 
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, extname, join, sep } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { type BuildFailure, build, type Plugin } from "esbuild";
@@ -49,12 +48,12 @@ const RUN_MS = 20_000;
 const MEMORY_BYTES = 512 * 1024 * 1024;
 
 /**
- * What each of `files` (absolute, each of one package at `root`) exports, by export name; they may import the files below
- * `within` (real paths, both: `root`, or the repository it is in); `conditions` as Node resolves packages with. Throws
- * where a file doesn't build, or throws when it is run, saying so.
+ * What each of `files` (absolute, each of one package at `root`) exports, by export name; `conditions` as Node resolves
+ * packages with. Throws where a file doesn't build, or throws when it is run, saying so.
  */
 export async function readContractFiles(
-	{ root, within, files }: { readonly root: string; readonly within: string; readonly files: readonly string[] },
+	root: string,
+	files: readonly string[],
 	conditions: readonly string[],
 	context: Context,
 ): Promise<ReadonlyMap<string, Readonly<Record<string, Declared>>>> {
@@ -78,7 +77,7 @@ export async function readContractFiles(
 		jsx: "automatic",
 		logLevel: "silent",
 		tsconfigRaw: {},
-		plugins: [ownFiles(within), hostModules(root)],
+		plugins: [hostModules(root)],
 	}).catch((error: BuildFailure) => {
 		// esbuild's own text is a line per error, each by its file from the working folder.
 		const [first] = error.errors;
@@ -113,28 +112,6 @@ const INERT_MODULES: ReadonlySet<string> = new Set(
 		.flatMap(({ hostPackages }) => hostPackages as readonly string[])
 		.filter((name) => name !== API),
 );
-
-/** Refuses an import by a path, from a file below `within` or of the contract files themselves, that leads out of it. */
-const ownFiles = (within: string): Plugin => ({
-	name: "own-files",
-	setup: ({ onResolve, resolve }) => {
-		const isBelow = (path: string) =>
-			path.startsWith(`${within}${sep}`) && !path.slice(within.length).includes(INSTALLED);
-		onResolve({ filter: /^(?:\.|\/|\\|[A-Za-z]:)/ }, async ({ path, importer, kind, resolveDir, pluginData }) => {
-			// An installed package's files are its own business; asked again below, esbuild resolves it.
-			if (pluginData === RESOLVING || (importer !== "<stdin>" && !isBelow(importer))) return undefined;
-			const found = await resolve(path, { importer, kind, resolveDir, pluginData: RESOLVING });
-			// As the disk has it: a link's target.
-			if (found.errors.length > 0 || isBelow(found.path)) return found;
-			return { errors: [{ text: `${JSON.stringify(path)} leads out of the package` }] };
-		});
-	},
-});
-
-const RESOLVING = Symbol("resolving");
-
-/** In a path: what is installed for the package, not its own. */
-const INSTALLED = `${sep}node_modules${sep}`;
 
 /** Resolves, for the package at `root`, Chord's own reading of contracts and the inert modules. */
 const hostModules = (root: string): Plugin => ({

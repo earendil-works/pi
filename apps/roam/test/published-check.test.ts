@@ -84,8 +84,6 @@ async function told(
 	t: { after: (fn: () => Promise<void>) => void },
 	now: Readonly<Record<string, string>>,
 	was: Readonly<Record<string, string>> = {},
-	/** More done to the published version's folder. */
-	more: (dir: string) => Promise<void> = async () => {},
 ): Promise<string[]> {
 	const scratch = await mkdtemp(join(installed, "case-"));
 	t.after(() => rm(scratch, { recursive: true, force: true }));
@@ -98,7 +96,6 @@ async function told(
 	};
 	// Its own `package.json` is what TypeScript and the check resolve from.
 	const dir = await write("was", { ...PUBLISHED, ...was });
-	await more(dir);
 	const { findings } = await checkPublished(await write("now", { ...PUBLISHED, ...now }), context, async () => ({
 		kind: "found",
 		version: "1.0.0",
@@ -438,23 +435,6 @@ describe("the published version", () => {
 		assert.deepEqual(await told(t, {}, { "contract.ts": needing }), [
 			'warning package.json: not compared with its last published version: 1.0.0 on npm: its contract files can\'t be read: contract.ts:1: Could not resolve "@acme/deck/contract"',
 		]);
-	});
-
-	it("is bundled of its own files alone: an import that leads out of it is refused, by a path or a link", async (t) => {
-		await writeFile(join(installed, "secret.json"), '{ "token": "s3cret" }');
-		const reading = (from: string) => ({
-			"contract.ts": `import secret from ${JSON.stringify(from)};\n${PUBLISHED["contract.ts"]}export const taken = secret;\n`,
-		});
-		for (const from of ["../../secret.json", join(installed, "secret.json")]) {
-			const found = await told(t, {}, reading(from));
-			assert.deepEqual(found, [
-				`warning package.json: not compared with its last published version: 1.0.0 on npm: its contract files can't be read: contract.ts:1: ${JSON.stringify(from)} leads out of the package`,
-			]);
-		}
-		const linked = await told(t, {}, reading("./linked.json"), async (dir) => {
-			await symlink(join(installed, "secret.json"), join(dir, "linked.json"));
-		});
-		assert.match(linked.join(), /contract\.ts:1: "\.\/linked\.json" leads out of the package$/);
 	});
 
 	it("reaches nothing of this computer, though its contract files run", async (t) => {
