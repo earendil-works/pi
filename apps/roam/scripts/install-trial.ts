@@ -5,7 +5,7 @@
 // piece (esbuild) and pi-env (the daemons); the launcher starts Pi Roam on the build's Node, which applies (esbuild
 // builds the page), forks a session's worker (the test probe), says its build and restarts; it installs a plugin from git
 // with the one it requires from npm, each with a dependency, by the Node piece's npm (no other is on that `PATH`; git and
-// the registry are stand-ins on this machine); none of Pi Roam's processes
+// the registry of `@trial` are stand-ins on this machine); none of Pi Roam's processes
 // has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and
 // Pi Roam's release test passes on its Node. Run from the repository root, which must be built (the release test needs
 // it, as `release:roam:local` does):
@@ -129,7 +129,7 @@ async function environmentOf(pid: number): Promise<string> {
 /** The plugin source the trial installs (`serveTrialPlugins`). */
 const GIT_SOURCE = "git:git.test/trial/polls";
 
-/** A plugin whose server imports its one dependency, `trial-word`: it runs only once npm installed that. */
+/** A plugin whose server imports its one dependency, `@trial/word`: it runs only once npm installed that. */
 function plugin(name: string, pkg: string, requires: Readonly<Record<string, unknown>>): Record<string, string> {
 	return {
 		"package.json": JSON.stringify({
@@ -137,20 +137,21 @@ function plugin(name: string, pkg: string, requires: Readonly<Record<string, unk
 			version: "1.0.0",
 			type: "module",
 			peerDependencies: { "@earendil-works/pi-roam": "*" },
-			dependencies: { "trial-word": "1.0.0" },
+			dependencies: { "@trial/word": "1.0.0" },
 		}),
 		"plugin.json": JSON.stringify({ name, version: "1.0.0", title: name, description: "A trial.", ...requires }),
 		"plugin.ts": `import { plugin } from "@earendil-works/pi-roam/v1";\nexport const trialPlugin = plugin("${name}");\n`,
 		"server.ts":
-			'import { defineFacet } from "@earendil-works/pi-roam/v1";\nimport { word } from "trial-word";\n' +
+			'import { defineFacet } from "@earendil-works/pi-roam/v1";\nimport { word } from "@trial/word";\n' +
 			'export default defineFacet(() => {\n\tif (word !== "installed") throw new Error(word);\n});\n',
 	};
 }
 
 /**
- * Serves, to the npm and git of a person whose home is `home`, what the trial installs: a registry on this machine with
- * the plugin `trial.votes` (`@trial/votes`) and `trial-word`, and the repository of `GIT_SOURCE`, the plugin
- * `trial.polls`, which requires `trial.votes` from npm. Their files go into `folder`.
+ * Serves, to the npm and git of a person whose home is `home`, what the trial installs: a registry on this machine for
+ * the scope `@trial` with the plugin `trial.votes` (`@trial/votes`) and `@trial/word`, and the repository of
+ * `GIT_SOURCE`, the plugin `trial.polls`, which requires `trial.votes` from npm. Everything else npm has from its own
+ * registry: the Pi Roam the test probe was written for, whose contracts the Pi fetches. Their files go into `folder`.
  */
 async function serveTrialPlugins(folder: string, home: string): Promise<Server> {
 	const write = async (at: string, files: Readonly<Record<string, string>>): Promise<void> => {
@@ -163,10 +164,10 @@ async function serveTrialPlugins(folder: string, home: string): Promise<Server> 
 	for (const [name, files] of [
 		["@trial/votes", plugin("trial.votes", "@trial/votes", {})],
 		[
-			"trial-word",
+			"@trial/word",
 			{
 				"package.json": JSON.stringify({
-					name: "trial-word",
+					name: "@trial/word",
 					version: "1.0.0",
 					type: "module",
 					exports: "./word.js",
@@ -200,7 +201,10 @@ async function serveTrialPlugins(folder: string, home: string): Promise<Server> 
 		}
 	});
 	await new Promise<void>((listening) => server.listen(0, "127.0.0.1", listening));
-	await writeFile(join(home, ".npmrc"), `registry=http://127.0.0.1:${(server.address() as AddressInfo).port}/\n`);
+	await writeFile(
+		join(home, ".npmrc"),
+		`@trial:registry=http://127.0.0.1:${(server.address() as AddressInfo).port}/\n`,
+	);
 
 	const repository = join(folder, "git", "trial", "polls");
 	await write(
