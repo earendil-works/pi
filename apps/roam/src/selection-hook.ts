@@ -24,7 +24,7 @@ import {
 	appendedPath,
 	type PluginName,
 	type PluginOnOff,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSwitch,
 	type PluginVerdict,
 	type RequiredWhy,
@@ -199,7 +199,7 @@ function claimedPlugins(snapshot: SelectionSnapshot): ListedPlugin[] {
 }
 
 /** The chosen rows of `rows` whose switch says required, by name, each with its Chord name. */
-function requiredHolders(rows: readonly PluginRow[]): ReadonlyMap<PluginName, string> {
+function requiredHolders(rows: readonly PluginRowV2[]): ReadonlyMap<PluginName, string> {
 	const holders = new Map<PluginName, string>();
 	for (const row of rows)
 		if (row.verdict.kind === "chosen" && row.manifest !== null && row.switch?.kind === "required")
@@ -211,7 +211,7 @@ function requiredHolders(rows: readonly PluginRow[]): ReadonlyMap<PluginName, st
 const ALL: RequiredScope = { kind: "all" };
 
 /** `row` with its switch from `switches` (a chosen row's), else as it is (a refused or shadowed row has none). */
-function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwitch>): PluginRow {
+function withSwitch(row: PluginRowV2, switches: ReadonlyMap<PluginName, PluginSwitch>): PluginRowV2 {
 	const current = row.manifest === null ? undefined : switches.get(row.manifest.name);
 	return row.verdict.kind !== "chosen" || current === undefined ? row : { ...row, switch: current };
 }
@@ -223,7 +223,7 @@ function withSwitch(row: PluginRow, switches: ReadonlyMap<PluginName, PluginSwit
  * the Pi's own copy of its name with what shadows it. A copy Chord shadowed gets none (never handed to the hook). A
  * chosen row's choice is never replaced by another row's of the same Chord name.
  */
-function choicesOf(rows: readonly PluginRow[]): ReadonlyMap<string, PluginChoice> {
+function choicesOf(rows: readonly PluginRowV2[]): ReadonlyMap<string, PluginChoice> {
 	const choices = new Map<string, PluginChoice>();
 	for (const row of rows) {
 		if (row.verdict.kind !== "chosen" || row.switch === null) continue;

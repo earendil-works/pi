@@ -466,7 +466,7 @@ export const DefaultsFields = {
  * Editor, the agents' only at Admin (a setup agent configures them, a session's own agents, Editor of their session,
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
  * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
- * Version 1: plugins written for 1.12.0 get it as `SessionDefaultsKind` (`moved.json`).
+ * Version 1, as 1.12.0 released it, served still: never edited.
  */
 export const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
 	version: 1,

@@ -58,7 +58,7 @@ export const UrlTokenLasts = oneOf("once", "hour", "day");
 /** How long a URL token lasts (see `UrlTokenLasts`). */
 export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
 
-/** Version 1, as 1.12.0 released it, served still: plugins written for it get it as `SignIns` (`moved.json`). */
+/** Version 1, as 1.12.0 released it, served still: never edited. */
 export const SignInsV1 = signInPlugin.local("sign-ins", {
 	version: 1,
 	params: {},

@@ -37,8 +37,8 @@ import type {
 	PluginMarks,
 	PluginNeed,
 	PluginOnOff,
-	PluginRow,
 	PluginRowKey,
+	PluginRowV2,
 	PluginSourceKey,
 	PluginSwitch,
 	PluginsPolicy,
@@ -650,7 +650,7 @@ export type OwedState = {
 export type SwitchProjection = { readonly plugin: PluginName; readonly switch: PluginSwitch }[];
 
 /** The last discovery as `ControlPlugins` shows it: each plugin and each problem, as rows. */
-export type DiscoveryRows = { plugins: PluginRow[]; problems: ProblemRow[] };
+export type DiscoveryRows = { plugins: PluginRowV2[]; problems: ProblemRow[] };
 
 /**
  * One worker of a session, as its runner reports it: the server process's monotonic clock (`performance.now()`) when

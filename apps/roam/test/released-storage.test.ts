@@ -19,7 +19,7 @@ import {
 	openStore,
 	type PiRoamPrincipal,
 	PluginManifest,
-	PluginManifestV1,
+	PluginManifestV2,
 	PluginName,
 	type Static,
 	sqliteBackend,
@@ -99,7 +99,7 @@ async function open(dir: string) {
 	};
 }
 
-it("opens a saved PluginManifest and ModelChoice with an unchanged 1.11.0 plugin", async () => {
+it("opens a saved PluginManifestV2 and ModelChoice with an unchanged 1.11.0 plugin", async () => {
 	const dir = await mkdtemp(join(tmpdir(), "pi-released-store-"));
 	try {
 		const prior = await open(dir);
@@ -136,14 +136,14 @@ const MANIFEST = {
 	default: "on" as const,
 };
 
-// As plugins.md §6 shows it: what the author's version 1 said as `PluginManifest` before he raised his Pi Roam.
+// As plugins.md §6 shows it: what the author's version 1 said as `PluginManifestV2` before he raised his Pi Roam.
 const RowsV1 = catalog.table("rows", {
 	version: 1,
-	columns: { id: str(), manifest: json(PluginManifestV1, { version: 1 }) },
+	columns: { id: str(), manifest: json(PluginManifest, { version: 1 }) },
 	key: ["id"],
 });
 const Rows = evolveTable(RowsV1, (t) =>
-	t.json("manifest", json(PluginManifest, { version: 2, migrate: (old) => old as Static<typeof PluginManifest> })),
+	t.json("manifest", json(PluginManifestV2, { version: 2, migrate: (old) => old as Static<typeof PluginManifestV2> })),
 );
 
 /** The store over `table`, either version of it. */

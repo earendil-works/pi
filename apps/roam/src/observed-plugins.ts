@@ -46,11 +46,11 @@ import {
 	type Host,
 	type LoadReport,
 	type PluginFacet,
-	type PluginManifest,
+	type PluginManifestV2,
 	type PluginMarks,
 	type PluginName,
 	type PluginPath,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSwitch,
 	type PluginVerdict,
 	type Principal,
@@ -483,7 +483,7 @@ function sameRows<R>(a: readonly R[], b: readonly R[], same: (x: R, y: R) => boo
 }
 
 /** Whether two plugin rows are the same, field by field. */
-function samePlugin(a: PluginRow, b: PluginRow): boolean {
+function samePlugin(a: PluginRowV2, b: PluginRowV2): boolean {
 	return (
 		a.plugin === b.plugin &&
 		a.root === b.root &&
@@ -501,7 +501,7 @@ function samePlugin(a: PluginRow, b: PluginRow): boolean {
 }
 
 /** Whether two manifests are the same, field by field. */
-export function sameManifest(a: PluginManifest | null, b: PluginManifest | null): boolean {
+export function sameManifest(a: PluginManifestV2 | null, b: PluginManifestV2 | null): boolean {
 	if (a === null || b === null) return a === b;
 	return (
 		a.name === b.name &&

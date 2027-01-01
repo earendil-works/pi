@@ -14,7 +14,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { describe, it } from "node:test";
 import type { DiscoveryProblem, Plugin } from "@earendil-works/chord/plugins";
-import type { PluginManifest, PluginName, PluginVerdict, RequiredWhy } from "@earendil-works/pi-roam/v1";
+import type { PluginManifestV2, PluginName, PluginVerdict, RequiredWhy } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { build } from "esbuild";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
@@ -78,7 +78,7 @@ function folder(
 	};
 	const verdict: PluginVerdict =
 		options.refused === undefined ? { kind: "chosen" } : { kind: "refused", reason: options.refused };
-	const manifest: PluginManifest | null =
+	const manifest: PluginManifestV2 | null =
 		claim === undefined
 			? null
 			: {

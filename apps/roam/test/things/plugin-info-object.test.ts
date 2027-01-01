@@ -16,7 +16,7 @@ import {
 	type PluginFacet,
 	PluginInfo,
 	type PluginName,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSwitch,
 	type PluginVerdict,
 	until,
@@ -38,7 +38,7 @@ function row(
 	name: string,
 	verdict: PluginVerdict = { kind: "chosen" },
 	pluginSwitch: PluginSwitch | null = { kind: "free", on: true, from: "default" },
-): PluginRow {
+): PluginRowV2 {
 	return {
 		plugin: ids.pluginPath(folder),
 		root: "/owner",

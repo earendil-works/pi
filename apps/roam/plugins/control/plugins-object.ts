@@ -16,8 +16,8 @@ import {
 	invalid,
 	type OrderedMember,
 	type PiRoamPrincipal,
-	type PluginRow,
 	type PluginRowKey,
+	type PluginRowV2,
 	type Schema,
 	type Static,
 	sortedSplices,
@@ -198,7 +198,7 @@ const NO_ROW = "control: no such plugin folder is listed";
 const NO_TOPIC = "control: the plugin lists no such topic";
 
 /** `key`'s row, looked up in the rows now; an unknown one refused. */
-function rowOf(rows: PluginRows, key: PluginRowKey): PluginRow {
+function rowOf(rows: PluginRows, key: PluginRowKey): PluginRowV2 {
 	const row = rows.byPath(key.plugin, key.root);
 	if (row === undefined) throw invalid("args", NO_ROW);
 	return row;

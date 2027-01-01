@@ -30,8 +30,8 @@ import type {
 	PluginName,
 	PluginOnOff,
 	PluginPath,
-	PluginRow,
 	PluginRowKey,
+	PluginRowV2,
 	PluginSourceKey,
 	PluginSwitch,
 	RecheckAnswer,
@@ -543,13 +543,13 @@ function identityWords(name: string, why: CaptureRefusal): string {
  * Whether `row`'s plugin runs, as `applied` records it: off (`on` false) asks whether some kind still runs its folder;
  * on asks whether every kind of its facets runs it. A kind with no set yet runs nothing: nothing says its facet builds.
  */
-function runs(row: PluginRow, applied: AppliedIdentity, on: boolean): boolean {
+function runs(row: PluginRowV2, applied: AppliedIdentity, on: boolean): boolean {
 	if (!on) return Object.keys(applied.kinds).some((kind) => runsAt(row, applied, kind));
 	return row.facets.every((kind) => runsAt(row, applied, kind));
 }
 
 /** Whether `applied` records `kind` running `row`'s folder. */
-function runsAt(row: PluginRow, applied: AppliedIdentity, kind: string): boolean {
+function runsAt(row: PluginRowV2, applied: AppliedIdentity, kind: string): boolean {
 	return (
 		applied.kinds[kind]?.some(
 			({ plugin, root, dir }) => plugin === row.plugin && root === row.root && dir === row.dir,
@@ -567,7 +567,7 @@ function runsAt(row: PluginRow, applied: AppliedIdentity, kind: string): boolean
 function notSwitched(
 	{ record, evidence }: AppliedRollout,
 	applied: AppliedIdentity,
-	row: PluginRow | undefined,
+	row: PluginRowV2 | undefined,
 	name: string,
 	owed: "on" | "off",
 ): string | undefined {

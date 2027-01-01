@@ -13,9 +13,9 @@
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import {
 	type Artifact,
-	type PluginManifest,
+	type PluginManifestV2,
 	type PluginName,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSourceKey,
 	type PluginSwitch,
 	switchedOff,
@@ -68,11 +68,11 @@ export type StagedInstallResult = StagedInstall | Exclude<StageResult, Staged>;
  */
 export type InstalledNow = {
 	/** The chosen plugin holding `name`, on or off. */
-	plugin(name: PluginName): PluginRow | undefined;
+	plugin(name: PluginName): PluginRowV2 | undefined;
 	/** The manifest of the plugin of `row` as that discovery finds it; undefined when it wouldn't choose it there. */
-	found(row: PluginRow): PluginManifest | undefined;
+	found(row: PluginRowV2): PluginManifestV2 | undefined;
 	/** Every chosen plugin, on or off. */
-	readonly chosen: readonly PluginRow[];
+	readonly chosen: readonly PluginRowV2[];
 	/** The switch a plugin of `name` has, or would have once it is here, `byDefault` its manifest's default. */
 	switchOf(name: PluginName, byDefault: "on" | "off"): PluginSwitch;
 	/** Why the candidate check refuses `sources` published together, if it refuses one. */
@@ -262,7 +262,7 @@ function offeredNow(install: Bringing, now: InstalledNow): PluginName[] {
 }
 
 /** Whether the plugin here of `row` is off, by its manifest as found now: what the install's rollout goes by. */
-function isOff(row: PluginRow | undefined, now: InstalledNow): boolean {
+function isOff(row: PluginRowV2 | undefined, now: InstalledNow): boolean {
 	const manifest = row === undefined ? null : (now.found(row) ?? row.manifest);
 	return manifest !== null && switchedOff(now.switchOf(manifest.name, manifest.default));
 }
@@ -343,7 +343,7 @@ type AfterInstall = {
 		{ readonly by: Staged; readonly version: string; readonly byDefault: "on" | "off" }
 	>;
 	/** The plugin here that stays as it is: none whose source the install updates (`given` says what that one holds then). */
-	here(name: PluginName): PluginRow | undefined;
+	here(name: PluginName): PluginRowV2 | undefined;
 };
 
 /** The plugins as `install` leaves those here `now`. */
@@ -365,7 +365,7 @@ function afterInstall(install: Bringing, now: InstalledNow): AfterInstall {
 }
 
 /** The source link a plugin's Chord name starts with, if it is a source's. */
-function linkOf(row: PluginRow): string {
+function linkOf(row: PluginRowV2): string {
 	return row.plugin.split("/")[0] ?? "";
 }
 
@@ -465,7 +465,12 @@ function stepFor(by: PluginName, requirement: Requirement, judging: Judging): St
 }
 
 /** What `requirement` of plugin `by` takes of the plugin `here`: kept while it will do, else its own source's update. */
-function stepForHere(by: PluginName, { plugin: name, atLeast }: Requirement, here: PluginRow, now: InstalledNow): Step {
+function stepForHere(
+	by: PluginName,
+	{ plugin: name, atLeast }: Requirement,
+	here: PluginRowV2,
+	now: InstalledNow,
+): Step {
 	const needed = `${name}, which ${by} requires`;
 	// A chosen plugin has a manifest: its row's name is the manifest's.
 	const version = here.manifest?.version ?? "";

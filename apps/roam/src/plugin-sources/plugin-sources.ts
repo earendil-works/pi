@@ -8,7 +8,7 @@
 // reports are `listing.ts`'s, the update checks `update-check.ts`'s; this object keeps the state.
 
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, sep } from "node:path";
 import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import { installDependencies } from "@earendil-works/chord/plugins";
 import {
@@ -21,7 +21,7 @@ import {
 	type PluginName,
 	type PluginOnOff,
 	type PluginOrigin,
-	type PluginRow,
+	type PluginRowV2,
 	type PluginSourceKey,
 	type PluginSwitch,
 	type Rollout,
@@ -47,6 +47,7 @@ import {
 } from "../selection-store.ts";
 import { type CandidateChange, judgeCandidates, type RequiredCheck } from "./candidates.ts";
 import { CommandFailed, npmReason, shown } from "./commands.ts";
+import { type ContractPackages, placeContracts } from "./contract-package.ts";
 import {
 	completeCopies,
 	convergeLinks,
@@ -190,6 +191,8 @@ export type SourcesOptions = {
 	readonly kinds: readonly string[];
 	readonly hostPackages: ReadonlySet<string>;
 	readonly npm: readonly string[] | undefined;
+	/** Where the contracts come from that an installed plugin was written against. */
+	readonly contracts: ContractPackages;
 	/** The device policy's sources and its admission of an owner's source by key. */
 	readonly policy: SourcesStartInput;
 	readonly config: ServerConfig;
@@ -248,7 +251,7 @@ export type SourcesBinding = {
 };
 
 /** A judged discovery nobody installed: its rows, and its candidates as a candidate check starts from them. */
-export type Discovered = { readonly rows: readonly PluginRow[]; readonly candidates: readonly CandidateRead[] };
+export type Discovered = { readonly rows: readonly PluginRowV2[]; readonly candidates: readonly CandidateRead[] };
 
 /** The sources' part of the base's store (`PluginStateStore`). */
 export type SourcesStore = {
@@ -590,6 +593,9 @@ export class SourcesBase implements PluginSources {
 		for (const [link, target] of links) {
 			const view = this.#list.byLink(link);
 			if (view !== undefined) await this.#readPeer(view.source, target);
+			// Installed by a Pi Roam that placed no contracts, or whose files couldn't be had then. Never in a folder source:
+			// its author's `npm install` has the package.
+			if (target.startsWith(`${copies}${sep}`)) await placeContracts(target, this.#options.contracts, context);
 		}
 		return { plan: { ...planned, links, changes, generation }, changed: converged.changed };
 	}
@@ -1306,6 +1312,7 @@ export class SourcesBase implements PluginSources {
 				npmCommand === undefined ? {} : { npmCommand },
 			);
 		}
+		await placeContracts(copyPackage(this.#options.copies, copy), this.#options.contracts, context);
 		const state = await copyState(this.#options.copies, copy);
 		if (state.kind === "complete")
 			await writeCopyRecord(this.#options.copies, copy, { ...state.record, deps: "installed" });

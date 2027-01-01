@@ -17,11 +17,11 @@ const MANIFEST = {
 	requires: arr(PluginName),
 };
 
-/** `PluginManifest` as 1.12.0 released it: plugins written for it, which may store it, get this one (`moved.json`). */
-export const PluginManifestV1 = obj({ ...MANIFEST, default: oneOf("on", "off") });
+/** A plugin's manifest as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginManifestV2`. */
+export const PluginManifest = obj({ ...MANIFEST, default: oneOf("on", "off") });
 
 /** A plugin's manifest as the base read it (`plugin.json`): defaults applied, a shipped plugin's version Pi Roam's. */
-export const PluginManifest = obj({
+export const PluginManifestV2 = obj({
 	...MANIFEST,
 	// Where plugins of `requires` come from, in the file's order; absent when it says none. `source` is the request an
 	// install fetches (npm or git), `atLeast` the lowest version (of its manifest) that will do.
@@ -29,8 +29,8 @@ export const PluginManifest = obj({
 	default: oneOf("on", "off"),
 });
 
-/** A plugin's manifest (see `PluginManifest`). */
-export type PluginManifest = Static<typeof PluginManifest>;
+/** A plugin's manifest (see `PluginManifestV2`). */
+export type PluginManifestV2 = Static<typeof PluginManifestV2>;
 
 /**
  * The manifest's bounds: the file (and the maker beside it) 16 KiB, read before anything is trusted, for every folder of

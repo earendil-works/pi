@@ -56,7 +56,7 @@ import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { InstallAnswerV1, PluginDetailsV1, SourcePreviewV1 } from "./answers-v1.ts";
 import { controlPlugin } from "./plugin.ts";
 
-// What plugins written for 1.12.0 get under the names without `V1` (`moved.json`).
+// Version 1's answers.
 export { InstallAnswerV1, PluginDetailsV1, PreviewPluginV1, SourcePreviewV1 } from "./answers-v1.ts";
 // The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";

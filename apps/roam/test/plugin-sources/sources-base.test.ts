@@ -64,6 +64,13 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 		kinds: Object.keys(KINDS),
 		hostPackages: new Set(),
 		npm: undefined,
+		contracts: {
+			store: join(base, "pi-roam-packages"),
+			released: join(base, "none"),
+			published: [],
+			npm: undefined,
+			log: () => {},
+		},
 		policy: { admin: [], admits: () => true },
 		roots: [],
 		piFile: join(server.dataDir, "pi.json"),

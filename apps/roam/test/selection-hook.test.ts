@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { Discovery } from "@earendil-works/chord/plugins";
-import { BACKGROUND_CONTEXT as context, type PluginManifest, type PluginRow } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PluginManifestV2, type PluginRowV2 } from "@earendil-works/pi-roam/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, testServer } from "@earendil-works/pi-roam/v1/testing";
 import type { ConfigSource } from "../src/api/v1/shared/config-layer.ts";
@@ -88,7 +88,7 @@ describe("which discovered plugins load", () => {
 	});
 
 	it("leaves a refused folder of Pi's own plugins to the required set: excluded with why, the discovery kept", async () => {
-		const shipped: PluginRow = {
+		const shipped: PluginRowV2 = {
 			...row("copy", "pi.copy", { rootRequired: true, refused: true }),
 			origin: "earendil",
 		};
@@ -100,7 +100,7 @@ describe("which discovered plugins load", () => {
 	});
 
 	it("excludes a folder shadowed by the Pi's own copy of its name, saying by which", async () => {
-		const shared: PluginRow = {
+		const shared: PluginRowV2 = {
 			...row("polls-shared", "acme.polls"),
 			verdict: { kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("polls"), root: "/own" } },
 			switch: null,
@@ -113,7 +113,7 @@ describe("which discovered plugins load", () => {
 	});
 
 	it("names no copy Chord shadowed, even with its name off: it was never handed to the hook", async () => {
-		const copy: PluginRow = {
+		const copy: PluginRowV2 = {
 			...row("polls", "acme.votes"),
 			root: "/shared",
 			verdict: { kind: "shadowed", by: { kind: "row", plugin: ids.pluginPath("polls"), root: "/plugins" } },
@@ -312,7 +312,7 @@ describe("which plugins load on Pi Roam's server", () => {
 });
 
 /** A stand-in selection judging every discovery as `rows`. */
-function judging(rows: readonly PluginRow[]) {
+function judging(rows: readonly PluginRowV2[]) {
 	return {
 		judge: async (discovery: Discovery): Promise<SelectionSnapshot> => ({
 			discovery,
@@ -330,8 +330,8 @@ function row(
 	path: string,
 	name: string,
 	options: { readonly off?: boolean; readonly rootRequired?: boolean; readonly refused?: boolean } = {},
-): PluginRow {
-	const manifest: PluginManifest = {
+): PluginRowV2 {
+	const manifest: PluginManifestV2 = {
 		name: ids.plugin(name),
 		version: "1.0.0",
 		title: name,
