@@ -17,7 +17,7 @@ function open(off: ModelSwitch[]) {
 			as: "editor",
 			// The model tools plugin's page facet contributes to the transcript's registries too (its tool cards), and
 			// the transcript's to the preferences'.
-			builtIns: ["things", "preferences", "transcript", "model-tools"],
+			builtIns: ["things", "preferences", "transcript", "harness", "model-tools"],
 		},
 		async ({ team, thing, place }) => ({
 			tools: await thing(ModelToolsKind, "Model tools", team, { disabled: off }),

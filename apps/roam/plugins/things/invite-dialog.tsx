@@ -46,7 +46,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useDialog, usePicker } from "@earendil-works/pi-roam/v1/web/kit";
 import { useMemo, useState } from "react";
-import { PublicAddressPartsAt, SharePartsAt } from "./contract.web.ts";
+import { PublicAddressPartsAt } from "./contract.web.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { HoldError } from "./hold-error.tsx";
 import styles from "./invite.module.css";
@@ -54,6 +54,7 @@ import { page, RUNG_WORD } from "./page-messages.ts";
 import { PickSheet } from "./pick-sheet.tsx";
 import { QrImage } from "./qr-image.tsx";
 import { FoldRow } from "./rows.tsx";
+import { SharePartsAt } from "./share-parts.ts";
 import type { ShareTicks } from "./share-ticks.ts";
 import { INFO } from "./workspace-info.ts";
 

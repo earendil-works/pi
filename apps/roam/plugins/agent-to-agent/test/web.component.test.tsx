@@ -18,8 +18,8 @@ import {
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ThingPart, type ThingSettingsProps } from "@earendil-works/pi-roam/v1/web";
-import { SharePartsAt } from "@earendil-works/pi-roam/v1/web/things";
+import { ThingPart, type ThingSettingsProps, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { type SharePart, type SharePartProps, ShareParts } from "@earendil-works/pi-roam/v1/web/things";
 import { type CardCall, ToolCards } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { ownerCalls } from "../../../test/owner-calls.node.ts";
@@ -28,6 +28,12 @@ import { type MessagesId, MessagesKind } from "../contract.ts";
 import { InboxSetting } from "../inbox-setting.tsx";
 import { messages } from "../messages.ts";
 import { NetworkInEffect, SessionInbox } from "../own.ts";
+
+/** The parts at `slot` of Share, as its pages draw them. */
+function SharePartsAt({ slot, ...props }: SharePartProps & { readonly slot: SharePart["slot"] }) {
+	const parts = useRegistry(ShareParts) ?? [];
+	return parts.filter((part) => part.slot === slot).map(({ part, component: Part }) => <Part key={part} {...props} />);
+}
 
 /** What a case opens: the reader's role in the session (none: not present there), and whether it is Private. */
 type Seed = {

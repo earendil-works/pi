@@ -1,17 +1,23 @@
-// The environments plugin's page contract (`@earendil-works/pi-roam/v1/web/environments`): the machine picker's hook.
-// `Machines { workspace }` is held once per page (`useHeld`).
+// The environments plugin's page contract (`@earendil-works/pi-roam/v1/web/environments`): the machine picker's hook
+// (`Machines { workspace }` is held once per page, `useHeld`), and what other plugins add to a machine's Settings.
 
 import type { Static, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { useHeld } from "@earendil-works/pi-roam/v1/web";
+import { plugin, useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useMemo } from "react";
 import { type MachineRow, Machines } from "./contract.ts";
+import type { MachineSettingsPartProps } from "./machine-settings-parts.ts";
+import { environmentsPlugin } from "./plugin.ts";
 
 export {
-	MachineSettingsExtras,
 	type MachineSettingsPart,
 	type MachineSettingsPartProps,
 	MachineSettingsParts,
 } from "./machine-settings-parts.ts";
+
+/** Every part other plugins add to `machine`'s Settings, seen from `workspace`: what a machine kind's Settings part ends with. */
+export const MachineSettingsExtras = plugin(environmentsPlugin.name).component<MachineSettingsPartProps>(
+	"machine-settings-extras",
+);
 
 /**
  * The machines as `useMachines` answers them: loading, unavailable (`why`: the person is not present there, or the

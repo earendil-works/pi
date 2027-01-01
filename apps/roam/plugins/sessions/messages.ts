@@ -149,7 +149,7 @@ export const messages = sessionsPlugin.messages({
 		// the main conversation's item.
 		paneConversation: "Conversation",
 		mainConversation: "Main conversation",
-		// How long ago (`time-ago.ts`) for under a minute, where a count would read "0m".
+		// How long ago (`time-ago.tsx`) for under a minute, where a count would read "0m".
 		underAMinute: "now",
 		// The Session tools' Settings (`switchesPage`): the note, what hiding them means, a row per switch.
 		sessionToolsTitle: "Session tools",

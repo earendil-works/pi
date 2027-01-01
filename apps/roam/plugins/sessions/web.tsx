@@ -30,6 +30,7 @@ import {
 	SessionLocation,
 	SessionMark,
 	SessionPlaceCommands,
+	TimeAgo,
 } from "./contract.web.ts";
 import { ConversationPickerView } from "./conversation-picker.tsx";
 import { DefaultsCommandsView, defaultsCommands, MakeDefaultCommandView } from "./defaults-commands.tsx";
@@ -44,6 +45,7 @@ import { SessionCommandsHold, SessionPlaceCommandsView, sessionCommands } from "
 import { SessionLocationView } from "./session-location.tsx";
 import { SessionMarkView } from "./session-mark.tsx";
 import { sessionMentionPage } from "./session-mention-web.ts";
+import { TimeAgoView } from "./time-ago.tsx";
 
 export default defineFacet((_host, self) => {
 	thingPage(self, AgentKind, {
@@ -70,6 +72,7 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [
 		componentOf(SessionMark, SessionMarkView),
+		componentOf(TimeAgo, TimeAgoView),
 		componentOf(ConversationPicker, ConversationPickerView),
 		componentOf(FirstLogin, FirstLoginView),
 		componentOf(LocationPicker, LocationPickerView),

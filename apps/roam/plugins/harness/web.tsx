@@ -5,6 +5,8 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	CodeIcon,
+	Components,
+	componentOf,
 	FolderIcon,
 	interfaceHeading,
 	SmartToyIcon,
@@ -29,6 +31,8 @@ import {
 } from "./group-cards.ts";
 import { HIDE_CARD, HIDE_TOOL, SHOW_THINGS_CARD, SHOW_THINGS_TOOL } from "./hide-cards.ts";
 import { INVITE_CARD, INVITE_TOOL, REVOKE_INVITE_CARD, REVOKE_INVITE_TOOL } from "./invite-cards.ts";
+import { LimitRowView } from "./limit-row.tsx";
+import { ManageDraftView, ManageRowView, ManageSettingView } from "./manage-row.tsx";
 import { messages } from "./messages.ts";
 import { MOVE_CARD, MOVE_TOOL } from "./move-card.ts";
 import { OPEN_CARD } from "./open-card.tsx";
@@ -36,6 +40,7 @@ import { OPEN_TOOL } from "./open-shown.ts";
 import { PLACES_SWITCHES, PlacesToolsKind } from "./places-kind.ts";
 import { REMOVE_CARD, REMOVE_TOOL } from "./remove-card.ts";
 import { RENAME_CARD, RENAME_TOOL } from "./rename-card.ts";
+import { LimitRow, ManageDraft, ManageRow, ManageSetting } from "./row-tokens.ts";
 import {
 	SET_PRIVATE_CARD,
 	SET_PRIVATE_TOOL,
@@ -50,6 +55,12 @@ import { switchesPage } from "./tool-switches-page.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	self.contribute(Components, [
+		componentOf(LimitRow, LimitRowView),
+		componentOf(ManageRow, ManageRowView),
+		componentOf(ManageSetting, ManageSettingView),
+		componentOf(ManageDraft, ManageDraftView),
+	]);
 	// Every kind giving the agents tools is configuration, shared through its place: no Share on its face.
 	interfaceHeading(self, AgentTools, {
 		title: messages.message("agentTools"),

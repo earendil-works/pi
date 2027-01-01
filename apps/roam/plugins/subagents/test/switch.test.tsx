@@ -20,7 +20,7 @@ import { SubagentToolsKind } from "../contract.ts";
 /** An Editor of Team with `role` at Pi (`none`: can't read Pi's tools); the owner switches off `off`. */
 async function open(viewport: Viewport, role: "editor" | "viewer" | "none", off: readonly ("start" | "manage")[] = []) {
 	const { page, tools } = await worldPage(
-		{ as: "editor", builtIns: ["things", "preferences", "transcript", "commands", "subagents"], viewport },
+		{ as: "editor", builtIns: ["things", "preferences", "transcript", "commands", "harness", "subagents"], viewport },
 		async ({ pi, things, role: assign }) => {
 			const tools = (await things.placesIn(pi))
 				.map((place) => idOf(SubagentToolsKind, place))

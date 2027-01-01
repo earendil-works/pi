@@ -6,7 +6,6 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
 	ErrorLine,
-	type Owned,
 	RowList,
 	SwitchRow,
 	useAction,
@@ -14,18 +13,11 @@ import {
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import { messages } from "./messages.ts";
-import { MANAGE, type ManageOff } from "./tool-switches.ts";
+import { type ManageDraftProps, ManageRow, type ManageRowProps, type ManageSettingProps } from "./row-tokens.ts";
+import { MANAGE } from "./tool-switches.ts";
 
-/** The `manage` row over the switches off `off`; read-only without `onSwitch` (`data-switch="manage"`). */
-export function ManageRow({
-	off,
-	onSwitch,
-	row: Row = SwitchRow,
-}: {
-	readonly off: readonly string[];
-	readonly onSwitch: ((on: boolean) => void) | undefined;
-	readonly row?: typeof CheckRow | typeof SwitchRow;
-}) {
+/** `ManageRow` drawn. */
+export function ManageRowView({ off, onSwitch, row: Row = SwitchRow }: ManageRowProps) {
 	const { t } = useMessages(messages);
 	return (
 		<Row
@@ -38,14 +30,8 @@ export function ManageRow({
 	);
 }
 
-/** The `manage` switch of a Settings part's thing (`MANAGED`): shown with Read, flipped with Edit unless `readOnly`. */
-export function ManageSetting({
-	held,
-	readOnly,
-}: {
-	readonly held: Owned & { readonly can: object };
-	readonly readOnly: boolean;
-}) {
+/** `ManageSetting` drawn. */
+export function ManageSettingView({ held, readOnly }: ManageSettingProps) {
 	// A kind with `MANAGED`'s members gives `disabled` with Read and `switchTool` with Edit, which TypeScript can't
 	// follow through any kind's hold.
 	const can = held.can as {
@@ -73,16 +59,8 @@ export function ManageSetting({
 	);
 }
 
-/** The `manage` choice of a make form whose kind has `MANAGED`'s members, over the draft's switches off `off`. */
-export function ManageDraft({
-	off,
-	blocked,
-	onChange,
-}: {
-	readonly off: readonly string[];
-	readonly blocked: boolean;
-	readonly onChange: (off: ManageOff) => void;
-}) {
+/** `ManageDraft` drawn. */
+export function ManageDraftView({ off, blocked, onChange }: ManageDraftProps) {
 	return (
 		<RowList data={{ "data-manage": "" }}>
 			<ManageRow off={off} onSwitch={blocked ? undefined : (on) => onChange(on ? [] : [MANAGE])} row={CheckRow} />

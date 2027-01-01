@@ -4,17 +4,25 @@
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	BuildIcon,
+	Components,
 	ComputerIcon,
+	componentOf,
 	interfaceHeading,
 	type ThingSettingsProps,
 	thingPage,
 } from "@earendil-works/pi-roam/v1/web";
 import { Machine, ThisDevice } from "./contract.ts";
-import { composeMachineSettingsParts, MachineSettingsExtras, MachineSettingsParts } from "./machine-settings-parts.ts";
+import { MachineSettingsExtras } from "./contract.web.ts";
+import {
+	composeMachineSettingsParts,
+	MachineSettingsExtrasView,
+	MachineSettingsParts,
+} from "./machine-settings-parts.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(MachineSettingsParts, { compose: composeMachineSettingsParts });
+	self.contribute(Components, [componentOf(MachineSettingsExtras, MachineSettingsExtrasView)]);
 	// A machine is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
 	interfaceHeading(self, Machine, { title: messages.message("machines"), icon: BuildIcon, face: { share: false } });
 	thingPage(self, ThisDevice, {

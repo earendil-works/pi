@@ -21,8 +21,8 @@ import {
 	useWatch,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentType, Fragment, useState } from "react";
-import { ManageRow } from "./manage-row.tsx";
 import { messages } from "./messages.ts";
+import { ManageRow } from "./row-tokens.ts";
 import { MANAGE } from "./tool-switches.ts";
 
 /** A switch's row: what the tool does in a person's words, and a line under it where there is something to know. */

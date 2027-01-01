@@ -1,13 +1,15 @@
-// How long ago (`time-ago.ts`) in a page: under a minute it reads "now", never "0m"; a time shown after every
+// How long ago (`time-ago.tsx`) in a page: under a minute it reads "now", never "0m"; a time shown after every
 // shown time went (no clock running) reads the time now from its first frame, never the minute the clock last ran.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { epochOf } from "@earendil-works/pi-roam/v1";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useLayoutEffect, useRef } from "react";
-import { TimeAgo } from "../time-ago.ts";
+import { TimeAgo } from "../contract.web.ts";
+import { TimeAgoView } from "../time-ago.tsx";
 
 /** The first frame's words, kept as it is painted (a layout effect runs before the clock subscribes). */
 const painted: string[] = [];
@@ -27,7 +29,7 @@ function FirstFrame() {
 
 describe("how long ago", () => {
 	it("reads now under a minute, a count from a minute on", async () => {
-		const page = await componentPage({ builtIns: [] });
+		const page = await componentPage({ builtIns: [], components: [componentOf(TimeAgo, TimeAgoView)] });
 		const { screen } = page;
 		page.render(
 			<>
@@ -43,7 +45,7 @@ describe("how long ago", () => {
 
 	// Page audit round 2 (sessions-subagents-2 S1): with no clock running, the first frame read the time it last ran.
 	it("reads the time now in its first frame after a quiet spell", async (t) => {
-		const page = await componentPage({ builtIns: [] });
+		const page = await componentPage({ builtIns: [], components: [componentOf(TimeAgo, TimeAgoView)] });
 		// Run the clock and let the last subscriber go before moving the time ahead two hours.
 		page.render(<TimeAgo at={epochOf(Date.now())} data-testid="just" />);
 		await page.screen.findByTestId("just");
