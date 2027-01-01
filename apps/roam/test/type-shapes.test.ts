@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
+import * as is from "typescript/ast/is";
 import * as files from "typescript/fs";
 import * as sync from "typescript/sync";
 import { typedExports } from "../src/plugin-kit/contracts/type-shapes.ts";
@@ -22,8 +23,8 @@ function shapeOf(text: string) {
 		file,
 		`type Registry<C> = { readonly c?: C };\n${text}\nexport declare const Entries: Registry<Entry>;\n`,
 	);
-	const { exports, types } = typedExports({ sync, files }, root, [file], new Set(["Registry"]));
-	return { shape: exports.get(file)!.get("Entries")![0], types };
+	const { exports, contexts, types } = typedExports({ sync, files, is }, root, [file], new Set(["Registry"]));
+	return { shape: exports.get(file)!.get("Entries")![0], contexts, types };
 }
 
 it("reads Record, Pick, Partial and Readonly as the members they make", () => {
@@ -56,4 +57,24 @@ it("reads a named type once, one that reaches itself too, and another package's 
 			},
 		},
 	});
+});
+
+it("reads the contexts a module declares by name, exported or not, and refuses one it can't read", () => {
+	const declared = (call: string) => `type Entry = string;
+type Side = { open(): void };
+declare const plugin: { id(name: string): string };
+declare function namedContext<T>(name: string, fallback: T): { value: T };
+const Shown = ${call};
+export const Wide = namedContext<boolean>(plugin.id("wide"), false);
+void Shown;`;
+	const { contexts, types } = shapeOf(declared('namedContext<Side | undefined>(plugin.id("side"), undefined)'));
+	assert.deepEqual(
+		contexts.map(({ name, value }) => [name, value]),
+		[
+			["side", { oneOf: ["undefined", { ref: "contract.ts Side" }] }],
+			["wide", "boolean"],
+		],
+	);
+	assert.deepEqual(types["contract.ts Side"], { members: { open: { takes: [], gives: "void" } } });
+	assert.throws(() => shapeOf(declared('namedContext(plugin.id("side"), "")')), /write namedContext<Value>/);
 });

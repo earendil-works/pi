@@ -15,13 +15,15 @@ type Served = Readonly<
 >;
 
 /** What its author does about each kind of break. */
-const INSTEAD: Readonly<Record<"inPlace" | "unserved" | "gone" | "entry" | "props", string>> = {
+const INSTEAD: Readonly<Record<"inPlace" | "unserved" | "gone" | "entry" | "context" | "props", string>> = {
 	inPlace:
 		"put the released version back as it was and make the change its next one: `evolve(V1, (e) => e.…)`, its server naming the old one in `accepts` (`accepts: { 1: {} }` also where a member was only added)",
 	unserved:
 		"name the version in `accepts` where its server serves it (`host.serve`, `thingServer`), with what changed",
 	gone: "go on serving it: the plugins built on that release bring its declaration (one no contract file exports any more is fine; its author's next version reads the changelog)",
 	entry: "keep the old shape beside the new one (an optional member more breaks nobody), or declare the registry with its next `version` and map the old one both ways in its `host.serve`, `accepts: { 1: { contribution, value } }`",
+	context:
+		"keep what its readers get and add to it only what may be missing, or give the new value a context of its own beside it: hooks of older plugins read this one",
 	props: "keep the old props working and make a new one optional: a component has no versions",
 };
 
@@ -65,6 +67,10 @@ export function contractBreaks(
 		if (was.kind === "component" && is.kind === "component") {
 			shapes("gives", was.props, is.props, INSTEAD.props);
 			shapes("gets", was.props, is.props, INSTEAD.props);
+		}
+		if (was.kind === "context" && is.kind === "context") {
+			shapes("gives", was.value, is.value, INSTEAD.context);
+			shapes("gets", was.value, is.value, INSTEAD.context);
 		}
 	}
 	return [...found].map(([key, rest]) => ({ key, ...rest }));

@@ -7,11 +7,12 @@
 // It imports every facet of the server, a worker and the page in this process: the page's through hooks for what only
 // its build loads (`.tsx`, styles, assets). So it runs in a process of its own.
 
-import { existsSync, readdirSync, realpathSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import type { Contract, Registry } from "@earendil-works/chord";
 import type { Facet as ChordFacet, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import * as is from "typescript/ast/is";
 import * as typescriptFiles from "typescript/fs";
 import * as typescript from "typescript/sync";
 import { contractData } from "../../../../packages/chord/src/contracts/internal.ts";
@@ -70,11 +71,12 @@ export async function contractsNow(): Promise<PluginContracts & { readonly serve
 	loadPageModules();
 	const served = await servedByHost();
 	const files = [...pluginFiles(CONTRACT_FILES), ...ENTRY_POINTS.map((name) => join(ROAM, "src/api/v1", name))];
-	const { exports, types } = typedExports(
-		{ sync: typescript, files: typescriptFiles },
+	const { exports, contexts, types } = typedExports(
+		{ sync: typescript, files: typescriptFiles, is },
 		ROAM,
 		files,
 		new Set(["Registry", "ComponentToken"]),
+		reachedBy(pluginFiles(CONTRACT_FILES)),
 	);
 	const contracts: Record<string, PluginContract> = {};
 	for (const file of files) {
@@ -86,6 +88,8 @@ export async function contractsNow(): Promise<PluginContracts & { readonly serve
 			if (found !== undefined) contracts[found.name] ??= { at: `${shown(file)} ${name}`, ...found.contract };
 		}
 	}
+	for (const { file, name, value } of contexts)
+		contracts[`${pluginOf(file)}.${name}`] = { at: shown(file), kind: "context", value };
 	const on = ({ objects, registries }: Served): ServedOn => ({
 		objects: Object.fromEntries([...objects].sort(byName)),
 		registries: Object.fromEntries(
@@ -229,6 +233,21 @@ function pluginFiles(names: readonly string[]): readonly string[] {
 	return plugins
 		.flatMap((plugin) => names.map((name) => join(ROAM, "plugins", plugin, name)))
 		.filter((file) => existsSync(file));
+}
+
+/** The modules `files` import by relative path, and those theirs: what a plugin that imports one carries. */
+function reachedBy(files: readonly string[]): readonly string[] {
+	const reached = new Set(files);
+	for (const file of reached)
+		for (const [, specifier] of readFileSync(file, "utf8").matchAll(/(?:\bfrom|\bimport)\s*"(\.[^"]+\.tsx?)"/g))
+			reached.add(join(dirname(file), specifier!));
+	return [...reached];
+}
+
+/** The name of the built-in plugin `file` is of, as its manifest declares it. */
+function pluginOf(file: string): string {
+	const folder = join(ROAM, "plugins", relative(join(ROAM, "plugins"), file).split(sep)[0]!);
+	return (JSON.parse(readFileSync(join(folder, "plugin.json"), "utf8")) as { readonly name: string }).name;
 }
 
 /** `file` as an author reads it: from `apps/roam`, with slashes. */

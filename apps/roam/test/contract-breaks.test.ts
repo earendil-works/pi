@@ -133,6 +133,13 @@ describe("a contract", () => {
 		assert.deepEqual(registryAccepts(mappings, "never"), [3, 4], "one nobody contributes to has readers alone");
 	});
 
+	it("that is a context by name breaks by what its readers no longer get", () => {
+		const side = (value: Shape): PluginContract => ({ kind: "context", value, at: "side.ts" });
+		const now = (value: Shape) => contractBreaks(of(side(members({ open: "string" }))), of(side(value)));
+		assert.deepEqual(now(members({ open: "string", "close?": "string" })), []);
+		assert.equal(now(members({ close: "string" })).length > 0, true);
+	});
+
 	it("that is gone breaks, and one that is new doesn't", () => {
 		const voice = object({ 1: "then" }, 1);
 		const none: PluginContracts = { contracts: {}, types: {} };
