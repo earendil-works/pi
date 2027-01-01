@@ -263,8 +263,8 @@
 }
 
 /* No room where its parts draw nothing here (the onboarding's in a session's own composer): each part keeps its entry,
- * empty. */
-.below:not(:has(> * > *)) {
+ * empty. Named by the entry's class: with a `*` for it, WebKit would check the `:has()` anew for each key typed. */
+.below:not(:has(> .entry > *)) {
 	display: none;
 }
 
