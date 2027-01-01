@@ -718,6 +718,69 @@ describe("agentLoop with AgentMessage", () => {
 		expect(executed).toEqual([[{ oldText: "before", newText: "after" }]]);
 	});
 
+	// #13117
+	it("should keep the streamed tool call arguments when prepareArguments modifies its input", async () => {
+		const toolSchema = obj({ edits: arr(obj({ oldText: str(), newText: str() })) });
+		const executed: unknown[] = [];
+		const tool: AgentTool<typeof toolSchema> = {
+			name: "edit",
+			label: "Edit",
+			description: "Edit tool",
+			parameters: toolSchema,
+			// Like the coding agent's edit tool: parses a stringified edits array in place.
+			prepareArguments(args) {
+				const input = args as { edits: unknown };
+				if (typeof input.edits === "string") input.edits = JSON.parse(input.edits);
+				return input as { edits: { oldText: string; newText: string }[] };
+			},
+			async execute(_toolCallId, params) {
+				executed.push(params.edits);
+				return { content: [{ type: "text", text: "edited" }], details: {} };
+			},
+		};
+		const streamed = { edits: '[{"oldText":"before","newText":"after"}]' };
+
+		const requests: Message[][] = [];
+		let callIndex = 0;
+		const stream = agentLoop(
+			[createUserMessage("edit something")],
+			{ messages: [], tools: [tool] },
+			{ model: createModel(), convertToLlm: identityConverter },
+			undefined,
+			(_model, llmContext) => {
+				requests.push(structuredClone(llmContext.messages));
+				const mockStream = createAssistantMessageEventStream();
+				queueMicrotask(() => {
+					const message =
+						callIndex === 0
+							? createAssistantMessage(
+									[{ type: "toolCall", id: "tool-1", name: "edit", arguments: structuredClone(streamed) }],
+									"toolUse",
+								)
+							: createAssistantMessage([{ type: "text", text: "done" }]);
+					mockStream.push({ type: "done", reason: callIndex === 0 ? "toolUse" : "stop", message });
+					callIndex++;
+				});
+				return mockStream;
+			},
+		);
+		for await (const _event of stream) {
+			// consume
+		}
+		const messages = await stream.result();
+
+		const toolCallArguments = (messages: readonly AgentMessage[]) =>
+			messages.flatMap((message) =>
+				message.role === "assistant"
+					? message.content.flatMap((block) => (block.type === "toolCall" ? [block.arguments] : []))
+					: [],
+			);
+		expect(executed).toEqual([[{ oldText: "before", newText: "after" }]]);
+		expect(toolCallArguments(messages)).toEqual([streamed]);
+		// The next request replays the tool call as the model sent it.
+		expect(toolCallArguments(requests[1])).toEqual([streamed]);
+	});
+
 	it("should emit tool_execution_end in completion order but persist tool results in source order", async () => {
 		const toolSchema = obj({ value: str() });
 		let firstResolved = false;

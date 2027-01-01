@@ -695,10 +695,8 @@ function prepareToolCallArguments(tool: AgentTool<any>, toolCall: AgentToolCall)
 	if (!tool.prepareArguments) {
 		return toolCall;
 	}
-	const preparedArguments = tool.prepareArguments(toolCall.arguments);
-	if (preparedArguments === toolCall.arguments) {
-		return toolCall;
-	}
+	// A copy, as for validation, so a shim that modifies its input never modifies the tool call in the transcript.
+	const preparedArguments = tool.prepareArguments(structuredClone(toolCall.arguments));
 	return {
 		...toolCall,
 		arguments: preparedArguments as Record<string, any>,
