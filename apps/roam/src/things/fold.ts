@@ -11,16 +11,28 @@ export function foldName(text: string): string {
 	return folded === text ? text : folded;
 }
 
-/** The folded words of `text`: runs of letters and digits, case and accents dropped. */
+// Both widths of the Japanese long vowel mark belong to the Common script, but work like kana here.
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff70]/u;
+
+// Split runs at CJK boundaries so mixed names ("用户ID", "ユーザーID") keep Latin/digit tokens at word starts while
+// keeping contiguous CJK runs together.
+const WORD = new RegExp(`${CJK.source}+|(?:(?!${CJK.source})[\\p{L}\\p{N}])+`, "gu");
+
+/** The folded words of `text`: runs of CJK characters or of other letters and digits, case and accents dropped. */
 export function wordsOf(text: string): string[] {
-	return foldName(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+	return foldName(text).match(WORD) ?? [];
 }
 
-/** Whether every word of `words` (folded) starts a word of `name`; no words: every name. */
+/**
+ * Whether every word of `words` (folded) matches a word of `name`: CJK runs anywhere inside a word of `name`, other
+ * words at a word start; no words: every name.
+ */
 export function matches(name: string, words: readonly string[]): boolean {
 	if (words.length === 0) return true;
 	const own = wordsOf(name);
-	return words.every((word) => own.some((each) => each.startsWith(word)));
+	return words.every((word) =>
+		CJK.test(word) ? own.some((each) => each.includes(word)) : own.some((each) => each.startsWith(word)),
+	);
 }
 
 /**
@@ -103,7 +115,7 @@ function keyOf(row: Named): string {
 	return keys.thing ?? keys.workspace ?? keys.partyKey ?? keys.person ?? keys.group ?? keys.kind ?? "";
 }
 
-/** Whether `name` matches `query` as the server's search does: each folded word of the query starts a word of it. */
+/** Whether `name` matches `query`: each folded CJK word inside a word of it, each other word at a word start. */
 export function matchesWords(name: string, query: string): boolean {
 	return matches(name, wordsOf(query));
 }

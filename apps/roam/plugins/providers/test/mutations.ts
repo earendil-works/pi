@@ -511,8 +511,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the search folds as names are",
 		file: `${P}/search.ts`,
-		find: '.normalize("NFKD")',
-		replace: "",
+		find: "return wordsOf(text);",
+		replace: "return text.toLowerCase().match(/[\\p{L}\\p{N}]+/gu) ?? [];",
 		tests: [`${P}/test/search.test.ts`],
 	},
 	{

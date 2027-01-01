@@ -1,6 +1,8 @@
-// Searching models by name: each word of the query a prefix of a word of the provider's names, the model's name or id.
-// The server and Settings filter by prefixes. The model picker shares their folding, not their ranking (`model-list.ts`).
+// Searching models by name: each CJK word of the query inside a word, each other word a prefix of a word, of the
+// provider's names, the model's name or id. The server and Settings filter by this rule. The model picker shares their
+// folding, not their ranking (`model-list.ts`).
 
+import { wordsOf } from "@earendil-works/pi-roam/v1";
 import type { ModelInfo, ProviderRows } from "./contract.ts";
 
 /**
@@ -50,8 +52,8 @@ export function modelSearch(
 }
 
 /**
- * Whether every one of `typed` prefixes a word of the provider's name (`provider`), the model's name (`name`) or its
- * id (`id`), each given as `searchWords` folds it.
+ * Whether every one of `typed` matches a word of the provider's name (`provider`), the model's name (`name`) or its
+ * id (`id`), each given as `searchWords` folds it: CJK runs anywhere inside a word, other words at a word start.
  */
 function matches(
 	typed: readonly string[],
@@ -59,24 +61,18 @@ function matches(
 	name: readonly string[],
 	id: readonly string[],
 ): boolean {
-	return typed.every((word) => startsOne(word, provider) || startsOne(word, name) || startsOne(word, id));
+	return typed.every((word) => matchesOne(word, provider) || matchesOne(word, name) || matchesOne(word, id));
 }
 
-/** Whether `word` prefixes one of `words`. */
-function startsOne(word: string, words: readonly string[]): boolean {
-	return words.some((each) => each.startsWith(word));
+// Both widths of the Japanese long vowel mark belong to the Common script, but work like kana here.
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff70]/u;
+
+/** Whether `word` matches one of `words`: CJK runs anywhere inside a word, other words at a word start. */
+function matchesOne(word: string, words: readonly string[]): boolean {
+	return CJK.test(word) ? words.some((each) => each.includes(word)) : words.some((each) => each.startsWith(word));
 }
 
-/**
- * The words of `text`, folded as the things layer folds names (`things/fold.ts`: decomposed, marks dropped,
- * lowercased, so "elan" finds "Élan" and "fine" finds "ﬁne"): runs of letters and digits.
- */
+/** The words of `text`, folded and split as the things layer does (`things/fold.ts`). */
 export function searchWords(text: string): string[] {
-	return (
-		text
-			.normalize("NFKD")
-			.replace(/\p{M}/gu, "")
-			.toLowerCase()
-			.match(/[\p{L}\p{N}]+/gu) ?? []
-	);
+	return wordsOf(text);
 }
