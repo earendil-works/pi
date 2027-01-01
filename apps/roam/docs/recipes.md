@@ -1865,7 +1865,8 @@ import { OPEN_ALONE } from "./tab-item.ts";
 - It is the tab whose menu is open, often not the one in use. Never ask the address which one is meant.
 - More kinds of `tab` and of `host` may come. Test for the ones you take, as above; where you switch on `kind`, give a
   `default` that does nothing, so a new kind is none of yours.
-- `order` is among plugins' items only; ties come in plugin order. `appliesTo` runs while the page draws: answer from
+- `order` is among the items of all plugins; the coding app's own, Share… (1) and Settings (2), come first. Ties come in
+  plugin order. `appliesTo` runs while the page draws: answer from
   `tab` alone. One that throws is reported once and its item isn't offered. An item that doesn't apply isn't there, and
   a tab showing a thing the reader can't see has none.
 - `run` is called in the press itself, so what a browser allows only in a press (its install prompt) works as its first

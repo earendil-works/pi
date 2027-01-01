@@ -1,7 +1,7 @@
 // Session Settings: the session's Settings face in a tab, a thing's Settings in the tab or in a drawer on phones.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import type { KindName, SessionId, ThingId } from "@earendil-works/pi-roam/v1";
+import type { KindName, SessionId } from "@earendil-works/pi-roam/v1";
 import { BackupKind } from "@earendil-works/pi-roam/v1/backup";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { VaultSettingsKind } from "@earendil-works/pi-roam/v1/secrets";
@@ -50,6 +50,7 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 	const drawerOpen = sheet.isOpen(DETAIL);
 	const [drawer, setDrawer] = useState<SessionSettingsDetail>();
 	const page = route.value;
+	const above = page.kind === "thing" ? page.workspace : undefined;
 	useEffect(() => {
 		if (!narrow && drawerOpen) sheet.close();
 	}, [narrow, drawerOpen, sheet]);
@@ -75,10 +76,15 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 						return;
 					}
 				}
+				// A thing from above went while its face showed: its pane asks for its place's Settings, the tab shows its own.
+				if (above !== undefined && target.kind === "workspace" && target.workspace === above) {
+					route.replace(SESSION_SETTINGS_OVERVIEW);
+					return;
+				}
 				links.open(target, to);
 			},
 		}),
-		[links, route, select, session, sheet],
+		[above, links, route, select, session, sheet],
 	);
 	return (
 		<ViewHostProvider value={host}>
@@ -102,14 +108,14 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 								{t("settings")}
 							</Button>
 						</div>
-						<ThingDetail session={session} thing={page.thing} />
+						<ThingDetail detail={page} session={session} />
 					</>
 				)}
 			</Stack>
 			{narrow && drawerOpen && drawer !== undefined ? (
 				<SettingsDetailSheet heading="content" onClose={sheet.close} title={t("settings")}>
 					<div data-coding-session-settings-drawer={drawer.kind}>
-						<ThingDetail session={session} thing={drawer.thing} />
+						<ThingDetail detail={drawer} session={session} />
 					</div>
 				</SettingsDetailSheet>
 			) : null}
@@ -118,12 +124,13 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 }
 
 /** A thing's Settings face, the same in the tab and the drawer. */
-function ThingDetail({ session, thing }: { readonly session: SessionId; readonly thing: ThingId }) {
+function ThingDetail({ session, detail }: { readonly session: SessionId; readonly detail: SessionSettingsDetail }) {
+	const { thing, workspace = session } = detail;
 	return (
 		<ThingSettingsPane
-			manage={codingManage({ kind: "thing", workspace: session, thing })}
+			manage={codingManage({ kind: "thing", workspace, thing })}
 			thing={thing}
-			workspace={session}
+			workspace={workspace}
 		/>
 	);
 }

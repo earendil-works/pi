@@ -127,7 +127,7 @@ describe("agent tools in Settings and Override here", () => {
 	it("says what a session's settings are", () =>
 		checkPage(
 			SessionToolsKind,
-			["sessions", "coding", "files", "environments", "providers", "mentions", "commands"],
+			["sessions", "coding", "layout", "files", "environments", "providers", "mentions", "commands"],
 			[["", ["config", "configure", "archive", "make", "manage"]]],
 			"Name, model, where it works, what it opens with and whether it is Private. Places and things tools can also rename it and make it Private.",
 		));

@@ -88,7 +88,10 @@ return workspace;
   the session, opening as a tab) where you may make things there. Closing a tab returns its thing to the list.
   The ⋯ lists a pane group's tabs on desktop or all open tabs on a phone, followed by close actions for the
   current tab. What plugins offer for a tab (a thing, a side view, the session for Chat) is in the same ⋯ and by a right
-  click on the tab; on a phone under the ⋯ of its row.
+  click on the tab; on a phone under the ⋯ of its row. Share… and Settings come first there: on a thing's tab
+  that thing's, on Chat the session's. Share, for who may share it, opens over the session and names what it shares;
+  Settings open in a tab beside the chat. What is shared only through its place (a login, a machine, a tool set) has no
+  Share, a side view (Files, Terminals) neither.
   In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:

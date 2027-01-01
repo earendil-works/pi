@@ -1,4 +1,5 @@
-// `ManageDialog` (target §18): Share of the workspace or of one thing there, in a sheet.
+// `ManageDialog` (target §18): Share of the workspace or of one thing there, in a sheet titled with its name, so a
+// session is never shared for a thing in it.
 // The open sheets are one history entry (target §21): a target opened from inside goes to the host the dialog was
 // opened in and takes that entry, so the history ends on the target with no sheet entry under it.
 
@@ -20,10 +21,19 @@ export function ManageDialog({
 	const { t } = useMessages(page);
 	const names = useNames();
 	const { sheet, open } = useDialog(onClose);
-	const located = useLocate(thing === undefined ? undefined : { kind: "thing", workspace, thing });
+	// Share inside holds the same answer: no other read.
+	const located = useLocate(
+		thing === undefined ? { kind: "workspace", workspace } : { kind: "thing", workspace, thing },
+	);
 	if (!open) return null;
 	const row = locatedThing(located);
-	const named = row === undefined ? undefined : names.thing(row.kind, row.name);
+	const place = located.kind === "ready" && located.placement === "workspace" ? located.row : undefined;
+	const named =
+		row !== undefined
+			? names.thing(row.kind, row.name)
+			: place !== undefined
+				? names.place(place.kind, place.name)
+				: undefined;
 	return (
 		<SheetFrame onClose={sheet.close} title={named === undefined ? t("share") : t("shareOf", named)}>
 			<div data-things-manage="share">

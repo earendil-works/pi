@@ -26,7 +26,7 @@ import { press } from "./share-steps.tsx";
 import { absent, gone, Makes, present, thingsPage } from "./things-page.tsx";
 
 /** A session made where the coding app starts one; the session defaults' title and form; the registries they feed. */
-const BUILT_INS = ["coding", "sessions", "transcript", "mentions", "preferences"];
+const BUILT_INS = ["coding", "layout", "sessions", "transcript", "mentions", "preferences"];
 
 /** The probe `probe` with `params` at Team, for its Editor; a place's title, form and Recommended the places plugin's. */
 async function opened(

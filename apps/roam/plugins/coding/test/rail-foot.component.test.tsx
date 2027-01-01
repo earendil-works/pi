@@ -78,7 +78,7 @@ function Drawer() {
 function opened(viewport: Viewport, who: "owner" | "outsider" = "owner"): Promise<ComponentPage> {
 	return componentPage({
 		as: who,
-		builtIns: ["chrome", "coding", "preferences", "things"],
+		builtIns: ["chrome", "coding", "layout", "preferences", "things"],
 		viewport,
 		address: async (world, things) => {
 			pi = world.pi;

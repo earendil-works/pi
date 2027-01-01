@@ -672,7 +672,10 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   `run(row, ctx, links)` calls, or moves through `links.open(target, to?)` (the rail's `useLinks().open`: `run` is no component, so it has no hook of its own).
 - **An item in the menu of an open tab** is the pane grid's, not the rail's: `TabMenuActions` (`/v1/web/layout`), its entry
   the same shape, given what the tab shows. The session area says it for each of its tabs (`Pane.shows`,
-  `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind.
+  `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind. The app's own
+  items there are Share… (order 1), where the reader may share what the tab shows and its kind is shared on its own (its
+  face's `share`), and Settings (2), before any plugin's; in its own session screen only, never in a frame another app
+  places (`plugins/coding/tab-items.ts`).
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions
