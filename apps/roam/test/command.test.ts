@@ -67,6 +67,8 @@ import { lastStartFailure } from "../src/start-result.ts";
 import { ThingsStore } from "../src/things/contract.server.ts";
 import { copyApp } from "./copied.ts";
 import { packed } from "./packed.ts";
+import { npmRegistry } from "./plugin-sources/npm-registry.ts";
+import { folders } from "./plugin-sources/sources-server.ts";
 import { storeWithWriter } from "./store-with-writer.ts";
 import { supervisedPi } from "./supervised.ts";
 import {
@@ -1491,6 +1493,32 @@ export default defineFacet((host) => {
 		});
 		assert.equal((await pids()).pid, now.pid, "the late helper's target was gone: nothing done");
 		assert.equal((await readFile(log, "utf8")).match(/restart: the old server: stopped/g)?.length, 1, "one stop");
+	});
+
+	it("fetches the Pi Roam its plugins were written for before it stops the server it replaces", async (t) => {
+		const { temp, clean } = folders();
+		const registry = await npmRegistry(["1.12.0"], temp);
+		t.after(async () => {
+			await registry.close();
+			await clean();
+		});
+		registry.down();
+		const { home, roam, env, dataDir, log } = await homeOf(t);
+		const plugin = join(piDirsIn(home).plugins[0]!, "needs");
+		await cp(fileURLToPath(new URL("./plugins-by-release/1.12.0/needs", import.meta.url)), plugin, {
+			recursive: true,
+		});
+		const first = await roam("--port", "0");
+		assert.match(first.out, /^failing: /m, "no network, as with a Pi of an older build, which kept no package");
+		registry.up();
+		env.npm_config_registry = process.env.npm_config_registry;
+		const restarted = await roam("restart");
+		assert.equal(restarted.code, 0, restarted.out);
+		assert.match(restarted.out, /^fetching Pi Roam 1\.12\.0, which a plugin was written for$/m);
+		assert.ok(existsSync(join(dataDir, "pi-roam-packages", "1.12.0", "package.json")));
+		assert.deepEqual(registry.asked, ["@earendil-works/pi-roam@1.12.0"], "the new server had it");
+		assert.doesNotMatch(restarted.out, /^failing: /m);
+		assert.match(await readFile(log, "utf8"), /restart: the old server: stopped/);
 	});
 
 	it("restarts with --replacing only the server it names: not another, not a stopped Pi", async (t) => {
