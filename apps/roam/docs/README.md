@@ -120,7 +120,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 - **Docs:** core, `page.md`, `apps.md`; about 108k.
 - **Recipes:** "I want an app" (the template), "I want my app's sidebar to stay loaded", "I want a control in the
   window's title bar"; "I want a settings screen per
-  level in my app", "I want my app on Home: a tile", "I want an app for home" or "I want a header item or a side pane in a session" only when you
+  level in my app", "I want my app on Home: a tile", "I want an app for home", "I want my plugin to be an app on a phone, beside Pi" or "I want a header item or a side pane in a session" only when you
   build that; for the coding app's extension points "I want my plugin's settings on a place's Settings face", "I want my
   workspace kind's rows to look different in the rail", "I want a menu item on the coding rail's rows", "I want my item in
   a tab's menu", "I want my own group in the coding rail".

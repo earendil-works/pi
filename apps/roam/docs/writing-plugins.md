@@ -102,6 +102,8 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 - A view, its address, the phone and the desktop: recipe "I want a view for my kind, and its piece of the address";
   `pi:page` (`docs/page.md`).
 - An app: recipe "I want an app"; `pi:apps` (`docs/apps.md`). It isn't on Home by itself: recipe "I want my app on Home: a tile".
+- An app a phone or a desktop installs, its icon beside Pi's: recipe "I want my plugin to be an app on a phone, beside Pi"
+  (a whole plugin, `docs/recipes/rc-clock/`).
 - Another look for a part of Pi Roam's pages (the title bar, the coding rail, a session's tabs) or a part of your own in
   them: `pi:ui-extension-points` (`docs/ui-extension-points.md`), every token, registry and hook with its import.
 - A setting on a thing: recipe "I want a setting on a thing"; on a place's Settings face: "I want my plugin's settings on

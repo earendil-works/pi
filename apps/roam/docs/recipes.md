@@ -2,21 +2,21 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is eleven small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is thirteen small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
 Read on a machine reach), `rc-runs` (a plugin's parts of the chat), `rc-ops` (server code and people driving a real
 server), `rc-dice` (tools for the agents, a switch per tool), `rc-approvals` (a gate a person answers: bash rules
-and approvals), `rc-scratch` (a folder per session, removed when the session is archived or removed) and `rc-voice`
-(a contract other plugins use, over three versions). Every block below is an excerpt from those checked files,
+and approvals), `rc-scratch` (a folder per session, removed when the session is archived or removed), `rc-voice`
+(a contract other plugins use, over three versions) and `rc-clock` (a page of its own a phone installs as an app). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/roam && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (what tests `rc-pad`'s text is the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/roam/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.runs`,
-`acme.ops`, `acme.dice`, `acme.approvals`, `acme.scratch`, `acme.voice`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`, `scratchPlugin`, `voicePlugin`; [target-api.md](target-api.md)
+`acme.ops`, `acme.dice`, `acme.approvals`, `acme.scratch`, `acme.voice`, `acme.clock`), made by
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `runsPlugin`, `dicePlugin`, `approvalsPlugin`, `scratchPlugin`, `voicePlugin`, `clockPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -1432,7 +1432,8 @@ opens with it (Opens with, holding below) or the address names it (`?app=`: Swit
 reaches a workspace whose own Opens with names another registered app);
 a workspace kind whose workspaces should open in it answers `opensWith` from its `making`. It gets the path rows from
 Pi (inert ancestors named), the focus, and its own piece after `-`, decides what the focus shows, and says so where it
-can't show a place (`AppCannotShow`). It isn't on Home by itself: give it [a tile](#i-want-my-app-on-home-a-tile). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
+can't show a place (`AppCannotShow`). It isn't on Home by itself: give it [a tile](#i-want-my-app-on-home-a-tile). An icon of its own on a
+phone's home screen takes a page of its own, not an app: [an app on a phone](#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi). Its links and moves (`useLinks()`, by a target's ids alone) stay in it, but for
 a workspace whose own Opens with names another app. The hub app's piece is `~settings` or nothing ([a settings screen
 per level](#i-want-a-settings-screen-per-level-in-my-app)).
 
@@ -4399,6 +4400,209 @@ export function TeamsHome({ path }: AppProps) {
 - The global apps to read are the coding app (`plugins/coding/web.tsx`) and the home app (`plugins/home`).
 
 See: target [§21 "Home"](target-api.md#home).
+
+### I want my plugin to be an app on a phone, beside Pi
+
+An icon of its own on the home screen, a window and an entry of its own in recent apps: an [installed app](names.md#the-words)
+of a page your plugin serves itself, with a web app manifest. The page is plain HTML you answer, not a view of Pi's page.
+
+```ts
+// rc-clock/plugin.ts
+import { plugin } from "@earendil-works/pi-roam/v1";
+
+/** The maker of the plugin's names. */
+export const clockPlugin = plugin("acme.clock");
+
+/** Where the clock's page is, and all that belongs to it: the app's scope, so it ends in a slash. */
+export const CLOCK_PATH = clockPlugin.route("app/");
+```
+
+```ts
+// rc-clock/server.ts
+import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
+import { Http } from "@earendil-works/pi-roam/v1/server";
+import { clockPage } from "./clock-page.ts";
+import { ICON } from "./icon.ts";
+import { CLOCK_PATH, clockPlugin } from "./plugin.ts";
+
+/** The app as a browser installs it: its identity, its start and its scope are all the plugin's own path. */
+const MANIFEST = JSON.stringify({
+	id: CLOCK_PATH,
+	start_url: CLOCK_PATH,
+	scope: CLOCK_PATH,
+	name: "Clock",
+	display: "standalone",
+	background_color: "#1b1b1b",
+	theme_color: "#1b1b1b",
+	icons: ["any", "maskable"].map((purpose) => ({
+		src: `${CLOCK_PATH}icon.png`,
+		sizes: "512x512",
+		type: "image/png",
+		purpose,
+	})),
+});
+
+export default defineFacet((host) => {
+	contribute(host, clockPlugin.id("page"), (self) => {
+		self.contribute(Http, {
+			routes: {
+				[`GET ${CLOCK_PATH}`]: {
+					public: true,
+					page: true,
+					handler: async ({ nonce }) => ({ kind: "html", body: clockPage(nonce) }),
+				},
+				[`GET ${CLOCK_PATH}manifest.webmanifest`]: {
+					public: true,
+					handler: async () => ({
+						kind: "html",
+						body: MANIFEST,
+						headers: { "Content-Type": "application/manifest+json" },
+					}),
+				},
+				[`GET ${CLOCK_PATH}icon.png`]: {
+					public: true,
+					handler: async () => ({
+						kind: "bytes",
+						mime: "image/png",
+						inline: true,
+						size: ICON.length,
+						read: async (offset, length) => ICON.subarray(offset, offset + length),
+					}),
+				},
+			},
+		});
+	});
+});
+```
+
+The page names the manifest in its head. It shows its own Install button once the browser offers one, and says what to do
+where none comes:
+
+```ts
+// rc-clock/clock-page.ts
+/** The page, its script allowed by the response's `nonce`. */
+export function clockPage(nonce: string): string {
+	return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Clock</title>
+<link rel="manifest" href="${CLOCK_PATH}manifest.webmanifest">
+<link rel="apple-touch-icon" href="${CLOCK_PATH}icon.png">
+<link rel="stylesheet" href="/tokens.css">
+</head>
+<body>
+<h1 id="time"></h1>
+<p id="how"></p>
+<button id="install" hidden></button>
+<script nonce="${nonce}">
+const own = ${JSON.stringify(CLOCK_PATH)};
+const isApp = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const texts = {
+	en: { install: "Install", app: "To install the clock: ⋮ at the top, Open in Chrome browser.", ios: "To install the clock: Share, Add to Home Screen." },
+	de: { install: "Installieren", app: "Uhr installieren: oben auf ⋮, In Chrome öffnen.", ios: "Uhr installieren: Teilen, Zum Home-Bildschirm." },
+};
+const t = texts[navigator.language.startsWith("de") ? "de" : "en"];
+const by = (id) => document.getElementById(id);
+const tick = () => { by("time").textContent = new Date().toLocaleTimeString(); };
+tick();
+setInterval(tick, 1000);
+// Android: Chrome opened from Pi's app keeps the address that app's window had, under Pi's prefix: back to its own.
+if (!isApp && location.pathname !== own) history.replaceState(null, "", own + location.search);
+// Opened in a new window of Pi's app on Android (?install): no prompt comes there, Chrome's menu leads on.
+if (isApp && location.search === "?install") by("how").textContent = t.app;
+if (!isApp && /iPhone|iPad/.test(navigator.userAgent)) by("how").textContent = t.ios;
+addEventListener("beforeinstallprompt", (event) => {
+	event.preventDefault();
+	by("install").textContent = t.install;
+	by("install").hidden = false;
+	by("install").onclick = () => event.prompt();
+});
+addEventListener("appinstalled", () => { by("install").hidden = true; });
+</script>
+</body>
+</html>
+`;
+}
+```
+
+And a way there from Pi, in a new window:
+
+```tsx
+// rc-clock/web.tsx
+import { ButtonLink } from "@earendil-works/elanor-react";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { pageHold, useMessages } from "@earendil-works/pi-roam/v1/web";
+import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
+import { messages } from "./messages.ts";
+import { CLOCK_PATH } from "./plugin.ts";
+
+export default defineFacet((_host, self) => {
+	pageHold(self, ClockLink);
+	self.contribute(Translations, messages.translations);
+});
+
+/** The link to the clock's page. */
+export function ClockLink() {
+	const { t } = useMessages(messages);
+	return (
+		<TitleBarItem>
+			<ButtonLink
+				hierarchy="tertiary"
+				href={`${CLOCK_PATH}?install`}
+				target="_blank"
+				rel="noopener"
+				data-clock-link=""
+			>
+				{t("clock")}
+			</ButtonLink>
+		</TitleBarItem>
+	);
+}
+```
+
+Everywhere:
+
+- **`id`, `start_url` and `scope` are all under `/x/<plugin>/`,** the scope ending in a slash. Several apps of one plugin
+  each get a path of their own, none inside another's. Never `/` or `/pwa/`: those are Pi's. The `id` is who the app is to
+  the device: keep it for good; the rest may change.
+- **The manifest, the icon and the page are `public`,** the page also `page: true`: browsers fetch the first two without the
+  person's sign-in. Put nothing secret in them (Google's servers make Android's app from the manifest). What the page
+  shows of this Pi it asks for with the person's sign-in, as Pi's page does. Android needs a PNG of at least 192 pixels.
+- **Installing is done in the browser,** not in Pi's own app. On an Android phone: in a tab of Chrome, your button. On an
+  iPhone: in Safari, Share, Add to Home Screen (the app has storage of its own, so the person signs in once more there).
+  On a desktop: your button in a tab of Chrome or Edge, but while Pi's own app is installed there the browser offers
+  nothing by itself, and a person installs your page from the browser's menu.
+
+On Android there is more to know, since Pi's own app there lives under `/pwa/` to leave room for yours
+([page.md](page.md) "Installable and offline"); everywhere else its scope is the whole Pi, and none of this applies:
+
+- **Installing from Pi's app.** Its window never offers it by itself, and a link there stays in it. What works is a link
+  with `target="_blank"`: your page opens outside Pi's scope, a bar at the top, and under its ⋮ are "Open in Chrome
+  browser" (your button shows there) and "Add to Home screen". `intent:` and `googlechrome:` links stay in the window.
+- **In Pi's app your page is at `/pwa/x/<plugin>/…`.** Your routes never see the prefix; your script does, in
+  `location.pathname`. Write addresses out (`/x/<plugin>/…`) or relative, as you like: links, forms, `location` and your
+  routes' redirects stay in Pi's window. A link to anything else of the server's (`/icons/…`, `/_pi-roam/…`) leaves it.
+- **The bar shows** in a new window (`target="_blank"`, `window.open`), when a person comes Back to your page from another
+  site, and once Android ended the app for a page that moved itself out with `history.pushState("/x/<plugin>/…")`: push
+  relative addresses, which stay under the prefix.
+- **In a tab under the prefix** (Chrome's "Open in Chrome browser" takes the address along) put your own address back
+  with `history.replaceState`, as above: a load would stay under it.
+- **A cookie a route sets** needs `Path=/`: without one a browser takes the page's path, prefix and all.
+- **A route asked for by a page there** sees `Sec-Fetch-Dest: empty` and no `Sec-Fetch-User` for a top-level load: don't
+  refuse those.
+- **Notifications of a worker of your own** come from Pi's app, and a press opens it, only where the worker and the address
+  are under the prefix: in Pi's app register `/pwa/x/<plugin>/worker.js` and open `/pwa/at/w/<id>`. Registered under
+  `/x/<plugin>/` they are Chrome's, unseen where Android doesn't allow Chrome to notify, and a press opens a tab. Ask for
+  the permission in Pi's app: in a tab beside the installed app it is denied unasked. `location.pathname` starting with
+  `/pwa/` tells the app's window (the one reason to read it), the worker its `registration.scope`.
+- Chrome 157 and newer may say "already installed" in its menu after Pi's app moved to `/pwa/`, until Pi's app was opened
+  once more. The page's own button comes at once.
+
+Test: `rc-clock/test/server.test.ts`.
+
+See: [page.md](page.md) "Installable and offline".
 
 ### I want it right on a phone and a desktop
 

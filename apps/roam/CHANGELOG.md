@@ -182,6 +182,7 @@
 - Added npm to the Mac app, as to the command-line install: it installs plugins from npm, and the dependencies of plugins from git, without an npm on the Mac ([#13504](https://github.com/earendil-works/pi/issues/13504))
 - Added `useRoute()` and `currentAddress()` to `/v1/web`: where Pi's page is, for a component and for code outside React. Use them instead of `location.pathname`, `location.href` and `document.URL`, which tell how the browser spells the address. `useRoute` stays in `/v1/web/kit` too. See [The address and links](docs/page.md#the-address-and-links)
 - Added a warning to `pi-roam plugin check` for page code that reads `location.pathname`, `location.href` or `document.URL`
+- Added room for a plugin's own installed app beside Pi's on an Android phone: a page with a manifest under `/x/<plugin>/` gets its own icon, name and window. Chrome refused it while Pi's app was installed. See [I want my plugin to be an app on a phone, beside Pi](docs/recipes.md#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi)
 
 ### Changed
 

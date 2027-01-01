@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.clock",
+	"version": "1.0.0",
+	"title": "Clock",
+	"description": "A full screen clock at an address of its own, which a phone or a desktop installs as an app beside Pi's.",
+	"icon": "history"
+}
