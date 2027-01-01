@@ -19,6 +19,8 @@ type FakeSession = {
 	subscribe: ReturnType<typeof vi.fn>;
 	prompt: ReturnType<typeof vi.fn>;
 	reload: ReturnType<typeof vi.fn>;
+	abortBash: ReturnType<typeof vi.fn>;
+	abort: ReturnType<typeof vi.fn<() => Promise<void>>>;
 };
 
 type FakeRuntimeHost = {
@@ -72,6 +74,8 @@ function createRuntimeHost(assistantMessage: AssistantMessage): FakeRuntimeHost 
 		subscribe: vi.fn(() => () => {}),
 		prompt: vi.fn(async () => {}),
 		reload: vi.fn(async () => {}),
+		abortBash: vi.fn(),
+		abort: vi.fn(async () => {}),
 	};
 
 	return {
@@ -223,5 +227,47 @@ describe("runPrintMode", () => {
 		} finally {
 			if (platformDescriptor) Object.defineProperty(process, "platform", platformDescriptor);
 		}
+	});
+
+	// Ctrl+C during a run used to hit no handler and kill the process, losing the user message and
+	// any partial assistant output from the session file.
+	it("aborts the active run, drains it, and exits 130 on SIGINT", async () => {
+		const exitSpy = vi.spyOn(process, "exit").mockImplementation((() => undefined) as never);
+		const runtimeHost = createRuntimeHost(createAssistantMessage({ text: "done" }));
+		let finishPrompt = () => {};
+		runtimeHost.session.prompt.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					finishPrompt = resolve;
+				}),
+		);
+		let finishAbort = () => {};
+		runtimeHost.session.abort.mockImplementation(
+			() =>
+				new Promise<void>((resolve) => {
+					finishAbort = resolve;
+				}),
+		);
+		const listenersBefore = process.listenerCount("SIGINT");
+
+		const run = runPrintMode(runtimeHost as unknown as Parameters<typeof runPrintMode>[0], {
+			mode: "text",
+			initialMessage: "Say done",
+		});
+		await vi.waitFor(() => expect(runtimeHost.session.prompt).toHaveBeenCalledTimes(1));
+		expect(process.listenerCount("SIGINT")).toBe(listenersBefore + 1);
+
+		process.emit("SIGINT");
+		await vi.waitFor(() => expect(runtimeHost.session.abort).toHaveBeenCalledTimes(1));
+		expect(runtimeHost.dispose).not.toHaveBeenCalled();
+		expect(exitSpy).not.toHaveBeenCalled();
+
+		finishAbort();
+		await vi.waitFor(() => expect(runtimeHost.dispose).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() => expect(exitSpy).toHaveBeenCalledWith(130));
+
+		finishPrompt();
+		await run;
+		expect(process.listenerCount("SIGINT")).toBe(listenersBefore);
 	});
 });

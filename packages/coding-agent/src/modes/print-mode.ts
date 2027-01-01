@@ -38,8 +38,10 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 	let unsubscribe: (() => void) | undefined;
 	let unsubscribeBackpressure: (() => void) | undefined;
 	let disposing: Promise<void> | undefined;
-	// SIGTERM/SIGHUP received so far. Only a repeated signal forces exit during disposal.
+	// Signals (SIGINT/SIGTERM/SIGHUP) received so far. Only a repeated signal forces exit during disposal.
 	let signalCount = 0;
+	// Upper bound for waiting on the aborted run; a hung tool must not block shutdown forever.
+	const disposeDrainTimeoutMs = 10_000;
 	const signalCleanupHandlers: Array<() => void> = [];
 
 	// Callers share one disposal, so a signal during the final disposal waits for it to finish.
@@ -47,16 +49,26 @@ export async function runPrintMode(runtimeHost: AgentSessionRuntime, options: Pr
 		disposing ??= (async () => {
 			unsubscribe?.();
 			unsubscribeBackpressure?.();
+			// Stop the active run and let it settle, so partial assistant output, tool results,
+			// and the transcript entries land in the session file before the process exits.
+			session.abortBash();
+			await Promise.race([
+				session.abort(),
+				new Promise<void>((resolve) => {
+					const timer = setTimeout(resolve, disposeDrainTimeoutMs);
+					timer.unref?.();
+				}),
+			]);
 			await runtimeHost.dispose();
 		})();
 		return disposing;
 	};
 
 	const registerSignalHandlers = (): void => {
-		const signals: NodeJS.Signals[] = ["SIGTERM", "SIGHUP"];
+		const signals: NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 		for (const signal of signals) {
-			const exitCode = signal === "SIGHUP" ? 129 : 143;
+			const exitCode = signal === "SIGHUP" ? 129 : signal === "SIGINT" ? 130 : 143;
 			const handler = () => {
 				signalCount++;
 				killTrackedDetachedChildren();
