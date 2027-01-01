@@ -3,11 +3,27 @@
 // with the key an exception to it is listed under (`test/released-contracts.test.ts`) and what its author does instead.
 
 import type { ObjectContract, PluginContracts } from "./contracts.ts";
+import { schemaText, versionChanges } from "./schema-text.ts";
 import { type Side, shapeBreaks, type Typed } from "./shape-breaks.ts";
 import type { Shape } from "./type-shapes.ts";
 
-/** One break: its key, the contracts it reaches plugins through, and what to do. */
-export type ContractBreak = { readonly key: string; readonly through: readonly string[]; readonly instead: string };
+/**
+ * One break: its key, the contract it is of (an export's name for a schema or a function) and where that is exported, the
+ * contracts it reaches plugins through, and what to do. `hits`: whom, the plugins built with the
+ * release as soon as the new one runs (`installed`), those that have it in a table, once they are built with the new one
+ * (`stored`), or their authors then, as their type check says (`raised`); a plugin keeps its own copy until then. `unsure`:
+ * what serves the contract wasn't found, so it may be none.
+ */
+export type ContractBreak = {
+	readonly key: string;
+	readonly name: string;
+	readonly at: string;
+	readonly through: readonly string[];
+	readonly instead: string;
+	readonly hits: "installed" | "stored" | "raised" | "unsure";
+	/** What was and what is, where the key doesn't say it. */
+	readonly changes?: readonly string[];
+};
 
 /** What facets serve, whether a contract file exports it or not, by host: per object each version with its fingerprint. */
 type Served = Readonly<
@@ -15,7 +31,9 @@ type Served = Readonly<
 >;
 
 /** What its author does about each kind of break. */
-const INSTEAD: Readonly<Record<"inPlace" | "unserved" | "gone" | "entry" | "context" | "props", string>> = {
+const INSTEAD: Readonly<
+	Record<"inPlace" | "unserved" | "gone" | "entry" | "context" | "props" | "implemented" | "schema" | "value", string>
+> = {
 	inPlace:
 		"put the released version back as it was and make the change its next one: `evolve(V1, (e) => e.…)`, its server naming the old one in `accepts` (`accepts: { 1: {} }` also where a member was only added)",
 	unserved:
@@ -25,6 +43,11 @@ const INSTEAD: Readonly<Record<"inPlace" | "unserved" | "gone" | "entry" | "cont
 	context:
 		"keep what its readers get and add to it only what may be missing, or give the new value a context of its own beside it: hooks of older plugins read this one",
 	props: "keep the old props working and make a new one optional: a component has no versions",
+	implemented:
+		"put it back at the version it was: nothing maps an older kind that implements it. What is new goes into an interface of its own beside it",
+	schema:
+		"put it back as it was and give the new shape a name of its own: another plugin may have it in a table, which then doesn't open",
+	value: "keep it beside the new one under another name, or say in CHANGELOG.md what to write instead, before and after",
 };
 
 /**
@@ -35,17 +58,28 @@ export function contractBreaks(
 	released: PluginContracts,
 	now: PluginContracts & { readonly serves?: Served },
 ): readonly ContractBreak[] {
-	const found = new Map<string, { readonly through: string[]; readonly instead: string }>();
-	const add = (key: string, through: string, instead: string) => {
+	const found = new Map<string, ContractBreak & { readonly through: string[] }>();
+	let of: Pick<ContractBreak, "name" | "at"> = { name: "", at: "" };
+	const add = (
+		key: string,
+		through: string,
+		instead: string,
+		hits: ContractBreak["hits"] = "installed",
+		changes?: readonly string[],
+	) => {
 		const known = found.get(key);
-		if (known === undefined) found.set(key, { through: [through], instead });
+		const more = changes === undefined || changes.length === 0 ? {} : { changes };
+		if (known === undefined) found.set(key, { key, ...of, through: [through], instead, hits, ...more });
 		else if (!known.through.includes(through)) known.through.push(through);
 	};
 	for (const [name, was] of Object.entries(released.contracts)) {
 		const is = now.contracts[name];
+		of = { name, at: is?.at ?? was.at };
 		if (is === undefined && was.kind === "object" && servesStill(name, was, now.serves)) continue;
 		if (is === undefined || is.kind !== was.kind) {
-			add(`${name}: gone`, was.at, INSTEAD.gone);
+			// Nobody asks the running plugin for these: whoever has one keeps it.
+			if (was.kind === "schema" || was.kind === "value") add(`${name}: gone`, was.at, INSTEAD.value, "raised");
+			else add(`${name}: gone`, was.at, INSTEAD.gone);
 			continue;
 		}
 		const shapes = (side: Side, before: Shape, after: Shape, instead: string) => {
@@ -54,7 +88,8 @@ export function contractBreaks(
 				add(`${text} (a plugin ${side} it)`, `${name}, ${is.at}`, instead);
 		};
 		if (was.kind === "object" && is.kind === "object")
-			for (const { key, instead } of versionBreaks(name, was, is)) add(key, is.at, instead);
+			for (const { key, instead, hits, changes } of versionBreaks(name, was, is))
+				add(key, is.at, instead, hits, changes);
 		if (was.kind === "registry" && is.kind === "registry") {
 			if (was.version === is.version) {
 				shapes("gives", was.entry, is.entry, INSTEAD.entry);
@@ -62,7 +97,7 @@ export function contractBreaks(
 			}
 			for (const version of [...was.accepts, was.version])
 				if (version !== is.version && !is.accepts.includes(version))
-					add(`${name} v${version}: no longer served`, is.at, INSTEAD.entry);
+					add(`${name} v${version}: no longer served`, is.at, INSTEAD.entry, is.unseen ? "unsure" : "installed");
 		}
 		if (was.kind === "component" && is.kind === "component") {
 			shapes("gives", was.props, is.props, INSTEAD.props);
@@ -72,8 +107,17 @@ export function contractBreaks(
 			shapes("gives", was.value, is.value, INSTEAD.context);
 			shapes("gets", was.value, is.value, INSTEAD.context);
 		}
+		if (was.kind === "schema" && is.kind === "schema" && was.fingerprint !== is.fingerprint) {
+			const changes = [`it was ${schemaText(was.schema)}, is ${schemaText(is.schema)}`];
+			add(`${name}: another schema`, is.at, INSTEAD.schema, "stored", changes);
+		}
+		if (was.kind === "value" && is.kind === "value") {
+			const typed = (shape: Shape, { types }: PluginContracts): Typed => ({ shape, types });
+			for (const text of shapeBreaks(typed(was.type, released), typed(is.type, now), "gets", name))
+				add(text, is.at, INSTEAD.value, "raised");
+		}
 	}
-	return [...found].map(([key, rest]) => ({ key, ...rest }));
+	return [...found.values()];
 }
 
 /** Whether `serves` has every version of object contract `name` that the release served, as the release had it. */
@@ -85,19 +129,40 @@ function servesStill(name: string, was: ObjectContract, serves: Served | undefin
 	);
 }
 
+/** A break of one version, its contract known. */
+type VersionBreak = Omit<ContractBreak, "name" | "at" | "through">;
+
 /** The released versions of object contract `name` that changed in place, or that are served no more. */
-function versionBreaks(
-	name: string,
-	was: ObjectContract,
-	is: ObjectContract,
-): readonly { readonly key: string; readonly instead: string }[] {
+function versionBreaks(name: string, was: ObjectContract, is: ObjectContract): readonly VersionBreak[] {
 	// One nothing in Pi Roam serves (an interface: kinds do) has every version it declared.
 	const versions = was.served.length > 0 ? was.served : Object.keys(was.versions).map(Number);
-	return versions.flatMap((version) => {
+	const newest = ({ versions: all }: ObjectContract) => Math.max(...Object.keys(all).map(Number));
+	const breaks: VersionBreak[] = [];
+	if (is.implemented && newest(is) > newest(was))
+		breaks.push({
+			key: `${name} v${newest(was)}: an interface at a newer version`,
+			instead: INSTEAD.implemented,
+			hits: "installed",
+		});
+	for (const version of versions) {
 		const now = is.versions[version];
-		if (now !== undefined && now !== was.versions[version])
-			return [{ key: `${name} v${version}: changed in place`, instead: INSTEAD.inPlace }];
+		if (now !== undefined && now !== was.versions[version]) {
+			const [before, after] = [was.made?.[version], is.made?.[version]];
+			const changes = before === undefined || after === undefined ? [] : versionChanges(before, after);
+			// Without a fingerprint (a schema that can't be read there) only what is read of both can differ.
+			if (changes.length === 0 && (now === "" || was.versions[version] === "")) continue;
+			breaks.push({
+				key: `${name} v${version}: changed in place`,
+				instead: INSTEAD.inPlace,
+				hits: "installed",
+				...(changes.length === 0 ? {} : { changes }),
+			});
+			continue;
+		}
 		const there = was.served.length > 0 ? is.served.includes(version) : now !== undefined;
-		return there ? [] : [{ key: `${name} v${version}: no longer served`, instead: INSTEAD.unserved }];
-	});
+		// Read of a plugin's source, nothing found that serves it says little.
+		const hits = is.made !== undefined && is.served.length === 0 ? "unsure" : "installed";
+		if (!there) breaks.push({ key: `${name} v${version}: no longer served`, instead: INSTEAD.unserved, hits });
+	}
+	return breaks;
 }

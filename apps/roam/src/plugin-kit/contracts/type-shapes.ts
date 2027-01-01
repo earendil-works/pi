@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import type * as Is from "typescript/ast/is";
 import type * as Files from "typescript/fs";
 import type * as Sync from "typescript/sync";
-import type { Checker, Project, Type } from "typescript/sync";
+import type { Checker, Project, Type, Symbol as TypeSymbol } from "typescript/sync";
 
 /** TypeScript's API (`typescript/sync`, `/fs`, `/ast/is`), handed in: no process of Pi Roam's own loads it. */
 export type TypeScript = { readonly sync: typeof Sync; readonly files: typeof Files; readonly is: typeof Is };
@@ -55,10 +55,32 @@ export function typedExports(
 	readonly contexts: readonly NamedContext[];
 	readonly types: Shapes;
 } {
-	// A project of exactly these files, in memory, with the app's own options: nothing is checked, only what is asked for.
-	const config = join(root, "tsconfig.contracts.json");
 	const ambient = join(root, "src/api/v1/web/css.d.ts");
-	const text = JSON.stringify({ extends: "./tsconfig.json", include: [], files: [...files, ...reached, ambient] });
+	const options = { extends: "./tsconfig.json", files: [...files, ...reached, ambient] };
+	return readTypes(typescript, root, options, (reader) => {
+		const exports = new Map(files.map((file) => [file, reader.exportsOf(file, aliases)] as const));
+		const contexts = [...new Set([...files, ...reached])].flatMap((file) => reader.contextsOf(file));
+		return { exports, contexts, types: reader.types };
+	});
+}
+
+/** A `tsconfig.json`'s options, its files absolute. */
+export type ProjectOptions = { readonly extends: string; readonly files: readonly string[] } & Readonly<
+	Record<string, unknown>
+>;
+
+/**
+ * What `read` answers of a project of exactly the files of `options`, in the package at `root` (by its real path), in
+ * memory: nothing is checked, only what is asked for.
+ */
+export function readTypes<T>(
+	typescript: TypeScript,
+	root: string,
+	options: ProjectOptions,
+	read: (reader: ShapeReader) => T,
+): T {
+	const config = join(root, "tsconfig.contracts.json");
+	const text = JSON.stringify({ include: [], ...options });
 	// Every other request the parser answers from the disk itself.
 	const { serverFS } = typescript.files;
 	const api = new typescript.sync.API({
@@ -76,21 +98,18 @@ export function typedExports(
 	});
 	try {
 		const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!;
-		const reader = new ShapeReader(typescript, project, root);
-		const exports = new Map(files.map((file) => [file, reader.exportsOf(file, aliases)] as const));
-		const contexts = [...new Set([...files, ...reached])].flatMap((file) => reader.contextsOf(file));
-		return { exports, contexts, types: reader.types };
+		return read(new ShapeReader(typescript, project, root));
 	} finally {
 		api.close();
 	}
 }
 
 /** Reads types of `project` as shapes, each named type of the app at `root` once. */
-class ShapeReader {
+export class ShapeReader {
 	readonly types: Record<string, Shape> = {};
+	readonly project: Project;
 	readonly #typescript: typeof Sync;
 	readonly #is: typeof Is;
-	readonly #project: Project;
 	readonly #checker: Checker;
 	readonly #root: string;
 	/** The shape of each type read, by the checker's id for it. */
@@ -99,7 +118,7 @@ class ShapeReader {
 	constructor({ sync, is }: TypeScript, project: Project, root: string) {
 		this.#typescript = sync;
 		this.#is = is;
-		this.#project = project;
+		this.project = project;
 		this.#checker = project.checker;
 		// As TypeScript writes paths, on Windows too.
 		this.#root = root.replaceAll("\\", "/");
@@ -107,35 +126,40 @@ class ShapeReader {
 
 	/** See `typedExports`. */
 	exportsOf(file: string, aliases: ReadonlySet<string>): TypedExports {
-		const source = this.#project.program.getSourceFile(file)!;
-		const module = this.#checker.getSymbolAtLocation(source);
 		const found = new Map<string, readonly Shape[]>();
-		if (module === undefined) return found;
-		const symbols = this.#checker
-			.getExportsOfModule(module)
-			.map((symbol) =>
-				symbol.flags & this.#typescript.SymbolFlags.Alias ? this.#checker.getAliasedSymbol(symbol) : symbol,
-			);
-		const names = this.#checker.getExportsOfModule(module).map(({ name }) => name);
-		for (const [index, type] of this.#checker.getTypeOfSymbol(symbols).entries()) {
-			// A component token is a component too: an intersection, the token its first part.
-			for (const part of type.isIntersectionType() ? type.getTypes() : [type]) {
-				if (!aliases.has(part.getAliasSymbol()?.name ?? "")) continue;
-				found.set(
-					names[index]!,
-					part.getAliasTypeArguments().map((argument) => this.shapeOf(argument)),
-				);
-				break;
-			}
+		for (const { name, type } of this.valuesOf(file)) {
+			const shapes = this.aliasShapes(type, aliases);
+			if (shapes !== undefined) found.set(name, shapes);
 		}
 		return found;
+	}
+
+	/** What `file` exports that isn't a type alone: its name there, what declares it, its type. */
+	valuesOf(file: string): readonly { readonly name: string; readonly symbol: TypeSymbol; readonly type: Type }[] {
+		const module = this.#checker.getSymbolAtLocation(this.project.program.getSourceFile(file)!);
+		const exported = module === undefined ? [] : this.#checker.getExportsOfModule(module);
+		const { Alias, Value } = this.#typescript.SymbolFlags;
+		const values = exported.flatMap((each) => {
+			const symbol = each.flags & Alias ? this.#checker.getAliasedSymbol(each) : each;
+			return symbol.flags & Value ? [{ name: each.name, symbol }] : [];
+		});
+		const types = this.#checker.getTypeOfSymbol(values.map(({ symbol }) => symbol));
+		return values.map((value, at) => ({ ...value, type: types[at]! }));
+	}
+
+	/** The arguments' shapes of the alias in `aliases` that `type` is written as (`Registry<Entry, Value>`), if it is. */
+	aliasShapes(type: Type, aliases: ReadonlySet<string>): readonly Shape[] | undefined {
+		// A component token is a component too: an intersection, the token its first part.
+		const parts = type.isIntersectionType() ? type.getTypes() : [type];
+		const part = parts.find((each) => aliases.has(each.getAliasSymbol()?.name ?? ""));
+		return part?.getAliasTypeArguments().map((argument) => this.shapeOf(argument));
 	}
 
 	/** The contexts `file` declares at its top: `const Side = namedContext<Side>(plugin.id("side"), undefined)`. */
 	contextsOf(file: string): readonly NamedContext[] {
 		const is = this.#is;
 		const found: NamedContext[] = [];
-		for (const statement of this.#project.program.getSourceFile(file)!.statements) {
+		for (const statement of this.project.program.getSourceFile(file)!.statements) {
 			if (!is.isVariableStatement(statement)) continue;
 			for (const { initializer } of statement.declarationList.declarations) {
 				if (initializer === undefined || !is.isCallExpression(initializer)) continue;
@@ -179,7 +203,7 @@ class ShapeReader {
 		if (symbol === undefined || symbol.name.startsWith("__") || symbol.flags & this.#typescript.SymbolFlags.Method) {
 			// Written in place, or made by a type of this repository's (a schema's values): followed. A part of an installed
 			// package's types (React's): as it is written.
-			if (path?.includes("/node_modules/")) return this.#checker.typeToString(type);
+			if (path !== undefined && this.#isInstalled(path)) return this.#checker.typeToString(type);
 			return this.#partsOf(type);
 		}
 		if (MAPPED.has(symbol.name) && path?.includes("/lib.")) {
@@ -188,7 +212,7 @@ class ShapeReader {
 			const empty = typeof parts !== "string" && "members" in parts && Object.keys(parts.members).length === 0;
 			return empty ? this.#checker.typeToString(type) : parts;
 		}
-		if (path === undefined || !this.#isOurs(path)) {
+		if (path === undefined || !this.isOurs(path)) {
 			// A contract's members are its fingerprint's to compare.
 			if (symbol.name === "Contract" || symbol.name === "GrantedName") return { named: symbol.name, of: [] };
 			const args = alias === undefined ? this.#argumentsOf(type) : type.getAliasTypeArguments();
@@ -240,7 +264,16 @@ class ShapeReader {
 		return this.#typescript.isTypeReference(type) ? this.#checker.getTypeArguments(type) : [];
 	}
 
-	#isOurs(path: string): boolean {
-		return path.toLowerCase().startsWith(`${this.#root.toLowerCase()}/`) && !path.includes("/node_modules/");
+	/** Whether `path` is a file of the package itself, not one installed for it. */
+	isOurs(path: string): boolean {
+		return path.toLowerCase().startsWith(`${this.#root.toLowerCase()}/`) && !this.#isInstalled(path);
+	}
+
+	/** Whether `path` is an installed package's: a published version kept in a `node_modules` is itself none. */
+	#isInstalled(path: string): boolean {
+		const below = path.toLowerCase().startsWith(`${this.#root.toLowerCase()}/`)
+			? path.slice(this.#root.length)
+			: path;
+		return below.includes("/node_modules/");
 	}
 }

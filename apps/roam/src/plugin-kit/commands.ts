@@ -20,6 +20,7 @@ import type { Reply, ServerAnswer, ServerRequest } from "../local-socket.ts";
 import type { PluginPolicy } from "../plugin-policy.ts";
 import { type CheckFinding, checkPluginRepository } from "./check.ts";
 import { leafProblem } from "./input.ts";
+import { checkPublished } from "./published-check.ts";
 import { pluginRootsToAvoid } from "./roots.ts";
 import { newTarget, scaffoldPlugin } from "./scaffold.ts";
 import type { PiRoamSource } from "./templates.ts";
@@ -27,14 +28,21 @@ import type { PiRoamSource } from "./templates.ts";
 /** What a command printed and its exit code. */
 export type CommandRun = { readonly output: string; readonly code: number };
 
+/** What `pi-roam plugin check` is asked besides the folder. */
+export type CheckCommandFlags = {
+	readonly json: boolean;
+	/** Compares the contract files with the last published version's too (`checkPublished`): npm is asked. */
+	readonly published: boolean;
+};
+
 /**
- * `pi-roam plugin check [<folder>] [--json]`: the repository in `folder` (the working folder's by default) checked
- * against Pi Roam `version`, one line per finding (`error  <path>: <text>`), or the findings as JSON; exit 1 on an
- * error.
+ * `pi-roam plugin check [<folder>] [--published] [--json]`: the repository in `folder` (the working folder's by default)
+ * checked against Pi Roam `version`, one line per finding (`error  <path>: <text>`) and per package compared, or the
+ * findings as JSON; exit 1 on an error.
  */
 export async function pluginCheckCommand(
 	folder: string,
-	json: boolean,
+	{ json, published }: CheckCommandFlags,
 	version: string,
 	context: Context,
 ): Promise<CommandRun> {
@@ -46,11 +54,16 @@ export async function pluginCheckCommand(
 			code: 1,
 		};
 	}
-	const findings = await checkPluginRepository(real, version, context);
+	const rules = await checkPluginRepository(real, version, context);
+	// A repository that breaks the rules may have no package, no plugin or no files to compare.
+	const isBroken = rules.some((finding) => finding.level === "error");
+	const since = published && !isBroken ? await checkPublished(real, context) : { findings: [], compared: [] };
+	const findings = [...rules, ...since.findings];
 	const code = findings.some((finding) => finding.level === "error") ? 1 : 0;
 	if (json) return { output: `${JSON.stringify(findings)}\n`, code };
-	if (findings.length === 0) return { output: `${real}: no findings\n`, code };
-	return { output: findings.map(line).join(""), code };
+	const compared = since.compared.map((text) => `${text}\n`).join("");
+	if (findings.length === 0) return { output: `${compared}${real}: no findings\n`, code };
+	return { output: `${findings.map(line).join("")}${compared}`, code };
 }
 
 /** A finding as the command prints it: its level padded, its path, its text. */

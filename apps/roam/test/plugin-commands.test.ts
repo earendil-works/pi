@@ -24,7 +24,7 @@ const HELLO = fileURLToPath(new URL("../examples/hello", import.meta.url));
 
 describe("pi-roam plugin check", () => {
 	it("exits 0 with no findings on the example, 1 with each error's line, 0 on a warning alone; --json", async (t) => {
-		assert.deepEqual(await pluginCheckCommand(HELLO, false, version(), context), {
+		assert.deepEqual(await pluginCheckCommand(HELLO, { json: false, published: false }, version(), context), {
 			output: `${HELLO}: no findings\n`,
 			code: 0,
 		});
@@ -32,12 +32,12 @@ describe("pi-roam plugin check", () => {
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		await cp(HELLO, dir, { recursive: true });
 		await writeFile(join(dir, "README.md"), "# Other\n\nA starter plugin.\n");
-		assert.deepEqual(await pluginCheckCommand(dir, false, version(), context), {
+		assert.deepEqual(await pluginCheckCommand(dir, { json: false, published: false }, version(), context), {
 			output: 'warning README.md: its heading "Other" is not plugin.json\'s title "Hello"\n',
 			code: 0,
 		});
 		await writeFile(join(dir, "README.md"), "no heading\n");
-		const failed = await pluginCheckCommand(dir, true, version(), context);
+		const failed = await pluginCheckCommand(dir, { json: true, published: false }, version(), context);
 		assert.equal(failed.code, 1);
 		assert.deepEqual(JSON.parse(failed.output), [
 			{
@@ -46,13 +46,19 @@ describe("pi-roam plugin check", () => {
 				text: 'start it with "# Hello" and a paragraph saying what the plugin does',
 			},
 		]);
-		assert.deepEqual(await pluginCheckCommand(join(dir, "gone"), false, version(), context), {
-			output: `pi-roam: ${join(dir, "gone")} is no folder\n`,
-			code: 1,
-		});
-		assert.deepEqual(JSON.parse((await pluginCheckCommand(join(dir, "gone"), true, version(), context)).output), [
-			{ level: "error", path: join(dir, "gone"), text: `${join(dir, "gone")} is no folder` },
-		]);
+		assert.deepEqual(
+			await pluginCheckCommand(join(dir, "gone"), { json: false, published: false }, version(), context),
+			{
+				output: `pi-roam: ${join(dir, "gone")} is no folder\n`,
+				code: 1,
+			},
+		);
+		assert.deepEqual(
+			JSON.parse(
+				(await pluginCheckCommand(join(dir, "gone"), { json: true, published: false }, version(), context)).output,
+			),
+			[{ level: "error", path: join(dir, "gone"), text: `${join(dir, "gone")} is no folder` }],
+		);
 	});
 });
 

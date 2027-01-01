@@ -142,9 +142,10 @@ Commands:
              added as a plugin source and rolled out; else start the Pi, then pi-roam plugin install <folder>.
              --release: depend on a local release (npm run release:roam:local) instead of @earendil-works/pi-roam from
              npm; exit 1 when it wasn't made, or its install failed
-  plugin check [<folder>] [--json]
+  plugin check [<folder>] [--published] [--json]
              Check a plugin's repository (the working folder by default) as Pi Roam would load it: one line per
-             finding, or the findings as JSON; exit 1 on an error
+             finding, or the findings as JSON; exit 1 on an error. --published: compare what other plugins use of it
+             with its last version on npm, else with the newest version tag: what breaks the plugins built with that one
   plugin off|on <names…> [--only]
              Turn plugins off or on in the running Pi (only its server writes its switches; a stopped Pi takes
              pi.json's plugins.off and plugins.on): refused with why when another plugin needs one turned off or one
@@ -316,6 +317,7 @@ type Flags = {
 	readonly title?: string;
 	readonly description?: string;
 	readonly release?: string;
+	readonly published?: boolean;
 	readonly "dry-run"?: boolean;
 };
 
@@ -350,6 +352,7 @@ function commandLine() {
 				title: { type: "string" },
 				description: { type: "string" },
 				release: { type: "string" },
+				published: { type: "boolean" },
 				version: { type: "boolean" },
 				"dry-run": { type: "boolean" },
 				help: { type: "boolean" },
@@ -1308,8 +1311,9 @@ function pluginVerb(name: string | undefined): PluginVerb | undefined {
 		case "check":
 			return {
 				args: { min: 0, max: 1 },
-				flags: ["json"],
-				run: ([folder = "."], flags) => pluginCheckCommand(folder, flags.json === true, version(), context),
+				flags: ["json", "published"],
+				run: ([folder = "."], { json = false, published = false }) =>
+					pluginCheckCommand(folder, { json, published }, version(), context),
 			};
 		case "new":
 			return {

@@ -2,6 +2,8 @@
 // plugin's contract files export, with what serves them. Read of Pi Roam's own by `scripts/contracts/contracts-now.ts`;
 // two of them compared, an older release's and today's: `contract-breaks.ts`.
 
+import type { JsonValue } from "@earendil-works/chord/json";
+import type { DeclaredVersion } from "./contract-files.ts";
 import type { Shape, Shapes } from "./type-shapes.ts";
 
 /** An object's contract (a kind's and an interface's too): its versions' fingerprints, and those served. */
@@ -10,6 +12,10 @@ export type ObjectContract = {
 	readonly versions: Readonly<Record<number, string>>;
 	/** The versions a facet here serves; empty for one nothing here does (an interface). */
 	readonly served: readonly number[];
+	/** What each version is made of, where that is read: a break then says what was and what is. */
+	readonly made?: Readonly<Record<number, DeclaredVersion>>;
+	/** An interface, which other plugins' kinds implement: nothing maps an older one. */
+	readonly implemented?: true;
 };
 
 /** A registry: its version, the older ones its provider takes, what a plugin contributes and what it reads. */
@@ -19,6 +25,8 @@ export type RegistryContract = {
 	readonly accepts: readonly number[];
 	readonly entry: Shape;
 	readonly value: Shape;
+	/** What serves it wasn't found, or its `accepts` couldn't be read: `accepts` here says nothing. */
+	readonly unseen?: true;
 };
 
 /** A component token: its props, which who draws it gives and who replaces it gets. */
@@ -30,10 +38,21 @@ export type ComponentContract = { readonly kind: "component"; readonly props: Sh
  */
 export type ContextContract = { readonly kind: "context"; readonly value: Shape };
 
+/** A schema other plugins import, perhaps into their tables: its fingerprint, and itself. */
+export type SchemaContract = { readonly kind: "schema"; readonly fingerprint: string; readonly schema: JsonValue };
+
+/** Anything else a contract file exports, under its export's name: a function, an id, a constant. Its type. */
+export type ValueContract = { readonly kind: "value"; readonly type: Shape };
+
 /** One thing plugins are built against, where it is exported (`plugins/sign-in/contract.server.ts SignIns`). */
-export type PluginContract = (ObjectContract | RegistryContract | ComponentContract | ContextContract) & {
-	readonly at: string;
-};
+export type PluginContract = (
+	| ObjectContract
+	| RegistryContract
+	| ComponentContract
+	| ContextContract
+	| SchemaContract
+	| ValueContract
+) & { readonly at: string };
 
 /** All of it, by name, with the named types the shapes refer to. */
 export type PluginContracts = { readonly contracts: Readonly<Record<string, PluginContract>>; readonly types: Shapes };

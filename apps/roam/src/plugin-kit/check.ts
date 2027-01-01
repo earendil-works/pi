@@ -1,13 +1,15 @@
 // `pi-roam plugin check`: a plugin repository's files against the rules a Pi and other plugins hold it to
-// (writing-plugins.md, steps 1 and 8), offline, reading files only. The repository is discovered as a Pi's root
+// (writing-plugins.md, steps 1 and 8), offline, reading files only. What they break for plugins built with its last
+// published version is asked apart (`published-check.ts`). The repository is discovered as a Pi's root
 // discovers it (`discoverOneRepository`), then every effective package (each `package.json` a plugin's dependencies
 // come from) and every plugin is judged. An error is a definite violation, with its fix; what the check can't decide
 // is a warning.
 
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { Plugin } from "@earendil-works/chord/plugins";
+import { processConditions } from "@earendil-works/chord/surfaces";
 import { changelogSince, dashedNameWarning, type PluginName } from "@earendil-works/pi-roam/v1";
 import { KINDS } from "../app.ts";
 import { HOST_PACKAGES, hostDependencyIn } from "../host-packages.ts";
@@ -21,7 +23,10 @@ import {
 	piRoamPeerRange,
 } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
-import { exposedFiles, type PackageFiles } from "./exports.ts";
+import { exposedFiles } from "./exports.ts";
+import { installedTypeScript } from "./installed-typescript.ts";
+import { keptValues } from "./kept-values.ts";
+import { packageFiles } from "./package-files.ts";
 import { addressReads } from "./page-address.ts";
 import { PI_ROAM_KEYWORD } from "./templates.ts";
 
@@ -78,8 +83,23 @@ export async function checkPluginRepository(
 	for (const [dir, plugins] of packages) {
 		const only = plugins.length === 1 ? manifests.get(plugins[0]!) : undefined;
 		await checkPackage(dir, plugins, locations, only, version, findings, context);
+		await checkKeptValues(dir, plugins, findings);
 	}
 	return findings.sorted();
+}
+
+/** A warning where the package's plugins keep another plugin's functions past its update; none before `npm install`. */
+async function checkKeptValues(dir: string, plugins: readonly Plugin[], findings: Findings): Promise<void> {
+	const typescript = await installedTypeScript(dir);
+	if (typescript === undefined) return;
+	const conditions = processConditions(process.execArgv, process.env.NODE_OPTIONS);
+	const facets = plugins.flatMap((plugin) => Object.values(plugin.facets));
+	for (const { path, name, registry } of keptValues(typescript, await realpath(dir), facets, conditions))
+		findings.warning(
+			join(dir, path),
+			`${name} keeps what ${registry} handed out when this ran: once its plugin is updated, that is the old one. Keep the ` +
+				"registry, and read its value at each use (`rules.value.check(…)`)",
+		);
 }
 
 /** What a package's `package.json` repeats of its one plugin's manifest: the version and the description. */
@@ -402,32 +422,6 @@ async function checkExports(
 				);
 		}
 	}
-}
-
-/** The package `dir`'s files as `exposedFiles` reads them: one stat per exact target, a listing per pattern's folder. */
-function packageFiles(dir: string, context: Context): PackageFiles {
-	const below = async (folder: string): Promise<string[]> => {
-		context.abortSignal?.throwIfAborted();
-		const files: string[] = [];
-		const entries = await readdir(join(dir, folder), { withFileTypes: true }).catch(
-			(error: NodeJS.ErrnoException) => {
-				if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
-				throw error;
-			},
-		);
-		for (const entry of entries) {
-			// machine-paths: a path inside the package as its `exports` spell it (`/` on every system), never a machine's.
-			const file = folder === "" ? entry.name : `${folder}/${entry.name}`;
-			if (entry.isFile()) files.push(file);
-			else if (entry.isDirectory() && entry.name !== "node_modules" && !entry.name.startsWith("."))
-				files.push(...(await below(file)));
-		}
-		return files;
-	};
-	return {
-		isFile: async (path) => (await stat(join(dir, path)).catch(() => undefined))?.isFile() === true,
-		below,
-	};
 }
 
 /** Pi Roam's tsconfig base, as a repository's `tsconfig.json` extends it. */
