@@ -4976,7 +4976,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   another authenticator signed in is refused (403), and `signOut` rejects with Chord's `forbidden`; a server that can't
   be reached or fails rejects with an error; either way the page stays signed in. A 401 (a sign-in the server doesn't
   know) counts as ended: the page forgets its token and loads signed out.
-- **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
+- **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` (version 2: `named` and
+  `providerOf` are new; a plugin with its own copy of version 1, 1.12.0's, is served too) keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
   link's second subprotocol (`["pi-roam", "pi.token.<token>"]`, the server answers the first), HTTP as a bearer token,

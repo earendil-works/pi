@@ -187,284 +187,289 @@ type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
  * Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`).
  */
 export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
-	host.serve(SignIns, (_params, self) => {
-		const table = self.table(SignInsTable);
-		const imports = self.table(CarriedImportsTable);
-		const runtime = self.registry(ServerRuntime);
-		// Every sign-in's person, last use and principal in memory (a Pi's sign-ins are its people's devices: tens to
-		// hundreds), so the count by person recounts only the persons a commit touched (index `by_person_last_used` mirrors
-		// `of`), and an opened link reads its sign-in's name in the turn it opened.
-		const counted = self.cache(table, {
-			columns: ["signIn", "person", "lastUsedAt", "principal"],
-			indexes: { of: byEq("person") },
-		});
-		// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the
-		// order they expire, which `sweep` relies on.
-		const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
-		// The sign-in unused longest (index `by_last_used`), live: the next one due to end.
-		const earliest = self.query(
-			table,
-			query(SignInsTable)
-				.orderBy((r) => r.lastUsedAt, "asc")
-				.orderBy((r) => r.signIn, "asc"),
-			1,
-		);
-		/** Sign-ins `signIns`, whose rows a commit deleted: their open links closed. */
-		const closeLinks = (signIns: readonly SignInId[]): null => {
-			for (const signIn of signIns) runtime.value.closeLinks(signIn);
-			return null;
-		};
-		/** Sign-in `signIn`'s row now (one keyed read of committed state), `undefined` once it ended. */
-		const rowOf = (signIn: SignInId, context: Context) => table.get({ signIn }, context);
-		// The object's own context, set in the turn it goes live: the link check (a hook without one) reads under it.
-		let live: Context | undefined;
-		self.onLive(async (ctx) => {
-			live = ctx;
-			await retireIdle(ctx).catch((error: unknown) => {
-				if (ctx.abortSignal?.aborted !== true) reportError("sign-in: ending idle sign-ins", error, ctx);
+	host.serve(
+		SignIns,
+		(_params, self) => {
+			const table = self.table(SignInsTable);
+			const imports = self.table(CarriedImportsTable);
+			const runtime = self.registry(ServerRuntime);
+			// Every sign-in's person, last use and principal in memory (a Pi's sign-ins are its people's devices: tens to
+			// hundreds), so the count by person recounts only the persons a commit touched (index `by_person_last_used` mirrors
+			// `of`), and an opened link reads its sign-in's name in the turn it opened.
+			const counted = self.cache(table, {
+				columns: ["signIn", "person", "lastUsedAt", "principal"],
+				indexes: { of: byEq("person") },
 			});
-		});
-		/**
-		 * Ends every sign-in unused for 400 days, at the start (those unused while the server was down) and while the
-		 * server runs (a device that never comes back), its links closed: waits until there is a sign-in (the live
-		 * query of the earliest), then until it is due, ends those due (a range of the same index), and waits again,
-		 * until the object ends.
-		 */
-		const retireIdle = async (ctx: Context): Promise<void> => {
-			for (;;) {
-				const [first] = await until(earliest, (rows) => rows.length > 0, ctx);
-				const now = epochNow();
-				const due = first!.lastUsedAt + SIGN_IN_IDLE_MS;
-				// Not due yet: wait until it is, then look again (a use meanwhile moved it later).
-				if (due >= now) {
-					await sleep(due - now + 1, ctx);
-					continue;
+			// The URL tokens not yet expired, by their hash, one map per lifetime: each map in the order issued is in the
+			// order they expire, which `sweep` relies on.
+			const urlTokens: UrlTokens = { once: new Map(), hour: new Map(), day: new Map() };
+			// The sign-in unused longest (index `by_last_used`), live: the next one due to end.
+			const earliest = self.query(
+				table,
+				query(SignInsTable)
+					.orderBy((r) => r.lastUsedAt, "asc")
+					.orderBy((r) => r.signIn, "asc"),
+				1,
+			);
+			/** Sign-ins `signIns`, whose rows a commit deleted: their open links closed. */
+			const closeLinks = (signIns: readonly SignInId[]): null => {
+				for (const signIn of signIns) runtime.value.closeLinks(signIn);
+				return null;
+			};
+			/** Sign-in `signIn`'s row now (one keyed read of committed state), `undefined` once it ended. */
+			const rowOf = (signIn: SignInId, context: Context) => table.get({ signIn }, context);
+			// The object's own context, set in the turn it goes live: the link check (a hook without one) reads under it.
+			let live: Context | undefined;
+			self.onLive(async (ctx) => {
+				live = ctx;
+				await retireIdle(ctx).catch((error: unknown) => {
+					if (ctx.abortSignal?.aborted !== true) reportError("sign-in: ending idle sign-ins", error, ctx);
+				});
+			});
+			/**
+			 * Ends every sign-in unused for 400 days, at the start (those unused while the server was down) and while the
+			 * server runs (a device that never comes back), its links closed: waits until there is a sign-in (the live
+			 * query of the earliest), then until it is due, ends those due (a range of the same index), and waits again,
+			 * until the object ends.
+			 */
+			const retireIdle = async (ctx: Context): Promise<void> => {
+				for (;;) {
+					const [first] = await until(earliest, (rows) => rows.length > 0, ctx);
+					const now = epochNow();
+					const due = first!.lastUsedAt + SIGN_IN_IDLE_MS;
+					// Not due yet: wait until it is, then look again (a use meanwhile moved it later).
+					if (due >= now) {
+						await sleep(due - now + 1, ctx);
+						continue;
+					}
+					const ended = await self.tx(async (tx) => {
+						const gone: SignInId[] = [];
+						const dueRows = query(SignInsTable)
+							// Compared as numbers: the bound is a time less a span.
+							.where((r) => lt<number>(r.lastUsedAt, now - SIGN_IN_IDLE_MS))
+							.orderBy((r) => r.lastUsedAt, "asc")
+							.orderBy((r) => r.signIn, "asc");
+						for await (const { signIn } of tx.rows(table, dueRows)) gone.push(signIn);
+						for (const signIn of gone) tx.delete(table, { signIn });
+						return gone;
+					}, ctx);
+					closeLinks(ended);
 				}
-				const ended = await self.tx(async (tx) => {
+			};
+			// The wait for the restore's carried sign-ins (`carried-wait.ts`): a miss read before their import is read again.
+			const carried = carriedWait(
+				() => carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME),
+				(error) => reportError("sign-in: looking for the carried sign-ins", error, live ?? BACKGROUND_CONTEXT),
+			);
+			/**
+			 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
+			 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
+			 * (its links closed after the commit). Of concurrent requests of one sign-in, one writes; the others read its
+			 * write. A sign-in unknown while a restore's carried sign-ins may still be on their way is read again once they are
+			 * (`carried`): never refused while they may.
+			 */
+			const authenticate = async (token: string, context: Context): Promise<SignedIn | undefined> => {
+				const signIn = idOf(token);
+				// A trust boundary: `signIn` is the client's; the keyed read finds only a sign-in of that id.
+				if (signIn === undefined) return undefined;
+				const read = () =>
+					self.tx(async (tx) => {
+						const now = epochNow();
+						const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
+						if (use.kind === "idle") tx.delete(table, { signIn });
+						if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
+						return use;
+					}, context);
+				const found = await carried.wait(read, (use) => use.kind === "none", context);
+				if (found.kind === "idle") closeLinks([signIn]);
+				return found.kind === "signed-in" ? found : undefined;
+			};
+			const revokeOf = async (persons: readonly PersonId[], ctx: Context): Promise<null> => {
+				const signIns = await self.tx(async (tx) => {
 					const gone: SignInId[] = [];
-					const dueRows = query(SignInsTable)
-						// Compared as numbers: the bound is a time less a span.
-						.where((r) => lt<number>(r.lastUsedAt, now - SIGN_IN_IDLE_MS))
-						.orderBy((r) => r.lastUsedAt, "asc")
-						.orderBy((r) => r.signIn, "asc");
-					for await (const { signIn } of tx.rows(table, dueRows)) gone.push(signIn);
-					for (const signIn of gone) tx.delete(table, { signIn });
+					for await (const { signIn } of tx.rows(table, ofPersons(persons))) gone.push(signIn);
+					tx.deleteWhere(table, (r) => inArray(r.person, persons));
 					return gone;
 				}, ctx);
-				closeLinks(ended);
-			}
-		};
-		// The wait for the restore's carried sign-ins (`carried-wait.ts`): a miss read before their import is read again.
-		const carried = carriedWait(
-			() => carryOverPending(runtime.value.dataDir, CARRY_OVER_NAME),
-			(error) => reportError("sign-in: looking for the carried sign-ins", error, live ?? BACKGROUND_CONTEXT),
-		);
-		/**
-		 * The principal `token` signs in, or `undefined`. Its sign-in's row is read by key, and what the read makes due
-		 * written in the same transaction: its last use (at most once a minute), or its end when it was unused too long
-		 * (its links closed after the commit). Of concurrent requests of one sign-in, one writes; the others read its
-		 * write. A sign-in unknown while a restore's carried sign-ins may still be on their way is read again once they are
-		 * (`carried`): never refused while they may.
-		 */
-		const authenticate = async (token: string, context: Context): Promise<SignedIn | undefined> => {
-			const signIn = idOf(token);
-			// A trust boundary: `signIn` is the client's; the keyed read finds only a sign-in of that id.
-			if (signIn === undefined) return undefined;
-			const read = () =>
-				self.tx(async (tx) => {
-					const now = epochNow();
-					const use = useOf(token, signIn, await tx.get(table, { signIn }), now);
-					if (use.kind === "idle") tx.delete(table, { signIn });
-					if (use.kind === "signed-in" && use.touch) tx.update(table, { signIn }, { lastUsedAt: now });
-					return use;
-				}, context);
-			const found = await carried.wait(read, (use) => use.kind === "none", context);
-			if (found.kind === "idle") closeLinks([signIn]);
-			return found.kind === "signed-in" ? found : undefined;
-		};
-		const revokeOf = async (persons: readonly PersonId[], ctx: Context): Promise<null> => {
-			const signIns = await self.tx(async (tx) => {
-				const gone: SignInId[] = [];
-				for await (const { signIn } of tx.rows(table, ofPersons(persons))) gone.push(signIn);
-				tx.deleteWhere(table, (r) => inArray(r.person, persons));
-				return gone;
-			}, ctx);
-			return closeLinks(signIns);
-		};
-		/** `SignIns.named`. */
-		const named = async (
-			{ persons }: { readonly persons: readonly { readonly person: PersonId; readonly name: string }[] },
-			ctx: Context,
-		): Promise<null> => {
-			const names = new Map(persons.map(({ person, name }) => [person, name]));
-			await self.tx(async (tx) => {
-				for await (const { signIn, person, principal } of tx.rows(table, ofPersons([...names.keys()]))) {
-					const name = names.get(person)!;
-					if (principal.kind !== "person" || principal.name === name) continue;
-					// The name alone: who the sign-in is stays the row's.
-					tx.update(table, { signIn }, { principal: { ...principal, name } });
-				}
-				return null;
-			}, ctx);
-			// Also where every row had it: a reload may have cut an earlier call off between its commit and this.
-			runtime.value.nameLinks(names);
-			return null;
-		};
-		// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
-		// request): a single-use URL token is used up at its authentication, so the link check can't read its sign-in off
-		// it again.
-		const byUrlToken = new WeakMap<HttpRequest, SignInId>();
-		const relays = self.registry(RelayedIdentities);
-		self.contribute(Authenticators, async (request, context) => {
-			const relayed = relayedOf(relays.value, request);
-			const url = urlTokenOf(request, urlTokens);
-			if (url !== undefined) {
-				const row = await rowOf(url, context);
-				if (row === undefined || !honoured(relayed, row)) return undefined;
-				byUrlToken.set(request, url);
-				return issued(row.principal);
-			}
-			const token = requestToken(request);
-			const signedIn = token === undefined ? undefined : await authenticate(token, context);
-			return signedIn === undefined || !honoured(relayed, signedIn) ? undefined : issued(signedIn.principal);
-		});
-		// The base recorded the link under its sign-in before this hook: a sign-in ended in between closes it. The
-		// sign-in's row is read after the record (a revoke deletes its row first, then closes its links: either this read
-		// finds it gone, or the revoke's close finds the link). The link is judged by what it carries, whichever attempt
-		// of this plugin authenticated it (one before a reload too): a token of this plugin's shape (`<id>.<secret>`)
-		// whose sign-in is gone, or a URL token this attempt did not take (URL tokens don't outlive their attempt).
-		// Another authenticator's token (a test server's own, of another shape) is left alone.
-		self.contribute(LinkOpened, (request, close) => {
-			const signIn = request.query.has(URL_TOKEN_PARAM) ? byUrlToken.get(request) : idOf(requestToken(request));
-			if (signIn === undefined) {
-				if (request.query.has(URL_TOKEN_PARAM)) close();
-				return undefined;
-			}
-			// Authenticated under the name its row had then: a rename since may have named the open links before this one was
-			// one. Read and given in one turn, so never older than what a later rename gives.
-			const principal = counted.get({ signIn })?.principal;
-			if (principal?.kind === "person") runtime.value.nameLinks(new Map([[principal.person, principal.name]]));
-			void rowOf(signIn, live!).then(
-				(row) => {
-					if (row === undefined) close();
-				},
-				(error: unknown) => reportError(`sign-in: ${signIn}: the link check`, error, live!),
-			);
-			return undefined;
-		});
-		// The persons removed from the Pi: their sign-ins end (the things store's job calls it after the commit).
-		self.contribute(PersonsRemoved, async (persons, ctx) => void (await revokeOf(persons, ctx)));
-		// The owner's sign-ins' part of a restore's carry-over (see the file head), here, where the table is.
-		self.contribute(RestoreCarryOvers, [
-			restoreCarryOver(CarriedSignIns, {
-				name: CARRY_OVER_NAME,
-				stage: "browser",
-				exported: async (ctx) => {
-					const owner = await (await ctx.get(People, {})).owner({}, ctx);
-					const rows: CarriedSignIn[] = [];
-					for await (const row of table.rows(ofPerson(owner.person), ctx)) {
-						const { signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt } = row;
-						rows.push({ signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt });
-					}
-					return rows.length === 0 ? null : { id: uuidv7(), signIns: rows };
-				},
-				apply: async (record, ctx) => {
-					const people = await ctx.get(People, {});
-					const owner = await people.owner({}, ctx);
-					// This import's mark: the record's id. Written with its rows, in their transaction: a pass run again
-					// (the file's checkpoint failed after the commit) finds it and writes nothing, so a carried sign-in
-					// revoked on the restored Pi in between stays revoked.
-					await self.tx(async (tx) => {
-						if ((await tx.get(imports, { record: record.id })) !== undefined) return;
-						tx.put(imports, { record: record.id });
-						for (const row of record.signIns) {
-							const held = await tx.get(table, { signIn: row.signIn });
-							// An id another person's sign-in holds is theirs: never taken over. The same row written
-							// again is the same row: an apply run again after a crash changes nothing.
-							if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
-						}
-					}, ctx);
-					// The owner may have been renamed since that read, told before these sign-ins existed; a pass run again
-					// doesn't know the name an earlier one wrote.
-					await nameIssued(undefined, () => people.owner({}, ctx), { named }, ctx);
-					carried.done();
-				},
-			}),
-		]);
-		return {
-			rows: self.queries(
-				table,
-				// Never the hash; `person` is the principal's.
-				{ map: ({ hash: _hash, person: _person, ...shown }) => shown },
-				{
-					// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
-					ofPersonByLastUse: ({ person }: { person: PersonId }) => ofPerson(person),
-					// Index `by_identity`: one identity's.
-					ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
-						query(SignInsTable)
-							.where((r) => and(eq(r.provider, provider), eq(r.subject, subject)))
-							.orderBy((r) => r.signIn, "asc"),
-					// Index `by_identity`, one provider's range: by subject, then id.
-					ofProvider: ({ provider }: { provider: string }) =>
-						query(SignInsTable)
-							.where((r) => eq(r.provider, provider))
-							.orderBy((r) => r.subject, "asc")
-							.orderBy((r) => r.signIn, "asc"),
-					// The key: every sign-in.
-					all: (_args: Record<never, never>) => query(SignInsTable),
-				},
-			),
-			// Attached only while a list reads it.
-			people: self.ordered(peopleRows(counted)),
-			issue: async ({ person, name, provider, subject, label, kind }, ctx) => {
-				// A sign-in's id is made here.
-				const signIn = newToken(12) as SignInId;
-				const secret = newToken(32);
-				const now = epochNow();
-				const hash = hashToken(secret);
-				const signedIn: PiRoamPrincipal = { kind: "person", person, name, signIn };
+				return closeLinks(signIns);
+			};
+			/** `SignIns.named`. */
+			const named = async (
+				{ persons }: { readonly persons: readonly { readonly person: PersonId; readonly name: string }[] },
+				ctx: Context,
+			): Promise<null> => {
+				const names = new Map(persons.map(({ person, name }) => [person, name]));
 				await self.tx(async (tx) => {
-					tx.put(table, {
-						signIn,
-						hash,
-						provider,
-						subject,
-						label,
-						kind,
-						principal: signedIn,
-						person,
-						createdAt: now,
-						lastUsedAt: now,
-					});
+					for await (const { signIn, person, principal } of tx.rows(table, ofPersons([...names.keys()]))) {
+						const name = names.get(person)!;
+						if (principal.kind !== "person" || principal.name === name) continue;
+						// The name alone: who the sign-in is stays the row's.
+						tx.update(table, { signIn }, { principal: { ...principal, name } });
+					}
 					return null;
 				}, ctx);
-				return { signIn, token: `${signIn}.${secret}` };
-			},
-			providerOf: async (signIn, ctx) => (await rowOf(signIn, ctx))?.provider ?? null,
-			verify: async (token, ctx) => (await authenticate(token, ctx))?.principal ?? null,
-			revoke: async ({ person, signIn }, ctx) => {
-				// The check and the delete in one transaction: of two revokes at once, only the one that deleted the
-				// row says it ended one.
-				const ended = await self.tx(async (tx) => {
-					if ((await tx.get(table, { signIn }))?.person !== person) return false;
-					tx.delete(table, { signIn });
-					return true;
-				}, ctx);
-				if (ended) closeLinks([signIn]);
-				return ended;
-			},
-			revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
-			named,
-			urlToken: async ({ signIn, path, lasts = "once" }) => {
-				const now = epochNow();
-				const tokens = urlTokens[lasts];
-				sweep(tokens, now);
-				const token = newToken();
-				tokens.set(hashToken(token), { signIn, path, expiresAt: epochPlus(now, URL_TOKEN_MS[lasts]) });
-				return { url: `${path}?${URL_TOKEN_PARAM}=${token}` };
-			},
-		};
-	});
+				// Also where every row had it: a reload may have cut an earlier call off between its commit and this.
+				runtime.value.nameLinks(names);
+				return null;
+			};
+			// The requests this attempt signed in with a URL token, with their sign-in (weakly: each lives as long as its
+			// request): a single-use URL token is used up at its authentication, so the link check can't read its sign-in off
+			// it again.
+			const byUrlToken = new WeakMap<HttpRequest, SignInId>();
+			const relays = self.registry(RelayedIdentities);
+			self.contribute(Authenticators, async (request, context) => {
+				const relayed = relayedOf(relays.value, request);
+				const url = urlTokenOf(request, urlTokens);
+				if (url !== undefined) {
+					const row = await rowOf(url, context);
+					if (row === undefined || !honoured(relayed, row)) return undefined;
+					byUrlToken.set(request, url);
+					return issued(row.principal);
+				}
+				const token = requestToken(request);
+				const signedIn = token === undefined ? undefined : await authenticate(token, context);
+				return signedIn === undefined || !honoured(relayed, signedIn) ? undefined : issued(signedIn.principal);
+			});
+			// The base recorded the link under its sign-in before this hook: a sign-in ended in between closes it. The
+			// sign-in's row is read after the record (a revoke deletes its row first, then closes its links: either this read
+			// finds it gone, or the revoke's close finds the link). The link is judged by what it carries, whichever attempt
+			// of this plugin authenticated it (one before a reload too): a token of this plugin's shape (`<id>.<secret>`)
+			// whose sign-in is gone, or a URL token this attempt did not take (URL tokens don't outlive their attempt).
+			// Another authenticator's token (a test server's own, of another shape) is left alone.
+			self.contribute(LinkOpened, (request, close) => {
+				const signIn = request.query.has(URL_TOKEN_PARAM) ? byUrlToken.get(request) : idOf(requestToken(request));
+				if (signIn === undefined) {
+					if (request.query.has(URL_TOKEN_PARAM)) close();
+					return undefined;
+				}
+				// Authenticated under the name its row had then: a rename since may have named the open links before this one was
+				// one. Read and given in one turn, so never older than what a later rename gives.
+				const principal = counted.get({ signIn })?.principal;
+				if (principal?.kind === "person") runtime.value.nameLinks(new Map([[principal.person, principal.name]]));
+				void rowOf(signIn, live!).then(
+					(row) => {
+						if (row === undefined) close();
+					},
+					(error: unknown) => reportError(`sign-in: ${signIn}: the link check`, error, live!),
+				);
+				return undefined;
+			});
+			// The persons removed from the Pi: their sign-ins end (the things store's job calls it after the commit).
+			self.contribute(PersonsRemoved, async (persons, ctx) => void (await revokeOf(persons, ctx)));
+			// The owner's sign-ins' part of a restore's carry-over (see the file head), here, where the table is.
+			self.contribute(RestoreCarryOvers, [
+				restoreCarryOver(CarriedSignIns, {
+					name: CARRY_OVER_NAME,
+					stage: "browser",
+					exported: async (ctx) => {
+						const owner = await (await ctx.get(People, {})).owner({}, ctx);
+						const rows: CarriedSignIn[] = [];
+						for await (const row of table.rows(ofPerson(owner.person), ctx)) {
+							const { signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt } = row;
+							rows.push({ signIn, hash, provider, subject, label, kind, createdAt, lastUsedAt });
+						}
+						return rows.length === 0 ? null : { id: uuidv7(), signIns: rows };
+					},
+					apply: async (record, ctx) => {
+						const people = await ctx.get(People, {});
+						const owner = await people.owner({}, ctx);
+						// This import's mark: the record's id. Written with its rows, in their transaction: a pass run again
+						// (the file's checkpoint failed after the commit) finds it and writes nothing, so a carried sign-in
+						// revoked on the restored Pi in between stays revoked.
+						await self.tx(async (tx) => {
+							if ((await tx.get(imports, { record: record.id })) !== undefined) return;
+							tx.put(imports, { record: record.id });
+							for (const row of record.signIns) {
+								const held = await tx.get(table, { signIn: row.signIn });
+								// An id another person's sign-in holds is theirs: never taken over. The same row written
+								// again is the same row: an apply run again after a crash changes nothing.
+								if (held === undefined || held.person === owner.person) tx.put(table, restored(row, owner));
+							}
+						}, ctx);
+						// The owner may have been renamed since that read, told before these sign-ins existed; a pass run again
+						// doesn't know the name an earlier one wrote.
+						await nameIssued(undefined, () => people.owner({}, ctx), { named }, ctx);
+						carried.done();
+					},
+				}),
+			]);
+			return {
+				rows: self.queries(
+					table,
+					// Never the hash; `person` is the principal's.
+					{ map: ({ hash: _hash, person: _person, ...shown }) => shown },
+					{
+						// Index `by_person_last_used`, walked backwards: one person's, the latest used first, then by id
+						ofPersonByLastUse: ({ person }: { person: PersonId }) => ofPerson(person),
+						// Index `by_identity`: one identity's.
+						ofIdentity: ({ provider, subject }: { provider: string; subject: string }) =>
+							query(SignInsTable)
+								.where((r) => and(eq(r.provider, provider), eq(r.subject, subject)))
+								.orderBy((r) => r.signIn, "asc"),
+						// Index `by_identity`, one provider's range: by subject, then id.
+						ofProvider: ({ provider }: { provider: string }) =>
+							query(SignInsTable)
+								.where((r) => eq(r.provider, provider))
+								.orderBy((r) => r.subject, "asc")
+								.orderBy((r) => r.signIn, "asc"),
+						// The key: every sign-in.
+						all: (_args: Record<never, never>) => query(SignInsTable),
+					},
+				),
+				// Attached only while a list reads it.
+				people: self.ordered(peopleRows(counted)),
+				issue: async ({ person, name, provider, subject, label, kind }, ctx) => {
+					// A sign-in's id is made here.
+					const signIn = newToken(12) as SignInId;
+					const secret = newToken(32);
+					const now = epochNow();
+					const hash = hashToken(secret);
+					const signedIn: PiRoamPrincipal = { kind: "person", person, name, signIn };
+					await self.tx(async (tx) => {
+						tx.put(table, {
+							signIn,
+							hash,
+							provider,
+							subject,
+							label,
+							kind,
+							principal: signedIn,
+							person,
+							createdAt: now,
+							lastUsedAt: now,
+						});
+						return null;
+					}, ctx);
+					return { signIn, token: `${signIn}.${secret}` };
+				},
+				providerOf: async (signIn, ctx) => (await rowOf(signIn, ctx))?.provider ?? null,
+				verify: async (token, ctx) => (await authenticate(token, ctx))?.principal ?? null,
+				revoke: async ({ person, signIn }, ctx) => {
+					// The check and the delete in one transaction: of two revokes at once, only the one that deleted the
+					// row says it ended one.
+					const ended = await self.tx(async (tx) => {
+						if ((await tx.get(table, { signIn }))?.person !== person) return false;
+						tx.delete(table, { signIn });
+						return true;
+					}, ctx);
+					if (ended) closeLinks([signIn]);
+					return ended;
+				},
+				revokeOf: async ({ persons }, ctx) => revokeOf(persons, ctx),
+				named,
+				urlToken: async ({ signIn, path, lasts = "once" }) => {
+					const now = epochNow();
+					const tokens = urlTokens[lasts];
+					sweep(tokens, now);
+					const token = newToken();
+					tokens.set(hashToken(token), { signIn, path, expiresAt: epochPlus(now, URL_TOKEN_MS[lasts]) });
+					return { url: `${path}?${URL_TOKEN_PARAM}=${token}` };
+				},
+			};
+		},
+		// Version 1's callers: what version 2 added is new to them, nothing to map.
+		{ accepts: { 1: {} } },
+	);
 }
 
 /**

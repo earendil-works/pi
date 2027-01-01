@@ -100,7 +100,7 @@
   export const DiceToolsKind = dicePlugin.thing("tools", toolSwitches(SWITCHES, "Dice tools"));
   ```
 
-- `SignIns` (`/v1/server/sign-in`) has two more methods, `providerOf` and `named`. Only code that serves `SignIns` itself is hit (another sign-in plugin, a test's stand-in), not code that calls it: without them it no longer compiles, and links for other devices and renames fail. Likewise `ServerRuntime` has `nameLinks`, `ApplyResult` has `manifests` and `PluginListRow` has `lacking`, for a test that makes those values by hand:
+- `SignIns` (`/v1/server/sign-in`, version 2 now; a plugin with its own copy of version 1 is served as before) has two more methods, `providerOf` and `named`. Only code that serves `SignIns` itself is hit (another sign-in plugin, a test's stand-in), not code that calls it: built with its own copy of version 1, every call the base makes to `SignIns` fails; rebuilt, it no longer compiles without them. Likewise `ServerRuntime` has `nameLinks`, `ApplyResult` has `manifests` and `PluginListRow` has `lacking`, for a test that makes those values by hand:
 
   ```ts
   // Before

@@ -6,6 +6,7 @@ import {
 	arr,
 	bool,
 	EpochMs,
+	evolve,
 	type MessageData,
 	method,
 	nul,
@@ -57,12 +58,8 @@ export const UrlTokenLasts = oneOf("once", "hour", "day");
 /** How long a URL token lasts (see `UrlTokenLasts`). */
 export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
 
-/**
- * The server's sign-ins (one per server): their rows as named queries, every person's counted (`people`), issue,
- * verify, revoke, and URL tokens for navigations that carry no header (a download, a terminal attach, a media
- * element's reads).
- */
-export const SignIns = signInPlugin.local("sign-ins", {
+/** `SignIns` as 1.12.0 released it, served still (`accepts`, `serveSignIns`): never edited, a change is a next version. */
+const SignInsV1 = signInPlugin.local("sign-ins", {
 	version: 1,
 	params: {},
 	members: {
@@ -98,8 +95,6 @@ export const SignIns = signInPlugin.local("sign-ins", {
 			}),
 			obj({ signIn: SignInId, token: str() }),
 		),
-		/** The name of the provider sign-in `signIn` came from, registered now or not; `null` once it ended. */
-		providerOf: method(SignInId, union([str(), nul()])),
 		/** The principal `token` authenticates as, or `null` (unknown, revoked, expired, malformed). */
 		verify: method(str(), union([PiRoamPrincipal, nul()])),
 		/**
@@ -113,11 +108,6 @@ export const SignIns = signInPlugin.local("sign-ins", {
 		 */
 		revokeOf: method(obj({ persons: arr(SignedInPerson) })),
 		/**
-		 * The names of the persons `persons` now: each of their sign-ins authenticates under it from then on, and their
-		 * open links go on under it (none closes).
-		 */
-		named: method(obj({ persons: arr(obj({ person: SignedInPerson, name: str() })) })),
-		/**
 		 * A URL for `path` that authenticates as sign-in `signIn` (the person calling, passed by the object that asks),
 		 * lasting as `lasts` says (`once` when left out); it ends with its sign-in.
 		 */
@@ -127,6 +117,21 @@ export const SignIns = signInPlugin.local("sign-ins", {
 		),
 	},
 });
+
+/**
+ * The server's sign-ins (one per server): their rows as named queries, every person's counted (`people`), issue,
+ * verify, revoke, and URL tokens for navigations that carry no header (a download, a terminal attach, a media
+ * element's reads). Version 2 adds:
+ * - `named({ persons })`, the names of the persons `persons` now: each of their sign-ins authenticates under it from
+ *   then on, and their open links go on under it (none closes);
+ * - `providerOf(signIn)`, the name of the provider sign-in `signIn` came from, registered now or not; `null` once it
+ *   ended.
+ */
+export const SignIns = evolve(SignInsV1, (e) =>
+	e
+		.addMethod("named", obj({ persons: arr(obj({ person: SignedInPerson, name: str() })) }), nul())
+		.addMethod("providerOf", SignInId, union([str(), nul()])),
+);
 
 /** What `SignInFlow.complete` answers: a sign-in issued for the person, or why none was. */
 const Completed = union([

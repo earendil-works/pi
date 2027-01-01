@@ -208,6 +208,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/device-link.test.ts`],
 		fails: "Missing expected rejection",
 	},
+	{
+		rule: "a plugin built against 1.12.0's SignIns is served",
+		file: `${S}/sign-ins.ts`,
+		find: "{ accepts: { 1: {} } },",
+		replace: "{},",
+		tests: [`${S}/test/contract-releases.test.ts`],
+		fails: "pi.sign-in.sign-ins v1 does not match the served v2",
+	},
 ];
 
 await mutate(MUTATIONS);
