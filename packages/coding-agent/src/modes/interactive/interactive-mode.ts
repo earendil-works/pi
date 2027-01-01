@@ -628,6 +628,7 @@ export class InteractiveMode {
 	private startupNoticesShown = false;
 	/** Last cache-warming notice, extended in place while it is the last chat line. */
 	private cacheWarmingNotice: { component: ThemedText; total: { cost: number }; note: string | undefined } | undefined;
+	private noticeRebuildPending = false;
 	private anthropicSubscriptionWarningShown = false;
 
 	// Status line tracking (for mutating immediately-sequential status updates)
@@ -1592,11 +1593,14 @@ export class InteractiveMode {
 	}
 
 	private getMarkdownThemeWithSettings(): MarkdownTheme {
+		const settings = this.settingsManager;
 		return {
 			...getMarkdownTheme(),
-			codeBlockIndent: this.settingsManager.getCodeBlockIndent(),
+			codeBlockIndent: settings.getCodeBlockIndent(),
 			resolveLink: (href) => resolveLinkUrl(href, this.sessionManager.getCwd()),
-			showLinkUrls: this.settingsManager.getShowLinkUrls(),
+			get showLinkUrls() {
+				return settings.getShowLinkUrls();
+			},
 		};
 	}
 
@@ -3934,6 +3938,7 @@ export class InteractiveMode {
 			case "agent_settled":
 				// The session records deferred user bash results when the run settles; show them there too.
 				this.flushPendingBashComponents();
+				if (this.noticeRebuildPending) this.refreshNotices();
 				this.ui.requestRender();
 				await this.checkShutdownRequested();
 				break;
@@ -4538,6 +4543,7 @@ export class InteractiveMode {
 	}
 
 	renderInitialMessages(): void {
+		this.noticeRebuildPending = false;
 		const entries = this.sessionManager.buildContextEntries();
 		this.renderSessionEntries(entries, {
 			updateFooter: true,
@@ -4589,7 +4595,17 @@ export class InteractiveMode {
 		});
 	}
 
+	// Historical notices come from the session log. Wait for live replies and tools to reach it.
+	private refreshNotices(): void {
+		if (this.session.isStreaming || this.bashComponent) {
+			this.noticeRebuildPending = true;
+			return;
+		}
+		this.rebuildChatFromMessages();
+	}
+
 	private rebuildChatFromMessages(): void {
+		this.noticeRebuildPending = false;
 		this.chatContainer.clear();
 		this.renderSessionEntries(this.sessionManager.buildContextEntries());
 	}
@@ -5419,8 +5435,8 @@ export class InteractiveMode {
 					},
 					onShowLinkUrlsChange: (show) => {
 						this.settingsManager.setShowLinkUrls(show);
-						// Rendered messages hold the Markdown theme they were created with.
-						this.rebuildChatFromMessages();
+						this.chatContainer.invalidate();
+						this.ui.requestRender();
 					},
 					onCollapseChangelogChange: (collapsed) => {
 						this.settingsManager.setCollapseChangelog(collapsed);
@@ -5507,8 +5523,7 @@ export class InteractiveMode {
 					},
 					onNoticeChange: (key, shown) => {
 						this.settingsManager.setNotice(key, shown);
-						// Cache miss, cache warming and compaction notices are derived when the transcript renders.
-						this.rebuildChatFromMessages();
+						this.refreshNotices();
 					},
 					onCancel: () => {
 						done();
@@ -7489,6 +7504,7 @@ export class InteractiveMode {
 		}
 		this.ui.requestRender();
 
+		let failure: string | undefined;
 		try {
 			const result = await this.session.executeBash(
 				command,
@@ -7514,10 +7530,12 @@ export class InteractiveMode {
 			if (this.bashComponent) {
 				this.bashComponent.setComplete(undefined, false);
 			}
-			this.showError(`Bash command failed: ${error instanceof Error ? error.message : "Unknown error"}`);
+			failure = `Bash command failed: ${error instanceof Error ? error.message : "Unknown error"}`;
 		}
 
 		this.bashComponent = undefined;
+		if (this.noticeRebuildPending) this.refreshNotices();
+		if (failure) this.showError(failure);
 		this.ui.requestRender();
 	}
 
