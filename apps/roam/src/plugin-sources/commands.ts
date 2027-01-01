@@ -161,7 +161,7 @@ export function npmReason(output: string): string | undefined {
 	const words = [code, code.slice(1), "notarget"].map((word) => word.toLowerCase());
 	const lines = said
 		.map((line) =>
-			words.includes(line.split(" ")[0]?.toLowerCase() ?? "")
+			words.includes(line.split(" ")[0]?.toLowerCase() ?? "") || /^[45]\d\d /.test(line)
 				? line.slice(line.indexOf(" ") + 1 || line.length)
 				: line,
 		)
@@ -170,6 +170,7 @@ export function npmReason(output: string): string | undefined {
 		.map((line) =>
 			line
 				.trim()
+				.replace(/^\w*Error: /, "")
 				.replace(/\/\/[^/\s@]+@/g, "//")
 				.replace(/\.$/, ""),
 		);
@@ -178,9 +179,9 @@ export function npmReason(output: string): string | undefined {
 	return text.length <= REASON_LENGTH ? text : `${text.slice(0, REASON_LENGTH - 1)}…`;
 }
 
-/** What npm says beside its reason: its code, the command it ran, where its log is, a tree's indented or placed rows. */
+/** What npm says beside its reason: an error's stack and fields, its code, the command it ran, where its log is, a tree's indented or placed rows. */
 const NPM_ASIDE =
-	/^(?:code |command |path |errno |syscall |This is related|While resolving|\S+@"[^"]*" from the root|node_modules\/|\/|A complete log|For a full report|In most cases|Note that)/;
+	/^(?:at |\w+: (?:'|\d)|[{}]|If you are behind|code |command |path |errno |syscall |This is related|While resolving|\S+@"[^"]*" from the root|node_modules\/|\/|A complete log|For a full report|In most cases|Note that)/;
 
 /**
  * Returns `[node, npm-cli.js]` from Node's own distribution, or undefined if it ships no npm.

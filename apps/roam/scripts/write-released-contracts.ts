@@ -1,5 +1,5 @@
 // Writes `test/released-contracts.json`: what plugins are built against as this checkout has it
-// (`contracts/contracts-now.ts`), under this checkout's version. The release script runs it once it gave Pi Roam the
+// (`contracts/contracts-now.ts`), under this checkout's version, with every release since 1.12.0. The release script runs it once it gave Pi Roam the
 // new version, so the file is always the newest release's. It refuses a version the file has already: written in
 // between, it would take a change for released. A release made on another branch (a hotfix) wrote its own: take that
 // file from its tag. When what it reads of a type changes, it is written anew in a checkout of the release's tag, with
@@ -14,7 +14,9 @@ import { contractsNow } from "./contracts/contracts-now.ts";
 const ROAM = new URL("../", import.meta.url);
 const { version } = JSON.parse(readFileSync(new URL("package.json", ROAM), "utf8")) as { readonly version: string };
 const FILE = fileURLToPath(new URL("test/released-contracts.json", ROAM));
-if (existsSync(FILE) && (JSON.parse(readFileSync(FILE, "utf8")) as { readonly release: string }).release === version) {
+type Written = { readonly release: string; readonly releases: readonly string[] };
+const before = existsSync(FILE) ? (JSON.parse(readFileSync(FILE, "utf8")) as Written) : undefined;
+if (before?.release === version) {
 	console.error(
 		`test/released-contracts.json is ${version}'s already: written again, it would hide what changed since. The release script writes it, with the next version.`,
 	);
@@ -26,6 +28,7 @@ const lines = (table: object) =>
 	Object.entries(table)
 		.map(([key, value]) => `\t\t${JSON.stringify(key)}: ${JSON.stringify(value)}`)
 		.join(",\n");
-const text = `{\n\t"release": ${JSON.stringify(version)},\n\t"contracts": {\n${lines(contracts)}\n\t},\n\t"types": {\n${lines(types)}\n\t}\n}\n`;
+const releases = JSON.stringify([...(before?.releases ?? []), version]);
+const text = `{\n\t"release": ${JSON.stringify(version)},\n\t"releases": ${releases},\n\t"contracts": {\n${lines(contracts)}\n\t},\n\t"types": {\n${lines(types)}\n\t}\n}\n`;
 writeFileSync(FILE, text);
 console.log(`test/released-contracts.json: ${Object.keys(contracts).length} contracts as of ${version}`);

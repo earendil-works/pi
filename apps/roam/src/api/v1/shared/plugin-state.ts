@@ -230,6 +230,9 @@ export const PluginRowV2 = obj(rowWith(PluginManifestV2));
 /** A plugin folder's row as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginRowV2`. */
 export const PluginRow = obj(rowWith(PluginManifest));
 
+/** A plugin folder's row as 1.12.0 released it (see `PluginRowV2`). */
+export type PluginRow = Static<typeof PluginRow>;
+
 /** A row's fields, its manifest's schema `manifest`. */
 function rowWith<M extends Schema>(manifest: M) {
 	return {

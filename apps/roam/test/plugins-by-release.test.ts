@@ -52,7 +52,7 @@ it("1.12.0: a plugin's server and worker ask for the sign-ins and session defaul
 /** A server with the plugin in folder `name` of `plugins-by-release/` put in its plugin folder and applied. */
 async function withPlugin(name: string): Promise<TestServer> {
 	const server = await testServer({}, context);
-	await installed(name, server.userRoot, server.dataDir);
+	await installed(name, server.userRoot);
 	const { stopped, record } = await server.apply(context);
 	assert.equal(stopped, undefined);
 	assert.ok(record.steps.every(({ hosts }) => hosts.every((host) => host.kind !== "failed")));

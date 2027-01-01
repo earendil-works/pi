@@ -20,6 +20,9 @@ const MANIFEST = {
 /** A plugin's manifest as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginManifestV2`. */
 export const PluginManifest = obj({ ...MANIFEST, default: oneOf("on", "off") });
 
+/** A plugin's manifest as 1.12.0 released it (see `PluginManifestV2`). */
+export type PluginManifest = Static<typeof PluginManifest>;
+
 /** A plugin's manifest as the base read it (`plugin.json`): defaults applied, a shipped plugin's version Pi Roam's. */
 export const PluginManifestV2 = obj({
 	...MANIFEST,

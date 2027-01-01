@@ -726,7 +726,7 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 		expect(failed).toEqual(
 			expect.arrayContaining([
 				'worker.ts:1:19: "@acme/app/v3/web": not available to worker facets',
-				'worker.ts:2:19: Could not resolve "@acme/app/v3/missing"',
+				'worker.ts:2:19: "@acme/app/v3/missing": no such module in @acme/app (this app\'s)',
 				// A published file imports host packages and the API only: it lies in no repository of the plugin's root.
 				expect.stringMatching(
 					/plugins\/pkgs\/contract\.ts:1:23: "lodash": neither a host package nor in the dependencies/,
@@ -741,6 +741,114 @@ describe("building a facet: files the app's API publishes (ERNDL-1704)", () => {
 		expect(errors(await buildFacet(mixed.plugin, "worker", publishing("worker", dir), context))).toEqual([
 			"one facet imports one version of @acme/app: this one imports @acme/app/v2 (worker.ts) and @acme/app/v3 (worker.ts)",
 		]);
+	});
+
+	/** An earlier release of `apiPackage`, as npm installs it into folder `dir`: compiled files alone, `notes` its own. */
+	async function releasedPackage(dir: string, version: string): Promise<string> {
+		const target = (path: string) => ({ source: `./plugins/${path}.ts`, import: `./dist/plugins/${path}.js` });
+		const exports = {
+			"./v3": "./api/index.js",
+			"./v3/*": target("*/contract"),
+			"./v3/web/*": target("*/contract.web"),
+		};
+		await writeFiles(dir, {
+			"package.json": JSON.stringify({ name: "@acme/app", version, type: "module", exports }),
+			"dist/plugins/notes/contract.js": `import { local } from "@acme/app/v3";\nimport { Tags } from "@acme/app/v3/tags";\nexport const Notes = local("notes of ${version}");\nexport const Tagged = local("tagged", Tags);`,
+			"dist/plugins/tags/contract.js": `import { local } from "@acme/app/v3";\nimport { TAGS } from "./names.js";\nexport const Tags = local(TAGS);`,
+			"dist/plugins/tags/names.js": `export const TAGS = "tags of ${version}";`,
+		});
+		return realpath(dir);
+	}
+
+	const READS_NOTES = 'import { Notes } from "@acme/app/v3/notes";\nexport default { setup: () => Notes };';
+
+	it("takes a published file from the API package in the plugin's node_modules, and that one's imports from itself", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		const at = await writePlugin(root, "pinned", {
+			"worker.ts": 'import { Tagged } from "@acme/app/v3/notes";\nexport default { setup: () => Tagged };',
+		});
+		const released = await releasedPackage(join(at, "node_modules/@acme/app"), "3.1.0");
+		const { plugin } = await discovered(root, "pinned");
+		const worker = script(await buildFacet(plugin, "worker", publishing("worker", dir), context));
+		expect(worker.source).toContain("tags of 3.1.0");
+		expect(worker.source).not.toContain("acme.notes.notes");
+		expect(worker.copied).toEqual(
+			["notes/contract.js", "tags/contract.js", "tags/names.js"].map((file) => join(released, "dist/plugins", file)),
+		);
+		// An install there rebuilds it.
+		expect(worker.tops).toEqual([plugin.dir]);
+	});
+
+	it("takes it through a link to a package kept elsewhere, and says so when the link leads nowhere", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		const at = await writePlugin(root, "linked", { "worker.ts": READS_NOTES });
+		const kept = join(await tempRoot(), "3.1.0");
+		await mkdir(join(at, "node_modules/@acme"), { recursive: true });
+		await symlink(kept, join(at, "node_modules/@acme/app"), "junction");
+		const { plugin } = await discovered(root, "linked");
+		const build = () => buildFacet(plugin, "worker", publishing("worker", dir), context);
+		const link = join("node_modules", "@acme", "app");
+		const [gone, ...more] = errors(await build());
+		expect(more).toEqual([]);
+		expect(gone).toMatch(/^worker\.ts:1:23: "@acme\/app\/v3\/notes": /);
+		expect(gone).toContain(`${link.replaceAll("\\", "/")} leads to ${kept}`);
+		await releasedPackage(kept, "3.1.0");
+		expect(script(await build()).source).toContain("notes of 3.1.0");
+	});
+
+	it("takes it for each package from its own node_modules: a dependency's contract is the release it names", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		const at = await writePlugin(
+			root,
+			"two",
+			{
+				"worker.ts":
+					'import { Notes } from "@acme/app/v3/notes";\nimport { Theirs } from "theirs/contract";\nexport default { setup: () => [Notes, Theirs] };',
+			},
+			{ dependencies: { theirs: "1.0.0" } },
+		);
+		await writePackage(at, "theirs", {
+			"contract.js": 'import { Notes } from "@acme/app/v3/notes";\nexport const Theirs = Notes;',
+		});
+		await releasedPackage(join(at, "node_modules/@acme/app"), "3.1.0");
+		const { plugin } = await discovered(root, "two");
+		const build = async () => script(await buildFacet(plugin, "worker", publishing("worker", dir), context)).source;
+		expect(await build()).not.toContain("notes of 3.2.0");
+		await releasedPackage(join(at, "node_modules/theirs/node_modules/@acme/app"), "3.2.0");
+		const both = await build();
+		expect(both).toContain("notes of 3.1.0");
+		expect(both).toContain("notes of 3.2.0");
+	});
+
+	it("leaves out a published file none of whose names is used, and answers a require of one", async () => {
+		const dir = await apiPackage();
+		const root = await tempRoot();
+		await writeFiles(dir, {
+			"plugins/wide/contract.ts": [
+				'import { local } from "@acme/app/v3";',
+				'import { Notes } from "@acme/app/v3/notes";',
+				"const NotesToo = Notes;",
+				'export const Wide = local("wide");',
+				"export { NotesToo };",
+			].join("\n"),
+		});
+		await writePlugin(root, "narrow", {
+			"worker.ts": 'import { Wide } from "@acme/app/v3/wide";\nexport default { setup: () => Wide };',
+		});
+		const narrow = await discovered(root, "narrow");
+		const worker = script(await buildFacet(narrow.plugin, "worker", publishing("worker", dir), context));
+		expect(worker.source).toContain('"wide"');
+		expect(worker.source).not.toContain("acme.notes.notes");
+		const at = await writePlugin(root, "old", {
+			"worker.ts": 'const { Notes } = require("@acme/app/v3/notes");\nexport default { setup: () => Notes };',
+		});
+		await releasedPackage(join(at, "node_modules/@acme/app"), "3.1.0");
+		const old = await discovered(root, "old");
+		const required = script(await buildFacet(old.plugin, "worker", publishing("worker", dir), context));
+		expect(required.source).toContain("notes of 3.1.0");
 	});
 
 	it("refuses a published subpath without the API's files, as before", async () => {
