@@ -525,6 +525,41 @@ describe("what a published version may read and say", () => {
 			]);
 	});
 
+	it("is of a package linked into node_modules what an import by its name gives, no hidden file", async (t) => {
+		const app = join(installed, "packages", "app");
+		await mkdir(app, { recursive: true });
+		const files = {
+			".env": "private",
+			"note.txt": "public",
+			"own.ts": 'export const note = "private" as const;\n',
+			"index.ts": 'export const note = "public" as const;\n',
+			"package.json": JSON.stringify({
+				name: "app",
+				exports: { ".": "./index.ts", "./*.txt": "./*.txt", "./.env": "./.env" },
+			}),
+		};
+		for (const [name, text] of Object.entries(files)) await writeFile(join(app, name), text);
+		await symlink(app, join(installed, "node_modules", "app"), "dir");
+		const gone = await importing(t, "app/note.txt");
+		assert.match(gone.join("\n"), /^warning contract\.ts: Note: gone\.[^\n]*$/);
+		for (const specifier of ["app/.env", "../../packages/app/.env", "../../packages/app/note.txt"])
+			assert.match(
+				(await importing(t, specifier)).join("\n"),
+				/can't be read: contract\.ts:1: "[^"]+" leads out of the package$/,
+			);
+		const typed = (type: string) =>
+			told(t, {}, { "contract.ts": `${PUBLISHED["contract.ts"]}export const noted = (_: ${type}): void => {};\n` });
+		assert.match(
+			(await typed('typeof import("app").note')).join("\n"),
+			/^warning contract\.ts: noted: gone\.[^\n]*$/,
+		);
+		for (const path of ["../../packages/app/own.ts", "app/../../packages/app/own.ts"])
+			assert.match(
+				(await typed(`typeof import("${path}").note`)).join("\n"),
+				/can't be read: an import leads out of the package, to [./]+packages\/app\/own\.ts$/,
+			);
+	});
+
 	it("is printed on one line, without what steers a terminal, and cut", async (t) => {
 		const throwing = `throw new Error("a\\u001b[2Jb\\n" + "c".repeat(100_000));\n`;
 		const [said, ...more] = await told(t, {}, { "contract.ts": `${PUBLISHED["contract.ts"]}${throwing}` });

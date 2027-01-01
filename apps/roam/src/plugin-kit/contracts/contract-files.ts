@@ -13,13 +13,13 @@
 
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, extname, join, sep } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { type BuildFailure, build, type Plugin } from "esbuild";
 import { QuickJS } from "quickjs-wasi";
 import { KINDS } from "../../app.ts";
-import type { Reach } from "./package-reach.ts";
+import { isIn, isPackageName, type Reach } from "./package-reach.ts";
 
 /** A version of a contract: its fingerprint, or why it has none here, and what it is made of, as JSON schemas. */
 export type DeclaredVersion = {
@@ -164,9 +164,10 @@ const ownImports = (root: string, reach: Reach): Plugin => ({
 	setup: ({ onResolve, resolve }) => {
 		onResolve({ filter: /.*/ }, async ({ path, importer, kind, resolveDir, with: attributes, pluginData }) => {
 			// An installed package's files are its own business.
-			if (pluginData === ASKED || (importer !== "<stdin>" && !importer.startsWith(root + sep))) return undefined;
+			if (pluginData === ASKED || (importer !== "<stdin>" && !isIn(root, importer))) return undefined;
 			const found = await resolve(path, { kind, importer, resolveDir, with: attributes, pluginData: ASKED });
-			if (found.errors.length > 0 || found.external || found.namespace !== "file" || reach(found.path)) return found;
+			if (found.errors.length > 0 || found.external || found.namespace !== "file") return found;
+			if (isPackageName(path) ? reach(found.path) : isIn(root, found.path) && reach(found.path)) return found;
 			return { errors: [{ text: `${JSON.stringify(path)} leads out of the package` }] };
 		});
 	},

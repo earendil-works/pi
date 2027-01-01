@@ -3,12 +3,13 @@
 // (`shape-breaks.ts`). Types declared in Pi Roam are followed to their members; one declared elsewhere (Chord, Durable,
 // React, the standard library) is its name and its arguments.
 
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
+import type { StringLiteral } from "typescript/ast";
 import type * as Is from "typescript/ast/is";
 import type * as Files from "typescript/fs";
 import type * as Sync from "typescript/sync";
 import type { Checker, Project, Type, Symbol as TypeSymbol } from "typescript/sync";
-import type { Reach } from "./package-reach.ts";
+import { isIn, isPackageName, type Reach } from "./package-reach.ts";
 
 /** TypeScript's API (`typescript/sync`, `/fs`, `/ast/is`), handed in: no process of Pi Roam's own loads it. */
 export type TypeScript = { readonly sync: typeof Sync; readonly files: typeof Files; readonly is: typeof Is };
@@ -118,11 +119,31 @@ export function readTypes<T>(
 	});
 	try {
 		const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!;
+		if (reach !== undefined) outside ??= pathOut(project, root);
 		if (outside !== undefined) throw new Error(`an import leads out of the package, to ${relative(root, outside)}`);
 		return read(new ShapeReader(typescript, project, root));
 	} finally {
 		api.close();
 	}
+}
+
+/** Where a file of the package at `root` leads out of it by a path, to an installed package's file past its `exports`. */
+function pathOut({ program }: Project, root: string): string | undefined {
+	for (const name of program.getSourceFileNames()) {
+		const file = resolve(name);
+		if (!isIn(root, file)) continue;
+		const { imports, moduleAugmentations, referencedFiles, typeReferenceDirectives } = program.getSourceFile(name)!;
+		const said = [
+			...[...imports, ...moduleAugmentations].map((node) => (node as StringLiteral).text),
+			...[...referencedFiles, ...typeReferenceDirectives].map(({ fileName }) => fileName),
+		];
+		for (const specifier of said) {
+			const at = resolve(dirname(file), specifier);
+			// A name with `..` in it starts in some `node_modules`, wherever that is.
+			if (!isPackageName(specifier) && !(/^\.{1,2}(?:[/\\]|$)/.test(specifier) && isIn(root, at))) return at;
+		}
+	}
+	return undefined;
 }
 
 /** Reads types of `project` as shapes, each named type of the app at `root` once. */
