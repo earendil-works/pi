@@ -531,6 +531,22 @@ describe("what a published version may read and say", () => {
 		assert.deepEqual(more, []);
 		assert.match(said!, /can't be read: a \[2Jb c+…$/);
 		assert.ok(said!.length < 5_000, `${said!.length}`);
+		const large = Array.from({ length: 300 }, (_, at) => `member${at}: str()`).join(", ");
+		const [changed] = await told(
+			t,
+			{},
+			{
+				"contract.ts": PUBLISHED["contract.ts"]!.replace(
+					"state: { last: str()",
+					`state: { last: obj({ ${large} })`,
+				),
+			},
+		);
+		assert.match(
+			changed!,
+			/^error contract\.ts: acme\.voice\.voice v1: changed in place; last was .*…\. Plugins built with/,
+		);
+		assert.match(changed!, / Instead: .*[^…]$/);
 	});
 });
 

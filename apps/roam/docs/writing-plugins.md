@@ -53,9 +53,10 @@ npm run test:page     # the component tests (*.test.tsx), in a page of Chrome or
 Pi Roam's own compiler options and rules. Keep them: TypeScript checks another plugin's contract with your options.
 Tests resolve Pi Roam from `node_modules` as anyone who installs it does, without `--conditions=source`; what
 `--import …/testing/register` is for: `pi:testing` "Commands" (`docs/testing.md`). `pi-roam plugin check` reads the files only and says what
-breaks the rules of steps 1 and 8, each finding with its fix; nothing in the folder runs. `npm publish` runs the check and the server tests first (`prepublishOnly`), and `pi-roam plugin check
---published`, which says what your new version breaks for plugins built with the last one (step 8); run the component tests
-yourself before it. `--published` is for your own plugins: it runs the TypeScript installed in the folder.
+breaks the rules of steps 1 and 8, each finding with its fix; nothing in the folder runs. `npm publish` runs the check and
+the server tests first (`prepublishOnly`), and `pi-roam plugin check --published`, which says what your new version breaks
+for plugins built with the last one (step 8); run the component tests yourself before it. `--published` is for your own
+plugins: it runs the TypeScript installed in the folder.
 
 ## 3. Change it
 

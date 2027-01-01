@@ -84,11 +84,12 @@ const KEPT =
  * On one line, without the characters that steer a terminal, and no longer than a person reads.
  */
 function shown(text: string): string {
-	const plain = text.replace(/\p{Cc}+/gu, " ");
-	return plain.length <= SHOWN_MAX ? plain : `${plain.slice(0, SHOWN_MAX)}…`;
+	return cut(text.replace(/\p{Cc}+/gu, " "), SHOWN_MAX);
 }
 
 const SHOWN_MAX = 4_000;
+
+const cut = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max)}…`);
 
 /** One package compared, its findings' paths from its folder; or nothing to compare with, or why it couldn't be. */
 type Compared =
@@ -196,7 +197,8 @@ async function saidToBreak({ root, version }: Packaged): Promise<ReadonlySet<str
 
 /** `broken`, since release `version`, as its author reads it: what changed, who breaks, what to do. */
 function told({ key, changes = [], hits, instead }: ContractBreak, version: string, isSaid: boolean): string {
-	const what = [key, ...changes].join("; ");
+	// Cut here, so that whom it hits and what to do stay after a large schema.
+	const what = cut([key, ...changes].join("; "), SHOWN_MAX - 1_000);
 	if (isSaid) return `${what}, as CHANGELOG.md says under "Breaking Changes". ${HITS[hits](version)}`;
 	return `${what}. ${HITS[hits](version)} Instead: ${instead}`;
 }
