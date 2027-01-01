@@ -74,7 +74,7 @@ function RequestPane({ title, navigation, onClose, children }: BrowserProps) {
 		// A completed form can leave focus on the body. A disabled Elanor button can keep
 		// focus and prevent the default on every key, including Escape.
 		const onEscape = (event: KeyboardEvent) => {
-			if (event.key !== "Escape" || event.isComposing) return;
+			if (event.key !== "Escape" || event.isComposing || event.keyCode === 229) return;
 			const target = event.target;
 			if (!(target instanceof Element) || (target !== document.body && !pane.current?.contains(target))) return;
 			if (event.defaultPrevented && !target.matches("button[data-disabled]")) return;
