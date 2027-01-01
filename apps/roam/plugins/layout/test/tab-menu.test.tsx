@@ -505,9 +505,14 @@ async function alone(shows: TabShows | undefined): Promise<ComponentPage> {
 }
 
 describe("a lone tab that can't close, on a phone", () => {
-	it("has the sheet of tabs only for its items", async () => {
+	it("has a ⋯ only for its items, opening its page at once: no list of one, no arrow back", async () => {
 		const page = await alone(SHOWS.place);
-		assert.deepEqual(buttons(await ownPage(page, "plan")), ["Install as app"]);
+		const more = await drawn("[data-pane-group-menu]");
+		assert.equal(more.getAttribute("aria-label"), "Actions for plan");
+		await page.user.click(more);
+		assert.deepEqual(buttons(await drawn("[data-tab-menu='plan']")), ["Install as app"]);
+		assert.equal(title(), "plan");
+		assert.ok(document.querySelector("[data-sheet-back]") === null, "nothing to go back to");
 	});
 
 	it("has none when its host says nothing of it", async () => {

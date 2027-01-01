@@ -1280,6 +1280,14 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "if (inputs.sharedAlone(row.thingKind))",
 		tests: MODEL,
 	},
+	{
+		rule: "a thing shown by itself has Share under its ⋯ only for who may share it",
+		file: `${C}/screen-menu.tsx`,
+		find: "share: mayShare ? () => setSharing(true) : undefined,",
+		replace: "share: () => setSharing(true),",
+		tests: [`${C}/test/screen-menu.test.tsx`],
+		fails: '"Share…"',
+	},
 ];
 
 await mutate(MUTATIONS);

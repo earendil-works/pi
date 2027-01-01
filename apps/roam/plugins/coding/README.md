@@ -91,7 +91,8 @@ return workspace;
   click on the tab; on a phone under the ⋯ of its row. Share… and Settings come first there: on a thing's tab
   that thing's, on Chat the session's. Share, for who may share it, opens over the session and names what it shares;
   Settings open in a tab beside the chat. What is shared only through its place (a login, a machine, a tool set) has no
-  Share, a side view (Files, Terminals) neither.
+  Share, a side view (Files, Terminals) neither. A thing or a place shown by itself, in no session's tab, has the same
+  items under a ⋯ in the title bar: before your name on a desktop, after ☰ on a phone.
   In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.
 - **Share**, at the right above the composer, shows who else has the session open. A blue dot marks their names:

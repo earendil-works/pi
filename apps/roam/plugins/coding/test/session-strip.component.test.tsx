@@ -108,7 +108,7 @@ describe("a session's area on a phone", () => {
 		const start = step();
 		await press(page, trigger);
 		await present(menu);
-		assert.equal(document.querySelectorAll("[data-pane-pick]").length, 1, "Chat alone");
+		await present(`${menu} [data-tab-menu='transcript']`);
 		assert.ok(absent(`${menu} [data-tab-menu-close], ${menu} [data-pane-close]`), "nothing to close");
 		await back();
 		await gone(menu);

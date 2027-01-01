@@ -1834,6 +1834,7 @@ See: target [§20](target-api.md#20-writing-an-app-the-coding-app) ("The rail").
 
 Every tab has a menu of its own: on a desktop by a right click on the tab, and under ⋯ beside the pane's "+" for the
 tab that pane shows, below its name; on a phone by the ⋯ of its row in the sheet of tabs.
+A thing or a place shown by itself, in no session's tab, has the same menu under a ⋯ in the title bar.
 Contribute to `TabMenuActions` (`/v1/web/layout`) to have an item there, above Close. Its shape is a rail item's, but it
 gets the tab:
 

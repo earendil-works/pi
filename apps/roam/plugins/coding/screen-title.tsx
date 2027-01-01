@@ -87,7 +87,7 @@ function ShownFocusTitle({ target }: { readonly target: Target }) {
  * What `target` is called, the place it is in (none at Global) and its icon, once located (nothing while it loads or
  * isn't theirs).
  */
-function useShown(target: Target): {
+export function useShown(target: Target): {
 	readonly name: string;
 	readonly place: string | undefined;
 	readonly Icon: ComponentType | undefined;

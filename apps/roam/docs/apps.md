@@ -676,7 +676,9 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
   `SessionTab.shows`): Chat its session, a side view its part, a thing where it is seen from, with its kind. The app's own
   items there are Share… (order 1), where the reader may share what the tab shows and its kind is shared on its own (its
   face's `share`), and Settings (2), before any plugin's; in its own session screen only, never in a frame another app
-  places (`plugins/coding/tab-items.ts`).
+  places (`plugins/coding/tab-items.ts`). A thing or a place the app shows by itself in its main area has the same menu, a
+  `TitleBarItem` holding `PaneTabMenu` over one tab that can't close, its `host` the workspace it is seen from
+  (`plugins/coding/screen-menu.tsx`); none on a Settings face, which has Share already.
 - **The tree can't go** (Places is always drawn); a plugin wanting its own rail replaces `RailView` (`componentOf(...,
   { replaces: true })`), and its own foot `RailFootView` ("Built so the look can change").
 - **The start composer** is a token too, `StartComposer` (`/v1/web/coding`): another app places it to start sessions

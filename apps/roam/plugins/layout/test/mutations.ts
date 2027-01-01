@@ -314,6 +314,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${L}/test/tab-menu.test.tsx`],
 		fails: "the focus on the item while its call is out",
 	},
+	{
+		rule: "a lone tab that can't close opens its page at once on a phone",
+		file: `${L}/tab-menu.tsx`,
+		find: "return tabs.length === 1 && !tabs[0]!.closable ? tabs[0] : undefined;",
+		replace: "return tabs.length === 0 ? tabs[0] : undefined;",
+		tests: [`${L}/test/tab-menu.test.tsx`],
+		fails: "Actions for plan",
+	},
 ];
 
 await mutate(MUTATIONS);
