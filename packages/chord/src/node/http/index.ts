@@ -16,6 +16,7 @@ export {
 	type HttpOptions,
 	type LinksOptions,
 } from "./http.ts";
+export type { Mirror } from "./mirror.ts";
 export { type ListenAddress, type NodeRequest, nodeRequest } from "./node.ts";
 export { HttpFailure, type HttpRequest } from "./request.ts";
 export type { HttpResponse } from "./response.ts";

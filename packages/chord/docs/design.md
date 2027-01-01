@@ -4720,6 +4720,7 @@ const http = createHttp(server, {                    // settings are arguments, 
 	listen: { host: "127.0.0.1", port: 8788 },        // Chord's own Node listener; none: the app mounts `fetch`
 	links: { path: "/chord", options: (request, principal) => ({ limits, maxPayload }), opened: (request, principal) => onClosed },
 	closeTimeout: 30_000,
+	mirror: { prefix: "/pwa", covers: ["", "notes"] }, // these paths answer under it too; none by default
 	onError,                                          // HttpError
 }, ctx);
 await plugins.load(server, { kind: "server", core: [{ name: "chord.http", facet: http.facet }, appCore], modules }, ctx);
@@ -4752,6 +4753,13 @@ await http.close(ctx);                                // before host.close: drai
   `SameSite=Strict` or `Lax`, `Secure` on a remote origin, value and expiry signed. (6) `bytes` refuse foreign
   requests, are attachments unless `inline` (then with a `sandbox` CSP), download names stripped of control and
   bidirectional characters.
+- **The mirror** (decision "HTTP: a second address for some paths"): with `mirror: { prefix: "/pwa", covers: ["",
+  "notes"] }`, `/pwa/` is `/` and `/pwa/notes/a` is `/notes/a`. `covers` lists first segments, compared as they were sent
+  (`""`: the root alone). `#serve` and the upgrade take the prefix off before admission, once, so admission, relays,
+  authenticators, routes, wraps and sockets see one address per resource. A path it does not cover, in whatever spelling,
+  is a path of its own under the prefix, as without a mirror: it reaches no route by it. The URL parser resolved dot
+  segments before. A redirect to a covered path (by path or by the request's whole origin) answers under the prefix; a
+  relative one stays there by itself. Everything else is as for the path itself: the answer, its headers, its nonce.
 - **Who:** the `Authenticators` registry, in contributor order (an app needing precedence contributes one that
   decides); the first principal wins, a throwing one is reported and skipped, none: anonymous. They run raced against
   the request's signal and stop once it aborts. Who someone is stays app policy (D3); the registry replaces D3's

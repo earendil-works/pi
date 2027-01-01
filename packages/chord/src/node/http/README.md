@@ -2,7 +2,8 @@
 
 The HTTP component (slice 10 §2, design §23; decisions "The HTTP core is a fetch handler", "The HTTP server is a native
 object", "The HTTP component's security baseline", "Slice 10 fix round, allowed hosts only through contributions",
-"Settings are arguments, extensions are registries", "A CSP nonce per response"): the server's HTTP and WebSocket entry.
+"Settings are arguments, extensions are registries", "A CSP nonce per response", "HTTP: a second address for some
+paths"): the server's HTTP and WebSocket entry.
 Plugins contribute routes, wraps, sockets, allowed hosts, framers, relays and CSP sources to the registry `Http`; routes
 return response descriptions. The core is one Web-standard handler, `fetch(Request) → Response`; Chord's own Node server
 (the listener) is the easy path, an app with a server of its own mounts the handler. Node-only; `ws` is an optional peer
@@ -17,6 +18,7 @@ const http = createHttp(server, {
 	links: { path: "/chord", options: (request, principal) => ({ limits, maxPayload }),     // or a value
 		opened: (request, principal, close) => () => linkClosed() },   // per accepted link; `close()` ends it; its return at its close
 	closeTimeout: 30_000,
+	mirror: { prefix: "/pwa", covers: ["", "notes"] },   // these paths answer under it too (an installed app's scope)
 	onError: (error) => log(error),                 // HttpError
 }, ctx);
 // the app's core facet: who someone is (a registry: plugins may add authenticators too)
@@ -85,6 +87,12 @@ await http.close(ctx);   // before host.close
   reported as a conflict. A mounted handler passes what it knows of the connection:
   without `localAddress` and `localPort` no request is local. `request.origin` and `request.provenance` come only from
   here.
+- **The mirror** (`mirror`, none by default; before admission): under `prefix` (no slash at its end) a path whose first
+  segment `covers` lists is read as the path after it, once: `/pwa/notes/a` is `/notes/a`, `/pwa/` and `/pwa` are `/` when
+  `""` is listed. Segments are compared as sent: `/pwa/%6Eotes/a`, `/pwa//notes/a`, `/pwax` and every path not listed are
+  paths of their own, answered as without a mirror. Everything behind sees the path without the prefix (a relay's `verify`
+  too). A redirect to a covered path, or to one at the request's `origin`, answers under it. A proxy in front that decides
+  by path sees both addresses.
 - **Foreign requests** (Fetch Metadata: `Sec-Fetch-Site` neither `same-origin` nor `none`, or a frame not from this
   origin) are never authenticated, except a top-level navigation (`GET`, `navigate`) to a `page: true` route. A foreign
   `Origin` is 403 on every request and upgrade, and an unsafe method from a browser needs the app's own `Origin`; a
@@ -175,7 +183,7 @@ webhook).
 
 `http.ts` (`createHttp`: the facet, `fetch`, the upgrade adapter, `close`), `node.ts` (Chord's Node server: Node
 requests as the component reads them, answers written; `nodeRequest` for apps mounting on Node), `incoming.ts` (one
-request shape for both), `router.ts` (the registry `Http` and its `compose`), `authenticate.ts` (`Authenticators`),
+request shape for both), `mirror.ts` (the second address of some paths), `router.ts` (the registry `Http` and its `compose`), `authenticate.ts` (`Authenticators`),
 `admission.ts` (provenance, relays, foreign requests, `Origin`), `headers.ts` (the default headers and the CSP),
 `cookies.ts` (`cookie`, `readCookie`), `request.ts` (`HttpRequest`, bodies, `HttpFailure`), `response.ts` (descriptions
 as answers: ranges, attachments, pulled bodies), `file.ts` (`fileResponse`), `upgrades.ts` (links and plugin sockets:

@@ -34,6 +34,7 @@ import {
 import { type AuthenticatorEntry, Authenticators, authenticate, composeAuthenticators } from "./authenticate.ts";
 import { DefaultHeaders, Nonces } from "./headers.ts";
 import { type Incoming, webIncoming } from "./incoming.ts";
+import { type Mirror, MirroredRequest, underMirror, withoutMirror } from "./mirror.ts";
 import { connectionOf, type Handler, type ListenAddress, NodeIncoming, NodeListener, type Served } from "./node.ts";
 import { HttpFailure, type HttpRequest, WebRequest } from "./request.ts";
 import { type Answer, answerOf, errorAnswer, type HttpResponse, webResponse } from "./response.ts";
@@ -44,6 +45,12 @@ import { type LinkOptions, Upgrades } from "./upgrades.ts";
 export type HttpOptions = {
 	/** Where Chord's own listener listens; none: no listener (an app mounting `fetch`). Port 0 picks one. */
 	readonly listen?: ListenAddress;
+	/**
+	 * A prefix some paths answer under too, for an installed web app whose scope leaves the origin's other paths free.
+	 * Routes, wraps, relays and authenticators see the path without it; a redirect to a covered path answers under it. A
+	 * route contributed under it is reached only where the mirror does not cover the path. None by default.
+	 */
+	readonly mirror?: Mirror;
 	/** The links endpoint: its path, and each socket's options, a value or per request and principal. */
 	readonly links?: LinksOptions;
 	/** How long `close` waits for running requests and closing sockets: 30 s by default. */
@@ -235,11 +242,12 @@ class Component<P extends Principal> implements HttpComponent<P>, Handler {
 
 	/** The steps of `serve`: closing, the registries, admission, the route, origins, the principal, then the scope. */
 	async #serve(
-		request: Incoming,
+		arrived: Incoming,
 		connection: Connection,
 		controller: AbortController,
 		finished: Promise<void>,
 	): Promise<{ readonly answer: Answer; readonly scope?: Promise<void> }> {
+		const request = withoutMirror(arrived, this.#options.mirror);
 		const head = request.method === "HEAD";
 		if (this.#closing.signal.aborted) return { answer: this.refusal(503, undefined, undefined, head) };
 		let registries: Registries;
@@ -344,7 +352,10 @@ class Component<P extends Principal> implements HttpComponent<P>, Handler {
 		const failed = (error: unknown): void =>
 			this.#onError({ kind: "response_failed", pattern: match.pattern, error });
 		try {
-			return answerOf(response, incoming, this.#defaults.of(admitted, router, request.nonce), ctx, failed);
+			const answer = answerOf(response, incoming, this.#defaults.of(admitted, router, request.nonce), ctx, failed);
+			const to = incoming instanceof MirroredRequest ? answer.headers.get("location") : null;
+			if (to !== null) answer.headers.set("Location", underMirror(to, this.#options.mirror!, admitted.origin));
+			return answer;
 		} catch (error) {
 			failed(error);
 			return this.refusal(500, admitted, router, request.method === "HEAD");
@@ -441,8 +452,9 @@ class Component<P extends Principal> implements HttpComponent<P>, Handler {
 	/** The steps of an upgrade (the same rules as a request's; a socket needs a principal), checked again at hand-out. */
 	async #upgradeSteps(message: IncomingMessage, stream: Duplex, head: Buffer, signal: AbortSignal): Promise<void> {
 		if (this.#closing.signal.aborted) return refuse(stream, 503);
-		const request = NodeIncoming.of(message);
-		if (!(request instanceof NodeIncoming)) return refuse(stream, request.status);
+		const arrived = NodeIncoming.of(message);
+		if (!(arrived instanceof NodeIncoming)) return refuse(stream, arrived.status);
+		const request = withoutMirror(arrived, this.#options.mirror);
 		let registries: Registries;
 		try {
 			registries = this.#registries ?? (await this.#resolve());

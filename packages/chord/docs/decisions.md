@@ -6264,3 +6264,32 @@ and "A watch waits through a first failure" (natives).
   without a bump was considered (a newer worker under a server not restarted yet would have gone on working) and
   rejected: hosts of different versions refuse each other, with no exception to know about.
 - (Tests: `host-principal-update.test.ts`, `message.test.ts`, `telemetry-ingest/facet.test.ts`; example `104-principal-update.ts`.)
+
+## HTTP: a second address for some paths (2027-01-01; the owner: "yes", to Chord's part too)
+
+- **Problem:** an installed web app's scope is one path prefix, and Chrome on Android uses it both ways. It offers no
+  install for a page under an installed app's scope, so an app with the scope `/` keeps every plugin of it from having an
+  installable app of its own at that origin. A narrower scope (`/w/`) leaves pages of the app and of its plugins outside,
+  and a load outside the scope shows a browser's bar in the app's window. So the app needs a prefix that holds all of its
+  pages and that nothing else of the origin uses.
+- **Rule:** `createHttp(host, { mirror: { prefix: "/pwa", covers: ["", "w", "x"] } })`: the root and the paths with these
+  first segments answer under the prefix too. It is taken off before admission (`mirror.ts`, `withoutMirror`), so nothing
+  behind it, plugin code included, can tell or has to. A redirect to a covered path is answered under it (`underMirror`),
+  since a route names its own paths without it and the client would leave.
+- **Why a list of what it covers, compared as sent:** a second address is a second spelling for everything that decides
+  by path: an app's own check of a link it is handed (Pi Roam's desktop apps refuse links to its sign-in pages), a proxy
+  in front. The paths such checks guard must have one address. A list of those would miss the next one and has to decode as
+  the router does (`%5F`); what is not listed is out in every spelling, and a listed segment spelled otherwise is out too.
+- **Why in Chord:** the app's base can't do it. A wrap runs after the route matched, and a server of the app's own in
+  front (`nodeRequest`, `fetch`) would rewrite a raw target by hand, before Chord's checks of it, and the upgrade's too.
+- **Why a setting, not a contribution:** a plugin adding or moving it would change the address of every other plugin's
+  pages ("Settings are arguments, extensions are registries").
+- **What it does not do:** it rewrites no link in a page, sets no cookie's path, and does not extend contributed `scripts`
+  paths: a script a page loads by a relative address under the prefix needs the nonce, as any script outside those paths.
+  Keeping a page's absolute links under the prefix is the client's (Pi Roam's service worker).
+- **Who decides by path outside Chord** sees both addresses of a covered path: a proxy in front that blocks or protects
+  `/x/…` has to do so for `/pwa/x/…`.
+- **Rejected:** every path under the prefix (built first: a deep link `<app>://open/<pi>/pwa/_pi-roam/invite/…` then
+  passed the released apps' check by path); registering routes twice (each wrap, socket and check by path would have a
+  second spelling to forget); a redirect from the prefix to the path (the window would be outside the scope).
+- (Tests: `mirror.test.ts`.)
