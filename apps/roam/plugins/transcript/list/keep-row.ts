@@ -9,7 +9,13 @@
  * row is its element only while that holds its anchor: a run's row is keyed after the row before it, so as an earlier
  * page arrives above, the run before it takes its key and its element, in its place.
  */
-export type KeptRow = { readonly element: HTMLElement; readonly anchor: string; readonly top: number };
+export type KeptRow = {
+	readonly element: HTMLElement;
+	readonly anchor: string;
+	readonly top: number;
+	/** From its top down to the rows box's end. */
+	readonly below: number;
+};
 
 /** How many rows from the first visible one on are kept (a row can leave: a gap filled, a run's row keyed anew). */
 const KEPT = 3;
@@ -25,19 +31,34 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 		if (rows[middle]!.getBoundingClientRect().bottom <= view) low = middle + 1;
 		else high = middle;
 	}
+	const end = rowsBox.getBoundingClientRect().bottom;
 	const kept: KeptRow[] = [];
 	for (let at = low; at < rows.length && kept.length < KEPT; at++) {
 		const element = rows[at] as HTMLElement;
 		if (element.dataset.rowKey === "edge") continue;
-		kept.push({ element, anchor: element.dataset.scrollAnchor!, top: element.getBoundingClientRect().top - view });
+		const top = element.getBoundingClientRect().top;
+		kept.push({ element, anchor: element.dataset.scrollAnchor!, top: top - view, below: end - top });
 	}
 	return kept;
 }
 
 /** The scroll position that puts the first of `kept` still drawn back where it was; none where none moved. */
 export function keptAt(scroller: HTMLElement, kept: readonly KeptRow[]): number | undefined {
-	const row = kept.find((each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor);
+	const row = still(kept);
 	if (row === undefined) return undefined;
 	const moved = row.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - row.top;
 	return Math.abs(moved) < 0.5 ? undefined : scroller.scrollTop + moved;
+}
+
+/** How much came below the first of `kept` still drawn since it was read, in pixels; less than 0: it got shorter there. */
+export function grownBelow(rowsBox: HTMLElement, kept: readonly KeptRow[]): number {
+	const row = still(kept);
+	if (row === undefined) return 0;
+	const grown = rowsBox.getBoundingClientRect().bottom - row.element.getBoundingClientRect().top - row.below;
+	return Math.abs(grown) < 0.5 ? 0 : grown;
+}
+
+/** The first of `kept` still drawn, its element the same row's. */
+function still(kept: readonly KeptRow[]): KeptRow | undefined {
+	return kept.find((each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor);
 }

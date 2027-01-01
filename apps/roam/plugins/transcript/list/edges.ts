@@ -8,14 +8,22 @@ export function reversed(element: HTMLElement): boolean {
 	return element.dataset.reversed !== undefined;
 }
 
+/**
+ * How much of the content hangs past the end `element` stands on, in pixels (`data-held`, with a negative margin at the
+ * content's end): what came below a reader away from it. They scroll on into it, to positions past 0.
+ */
+export function held(element: HTMLElement): number {
+	return Number(element.dataset.held ?? 0);
+}
+
 /** The scroll position at the end. */
 export function endTop(element: HTMLElement): number {
-	return reversed(element) ? 0 : element.scrollHeight - element.clientHeight;
+	return reversed(element) ? held(element) : element.scrollHeight - element.clientHeight;
 }
 
 /** The scroll position at the top. */
 export function startTop(element: HTMLElement): number {
-	return reversed(element) ? element.clientHeight - element.scrollHeight : 0;
+	return reversed(element) ? element.clientHeight - element.scrollHeight + held(element) : 0;
 }
 
 /** How far `element`'s scroll position is from its end. */
