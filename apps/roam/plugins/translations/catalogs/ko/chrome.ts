@@ -159,6 +159,15 @@ export const catalog = {
 		orNewer: (plugin: string, version: string) => `${plugin} ${version} 이상`,
 		pluginRequires: "필수 플러그인",
 		pluginNeededBy: "의존하는 플러그인",
+		pluginWrittenFor: "작성 기준",
+		writtenForInstalled: (version: string) => `Pi Roam ${version}, 폴더에 설치됨`,
+		writtenForNamed: (version: string) => `Pi Roam ${version}, package.json에 지정됨`,
+		writtenForLocked: (version: string) => `Pi Roam ${version}, 잠금 파일에 지정됨`,
+		writtenForNone: (version: string) =>
+			`지정되지 않아 Pi Roam ${version}의 계약을 사용합니다. package.json에 작성 기준 버전을 적어야 합니다`,
+		writtenForEarly: (version: string, named: string) =>
+			`Pi Roam ${named}. 가장 오래된 ${version}의 계약을 사용합니다`,
+		writtenForOther: (named: string) => `package.json은 ${named}을(를) 지정합니다. 폴더에서 npm install을 실행하세요`,
 		changelog: "변경 로그",
 		topics: "주제",
 		moreTopics: "주제 더 보기",

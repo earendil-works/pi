@@ -70,6 +70,11 @@ describe("the owner's Plugins page", () => {
 		assert.ok(view.includes("Polls") && view.includes("1.2.0"), view);
 		assert.match((await present("[data-chrome-plugin-warnings]")).textContent ?? "", /"nope" is no icon/);
 		assert.match((await present('[data-chrome-plugin-names="requires"]')).textContent ?? "", /pi\.files|Files/);
+		// It has no package.json: nothing says which Pi Roam it is for.
+		assert.match(
+			(await present('[data-chrome-plugin-names="written-for"]')).textContent ?? "",
+			/^Written for.*gets Pi Roam 1\.12\.0's contracts/,
+		);
 		assert.deepEqual(reads(page), ALL_OF_POLLS);
 		// A topic opens its own address, Back goes back.
 		await page.loaded();

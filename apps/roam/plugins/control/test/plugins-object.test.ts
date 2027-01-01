@@ -380,6 +380,8 @@ describe("pi.control.plugins", () => {
 					neededBy: ["acme.user"],
 					docs: { readme: true, changelog: true },
 					folder,
+					// The stand-in base names none.
+					writtenFor: null,
 				});
 				assert.deepEqual(await ref.file({ ...key, file: { kind: "readme" } }, ctx), {
 					kind: "text",

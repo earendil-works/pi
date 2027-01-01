@@ -227,6 +227,20 @@ export type PluginVerdict = Static<typeof PluginVerdict>;
  */
 export const PluginRowV2 = obj(rowWith(PluginManifestV2));
 
+/**
+ * The Pi Roam whose contracts of built-in plugins a plugin builds with, and where that is from: installed in its
+ * `node_modules`, named by its `package.json` or its lockfile, or nowhere (`none`: the oldest there are). `names`: the
+ * version its `package.json` names where it gets another (an earlier one than the oldest, or another than installed).
+ */
+export const WrittenFor = obj({
+	version: str(),
+	by: oneOf("node_modules", "package.json", "lockfile", "none"),
+	names: union([nul(), str()]),
+});
+
+/** The Pi Roam a plugin was written for (see `WrittenFor`). */
+export type WrittenFor = Static<typeof WrittenFor>;
+
 /** A plugin folder's row as 1.12.0 released it, which plugins may store: never changed. What came since: `PluginRowV2`. */
 export const PluginRow = obj(rowWith(PluginManifest));
 

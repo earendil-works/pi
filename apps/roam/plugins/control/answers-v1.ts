@@ -88,7 +88,11 @@ export const PluginDetailsV1 = obj({
 });
 
 /** `details` for a holder of version 1. */
-export function detailsV1({ lacking, ...rest }: PluginDetails): Static<typeof PluginDetailsV1> {
+export function detailsV1({
+	lacking,
+	writtenFor: _writtenFor,
+	...rest
+}: PluginDetails): Static<typeof PluginDetailsV1> {
 	return { ...rest, needs: lacking.map(({ plugin }) => plugin) };
 }
 

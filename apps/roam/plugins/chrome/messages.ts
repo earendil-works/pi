@@ -180,6 +180,15 @@ export const messages = chromePlugin.messages({
 		orNewer: (plugin: string, version: string) => `${plugin} ${version} or newer`,
 		pluginRequires: "Requires",
 		pluginNeededBy: "Needed by",
+		pluginWrittenFor: "Written for",
+		writtenForInstalled: (version: string) => `Pi Roam ${version}, installed in its folder`,
+		writtenForNamed: (version: string) => `Pi Roam ${version}, as its package.json says`,
+		writtenForLocked: (version: string) => `Pi Roam ${version}, as its lockfile says`,
+		writtenForNone: (version: string) =>
+			`It doesn't say, so it gets Pi Roam ${version}'s contracts. Its package.json should name the version it is written for`,
+		writtenForEarly: (version: string, named: string) =>
+			`Pi Roam ${named}. It gets ${version}'s contracts, the oldest there are`,
+		writtenForOther: (named: string) => `Its package.json names ${named}: run npm install in its folder`,
 		changelog: "Changelog",
 		topics: "Topics",
 		moreTopics: "More topics",

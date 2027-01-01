@@ -49,6 +49,7 @@ import {
 	discoverPlugins,
 	type FacetCache,
 	HostExports,
+	type Plugin,
 	PluginError,
 	type PluginsDiscovery,
 	type PluginsError,
@@ -146,7 +147,7 @@ import { PluginsPolicyView } from "./plugin-policy-view.ts";
 import { pluginRolloutFacet } from "./plugin-rollout-server.ts";
 import { PluginSelection, type SelectionSnapshot } from "./plugin-selection.ts";
 import { nodeNpm } from "./plugin-sources/commands.ts";
-import { type ContractPackages, contractPackagesIn } from "./plugin-sources/contract-package.ts";
+import { type ContractPackages, contractPackagesIn, contractsShown } from "./plugin-sources/contract-package.ts";
 import { sourcesInput } from "./plugin-sources/effective.ts";
 import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-sources.ts";
 import { pluginStateReport } from "./plugin-state-report.ts";
@@ -768,6 +769,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				recordBases: () => bases.record(),
 				change: changes.change.bind(changes),
 				recheck: changes.recheck.bind(changes),
+				writtenFor: async ({ plugin, root }) => {
+					const found = outsidePlugins(plugins).find((each) => each.name === plugin && each.root === root);
+					return found === undefined ? null : contractsShown(found.dir, found.repo);
+				},
 				sources,
 			},
 			workerReported: (session, report) => failures.worker(session, report),
@@ -962,6 +967,13 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 	}
 }
 
+/** Every plugin found, on or off, but Pi Roam's own, which take their contracts from it. */
+function outsidePlugins(plugins: ObservedPlugins): readonly Plugin[] {
+	const { plugins: chosen, excluded, shadowed } = plugins.discovery;
+	const found = [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];
+	return found.filter(({ dir }) => !dir.startsWith(`${PLUGIN_API_FILES.dir}${sep}`));
+}
+
 /**
  * Keeps the Pi Roam packages plugins were written for (`contract-package.ts`) until `own` ends: those no plugin here
  * needs any more go; one a build lacked is fetched once it can be, and the plugins that lacked it checked again.
@@ -972,16 +984,10 @@ async function keepContracts(
 	changes: PluginChanges,
 	own: Context,
 ): Promise<void> {
-	const all = () => {
-		const { plugins: chosen, excluded, shadowed } = plugins.discovery;
-		const found = [...chosen, ...excluded.map(({ plugin }) => plugin), ...shadowed.map(({ plugin }) => plugin)];
-		// Pi Roam's own take their contracts from it.
-		return found.filter(({ dir }) => !dir.startsWith(`${PLUGIN_API_FILES.dir}${sep}`));
-	};
-	await contracts.sweep(all());
+	await contracts.sweep(outsidePlugins(plugins));
 	await contracts.keepFetching(async (repositories) => {
 		// Chord names the plugin: its Chord name enters Pi Roam here.
-		for (const { name, root, repo } of all())
+		for (const { name, root, repo } of outsidePlugins(plugins))
 			if (repositories.has(repo)) await changes.recheck({ plugin: name as PluginPath, root }, own);
 	}, own);
 }
