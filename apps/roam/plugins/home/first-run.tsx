@@ -31,6 +31,7 @@ import {
 	useNarrowViewport,
 	useSheet,
 } from "@earendil-works/pi-roam/v1/web";
+import { useModalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Act, type ActDrawer, type ActHead, enterFromSide } from "./act.tsx";
@@ -250,6 +251,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				await nameOthers(step);
 				await step.wait(1100, "motion");
 				await step.commit({ link: SLOT_LINK });
+				await live.uncovered(step);
 				if (live.narrow.current) openDrawer();
 			}),
 		/** Coding asks again, even if pressed before the choice's entrance finished. */
@@ -326,6 +328,7 @@ export function FirstRun({ pi, things, providers, radius, entrance, mode = "firs
 				await step.commit({ floor: "settled" });
 				await connect(step);
 				await step.commit({ phase: "connected" });
+				await live.uncovered(step);
 				if (live.narrow.current) openDrawer();
 			}),
 		/** The app of the tile keyed `key` opens at `path`, growing out of its tile. */
@@ -665,12 +668,23 @@ type LiveProps = {
 };
 
 /**
- * What the scripts read live (a script outlives the render it started in): whether the page is narrow, and the
- * provider that landed once one is listed (Radius makes its models provider a moment after its sign-in).
+ * What the scripts read live (a script outlives the render it started in): whether the page is narrow; the provider
+ * that landed once one is listed (Radius makes its models provider a moment after its sign-in); and the moment Home is
+ * covered by no modal route (the person's settings), which a drawer opening by itself would hide.
  */
 function useLive({ narrow, providers }: LiveProps) {
 	const narrowRef = useRef(narrow);
 	narrowRef.current = narrow;
+	const covered = useModalRouteView().kind !== "none";
+	const coveredRef = useRef(covered);
+	const uncovering = useRef<(() => void)[]>([]);
+	useEffect(() => {
+		coveredRef.current = covered;
+		if (covered) return;
+		const ready = uncovering.current;
+		uncovering.current = [];
+		for (const resolve of ready) resolve();
+	}, [covered]);
 	const listed = useRef(providers);
 	const waiting = useRef<(() => void)[]>([]);
 	useEffect(() => {
@@ -682,6 +696,12 @@ function useLive({ narrow, providers }: LiveProps) {
 	}, [providers]);
 	return {
 		narrow: narrowRef,
+		uncovered: async (step: Steps<View>): Promise<void> => {
+			while (coveredRef.current) {
+				await new Promise<void>((resolve) => uncovering.current.push(resolve));
+				step.check();
+			}
+		},
 		provider: async (step: Steps<View>): Promise<GlobalThing> => {
 			while (listed.current[0] === undefined) {
 				await new Promise<void>((resolve) => waiting.current.push(resolve));

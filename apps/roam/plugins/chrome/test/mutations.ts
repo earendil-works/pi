@@ -1779,6 +1779,21 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${C}/test/me-modal-route.component.test.tsx`],
 		fails: "an app already",
 	},
+	{
+		rule: "the settings' rows stay in place as the person's name comes in",
+		file: `${C}/me-modal-route.module.css`,
+		find: "min-block-size: var(--person-initial-size);",
+		replace: "",
+		tests: [`${C}/test/me-modal-route.test.ts`],
+		fails: "the row's places",
+	},
+	{
+		rule: "Home opens no drawer by itself over the person's settings",
+		file: "plugins/home/first-run.tsx",
+		find: "while (coveredRef.current) {",
+		replace: "while (false) {",
+		tests: ["plugins/home/test/home-app.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

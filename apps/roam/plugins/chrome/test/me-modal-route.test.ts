@@ -283,6 +283,32 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 		);
 	});
 
+	it("keeps its rows in place as the person's name comes in, after a load of its own (phone)", async () => {
+		await chromePage(
+			"anna",
+			async (page) => {
+				const { browser } = page;
+				// Where the first section's row is at each frame, from the sheet's top: it slides in with its rows.
+				await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+					source: `window.places = new Set(); window.nameless = false; (function look() {
+	const sheet = document.querySelector("[data-me]"), row = sheet?.querySelector("[data-me-section]");
+	if (row) {
+		window.nameless ||= sheet.querySelector("[data-person-initial]") === null;
+		window.places.add(row.getBoundingClientRect().top - sheet.getBoundingClientRect().top);
+	}
+	requestAnimationFrame(look);
+})();`,
+				});
+				await page.open(meOver("/"));
+				await browser.wait(`document.querySelector("[data-me] [data-person-initial]") !== null`);
+				await browser.settled("[data-me]");
+				assert.equal(await browser.evaluate("window.nameless"), true, "the rows were there before the name");
+				assert.equal(await browser.evaluate("window.places.size"), 1, "the row's places");
+			},
+			{ viewport: PHONE },
+		);
+	});
+
 	it("signs another browser in by a device link it shows, that browser's sign-in then listed live", async () => {
 		await chromePage(
 			"anna",

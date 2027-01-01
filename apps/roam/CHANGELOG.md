@@ -232,6 +232,7 @@
 ### Fixed
 
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
+- Fixed the rows of your settings moving down a line right after a page opened with them, under a press; and a new Pi's Home opening its model providers over your settings on a phone: they come once the settings are closed
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
 - Fixed bash commands that wait for a person's approval running without an answer once the rules that asked were disabled, deleted or no longer inherited, in the approvals recipe (`rc-approvals`). If your plugin started as a copy of it, take over its `worker.ts` and the `placeAtLeast` of its `contract.ts`

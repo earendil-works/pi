@@ -190,6 +190,35 @@ async function checkRowHover({ browser }: OpenedPage, selector: string, viewport
 }
 
 describe("the home app", { skip: BROWSER_SKIP }, () => {
+	it("opens no drawer over the person's settings; it comes once they are closed (phone)", async () => {
+		const { page } = await freshPi(PHONE, "owner");
+		try {
+			const { browser } = page;
+			// Its pauses pace motion alone, so the drawer is due as soon as the floor is named.
+			await browser.call("Emulation.setEmulatedMedia", {
+				features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+			});
+			// Whether the drawer was ever there while the settings were.
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.covered = false; new MutationObserver(() => {
+	window.covered ||= document.querySelector("[data-me]") !== null && document.querySelector("[data-act-sheet]") !== null;
+}).observe(document, { childList: true, subtree: true });`,
+			});
+			await page.open("/?modal=pi.chrome.me/preferences");
+			// The floor is named in the steps right before the drawer's.
+			await browser.wait(`document.querySelector("[data-others]:not([hidden])") !== null`);
+			for (const press of ["[data-me-back]", "[data-me-close]"]) {
+				await browser.settled("[data-me]");
+				await browser.click(press);
+			}
+			await browser.settled("[data-act-sheet]");
+			assert.equal(await browser.evaluate("window.covered"), false, "no drawer over the settings");
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
 	it("keeps the tiles accessible until Models opens, then dismisses by outside tap, swipe or Back on a phone", async () => {
 		const { page, pi } = await freshPi(PHONE, "owner");
 		try {

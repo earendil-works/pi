@@ -217,10 +217,13 @@ type FormProps = {
 /** A frame's title part: Elanor's modal's or drawer's. */
 type FrameTitle = ComponentType<{ readonly className?: string; readonly children: ReactNode }>;
 
-/** The modal route's head, one line: the person's initial and their name as the frame's title (`Title`). */
+/**
+ * The modal route's head, one line: the person's initial and their name as the frame's title (`Title`). Opened with the
+ * page, it has its line before the person is known: what is below would move down under a press.
+ */
 function Head({ Title }: { readonly Title: FrameTitle }) {
 	const me = useMe();
-	if (me?.kind !== "person") return null;
+	if (me?.kind !== "person") return <div className={styles.head} />;
 	return (
 		<div className={styles.head}>
 			<PersonInitial name={me.name} />

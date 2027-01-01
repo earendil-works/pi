@@ -60,6 +60,7 @@
  */
 .head {
 	--person-initial-size: var(--semantic-dimension-size-medium);
+	min-block-size: var(--person-initial-size);
 	--person-initial-font: var(--semantic-typography-heading-app-6);
 	display: flex;
 	align-items: center;
