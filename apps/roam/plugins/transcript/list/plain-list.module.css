@@ -43,7 +43,7 @@
 }
 
 /*
- * Where the browser has no scroll anchoring (Safari before 27), the scroller stands on its end: its scroll position
+ * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
  * (`edges.ts`).
  */
@@ -77,7 +77,7 @@
 /*
  * Skipped only where the browser keeps the reader's row by itself and can widen a row's clip: skipping contains a row's
  * paint, which clips a button's finger target hanging past the row (an answer's Copy and Quote on a touch screen) unless
- * the clip stands out past the row (`overflow-clip-margin`, not in Safari). Safari before 27 has no anchoring, and
+ * the clip stands out past the row (`overflow-clip-margin`, not in Safari). Safari has no anchoring before 27, and
  * may leave a row skipped once blank as it comes into view again (WebKit bug 321501): there no row is skipped.
  */
 @supports (overflow-anchor: auto) and (overflow-clip-margin: 1px) {

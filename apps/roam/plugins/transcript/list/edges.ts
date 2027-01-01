@@ -1,5 +1,5 @@
-// The scroll positions of the list's two edges (`plain-list.tsx`). Where the browser has no scroll anchoring (Safari
-// before 27) the scroller stands on its end (`data-reversed`: `flex-direction: column-reverse`), so rows coming or
+// The scroll positions of the list's two edges (`plain-list.tsx`). Where the list doesn't count on scroll anchoring
+// (Safari) the scroller stands on its end (`data-reversed`: `flex-direction: column-reverse`), so rows coming or
 // changing above the reader move nothing on screen with no write; its scroll position is then 0 at the end and
 // negative above it. Elsewhere 0 is the top.
 

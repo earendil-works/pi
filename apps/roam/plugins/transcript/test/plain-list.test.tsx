@@ -145,6 +145,43 @@ describe("the transcript's list", () => {
 		assert.deepEqual(seen(), ["edge", "b", "c", "d"]);
 	});
 
+	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
+	// stopped following its end with nothing scrolled.
+	it("keeps following its end when a row takes the wheel for itself", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const list = (count: number) => (
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={["edge", ...Array.from({ length: count }, (_, i) => `row ${i}`)].map((key) => ({ key }))}
+					renderRow={({ key }) => <p data-row={key} style={{ height: 60, margin: 0 }} />}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>
+		);
+		page.render(list(40));
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const fromEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+		await waitFor(() => assert.ok(scroller.scrollHeight > 1000 && fromEnd() <= 4, "drawn, at its end"));
+		const row = document.querySelector('[data-row="row 39"]')!;
+		row.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
+		const wheel = new WheelEvent("wheel", { deltaY: -50, bubbles: true, cancelable: true });
+		row.dispatchEvent(wheel);
+		assert.equal(wheel.defaultPrevented, true, "the row took the wheel");
+		page.render(list(41));
+		await waitFor(() => assert.ok(document.querySelector('[data-row="row 40"]') !== null, "the next row drawn"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(fromEnd(), 0, "still at the end");
+		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
+	});
+
 	// WebKit lays out the session view once with the list's viewport taller while the dock's row comes in under it, and
 	// clamps the position to that layout's end; the scroll event comes once the viewport is back and the row's room at
 	// the list's end is in, short of the end. Read as the reader leaving, the list stayed there with its to-end button.

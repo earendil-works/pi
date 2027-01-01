@@ -1,4 +1,4 @@
-// The list's fallback where the browser has no scroll anchoring (Safari before 27; `plain-list.tsx`): the reader's
+// The list's fallback where it doesn't count on scroll anchoring (Safari; `plain-list.tsx`): the reader's
 // first visible row, and the one scroll position that puts it back where it was once rows around it changed. The
 // scroller stands on its end there, so only rows below the reader (an answer streaming) move it. Only ever written at
 // rest: iOS undoes a position written under a finger or a fling and stops the fling, and macOS draws it for a frame
