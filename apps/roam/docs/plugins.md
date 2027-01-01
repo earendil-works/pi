@@ -748,18 +748,26 @@ export const VoiceText = voicePlugin.registry<never, VoiceText>("text", { versio
 host.serve(VoiceText, { compose: () => VOICE_TEXT }); // VOICE_TEXT: the functions, rc-voice/voice-text.ts
 ```
 
-Whoever calls them reads `.value` at each call. A function kept in a variable is the old one after your next update:
+Whoever calls them reads `.value` at each call. A function kept in a variable is the old one after your next update. In a
+call (a method, a tool, `making`) the plugin asks for the registry there. Without the voice the call waits, a minute at
+most, then fails (`unavailable`):
 
 ```ts
 import { VoiceText } from "@acme/voice/contract.server";
 
-// In a call: a method, a tool, `making`. Without the voice the call waits, a minute at most, then fails (`unavailable`).
-const voice = await ctx.registry(VoiceText);
-voice.value.spoken({ text });
+read: async ({ text }, ctx) => {
+	const voice = await ctx.registry(VoiceText);
+	return voice.value.spoken({ text });
+},
+```
 
-// In an object or an admission. Without the voice the whole object waits: for what it can't do anything without.
-const voice = self.registry(VoiceText);
-return self.derive([voice], ([now]) => now.spoken({ text })); // made anew when the voice is updated
+An object that can't do anything without them, or an admission, declares it. Then the whole object waits while the voice
+isn't there, and what it derives is made anew when the voice is updated:
+
+```ts
+host.serve(Said, ({ text }, self) => ({
+	now: self.derive([self.registry(VoiceText)], ([voice]) => voice.spoken({ text })),
+}));
 ```
 
 On a page `useRegistry(Registry)` gives the value itself, `undefined` while the plugin isn't there (`MeAddress` of
@@ -772,8 +780,9 @@ What makes such a function last:
   another's name, would let that one in, and it type-checks. `MachineRules` (`/v1/server/environments`) is the model:
   `check({ workspace, machine, caller }, ctx)`, never "first get the answer, then ask with it".
 - **Say what a caller does without your plugin.** Whoever may not ask who is let in lets nobody in.
-- **A function more** goes beside the others, in the same version. Another shape is the next version, and `value` says what
-  older plugins get:
+- **A function more** goes beside the others, in the same version. A plugin that calls it needs your release that has it,
+  and says so with `atLeast` (§1), else it finds `undefined` on a Pi with an older one.
+- **Another shape** is the next version, and `value` says what older plugins get:
 
   ```ts
   // `VoiceTextV1`: what the type `VoiceText` said in version 1, kept as it was
@@ -805,33 +814,24 @@ Pi Roam or of another plugin, and its name may give you another shape; the chang
 the old one, copied from the version you come from, and version 2 takes the new one:
 
 ```ts
-import { PluginDetails } from "@earendil-works/pi-roam/v1/control";
+import { PreviewPlugin } from "@earendil-works/pi-roam/v1/control";
 
-/** `PluginDetails` as Pi Roam 1.12.0 had it: what the stored rows hold. */
-const DetailsV1 = obj({
-	warnings: arr(str()),
-	requires: arr(PluginName),
-	needs: arr(PluginName),
-	neededBy: arr(PluginName),
-	docs: obj({ readme: bool(), changelog: bool() }),
-	folder: str(),
+/** `PreviewPlugin` as Pi Roam 1.12.0 had it: what the stored rows hold. */
+const PreviewV1 = obj({
+	name: PluginName,
+	title: str(),
+	description: str(),
+	version: str(),
+	requires: arr(obj({ name: PluginName, state: oneOf("on", "off", "missing") })),
 });
 const RowsV1 = keptPlugin.table("rows", {
 	version: 1,
-	columns: { id: str(), details: json(DetailsV1, { version: 1 }) }, // it said PluginDetails before the raise
+	columns: { id: str(), preview: json(PreviewV1, { version: 1 }) }, // it said PreviewPlugin before the raise
 	key: ["id"],
 });
 const Rows = evolveTable(RowsV1, (t) =>
-	t.json(
-		"details",
-		json(PluginDetails, {
-			version: 2,
-			migrate: (old) => {
-				const { needs: _needs, ...kept } = old as Static<typeof DetailsV1>;
-				return { ...kept, lacking: [], writtenFor: null };
-			},
-		}),
-	),
+	// 1.13.0 knows more states: every old row fits. Where one doesn't, say here what it becomes.
+	t.json("preview", json(PreviewPlugin, { version: 2, migrate: (old) => old as Static<typeof PreviewPlugin> })),
 );
 ```
 

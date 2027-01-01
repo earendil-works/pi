@@ -161,9 +161,10 @@ a component test, `componentPage` from `/v1/testing/component` (`test/counter-vi
 Where a release breaks something all the same, its changelog, `pi:changelog` (`CHANGELOG.md`), says under "Breaking
 Changes" who is hit and shows the change as code, before and after.
 
-**Name the Pi Roam you write it with, exactly,** in `devDependencies`: `"@earendil-works/pi-roam": "1.13.0"`, no range. It
-is the one you type-check against, from your `node_modules`. On other people's Pis that folder isn't there: Pi reads the
-version and gets the package from npm, once for all plugins. If you write
+**Name the Pi Roam you write it with, exactly,** in `devDependencies`: `"@earendil-works/pi-roam": "1.13.0"`, no range. On
+your own Pi the plugin gets what your `node_modules` have, the one you type-check against, whatever the number says: run
+`npm install` after changing it. On other people's Pis that folder isn't there: Pi reads the version and gets the package
+from npm, once for all plugins. If you write
 
 - a range, or only the peer range, it takes the version in your repository's lockfile, which npm doesn't publish, else the
   lowest the range admits: what works for you then fails for others;
