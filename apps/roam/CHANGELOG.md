@@ -217,8 +217,10 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
   ```ts
   // Before
   const page = await componentPage({ builtIns: [] });
-  // After: "sessions" draws TimeAgo, "harness" the rows
+  // After: with TimeAgo
   const page = await componentPage({ builtIns: ["sessions"] });
+  // After: with LimitRow or ManageRow
+  const page = await componentPage({ builtIns: ["things", "harness", "transcript", "preferences", "mentions"] });
   ```
 
 - These names, which no published plugin we know of imports, are gone. `/v1/web/chrome`: `freeWithin`. `/v1/environments`: `plainFetch` (`fetch` itself; a machine's is `MachineHost.fetch`). `/v1/server/environments`: `machineHome` (`MachineHost.home`). `/v1/web/layout`: `neighbourOf`, `zoomPane`, `startPaneDrag`, the type `PaneDirection`. `/v1/web/mcp`: `useSessionFileServerNames`, and with it the import. `/v1/web/mentions`: `byRank`. `/v1/sign-in`: `signInOf`. `/v1/web/subagents`: `revealKey` and `SubagentReveal` (`SubagentAddress` says which message a tab shows). `/v1/web/things`: `SharePartsAt`, where Pi's own pages draw the `ShareParts` you contribute to as before. `/v1/web/transcript`: `useModelChoice`, the type `ModelSetter`.
@@ -295,7 +297,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - Added a warning to `pi-roam plugin check` for another author's plugin in `requires` without a source
 - Added a warning to `pi-roam plugin check` where the peer range of `@earendil-works/pi-roam` admits an older version than the one in `devDependencies`: an older Pi Roam builds the plugin with its own contract files, which lack what came since
 - Added `prepublishOnly` to the `package.json` `pi-roam plugin new` writes: `npm publish` runs the check and the server tests first
-- Added seven tool sets, each with a switch per tool, seeded at Global with every tool on: Document tools, Widget tools, Board tools, Session tools, Project tools, Instructions tools and MCP server tools. A place can switch tools off, override the set or disable it; the tools keep their names
+- Added seven tool sets, each with a switch per tool, seeded at Global with every tool on: Document tools, Widget tools, Board tools, Session tools, Project tools, Instructions tools and MCP server tools. A place can switch tools off, override the set or disable it; the tools keep their names. Server code gives a place one of its own with the set's kind (`DocumentToolsKind`, `WidgetToolsKind`, `BoardToolsKind`, `SessionToolsKind`, `ProjectToolsKind`, `InstructionsToolsKind`, `McpServerToolsKind`)
 - Added the switch "Agents in here can change this" to session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` and the public address. Off, agents in the place don't get the tools that change it
 - Added a machine's port forwards to its Settings: open, make public or private, copy and close them there
 - Added `pi.download(blob, name)` to widgets: saves a file to the person's device once they agree to its name and size

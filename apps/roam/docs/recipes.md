@@ -1041,7 +1041,8 @@ import { Desk, Note } from "./contract.ts";
 				});
 			},
 		},
-	);```
+	);
+```
 
 - `rules.decideIn({ given, machine, caller })` is for an admission: what the caller may do by the machine's ticks at the
   place alone (`use`, `read`, or `none`, the latter two with the machine rule's words), so an admission waits on nothing
