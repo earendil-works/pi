@@ -2,9 +2,24 @@
 
 ## [Unreleased]
 
+### New Features
+
+- **Your plugins keep working after an update**: a plugin gets what it uses of Pi's own plugins as it was in the Pi Roam it was written for, and Pi translates. Its page under Plugins says which version that is. What an update does change is under Breaking Changes. See [When Pi Roam is updated under your plugin](docs/writing-plugins.md#7-data-changes-after-shipping-and-a-new-pi-roam).
+- **Plugins bring the plugins they need**: installing one installs what it requires, and updates what is too old, after one yes. A plugin's page shows what is missing, off or too old. See [I want my plugin to bring the plugins it needs](docs/recipes.md#i-want-my-plugin-to-bring-the-plugins-it-needs).
+- **You decide which tools agents get, place by place**: the tools for documents, widgets, boards, sessions, projects, instructions and MCP servers come in sets with a switch per tool, and "Agents in here can change this" keeps agents from changing a place's settings.
+- **Pi on your home screen**: "Add to home screen" on a phone and "Open Pi as an app" on a computer, in Your settings. On an iPhone or iPad the icon signs itself in.
+- **Share and Settings where you are**: in a tab's menu, in the ⋯ of a thing or place shown by itself, and in the sidebar. Plugins can add items to a tab's menu. See [I want my item in a tab's menu](docs/recipes.md#i-want-my-item-in-a-tabs-menu).
+- **Port forwards in a machine's Settings**: open one, make it public or private, copy its link, close it.
+- **Plugins install without Node or npm on your computer**: the Mac app and the command-line install bring their own npm.
+
 ### Breaking Changes
 
-The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatever Pi Roam a plugin was written for. From "Once you build your plugin with 1.13.0" on they hit an author only: a plugin keeps the contract files of the version in its `devDependencies`, so nothing there changes for a plugin nobody touches.
+**Installed plugins keep working as they are,** but for the few the first part names. A plugin gets the contracts of Pi Roam's own plugins as they were in the version it was written for (1.12.0 at least), and the running Pi translates between those and its own. What breaks is in two parts:
+
+- **When Pi Roam is updated**: what Pi does differently, for every Pi and every plugin, whatever version the plugin was written for. Look at the first entry before you update: places with "Inherit things" off lose what came down to them from above.
+- **Once you build your plugin with 1.13.0**: what an author changes after raising the version in `devDependencies`. A plugin nobody touches isn't hit.
+
+#### When Pi Roam is updated
 
 - In a place whose "Inherit things" is off, rules and policies from above no longer apply: nothing that lives in a place above comes down to it, unless somebody shows it there. Until now this let some things through: plugins' command rules, policies, sandbox machines, bots, robots and settings (every kind that sets `placeAtLeast`), and Agent to agent. The agents there also lose the tools for documents, widgets, boards, sessions, projects, instructions and MCP servers: every session had them, and they now come from seven tool sets at Global (see Added). Nothing is deleted: what lives in such a place stays, people make and change things there as before, and above it everything applies as it did. **Look before you update:** a rule that kept agents from running a command no longer checks them there.
 
@@ -265,7 +280,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
   export const DiceToolsKind = dicePlugin.thing("tools", toolSwitches(SWITCHES, "Dice tools"));
   ```
 
-- `ControlPlugins` (`/v1/control`) is at version 2. `update` may ask before it does more than update its source, and `PluginDetails` has `lacking` (a `PluginNeed` each: missing, off or too old, and where it comes from) instead of `needs`, and `writtenFor`. `PreviewPlugin`'s requirements can also be `added` or `updated`:
+- `ControlPlugins` (`/v1/control`) is at version 2, and `InstallAnswer`, `PluginDetails`, `PreviewPlugin`, `SourcePreview` and `SOURCE_METHODS` with it. `update` may ask before it does more than update its source, and `PluginDetails` has `lacking` (a `PluginNeed` each: missing, off or too old, and where it comes from) instead of `needs`, and `writtenFor`. `PreviewPlugin`'s requirements can also be `added` or `updated`:
 
   ```ts
   // Before
@@ -307,8 +322,9 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - Added `--yes` to `pi-roam plugin update`, for an update that installs, updates or removes other plugins; without it the command shows them and asks once
 - Added a warning to `pi-roam plugin check` for another author's plugin in `requires` without a source
 - Added a warning to `pi-roam plugin check` where the peer range of `@earendil-works/pi-roam` admits an older version than the one in `devDependencies`: an older Pi Roam builds the plugin with its own contract files, which lack what came since
+- Added `testServer({ writtenFor: true })` (`/v1/testing`): runs your plugin with the contracts of the Pi Roam it was written for, as on a person's Pi
 - Added `prepublishOnly` to the `package.json` `pi-roam plugin new` writes: `npm publish` runs the check and the server tests first
-- Added seven tool sets, each with a switch per tool, seeded at Global with every tool on: Document tools, Widget tools, Board tools, Session tools, Project tools, Instructions tools and MCP server tools. A place can switch tools off, override the set or disable it; the tools keep their names. Server code gives a place one of its own with the set's kind (`DocumentToolsKind`, `WidgetToolsKind`, `BoardToolsKind`, `SessionToolsKind`, `ProjectToolsKind`, `InstructionsToolsKind`, `McpServerToolsKind`)
+- Added seven tool sets, each with a switch per tool, at Global with every tool on: Document tools, Widget tools, Board tools, Session tools, Project tools, Instructions tools and MCP server tools. A place can switch tools off, override the set or disable it; the tools keep their names. Server code gives a place one of its own with the set's kind (`DocumentToolsKind`, `WidgetToolsKind`, `BoardToolsKind`, `SessionToolsKind`, `ProjectToolsKind`, `InstructionsToolsKind`, `McpServerToolsKind`)
 - Added the switch "Agents in here can change this" to session defaults, AGENTS.md files, skills, prompt templates, `mcp.json` and the public address. Off, agents in the place don't get the tools that change it
 - Added a machine's port forwards to its Settings: open, make public or private, copy and close them there
 - Added `pi.download(blob, name)` to widgets: saves a file to the person's device once they agree to its name and size
@@ -349,7 +365,7 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - The command menu offers Share… and Copy invite link… only where you may share what is shown, and not for what is shared only through its place (a login, a machine, a tool set). Everybody had it before
 - The sidebar's menus have the order of a tab's: what changes a thing or place first, then Share…, Settings and plugins' items. Settings moved above plugins' items at the usual orders 70-89 of `CodingRailActions`, Disable here above Share…, and a thing has Share… too, where its kind is shared on its own and you may share it. "Open settings" on a thing reads "Settings"
 - A plugin's build leaves out the built-in plugins' contract files it doesn't use a name of: the median published plugin's page script is half the size
-- These contracts have a newer version, which you get once you build with 1.13.0; a plugin written for 1.12 or older keeps the one it knows, and Pi translates between them. What you have to change for it is under Breaking Changes: `ControlPlugins` with `InstallAnswer`, `PluginDetails`, `PreviewPlugin`, `SourcePreview` and `SOURCE_METHODS` (`/v1/control`), `ForwardsOn` (`/v1/ports`), `SignIns` (`/v1/server/sign-in`). In `AgentsFilesKind`, `SkillsKind`, `TemplatesKind` (`/v1/prompt`), `PublicAddressKind` (`/v1/public-address`) and `SessionDefaultsKind` (`/v1/sessions`) only `disabled` and `switchTool` are new
+- Five kinds have a newer version, which you get once you build with 1.13.0, with nothing to change: in `AgentsFilesKind`, `SkillsKind`, `TemplatesKind` (`/v1/prompt`), `PublicAddressKind` (`/v1/public-address`) and `SessionDefaultsKind` (`/v1/sessions`) only `disabled` and `switchTool` are new
 - A widget fills its pane; the bar with its version and errors is gone. Every version is still stored, and an address naming one shows it
 - Tool sets are named as such: Documentation tools (was Docs), Subagent tools (Subagents), Agent to agent tools (Agent to agent), Places and things tools (Places and things), Port forward tools (Port forwards). A Pi that exists keeps the names its things have
 - The switch "Agents pick their own tools" reads "Agents in here can change this"
@@ -361,6 +377,8 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 - A side entry with `tabs: "each"` opens another tab each time it is picked from "+"
 - Where a kind has both a part and tools of its own, the part's `description` is its namespace's line in the prompt, not the one given to `thingTools`
 - While another host holds a Pi's Radius server (a copied installation, for example), its link waits up to 5 minutes between tries, and as long as Radius asks, at most an hour
+- A copy of a machine added through Radius (a cloned image, for example) waits the same way while the original is connected, and its `pi-env` agent's status and log say to add the copy as a new machine. A machine gets this with its agent's next update
+- A hold of a contract somebody changed without giving it a new version says so, instead of "v1 does not match the served v1"
 - `click` of the browser in tests waits until its target stands still, and `user.clear` until a click would reach the field
 - Changed where Pi's app on an Android home screen lives: under `/pwa/`, no longer at the whole address. A phone that has it updates it by itself, without a question, usually within a day or two while it charges on Wi-Fi. Until Pi was opened once after that, Chrome's menu can go on saying a plugin's app is already installed. Links from other apps open Pi's app in Chrome 158 and newer, a tab in older versions. If a proxy in front of your Pi blocks or protects paths, give it the same rules under `/pwa/`; Pi's sign-in and invites (`/_pi-roam/…`) have one address as before
 
@@ -368,13 +386,13 @@ The first entries hit a Pi and its plugins as soon as Pi Roam is updated, whatev
 
 - Fixed a plugin's own tests refusing it (`outside the plugin's root`) where Pi Roam is installed in the plugin's folder, as `npm install` does, and the plugin imports a built-in plugin's contract: `testServer` and `componentPage` build it
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
-- Fixed the steps for an iPhone's home screen: they say where Share is on iOS 27 (behind ≡ in the address bar) and to tap View More, and stay readable above Safari's Share sheet
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
 - Fixed bash commands that wait for a person's approval running without an answer once the rules that asked were disabled, deleted or no longer inherited, in the approvals recipe (`rc-approvals`). If your plugin started as a copy of it, take over its `worker.ts` and the `placeAtLeast` of its `contract.ts`
 - Fixed a plugin's tool named as its set's own `make`, `config` or `switch` costing the agents every tool of the set: that tool alone is left out, and the server's log says what to name it
 - Fixed a cancelled `write` or `edit` leaving the file empty or cut short ([#13228](https://github.com/earendil-works/pi/issues/13228))
 - Fixed commands on macOS and Windows machines reached through Radius running at background priority; a machine gets this with its `pi-env` agent's next update
+- Fixed some requests sent from a Windows machine keeping their connection open after they were cancelled or timed out; 64 of those held up every further request from that machine
 - Fixed `pi-roam` on Windows not finding a server of a build from before 2026-12-21: `status` said it wasn't running, `restart` started a second one beside it, and `migrate` failed. It now finds and stops it
 - Fixed `pi-roam start`, `restart` and `status` only pointing to the log when the data is from before Pi Roam's first release: they say to run `pi-roam migrate`
 - Fixed agents being told that a widget can't open files of the person's computer: a file input or a drop zone does

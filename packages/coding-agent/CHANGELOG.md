@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### New Features
+
+- **Grok 5 Beta**: available on the `xai` provider for teams with enterprise beta access, with image input, a 576,000-token context window and thinking up to `max`. See [xAI](docs/providers.md#xai).
+
+### Added
+
+- Added Grok 5 Beta (`xai/grok-5-beta`) for teams with enterprise beta access: text and image input, a 576,000-token context window and the thinking levels `low`, `medium`, `high` and `max`. Grok 4.7 remains the default xAI model. See [xAI](docs/providers.md#xai)
+
 ### Fixed
 
 - Fixed the global Moonshot provider's default referring to the delisted `kimi-k2.7-code`; it now uses `kimi-k3.1-pro`. Moonshot China keeps its existing default.
