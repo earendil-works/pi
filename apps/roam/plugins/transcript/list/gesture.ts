@@ -15,12 +15,19 @@
 // A finger or the mouse lifted without a scroll since it went down (a tap: on a button, on the composer, its keyboard
 // coming up next) settles at once: no momentum follows it, and the end it would hold back moves with the keyboard. A
 // finger that moved is no tap, also with no scroll yet: a quick flick lifts before its first scroll event (iOS).
+//
+// In WebKit on iOS a finger that lands on a glide sends the page no event at all, nor when it moves or lifts: a glide it
+// holds still looks like one that ran out. What tells them apart is `scrollend`, which waits for that finger to lift. So
+// there (`tellsEnd`) the tail after a finger's scroll closes with `scrollend`, not with the quiet.
 
 /** A scroll rests once no scroll event came for this many milliseconds (and two frames after them). */
 export const SETTLE_MS = 150;
 
 /** A tail's timer or frame this many milliseconds late was held back by a long task: it waits again. */
 const HELD_BACK_MS = 50;
+
+/** A tail that waits for `scrollend` closes without it after this many milliseconds with no scroll. */
+const NO_END_MS = 5000;
 
 /** After this long without input, a scroll or movement, late frames count too. */
 const QUIET_MS = 1000;
@@ -41,19 +48,25 @@ export class ScrollGesture {
 	#down = false;
 	/** The list scrolled, or the finger moved, since the finger or the mouse went down. */
 	#movedDown = false;
+	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
+	#finger = false;
+	/** The list scrolled since that press, and the browser hasn't said that it ended. */
+	#scrolling = false;
 	#tail: Tail | undefined;
 	readonly #settled: () => void;
 	readonly #moving: () => boolean;
 	readonly #clock: GestureClock;
+	readonly #tellsEnd: boolean;
 
 	/**
 	 * `settled`: the scroll ended, the list may write again; `moving`: whether it moved since the last scroll event;
-	 * `clock`: the page's frames and time.
+	 * `clock`: the page's frames and time; `tellsEnd`: a finger's scroll is over only at its `scrollend` (`ended`).
 	 */
-	constructor(settled: () => void, moving: () => boolean, clock: GestureClock) {
+	constructor(settled: () => void, moving: () => boolean, clock: GestureClock, tellsEnd: boolean) {
 		this.#settled = settled;
 		this.#moving = moving;
 		this.#clock = clock;
+		this.#tellsEnd = tellsEnd;
 	}
 
 	/** Whether the reader moves the list (writes wait). */
@@ -71,11 +84,15 @@ export class ScrollGesture {
 		this.#close();
 		this.#down = true;
 		this.#movedDown = false;
+		this.#finger = false;
+		this.#scrolling = false;
 	}
 
 	/** The finger down moved: its lift may start a fling, also before the first scroll event. */
 	dragged(): void {
-		if (this.#down) this.#movedDown = true;
+		if (!this.#down) return;
+		this.#movedDown = true;
+		this.#finger = true;
 	}
 
 	/** It lifted: the momentum it started runs in the tail; a tap's settles at once. */
@@ -88,13 +105,33 @@ export class ScrollGesture {
 
 	/** A wheel step or a scrolling key: its scroll runs in the tail. */
 	wheel(): void {
-		if (!this.#down) this.#open();
+		if (this.#down) return;
+		this.#finger = false;
+		this.#open();
 	}
 
 	/** A scroll event: momentum keeps an open tail open; one without input before it (the list's own write) opens none. */
 	scrolled(): void {
+		this.#scrolling = true;
 		if (this.#down) this.#movedDown = true;
 		if (this.#tail !== undefined) this.#open();
+	}
+
+	/** A scroll the list didn't write, where a finger on a glide goes unheard (WebKit): after a finger's it opens a tail. */
+	unheard(): void {
+		if (!this.#down && this.#finger) this.#open();
+	}
+
+	/** The browser's `scrollend`: a finger's scroll is over, its glide run out, an unheard finger that held it lifted. */
+	ended(): void {
+		if (!this.#scrolling) return;
+		this.#scrolling = false;
+		// With a finger down it is the end of the scroll before, or of a pause in this one.
+		if (this.#down || !this.#finger || this.#tail === undefined) return;
+		this.#close();
+		// Two frames on: a write in the first ones after the lift was still undone once (iOS 27).
+		const now = this.#clock.now();
+		this.#confirm(2, now, now);
 	}
 
 	/**
@@ -116,8 +153,9 @@ export class ScrollGesture {
 	#open(quietSince?: number): void {
 		this.#close();
 		const now = this.#clock.now();
-		const due = now + SETTLE_MS;
-		this.#tail = { kind: "timer", timer: setTimeout(() => this.#confirm(2, due, quietSince ?? now), SETTLE_MS) };
+		const wait = this.#tellsEnd && this.#finger && this.#scrolling ? NO_END_MS : SETTLE_MS;
+		const due = now + wait;
+		this.#tail = { kind: "timer", timer: setTimeout(() => this.#confirm(2, due, quietSince ?? now), wait) };
 	}
 
 	/**
@@ -172,8 +210,11 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 	// lift too (it no longer reaches the list), so the lift is heard there as well.
 	let touched: EventTarget | null = null;
 	const untouch = () => {
-		touched?.removeEventListener("touchend", lifted);
-		touched?.removeEventListener("touchcancel", lifted);
+		// The list's own listeners stay.
+		if (touched !== element) {
+			touched?.removeEventListener("touchend", lifted);
+			touched?.removeEventListener("touchcancel", lifted);
+		}
 		touched = null;
 	};
 	function lifted(): void {
@@ -185,6 +226,8 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 		[
 			"wheel",
 			(event) => {
+				// A row took the wheel for itself (an activity line turns its steps): the list doesn't scroll.
+				if (event.defaultPrevented) return;
 				gesture.wheel();
 				on.started();
 				on.moved();

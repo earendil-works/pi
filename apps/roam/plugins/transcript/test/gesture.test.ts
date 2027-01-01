@@ -20,8 +20,11 @@ type Probe = {
 	time: number;
 };
 
-/** A gesture whose settlings are counted, whose list moves while `moving` says so, and whose frames the test runs. */
-function gesture(): Probe {
+/**
+ * A gesture whose settlings are counted, whose list moves while `moving` says so, and whose frames the test runs
+ * (`tellsEnd`: in a browser whose `scrollend` ends a finger's scroll).
+ */
+function gesture({ tellsEnd = false } = {}): Probe {
 	let settled = 0;
 	const frames = new Set<() => void>();
 	const probe: Probe = {
@@ -37,6 +40,7 @@ function gesture(): Probe {
 				},
 				now: () => probe.time,
 			},
+			tellsEnd,
 		),
 		settled: () => settled,
 		frame: () => {
@@ -76,6 +80,92 @@ describe("the reader's gesture on the list", () => {
 		g.frame();
 		g.frame();
 		assert.equal(g.settled(), 1, "settled once the glide ended");
+	});
+
+	/** A finger's flick, its glide's first scroll heard. */
+	const flick = (g: Probe) => {
+		g.gesture.press();
+		g.gesture.dragged();
+		g.gesture.scrolled();
+		g.gesture.lift();
+		g.gesture.scrolled();
+	};
+	/** The quiet after which a tail closes, and the two frames that confirm it. */
+	const quiet = async (g: Probe) => {
+		await after(SETTLE_MS + 20);
+		g.frame();
+		g.frame();
+	};
+
+	// iOS: a finger landing on a glide sends no event, nor as it moves or lifts. Taken for rest, rows were drawn under it.
+	it("a finger that holds a glide unheard holds the writes, until the browser says the scroll ended", async () => {
+		const g = gesture({ tellsEnd: true });
+		flick(g);
+		await quiet(g);
+		assert.equal(g.gesture.active, true, "held still, the finger may be down");
+		// It drags on a little, and holds again.
+		g.gesture.scrolled();
+		await quiet(g);
+		assert.equal(g.gesture.active, true, "and after a small move too");
+		assert.equal(g.settled(), 0);
+		g.gesture.ended();
+		g.frame();
+		g.frame();
+		assert.equal(g.gesture.active, false);
+		assert.equal(g.settled(), 1);
+		g.gesture.ended();
+		assert.equal(g.settled(), 1, "once");
+	});
+
+	it("the end of the scroll before, told late, doesn't end the next flick, nor the end told under a finger", async () => {
+		const g = gesture({ tellsEnd: true });
+		flick(g);
+		g.gesture.press();
+		g.gesture.dragged();
+		g.gesture.lift();
+		g.gesture.ended();
+		assert.equal(g.gesture.active, true, "the next flick hasn't scrolled yet");
+		g.gesture.press();
+		g.gesture.dragged();
+		g.gesture.scrolled();
+		g.gesture.ended();
+		assert.equal(g.gesture.active, true, "the finger is down");
+		g.gesture.lift();
+		assert.equal(g.settled(), 0);
+		await quiet(g);
+		assert.equal(g.settled(), 1, "no end is to come: the quiet ends it");
+	});
+
+	it("only a finger's scroll waits for its end: a wheel's settles in the quiet, and its end settles nothing", async () => {
+		const g = gesture({ tellsEnd: true });
+		flick(g);
+		g.gesture.ended();
+		assert.equal(g.settled(), 0, "a frame or two on, not under the lift");
+		g.frame();
+		g.frame();
+		assert.equal(g.settled(), 1);
+		g.gesture.wheel();
+		g.gesture.scrolled();
+		g.gesture.ended();
+		assert.equal(g.gesture.active, true, "a wheel's next step may follow");
+		await quiet(g);
+		assert.equal(g.settled(), 2);
+	});
+
+	it("a scroll nobody heard the input of holds the writes after a finger's, never after a tap or a wheel", async () => {
+		const g = gesture();
+		g.gesture.unheard();
+		assert.equal(g.gesture.active, false, "no input before it");
+		flick(g);
+		await quiet(g);
+		assert.equal(g.settled(), 1, "a browser without the end: the quiet ends it");
+		g.gesture.unheard();
+		assert.equal(g.gesture.active, true, "the unheard finger moves the list");
+		await quiet(g);
+		g.gesture.press();
+		g.gesture.lift();
+		g.gesture.unheard();
+		assert.equal(g.gesture.active, false, "after a tap it is no finger's");
 	});
 
 	it("lifted after a scroll, settles once no scroll came for a while and two frames passed", async () => {

@@ -385,6 +385,10 @@
 ### Fixed
 
 - Fixed a plugin's own tests refusing it (`outside the plugin's root`) where Pi Roam is installed in the plugin's folder, as `npm install` does, and the plugin imports a built-in plugin's contract: `testServer` and `componentPage` build it
+- On an iPhone, catching a gliding conversation with a finger and dragging on no longer throws the reader up, at worst to the conversation's start (iOS 27; before it, while an answer is written). In Safari, also before 27, the line that appears as the agent starts no longer moves what you read further up
+- In Safari and the Mac app, a conversation keeps following an answer as it is written: it could stop short of the end with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
+- Turning the steps of an activity line with the mouse wheel no longer stops a conversation from following its end ([#13888](https://github.com/earendil-works/pi/issues/13888))
+- Scrolling up through many very short messages in Safari and the Mac app no longer draws them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again
