@@ -6,6 +6,14 @@ import { type Mutation, mutate } from "./mutate.ts";
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "plugin check: a link made whole with the browser's address is no read of the page's",
+		file: "src/plugin-kit/page-address.ts",
+		find: '.replace(WRITTEN, "").replace(AS_BASE, ")");',
+		replace: '.replace(WRITTEN, "");',
+		tests: ["test/plugin-check.test.ts"],
+		fails: "new URL(href, location.href).href",
+	},
+	{
 		rule: "a modal scope's parent is the page-level scope",
 		file: "src/api/v1/web/scope-walk.ts",
 		find: 'return scope.kind === "overlay" ? scopes.page : scope.parent;',

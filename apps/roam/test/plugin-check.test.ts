@@ -408,6 +408,49 @@ describe("pi-roam plugin check", () => {
 		assert.deepEqual(await checkPluginRepository(dir, VERSION, context), []);
 	});
 
+	it("page code reading its address off the browser, in the files the web facet imports, named once a file", async (t) => {
+		const found = await check(t, {
+			...plugin(),
+			"web.tsx":
+				'import { here } from "./where.ts";\nexport default () => <a href={window.location.pathname}>{here()}</a>;\n',
+			"where.ts": [
+				'import "./styles.css";',
+				"export const here = () => location.pathname + document.URL + location.pathname;",
+				"export const part = () => new URL(location.href).pathname;",
+			].join("\n"),
+			"styles.css": "a { color: red }\n",
+			"server.ts": "export default () => location.pathname;\n",
+			"unused.ts": "export default () => location.pathname;\n",
+		});
+		const fix =
+			"ask Pi's page where it is, useRoute() in a component, currentAddress() elsewhere (both /v1/web); " +
+			"the browser's address can be spelled differently";
+		assert.deepEqual(found, [
+			`warning web.tsx: reads location.pathname: ${fix}`,
+			`warning where.ts: reads location.pathname and location.href and document.URL: ${fix}`,
+		]);
+	});
+
+	it("no read of the page's address: text, a plugin's own `location`, a write, a link made whole, the site or the query", async (t) => {
+		const none = [
+			"// location.pathname",
+			"export const script = `const at = location.pathname; document.URL;`;",
+			"export const own = (location: { pathname: string }) => location.pathname;",
+			"export const path = (place: { location: { pathname: string } }) => place.location.pathname;",
+			"export const whole = (href: string) => new URL(href, location.href).href;",
+			"export const site = () => new URL(location.href).host + location.origin + location.host;",
+			"export const query = () => new URLSearchParams(location.search).get('a');",
+			"export const leave = (to: string) => { location.href = to; };",
+		];
+		for (const line of none)
+			assert.deepEqual(await check(t, { ...plugin(), "web.ts": `${line}\nexport default {};\n` }), [], line);
+		assert.deepEqual(
+			await check(t, { ...plugin(), "web.ts": "export default location.pathname +;\n" }),
+			[],
+			"no code",
+		);
+	});
+
 	it("a README whose paragraph opens with # (no heading) passes; a maker deleted is said", async (t) => {
 		assert.deepEqual(await check(t, { ...plugin(), "README.md": "# Polls\n\n#general polls for the team.\n" }), []);
 		const { "plugin.ts": _, ...noMaker } = plugin();

@@ -16,6 +16,7 @@ import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-mani
 import { PI_ROAM_PACKAGE, peerRangeFits, piRoamPeerRange } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { exposedFiles, type PackageFiles } from "./exports.ts";
+import { addressReads } from "./page-address.ts";
 import { PI_ROAM_KEYWORD } from "./templates.ts";
 
 /** One finding: how bad, where (relative to the repository, `/`-separated), what and the fix. */
@@ -118,8 +119,8 @@ class Findings {
 }
 
 /**
- * One plugin's own files at `location`: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its README and
- * CHANGELOG. Answers what the repository is judged by of the manifest when it reads.
+ * One plugin's own files at `location`: its manifest (A's reader, not shipped), its maker's name, its name's dashes, its
+ * README and CHANGELOG, its page code's reads of the address. Answers what the repository is judged by of the manifest when it reads.
  */
 async function checkPlugin(
 	plugin: Plugin,
@@ -150,6 +151,7 @@ async function checkPlugin(
 	const dashed = dashedNameWarning(name);
 	if (dashed !== undefined) findings.warning(manifestPath, `${dashed}; one-word parts read alike everywhere`);
 	await checkReadme(location, title, findings, context);
+	await checkPageAddress(plugin, findings, context);
 	const changelog = await readPluginFile(location, { kind: "changelog" }, context);
 	if (changelog.kind === "text" && changelogSince(changelog.text, read.manifest.version) === null)
 		findings.warning(
@@ -179,6 +181,18 @@ async function checkMaker(location: PluginLocation, name: string, findings: Find
 		findings.error(
 			path,
 			`plugin(${quoted(declared.name)}) names another plugin than plugin.json's ${name}: make them one`,
+		);
+}
+
+/** The page code asks Pi's page for its address, never the browser: a warning per file that does. */
+async function checkPageAddress(plugin: Plugin, findings: Findings, context: Context): Promise<void> {
+	const facet = plugin.facets.web;
+	if (facet === undefined) return;
+	for (const { path, reads } of await addressReads(facet, context))
+		findings.warning(
+			path,
+			`reads ${reads.join(" and ")}: ask Pi's page where it is, useRoute() in a component, currentAddress() ` +
+				"elsewhere (both /v1/web); the browser's address can be spelled differently",
 		);
 }
 

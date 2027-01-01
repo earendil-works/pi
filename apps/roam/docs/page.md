@@ -1155,7 +1155,8 @@ const back = currentAddress(); // path and query, for a later `navigate(back)` o
 `route.kind` is `"home"`, `"target"` (the full address), `"at"` (an arrival address, a moment before the full one) or
 `"unknown"`; `route.target` is a workspace, or a thing, person or group in one. What a view needs of its own piece is
 its `ViewRoute`, not this. An HTML page a plugin serves itself (`/x/<plugin>/…`) has none of Pi's code: let its route
-write into the page what its script needs, or read `location.search`.
+write into the page what its script needs, or read `location.search`. `pi-roam plugin check` warns about the three in
+a plugin's page code.
 
 **Links and moves to a target are `useLinks()`**, by the target's ids and where it should go:
 
