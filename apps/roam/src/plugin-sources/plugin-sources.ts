@@ -68,6 +68,7 @@ import {
 	type SourcesStartInput,
 	type SourceView,
 } from "./effective.ts";
+import { gitInstalled, noGit } from "./git-tool.ts";
 import {
 	changedSince,
 	type InstalledNow,
@@ -1268,7 +1269,7 @@ export class SourcesBase implements PluginSources {
 			const said = error instanceof Error ? error.message : String(error);
 			const names = staged.plugins.map(({ manifest }) => manifest.name).join(", ");
 			this.#log(`plugin sources: ${label}: installing its dependencies failed: ${said}`);
-			const reason = installFailure(error, said);
+			const reason = await installFailure(error, said, context);
 			const why = `${label}: installing the dependencies of ${names} failed${reason === undefined ? "" : `: ${reason}`}`;
 			// What it was staged against, not the list after the install: a failure of a stale staging counts for nothing.
 			// A source that runs what its list asks (an update's install failed) keeps its state: the answer says it.
@@ -1782,13 +1783,18 @@ type Flipped = { readonly planned: Planned; readonly earlier: string | undefined
 /** How long installing a copy's dependencies may take (`npm install` per install top): a large tree on a slow link. */
 const INSTALL_MS = 10 * 60_000;
 
-/** Why installing a copy's dependencies failed, for the person: npm's own reason, or why npm gave none. */
-function installFailure(error: unknown, said: string): string | undefined {
+/**
+ * Why installing a copy's dependencies failed, for the person: that npm needs git, which isn't there; npm's own reason;
+ * or why npm gave none.
+ */
+async function installFailure(error: unknown, said: string, context: Context): Promise<string | undefined> {
 	if (error instanceof ContractsMissing) return said;
 	if (error instanceof Error && error.name === "TimeoutError")
 		return `npm took longer than ${INSTALL_MS / 60_000} minutes`;
 	if (error instanceof Error && "code" in error && error.code === "ENOENT")
 		return "npm isn't installed on this computer";
+	// npm says only "An unknown git error occurred" where a dependency comes from a git repository.
+	if (/\bgit\b/.test(said) && !(await gitInstalled(context))) return noGit(process.platform, "a dependency");
 	return npmReason(said);
 }
 

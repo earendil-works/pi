@@ -39,6 +39,7 @@ import {
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import styles from "./add-plugin.module.css";
 import { type ChromeWords, messages } from "./messages.ts";
+import { ProblemLine } from "./problem-text.tsx";
 
 /** The owner's plugins as Add plugin calls them: `lookUp`, `cancel` and `install`. */
 type Installing = PlainAccess<typeof ControlPlugins>;
@@ -254,7 +255,7 @@ function Looked({
 			return <RowNote data={{ "data-chrome-add-plugin-listed": "" }}>{t("sourceListed")}</RowNote>;
 		case "refused":
 		case "failed":
-			return <ErrorLine text={preview.why} />;
+			return <ProblemLine text={preview.why} />;
 	}
 }
 
@@ -330,7 +331,7 @@ function Preview({
 						? t(install.pending ? "installing" : "install")
 						: t(install.pending ? "updating" : "update")}
 				</Button>
-				<ErrorLine text={install.error ?? trouble} />
+				<ProblemLine text={install.error ?? trouble} />
 			</div>
 		</Stack>
 	);

@@ -45,6 +45,7 @@ import { useInstallSheet } from "./add-plugin.tsx";
 import { type ChromeWords, messages } from "./messages.ts";
 import { useOwnerPlugins } from "./plugins-chip.tsx";
 import { pluginsPath } from "./plugins-route.ts";
+import { ProblemLine, ProblemText } from "./problem-text.tsx";
 import styles from "./source-section.module.css";
 
 /** The owner's plugins as a source's acts call them: `update`, `retrySource`, `neededBy`, `removeSource`, an install's. */
@@ -159,12 +160,12 @@ export function SourceSection({
 			)}
 			{row.state.kind === "ready" ? null : (
 				<Text className={styles.line} data-chrome-source-said="" data-state={row.state.kind}>
-					{sourceStateText(row.state, row.label, t)}
+					<ProblemText text={sourceStateText(row.state, row.label, t)} />
 				</Text>
 			)}
 			{update === undefined ? null : (
 				<Text className={styles.line} data-chrome-source-update={update.kind}>
-					{updateText(update, t)}
+					<ProblemText text={updateText(update, t)} />
 				</Text>
 			)}
 			<SourceActs
@@ -330,7 +331,7 @@ function RemoveSource({
 					title={t("removeAsk", row.label)}
 				/>
 			) : null}
-			<ErrorLine text={ask.error ?? (kept.length === 0 ? undefined : kept.join("\n"))} />
+			<ProblemLine text={ask.error ?? (kept.length === 0 ? undefined : kept.join("\n"))} />
 		</div>
 	);
 }
@@ -343,7 +344,9 @@ export function SourceNoticeLine() {
 	return (
 		<RowNote data={{ "data-chrome-source-notice": "" }}>
 			<Stack gap="xSmall">
-				<Text className={styles.notice}>{notice.join("\n")}</Text>
+				<Text className={styles.notice}>
+					<ProblemText text={notice.join("\n")} />
+				</Text>
 				<div>
 					<Button data-chrome-source-notice-dismiss="" hierarchy="tertiary" onClick={() => setNotice(null)}>
 						{t("dismiss")}

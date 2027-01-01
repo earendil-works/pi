@@ -24,6 +24,7 @@ import {
 	commitOf,
 	folderOfFiles,
 	folderTakenAway,
+	gitGone,
 	linksStuck,
 	repository,
 	repositoryGone,
@@ -323,6 +324,16 @@ describe("the Plugins page's plugin sources", () => {
 		await gone(all);
 		await page.loaded();
 		await sourceFailed(source, "git clone of", "git ls-remote");
+	});
+
+	it("links git's own page where an update check finds no git", async () => {
+		const { page } = await opened({});
+		await gitGone();
+		await page.loaded();
+		await checksElsewhere();
+		await says('[data-chrome-source-update="failed"]', "Couldn't check for updates: a plugin from a git repository");
+		const link = await present('[data-chrome-source-update="failed"] [data-chrome-problem-link]');
+		assert.match(link.getAttribute("href") ?? "", /^https:\/\/git-scm\.com\/install\/(mac|linux)$/);
 	});
 
 	it("keeps a failed check above the automatic switch and clears it on retry", async () => {

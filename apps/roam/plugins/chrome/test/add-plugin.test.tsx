@@ -16,6 +16,7 @@ import { callsOf, pluginsApp } from "./plugins-app.tsx";
 import {
 	commitOf,
 	folderOfFiles,
+	gitGone,
 	repository,
 	repositoryMoves,
 	sourceAdded,
@@ -357,5 +358,17 @@ describe("Add plugin", () => {
 			callsOf(page, "lookUp", "cancel").map(({ method }) => method),
 			["lookUp", "cancel", "lookUp", "cancel"],
 		);
+	});
+
+	it("says to install git first where there is none, with a link that opens beside Pi", async () => {
+		const page = await opened();
+		await gitGone();
+		await lookUp(page, "git:git.test/acme/polls");
+		await sheetSays("needs git, which isn't installed on the computer Pi runs on. Install git first");
+		const link = (await present("[data-chrome-add-plugin-sheet] [data-chrome-problem-link]")) as HTMLAnchorElement;
+		assert.match(link.href, /^https:\/\/git-scm\.com\/install\/(mac|linux)$/);
+		assert.equal(link.textContent, link.href);
+		assert.deepEqual([link.target, link.rel], ["_blank", "noopener noreferrer"]);
+		assert.equal(link.closest("[role=alert]")?.querySelectorAll("a").length, 1);
 	});
 });

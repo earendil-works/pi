@@ -1,0 +1,18 @@
+/* A source's failure line (problem-text.tsx), as the page's one failure line looks (`plugins/things/error-line.module.css`),
+ * which takes a text alone; and the links in such words. Elanor's tokens only. */
+
+.line {
+	margin: 0;
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+	-webkit-user-select: text;
+	user-select: text;
+}
+
+/* In the words' own size, wherever they stand. */
+.link {
+	font: inherit;
+}

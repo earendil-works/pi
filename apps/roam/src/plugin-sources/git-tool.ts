@@ -53,19 +53,29 @@ export async function runs(command: string, arg: string, context: Context): Prom
 	}
 }
 
-/** What a person without git reads: why it is needed, and how to get it on `platform`. */
-export function noGit(platform: NodeJS.Platform): string {
-	const needed = "a plugin from a git repository needs git, which isn't installed on this computer";
+/** What needed git: a source, or something npm installs for one. */
+export type NeededBy = "a plugin" | "a dependency";
+
+/**
+ * What a person without git reads: what needs it, and how to install it on `platform`, the system of the computer Pi
+ * runs on, with git's own page for it. A terminal shows the address as it is; the Plugins page makes a link of it
+ * (`plugins/chrome/problem-text.tsx`).
+ */
+export function noGit(platform: NodeJS.Platform, by: NeededBy = "a plugin"): string {
+	const first = `${by} from a git repository needs git, which isn't installed on the computer Pi runs on. Install git first`;
 	switch (platform) {
 		case "darwin":
-			return `${needed}: run "xcode-select --install" in Terminal, then try again`;
+			return `${first}: run "xcode-select --install" in Terminal (${GIT_PAGES}mac has other ways), then try again`;
 		case "win32":
 			// A running process keeps the PATH it started with; a restart without this Pi's own flags is another Pi's.
 			return (
-				`${needed}: get it from https://git-scm.com, then restart this Pi from a new terminal (pi-roam restart, with ` +
-				"the same --pi or --dir as before, if any) and try again"
+				`${first}: get it from ${GIT_PAGES}windows and restart this Pi from a new terminal (pi-roam restart, with ` +
+				"the same --pi or --dir as before, if any), then try again"
 			);
 		default:
-			return `${needed}: install your system's git package, then try again`;
+			return `${first} (${GIT_PAGES}linux has the command for your system), then try again`;
 	}
 }
+
+/** Git's own install pages, one a system. */
+const GIT_PAGES = "https://git-scm.com/install/";

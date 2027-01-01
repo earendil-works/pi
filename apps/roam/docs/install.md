@@ -66,11 +66,13 @@ small file:
   Homebrew's `libexec/lib/node_modules/npm` under that root. That npm fetches npm sources and installs the dependencies
   of both npm and git sources, whatever `npm` is on `PATH`; npm never runs in a folder source. Only a Node without an
   npm of its own refuses npm sources ("npm isn't available to this Pi") and uses the `npm` on `PATH` for git sources'
-  dependencies. git is not in the pieces: without it on the machine a git source is refused, saying how to get it on
-  that system (`src/plugin-sources/git-tool.ts`; Apple's stand-in `/usr/bin/git`, which opens a window offering the
+  dependencies. git is not in the pieces: without it on the machine a git source is refused, saying to install it
+  first, and how on the system Pi runs on, with git's page for it, a link on the Plugins page
+  (`src/plugin-sources/git-tool.ts`; Apple's stand-in `/usr/bin/git`, which opens a window offering the
   developer tools, runs only where `xcode-select -p` finds them), and the next try after installing it works; on Windows only once the Pi
   was restarted from a new terminal (with its own `--pi` or `--dir`), as a running process keeps its `PATH`. An npm source
-  needs tar, and a dependency from a git repository needs git in an npm source too.
+  needs tar, and a dependency from a git repository needs git in an npm source too: its install then says the
+  same of the dependency.
 - **pi-env:** one system's daemon in the layout of pi-env's `bin/`, `pi-env-<system>/pi-env`, so the pieces of one
   version unpack into one folder, which the Pi Roam piece reaches as pi-env's `bin/` (below). The daemons are the
   build's own: CI builds them from the commit in the same run (`env-daemons.yml` with `stamp`), with the version

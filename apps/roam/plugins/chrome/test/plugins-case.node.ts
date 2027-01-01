@@ -194,6 +194,15 @@ export async function repositoryGone(source: string): Promise<void> {
 	repositories.get(source)!.unreachable();
 }
 
+/** Takes git off the computer the server runs on, until the case ends. */
+export async function gitGone(): Promise<void> {
+	const { PATH } = process.env;
+	undoneAtClose(async () => {
+		process.env.PATH = PATH;
+	});
+	process.env.PATH = caseServer().dataDir;
+}
+
 let answers: (() => Promise<void>) | undefined;
 
 /** Has git repository `source`'s server take a request and leave it unanswered, until `serverAnswers`. */

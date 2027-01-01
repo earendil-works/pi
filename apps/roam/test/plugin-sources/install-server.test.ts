@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { type PluginSources, ServerRuntime, type StagedInstall } from "@earendil-works/pi-roam/v1/server";
 import { type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { noGit } from "../../src/plugin-sources/git-tool.ts";
 import { onlyBuiltIns } from "../support.ts";
 import { folders, gitRepository, listing, plugin, serveSources, sourcesOf, staged, write } from "./sources-server.ts";
 
@@ -330,6 +331,29 @@ describe("an install that doesn't go through leaves everything as it was", () =>
 			why,
 			/git\.test\/acme\/marks-\d+: installing the dependencies of acme\.marks failed: ENOENT: no such file or directory, open .*gone\.tgz'; nothing was installed$/,
 		);
+		assert.deepEqual(await kept(server, sources), before);
+	});
+
+	it("a dependency of one it brings along comes from a git repository, and git isn't there", async (t) => {
+		const { server, sources, before, install } = await stagedWhole({
+			...plugin("acme.marks"),
+			"package.json": JSON.stringify({
+				name: "marks",
+				version: "1.0.0",
+				dependencies: { polls: "git+https://git.test/acme/polls.git" },
+			}),
+		});
+		const { PATH } = process.env;
+		t.after(() => {
+			process.env.PATH = PATH;
+		});
+		// Looked up with git, then without it, as an npm source is from the start.
+		process.env.PATH = server.dataDir;
+		const { kind, why } = await outcomeOf(sources, install);
+		process.env.PATH = PATH;
+		assert.equal(kind, "failed");
+		const needed = `installing the dependencies of acme.marks failed: ${noGit(process.platform, "a dependency")}`;
+		assert.ok(why.includes(needed), why);
 		assert.deepEqual(await kept(server, sources), before);
 	});
 

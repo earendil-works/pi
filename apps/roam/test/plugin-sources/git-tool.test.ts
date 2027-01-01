@@ -71,12 +71,21 @@ describe("gitInstalled on macOS", () => {
 });
 
 describe("noGit", () => {
-	it("names each system's own way to git", () => {
-		assert.match(noGit("darwin"), /needs git, which isn't installed on this computer: run "xcode-select --install"/);
-		assert.match(
-			noGit("win32"),
-			/git-scm\.com, then restart this Pi from a new terminal \(.* the same --pi or --dir as before/,
+	it("says to install git first, each system's own way, with git's page for it", () => {
+		const first =
+			"a plugin from a git repository needs git, which isn't installed on the computer Pi runs on. Install git first";
+		assert.equal(
+			noGit("darwin"),
+			`${first}: run "xcode-select --install" in Terminal (https://git-scm.com/install/mac has other ways), then try again`,
 		);
-		assert.match(noGit("linux"), /install your system's git package, then try again$/);
+		assert.equal(
+			noGit("win32"),
+			`${first}: get it from https://git-scm.com/install/windows and restart this Pi from a new terminal (pi-roam restart, with the same --pi or --dir as before, if any), then try again`,
+		);
+		assert.equal(
+			noGit("linux"),
+			`${first} (https://git-scm.com/install/linux has the command for your system), then try again`,
+		);
+		assert.match(noGit("linux", "a dependency"), /^a dependency from a git repository needs git/);
 	});
 });
