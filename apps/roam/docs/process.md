@@ -30,8 +30,9 @@ that can grow that way. The impact assessment goes into the question to the revi
 ### What plugins use
 
 Plugins are written by people we don't know, on the Pi Roam they had. An installed one is built again with the running
-Pi's contracts and never type-checked there: what no longer fits shows as `undefined`, a refused call or a part that stays
-empty, in front of a person who changed nothing. So all of this is API:
+Pi's files and never type-checked there. Contracts and schemas it gets as its own release had them, as long as they are
+listed (`moved.json`, below); code (functions, components, hooks) is always today's: what no longer fits shows as
+`undefined`, a refused call or a part that stays empty, in front of a person who changed nothing. So all of this is API:
 
 | What | Breaking, for example |
 | --- | --- |
@@ -53,16 +54,34 @@ of texts.
 - Add: an optional prop, field or argument, a new export, a new member, the old behaviour as the default.
 - A versioned contract (an object, a kind, an interface) changes by its next version, made with `evolve`, and its server
   names every older one in `accepts`, also when a member was only added: [plugins.md](plugins.md) §6, "Your contracts
-  have users", holds for the built-ins too. That serves a page or plugin still running the older one; a plugin built
-  after the update gets the newest, so a removed or changed member breaks it all the same.
+  have users", holds for the built-ins too. **Keep the older one exported under a name of its own and list it** in
+  `apps/roam/moved.json` under the newest release: a plugin written for that release or an older one gets it under the
+  name it knows, as do the schemas and groups of schemas that changed with it, which it may store.
+
+  ```ts
+  // contract.ts: ControlPlugins was version 1 in 1.12
+  export const ControlPluginsV1 = controlPlugin.remote("plugins", { version: 1, /* never edited again */ });
+  export const ControlPlugins = evolve(ControlPluginsV1, (e) => e.result("details", PluginDetails));
+  // moved.json
+  "1.12": { "./v1/control": { "ControlPlugins": "ControlPluginsV1", "PluginDetails": "PluginDetailsV1" } }
+  ```
+
+- **The changelog lists each moved name** under "Changed", with the name the older one has now: an author who raises the
+  version looks there.
+- New params can't be mapped: the new object gets a wire name of its own, the old one stays served beside it
+  (`ForwardsOn`: `pi.ports.machine-forwards-on` beside `pi.ports.forwards-on`).
+- An interface plugins implement never moves: its old version alone would hide their kinds from today's readers. What is
+  new is a member our side takes as maybe missing, or an interface of its own.
+- Nothing moves in a patch release: a plugin is known by its minor one (`1.12`).
 - Keep the old name or shape beside the new one, calling it, and say in its doc comment what to use.
 - Look before you push: the declarations of what you changed against the newest release's
   (`git diff v<x.y.z> -- apps/roam/src/api apps/roam/plugins/<plugin>/contract*.ts` and the files those export from), and
   who uses it (the built-ins, the recipes, the published plugins).
-- **A test holds part of it:** `test/released-contracts.test.ts` compares every contract, registry and component token the
-  contract files and entry points export with the newest release's. It fails for a released version that changed in place
-  or is served no more, a registry's entry or value and a component's props that no longer fit, and says what to do
-  instead. It can't see the rest of the table, so look yourself for: a tick's rungs, a kind's `input` field made required,
+- **A test holds part of it:** `test/released-contracts.test.ts` asks today's files, through `moved.json`, for every name of
+  every release since 1.12 (`test/released-names/`), deep: the same contract at the same version and fingerprint, the same
+  schema, and the contract served. It compares registries' entries and values and components' props with the newest
+  release's. It says what to do instead. Plugins written for a release, kept unchanged in `test/plugins-by-release/`, run
+  in `test/plugins-by-release.test.ts`: add one for what a hash can't say. It can't see the rest of the table, so look yourself for: a tick's rungs, a kind's `input` field made required,
   a default, a hook no longer called; an exported function's or named context's type, an exported schema or type gone; a
   member gone from a type of Chord, Durable or React (`HttpContribution`'s `hosts`), which it knows by name alone.
 

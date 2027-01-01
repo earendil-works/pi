@@ -1,0 +1,33 @@
+{
+	"1.12": {
+		"./v1": {
+			"PluginManifest": "PluginManifestV1",
+			"PluginRow": "PluginRowV1"
+		},
+		"./v1/control": {
+			"ControlPlugins": "ControlPluginsV1",
+			"InstallAnswer": "InstallAnswerV1",
+			"PluginDetails": "PluginDetailsV1",
+			"PreviewPlugin": "PreviewPluginV1",
+			"SOURCE_METHODS": "SOURCE_METHODS_V1",
+			"SourcePreview": "SourcePreviewV1"
+		},
+		"./v1/ports": {
+			"ForwardsOn": "ForwardsOnV1"
+		},
+		"./v1/prompt": {
+			"AgentsFilesKind": "AgentsFilesKindV1",
+			"SkillsKind": "SkillsKindV1",
+			"TemplatesKind": "TemplatesKindV1"
+		},
+		"./v1/public-address": {
+			"PublicAddressKind": "PublicAddressKindV1"
+		},
+		"./v1/server/sign-in": {
+			"SignIns": "SignInsV1"
+		},
+		"./v1/sessions": {
+			"SessionDefaultsKind": "SessionDefaultsKindV1"
+		}
+	}
+}

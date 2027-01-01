@@ -1260,6 +1260,7 @@ other objects); with an `admission`, what `admit` answered comes before `self`:
 ```ts
 // rc-voice/server.ts
 export default defineFacet((host) => {
+	serveSounds(host); // its registry, over two versions: rc-voice/sounds.ts
 	host.serve(
 		VoiceV3,
 		// Its params, who holds it, and `self`, what it is made of.
@@ -1310,8 +1311,8 @@ export default defineFacet((host) => {
   with `Kind.evolve` and `accepts` in `thingServer`: "I want to change a kind after it shipped". An interface with
   `evolveInterface`: [`target-api.md`](target-api.md#7-interfaces-one-contract-many-kinds) §7, "Versioning". A
   registry is declared anew with the next `version`, and its `host.serve` maps both ways, `accepts: { 1: { contribution:
-  (old) => …, value: (current) => … } }`: [Chord's
-  registries](https://github.com/earendil-works/pi/blob/main/packages/chord/src/registries/README.md).
+  (old) => …, value: (current) => … } }` (`rc-voice/sounds.ts`). Registries, components, schemas and helper code:
+  [`plugins.md`](plugins.md) §6, "When other plugins use yours".
 - **A contract only your own plugin uses** (a store's, `own*.ts`) needs none of this: its two sides are always the same
   release, so write it anew with a higher `version`.
 
@@ -1351,7 +1352,8 @@ it("goes on serving a caller of version 1 while it is updated under it", async (
 
 Test: `rc-voice/test/versions.test.ts` (also each version's caller against the newest server).
 
-See: [`plugins.md`](plugins.md) §6, "Your contracts have users" (what happens to one you stop serving).
+See: [`plugins.md`](plugins.md) §6, "Your contracts have users" (what happens to one you stop serving) and "When other
+plugins use yours" (everything a contract file exports besides contracts).
 
 ---
 

@@ -44,6 +44,7 @@
 			"*.json",
 			"!package-lock.json",
 			"!test/released-contracts.json",
+			"!!test/plugins-by-release/*.*.*",
 			"!!examples"
 		]
 	}

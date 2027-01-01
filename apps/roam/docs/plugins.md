@@ -216,7 +216,9 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   through what the base serves: component tokens (`useComponent`), registries, named React contexts (a contract
   declares its context with `namedContext(name, fallback)`, `/v1/web`: one per name on the page, whichever copy asks;
   a plain `createContext` would be one per copy, its provider and readers never meeting), and contracts Chord binds by
-  name and version, never by object.
+  name and version, never by object. Of a built-in's contract a plugin gets what the Pi Roam it was developed with had
+  (its exact dev dependency), everything else as the running Pi has it ([writing-plugins.md](writing-plugins.md), "When
+  Pi Roam is updated under your plugin").
 - **Imports:** the base's entry points: `@earendil-works/pi-roam/v1`; `/v1/server`, `/v1/worker`, `/v1/web` in their
   facets; `/v1/testing` in `test/`. `/v1/web` is the author's index: what a plugin's pages use. `/v1/web/kit` beside it
   holds what only the base's component implementations and the page host use (the things and chrome plugins, a
@@ -669,7 +671,7 @@ releases what it opened, once.
 ## 6. Versions and migrations
 
 **A newer Pi Roam under your plugin:** what broke, and what to change, is in Pi Roam's own changelog, `pi:changelog`
-(`CHANGELOG.md` in its package folder), under each version's "Breaking Changes". How to move: [writing-plugins.md](writing-plugins.md)
+(`CHANGELOG.md` in its package folder), under each version's "Breaking Changes", and names that moved under "Changed". How to move: [writing-plugins.md](writing-plugins.md)
 §7.
 
 Stored data starts at version 1 with Pi Roam's first release. From then on every change to it (a table, a `json`
@@ -687,7 +689,8 @@ release keeps serving the ones before it:
   added a member: without the entry, `accepts: { 1: {} }`, version 1 isn't served.
 - The whole of it, from version 1 to 3, with code and the other kinds of contract: the recipe "I want to change a
   contract other plugins use" ([recipes.md](recipes.md)).
-- **A component's props aren't versioned:** only add optional ones.
+- What else your contract files export (registries, components, schemas, helpers) changes by other rules: "When other
+  plugins use yours", below.
 - **Data is carried forward**, by migrations, never back: once a newer version ran, an older one refuses the store. That
   is why no install ever goes back to an older version for a plugin that asks for one.
 
@@ -696,6 +699,113 @@ yours with `required: true`, say that they need another version of it ([page.md]
 answer"), its server calls fail after a minute (`contract_mismatch`), and the Pi's log says which versions
 ("acme.voice.voice v1 does not match the served v2"). To end an old version all the same, say so in `CHANGELOG.md` under
 a new major version. A plugin that needs something new of yours says so with `atLeast`.
+
+### When other plugins use yours
+
+How each thing your contract files export may change, once released:
+
+| What | May change by | Who notices a change in place |
+| --- | --- | --- |
+| a contract or a kind | its next version (`evolve`), the older one kept in the file unedited and named in `accepts`: recipes "I want to change a contract other plugins use", "I want to change a kind after it shipped". Other params: a contract of another name beside it, both served | Chord: whoever has the older one is refused, and the Pi's log says so |
+| an interface others' kinds implement | never: what is new goes into an interface of its own | the Pi's log: readers of the newer version no longer find kinds of the older |
+| a schema on its own | never: a new shape gets a new name | Chord, in an importer's table, once they raise their pin |
+| a registry | optional fields of an entry; else its next version, mapped both ways | nobody |
+| a component token | optional props; else a new token beside it | nobody |
+| a helper function or hook | never what one does: another name | nobody |
+| behaviour, a default, a tool's name or answer | with a changelog entry, under a new major version | nobody |
+
+**A schema** others import may be in their tables. One that changed, also by an optional field, is another definition of
+their version 1: once they raise their pin, their table doesn't open until they write a migration.
+
+```ts
+// contract.ts
+export const Line = obj({ text: str(), voice: opt(str()) });                  // released: stays as it is
+export const TimedLine = obj({ text: str(), voice: opt(str()), at: int() }); // the new shape, a name of its own
+```
+
+**A Pi schema inside your own contract or table** is part of it, and raising your Pi Roam dev dependency may change which
+one its name gives you. `pi:changelog` lists those that moved under "Changed", with the name the older one has now. Then
+your version 1 takes the older one by that name, and version 2 the new one:
+
+```ts
+const RowsV1 = keptPlugin.table("rows", {
+	version: 1,
+	columns: { id: str(), manifest: json(PluginManifestV1, { version: 1 }) }, // it said PluginManifest before the raise
+	key: ["id"],
+});
+const Rows = evolveTable(RowsV1, (t) =>
+	// It only gained an optional field: every old cell fits.
+	t.json("manifest", json(PluginManifest, { version: 2, migrate: (old) => old as PluginManifest })),
+);
+```
+
+Safer: write the fields you need yourself, and take only ids (`ThingId`, `PersonId`) from Pi.
+
+**A registry** carries live values, so Chord compares its name and version only. Rename a field of an entry and older
+plugins go on adding the old one: you read `undefined`, and nothing says so. Add optional fields, and read a missing one as
+normal. For anything else declare the next version whole (a registry has no `evolve`) and map the older one both ways:
+
+```ts
+// rc-voice/contract.server.ts
+export const SoundsV1 = voicePlugin.registry<readonly SoundV1[], readonly SoundV1[]>("sounds", { version: 1 });
+export const Sounds = voicePlugin.registry<readonly Sound[], ReadonlyMap<string, Sound>>("sounds", { version: 2 });
+// rc-voice/sounds.ts, in host.serve(Sounds, { compose, … })
+accepts: {
+	1: {
+		contribution: (old: readonly SoundV1[]) => old.map((sound) => ({ ...sound, seconds: 0 })), // what they add
+		value: (sounds) => [...sounds.values()].map(({ name, url }) => ({ name, url })), // what they read
+	},
+},
+```
+
+Leave out `contribution` and what version 1 plugins add is left out, with a line in the Pi's log; leave out `value` and
+their readers wait as for a contract you don't serve. A plugin's facet contributes to a registry once, at one version, so
+an entry is best a list. Test: `rc-voice/test/sounds.test.ts`, an old and a new plugin at once.
+
+**A component token** is matched by its name alone. A new required prop is missing wherever an older plugin draws yours,
+and a prop you no longer pass is missing in an older plugin's replacement of it. So only optional props, each side taking
+it as maybe missing. Else a new token beside the old one, both filled, and the new one draws the old one, so a plugin's
+replacement of that still shows:
+
+```tsx
+// contract.web.ts (`plugin` from "@earendil-works/pi-roam/v1/web", not "/v1")
+const voiceWeb = plugin("acme.voice");
+export const VoiceBadge = voiceWeb.component<{ readonly name: string }>("badge");  // 1.0.0: stays
+export const VoiceChip = voiceWeb.component<{ readonly voice: VoiceId }>("chip"); // 1.7.0: beside it
+// web.tsx
+self.contribute(Components, [componentOf(VoiceBadge, Badge), componentOf(VoiceChip, Chip)]);
+
+function Chip({ voice }: { readonly voice: VoiceId }) {
+	return <VoiceBadge name={nameOf(voice)} />;
+}
+```
+
+**A helper** in your contract files differs from Pi Roam's own. Pi's are always the running Pi's; yours are bundled into each
+importer as they were at its pin. Best export none. One you do export may use your contracts and registries, nothing else
+of your plugin: it runs beside every later version of it. It keeps doing what it did; something else is another name:
+
+```ts
+// contract.server.ts: what a plugin that pinned 1.5.0 calls for good
+export const soundV1 = (name: string, url: string): SoundV1 => ({ name, url });                                  // stays
+export const timedSound = (name: string, url: string, seconds: number): Sound => ({ name, url, seconds }); // new
+```
+
+**Behaviour, defaults and tool names** nobody can adapt: agents' scripts and people's habits hold them. Say what changed in
+`CHANGELOG.md` under a new major version. Nothing stops a Pi from installing it: no plugin can ask for "below 2.0.0".
+
+**Before you publish:** keep each release you made under `test/releases/<version>/`, and run its contract and a plugin of
+that time against today's server: the recipe's "Test it with the releases you made". These tests can't show a Pi schema
+that changed when you raised Pi Roam: both releases are built with the one you have installed. `pi-roam plugin check`
+doesn't compare with your last published version yet; that is planned.
+
+**When you use another plugin:**
+
+- Pin the contract you know exactly: `npm install --save-exact @acme/voice@1.6.0`, a git source by a tag or commit.
+- What is installed is another question: `requires`, and `requiresFrom` with `atLeast`, at least the version you pinned
+  (the recipe "I want my plugin to bring the plugins it needs").
+- It can still be missing, off, or newer than you know. What your `requires` names, hold on the page with `required: true`;
+  leave it out for a plugin yours can do without. An optional field of a registry's entry may be missing: a plugin older
+  than the field doesn't give it.
 
 ## 7. The shared rules
 

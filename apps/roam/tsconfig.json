@@ -23,5 +23,6 @@
 		"docs/recipes/**/*.tsx",
 		"examples/**/*.ts",
 		"examples/**/*.tsx"
-	]
+	],
+	"exclude": ["**/dist/**", "test/plugins-by-release/*/**"]
 }

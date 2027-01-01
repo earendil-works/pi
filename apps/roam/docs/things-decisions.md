@@ -3112,6 +3112,9 @@ builds it.
      reloads stay leak-free with no module maps to keep by hand, and what we ship in `/v1*` is what we support.
      Supersedes 172's built-in kinds through `/v1` and its cost, 174's base input of the built-in kinds' contracts, 120
      addendum 2's `/v1/server` re-exports and 135's `/v1/worker` export of the things plugin's worker contract.
+     SUPERSEDED IN PART (Mario, 2027-01-01): a plugin outside Pi Roam still copies the running Pi's file, but a name that
+     moved since the release it was written for is the older thing (`moved.json`), so `accepts` serves it: Chord's
+     `docs/decisions.md`, "A published name as the plugin's release had it".
 249. DECIDED (Mario, ERNDL-1704): **the things layer is the base's** (`apps/roam/src/things`, served by the core facets
      `pi.things` on the server and the page): the definitions behind `plugin()` (kinds, interfaces, workspaces, roles
      and ticks, marks, selections), the runtime plugins call (`thingServer`, `thingPage`, hooks, lists) and its server

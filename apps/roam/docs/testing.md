@@ -533,10 +533,15 @@ TypeScript for the types of registry entries and component props. About 5 second
   (`npm run contracts:write`), so from then on the test compares with that release. It refuses to be
   written twice for one version: that would take your change for released. A release made on another branch (a hotfix)
   wrote its own: take the file from its tag.
+- **What every name stood for** in each release since 1.12 is in `test/released-names/<release>.json`, written with it, and
+  kept for good. A plugin written for a release must get each as it was, through `moved.json`.
 - **When it fails** it names the break, where it is and what to do instead: put the released version back, add the next one
   with `evolve`, name the old one in `accepts`. A break Mario agreed to gets a line in the test's `DECIDED`, under the
   release it breaks from, with the reason. A new release starts an empty list.
 - **What counts as a break** is in `test/contract-breaks.test.ts`, each rule on a contract of its own.
+- **Plugins of a release, unchanged:** `test/plugins-by-release/<release>/<name>/`, each whole as its author published it
+  (never edited, formatted or type-checked), put into a server's plugin folder and applied by
+  `test/plugins-by-release.test.ts`.
 
 ## Footguns
 

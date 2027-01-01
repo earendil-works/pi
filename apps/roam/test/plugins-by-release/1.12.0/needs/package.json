@@ -1,0 +1,11 @@
+{
+	"name": "acme-needs",
+	"version": "1.0.0",
+	"type": "module",
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0"
+	}
+}

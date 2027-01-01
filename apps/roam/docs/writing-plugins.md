@@ -114,7 +114,9 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 - One thing of your kind in the Pi: recipe "I want one thing of my kind in Pi".
 - Another plugin yours needs, or does more with where it is there: recipe "I want my plugin to bring the plugins it
   needs".
-- A contract other plugins use, and its next versions: recipe "I want to change a contract other plugins use".
+- A contract other plugins use, and its next versions: recipe "I want to change a contract other plugins use"; what else of
+  yours they use (registries, components, schemas, helpers), and how each may change: `pi:plugins` §6, "When other plugins
+  use yours".
 
 ## 5. Configuration and policy in your plugin
 
@@ -148,11 +150,32 @@ a component test, `componentPage` from `/v1/testing/component` (`test/counter-vi
 
 ## 7. Data changes after shipping, and a new Pi Roam
 
-**When Pi Roam is updated under your plugin:** its API changes by adding wherever it can. Where a release breaks
-something, its changelog, `pi:changelog` (`CHANGELOG.md`), says who is hit and shows the change as code before and after,
-under "Breaking Changes": read those of every version above the one you built against, up to the one you move to. Install the new version as your dev dependency, run `npm run check` and the tests, and raise the peer
-range where your plugin needs the newer one.
+**When Pi Roam is updated under your plugin,** the plugin stays as it is. A Pi builds it with its own, newer files and
+gives it the contracts and schemas of the version in its `devDependencies` (`"@earendil-works/pi-roam": "1.13.0"`, one
+exact version): `ControlPlugins` keeps the methods and answers you wrote against, and a Pi schema you store stays the
+one you stored. Functions, components and hooks are the running Pi's, which change by adding wherever they can. Where a
+release breaks something, its changelog, `pi:changelog` (`CHANGELOG.md`), says who is hit and shows the change as code
+before and after, under "Breaking Changes".
 
+**The exact version matters.** With a range, a Pi takes your contracts from the version in your repository's lockfile,
+which npm doesn't publish, else from the lowest version the range admits: what works for you then fails for others. With
+no version at all your plugin gets the running Pi's newest, and breaks when a name moves. Write it in the `package.json`
+your plugin's dependencies come from; in a repository of several plugins the top one will do. A change in a lockfile alone
+counts after the next edit of the code or a restart of Pi.
+
+**To use something newer,** read "Breaking Changes" and "Changed" of every version above the one you built against, up to
+the one you move to: names that mean something newer now are under "Changed", each with the name the older one has now
+(`PluginDetailsV1`). Then
+
+```sh
+npm install --save-dev --save-exact @earendil-works/pi-roam@1.13.0   # without --save-exact npm writes a range
+npm run check && npm test
+```
+
+and raise the peer range to it. From then on your plugin gets that version's contracts, on every Pi, so a raise is a change
+of your code like any other: one a bot proposes (Dependabot, Renovate) needs the type check and the tests before it is
+merged. A Pi schema in your contract or your stored data may be another one now: `pi:plugins` §6, "When other plugins use
+yours", shows what to write then.
 
 Once a version ran somewhere, its stored data changes only by a version and a migration, with a test that opens the old
 store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after it shipped".
@@ -197,8 +220,8 @@ with a contract of another plugin it imports:
 
 - Publish the repository on npm as source: no build, `"type": "module"`, `exports` naming your contracts only
   (`"./contract": "./contract.ts"`), never an `own*.ts` (`pi:plugins` §1 "Your plugin's API is its contract files").
-- `@earendil-works/pi-roam` stays a peer (`^` the version you tested) and a dev dependency, never in `dependencies`, nor
-  React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
+- `@earendil-works/pi-roam` stays a peer (`^` the version you tested) and a dev dependency at that exact version (no
+  range: it says which contracts your plugin knows), never in `dependencies`, nor React, React DOM, Elanor or the other host packages: the running Pi's are the ones your plugin gets.
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.

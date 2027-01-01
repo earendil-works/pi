@@ -37,6 +37,15 @@ const NOTHING = [
 	obj({ kind: lit("failed"), why: str() }),
 ] as const;
 
+/** A staged plugin in version 1: a requirement on, off or missing. */
+export const PreviewPluginV1 = obj({
+	name: PluginName,
+	title: str(),
+	description: str(),
+	version: str(),
+	requires: arr(obj({ name: PluginName, state: oneOf("on", "off", "missing") })),
+});
+
 /** A lookup's answer in version 1: no `with`, and a requirement on, off or missing. */
 export const SourcePreviewV1 = union([
 	obj({
@@ -46,15 +55,7 @@ export const SourcePreviewV1 = union([
 		label: str(),
 		artifact: Artifact,
 		pinned: bool(),
-		plugins: arr(
-			obj({
-				name: PluginName,
-				title: str(),
-				description: str(),
-				version: str(),
-				requires: arr(obj({ name: PluginName, state: oneOf("on", "off", "missing") })),
-			}),
-		),
+		plugins: arr(PreviewPluginV1),
 		offered: arr(PluginName),
 		warnings: arr(str()),
 	}),
