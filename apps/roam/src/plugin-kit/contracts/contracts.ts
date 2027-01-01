@@ -24,8 +24,16 @@ export type RegistryContract = {
 /** A component token: its props, which who draws it gives and who replaces it gets. */
 export type ComponentContract = { readonly kind: "component"; readonly props: Shape };
 
+/**
+ * A React context by name (`namedContext`), exported or not: a contract file's hook reads it in every plugin that carries
+ * the hook, and what fills it may be another copy's. Its value.
+ */
+export type ContextContract = { readonly kind: "context"; readonly value: Shape };
+
 /** One thing plugins are built against, where it is exported (`plugins/sign-in/contract.server.ts SignIns`). */
-export type PluginContract = (ObjectContract | RegistryContract | ComponentContract) & { readonly at: string };
+export type PluginContract = (ObjectContract | RegistryContract | ComponentContract | ContextContract) & {
+	readonly at: string;
+};
 
 /** All of it, by name, with the named types the shapes refer to. */
 export type PluginContracts = { readonly contracts: Readonly<Record<string, PluginContract>>; readonly types: Shapes };

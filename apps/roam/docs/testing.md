@@ -527,7 +527,7 @@ change to how plugins load, build and apply (`HOT_SWAP` in `scripts/test-changes
 `test/released-contracts.test.ts` holds Pi Roam's own contracts to the newest release's: what a plugin built against it
 uses still fits ([process.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/process.md), "What plugins
 use"). It reads every contract file and entry point, runs each facet's setup to see which versions are served, and asks
-TypeScript for the types of registry entries and component props. Then it loads the contract files of every release
+TypeScript for the types of registry entries, component props and the values of contexts shared by name. Then it loads the contract files of every release
 since 1.12.0, as npm has them, on today's base, and asks for all they declare, as an old plugin does. About 5 seconds,
 no server, no page.
 
@@ -541,6 +541,8 @@ no server, no page.
   the code that fetches it for a plugin. After that no test asks the network. A test that needs one calls `haveReleased`
   (`test/released-package.ts`) first; a test of a source that needs npm itself asks a registry of its own
   (`test/plugin-sources/npm-registry.ts`).
+- **What passes outside any contract** (stored messages, mentions dragged or copied, kept pane trees, the carry-over file)
+  is written by 1.12.0's own code and read by today's, and the other way: `test/released-formats.test.ts`.
 - **Contract files only declare:** `test/contract-files-declare.test.ts`. A build leaves out the ones a plugin doesn't use.
 - **When it fails** it names the break, where it is and what to do instead: put the released version back, add the next one
   with `evolve`, name the old one in `accepts`. A break Mario agreed to gets a line in the test's `DECIDED`, under the

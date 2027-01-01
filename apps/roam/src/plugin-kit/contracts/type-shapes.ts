@@ -4,12 +4,13 @@
 // React, the standard library) is its name and its arguments.
 
 import { join, resolve } from "node:path";
+import type * as Is from "typescript/ast/is";
 import type * as Files from "typescript/fs";
 import type * as Sync from "typescript/sync";
 import type { Checker, Project, Type } from "typescript/sync";
 
-/** TypeScript's API (`typescript/sync`, `typescript/fs`), handed in: no process of Pi Roam's own loads it. */
-export type TypeScript = { readonly sync: typeof Sync; readonly files: typeof Files };
+/** TypeScript's API (`typescript/sync`, `/fs`, `/ast/is`), handed in: no process of Pi Roam's own loads it. */
+export type TypeScript = { readonly sync: typeof Sync; readonly files: typeof Files; readonly is: typeof Is };
 
 /**
  * A type as data: one of Pi Roam's named types, by its key in `Shapes` (`ref`); an object's members, `name?` an
@@ -35,20 +36,29 @@ export type TypedExports = ReadonlyMap<string, readonly Shape[]>;
 /** TypeScript's own types that say how another's members are changed: read as the members they make. */
 const MAPPED: ReadonlySet<string> = new Set(["Record", "Pick", "Omit", "Partial", "Required", "Readonly"]);
 
+/** A React context a module declares by name: the name's last part (`plugin.id("session-side")`), its value's type. */
+export type NamedContext = { readonly file: string; readonly name: string; readonly value: Shape };
+
 /**
  * For each of `files` (modules of the app at `root`, absolute), its exports whose type is the alias `aliases` names
- * (`Registry`), with the shapes of that alias's arguments, and the named types those reach.
+ * (`Registry`), with the shapes of that alias's arguments; the contexts `files` and `reached`, modules they import,
+ * declare by name, exported or not; and the named types all those reach.
  */
 export function typedExports(
 	typescript: TypeScript,
 	root: string,
 	files: readonly string[],
 	aliases: ReadonlySet<string>,
-): { readonly exports: ReadonlyMap<string, TypedExports>; readonly types: Shapes } {
+	reached: readonly string[] = [],
+): {
+	readonly exports: ReadonlyMap<string, TypedExports>;
+	readonly contexts: readonly NamedContext[];
+	readonly types: Shapes;
+} {
 	// A project of exactly these files, in memory, with the app's own options: nothing is checked, only what is asked for.
 	const config = join(root, "tsconfig.contracts.json");
 	const ambient = join(root, "src/api/v1/web/css.d.ts");
-	const text = JSON.stringify({ extends: "./tsconfig.json", include: [], files: [...files, ambient] });
+	const text = JSON.stringify({ extends: "./tsconfig.json", include: [], files: [...files, ...reached, ambient] });
 	// Every other request the parser answers from the disk itself.
 	const { serverFS } = typescript.files;
 	const api = new typescript.sync.API({
@@ -66,9 +76,10 @@ export function typedExports(
 	});
 	try {
 		const project = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config)!;
-		const reader = new ShapeReader(typescript.sync, project, root);
+		const reader = new ShapeReader(typescript, project, root);
 		const exports = new Map(files.map((file) => [file, reader.exportsOf(file, aliases)] as const));
-		return { exports, types: reader.types };
+		const contexts = [...new Set([...files, ...reached])].flatMap((file) => reader.contextsOf(file));
+		return { exports, contexts, types: reader.types };
 	} finally {
 		api.close();
 	}
@@ -78,14 +89,16 @@ export function typedExports(
 class ShapeReader {
 	readonly types: Record<string, Shape> = {};
 	readonly #typescript: typeof Sync;
+	readonly #is: typeof Is;
 	readonly #project: Project;
 	readonly #checker: Checker;
 	readonly #root: string;
 	/** The shape of each type read, by the checker's id for it. */
 	readonly #read = new Map<number, Shape>();
 
-	constructor(typescript: typeof Sync, project: Project, root: string) {
-		this.#typescript = typescript;
+	constructor({ sync, is }: TypeScript, project: Project, root: string) {
+		this.#typescript = sync;
+		this.#is = is;
 		this.#project = project;
 		this.#checker = project.checker;
 		// As TypeScript writes paths, on Windows too.
@@ -113,6 +126,27 @@ class ShapeReader {
 					part.getAliasTypeArguments().map((argument) => this.shapeOf(argument)),
 				);
 				break;
+			}
+		}
+		return found;
+	}
+
+	/** The contexts `file` declares at its top: `const Side = namedContext<Side>(plugin.id("side"), undefined)`. */
+	contextsOf(file: string): readonly NamedContext[] {
+		const is = this.#is;
+		const found: NamedContext[] = [];
+		for (const statement of this.#project.program.getSourceFile(file)!.statements) {
+			if (!is.isVariableStatement(statement)) continue;
+			for (const { initializer } of statement.declarationList.declarations) {
+				if (initializer === undefined || !is.isCallExpression(initializer)) continue;
+				const { expression, typeArguments, arguments: given } = initializer;
+				if (!is.isIdentifier(expression) || expression.text !== "namedContext") continue;
+				const [name] = given;
+				const last = name !== undefined && is.isCallExpression(name) ? name.arguments[0] : undefined;
+				const [value] = typeArguments ?? [];
+				if (last === undefined || !is.isStringLiteral(last) || value === undefined)
+					throw new Error(`${file}: write namedContext<Value>(plugin.id("name"), fallback), which is read here`);
+				found.push({ file, name: last.text, value: this.shapeOf(this.#checker.getTypeFromTypeNode(value)!) });
 			}
 		}
 		return found;
