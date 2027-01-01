@@ -9,7 +9,7 @@
 // session's work ending meanwhile ends the follower's work. Anchors no registry row names (a spawn cut off between its
 // Durable conversation and A's row) are ended when the harness opens.
 
-import { type Context, contribute, defineFacet, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { type Ctx, contribute, defineFacet, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId, MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { defineExtension, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -24,7 +24,7 @@ import {
 	type SessionSettings as Settings,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { emptyQueue, stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
+import { Conversations } from "@earendil-works/pi-roam/v1/worker/sessions";
 import { agentTools } from "./agent-tools.ts";
 import { type SubagentToolsId, SubagentToolsKind } from "./contract.ts";
 import { endOrphans } from "./orphans.ts";
@@ -87,20 +87,23 @@ export default defineFacet((host, self) => {
 			const now = settings.value;
 			return now?.known === true && now.conversations.get(key)?.archived === true;
 		};
-		const follow = async (open: OpenHarness | undefined, now: Settings | undefined | null, context: Context) => {
+		const follow = async (open: OpenHarness | undefined, now: Settings | undefined | null, context: Ctx) => {
 			if (open === undefined || open.closing || now === undefined || now === null || !now.known) return;
 			try {
 				for (const [key, own] of now.conversations) {
 					// `now` may be older than a wait before this row: a subagent restored since is left (a mark set now would
 					// outlive the restore the observer already saw, and swallow its next archive).
-					if (own.archived !== true || stopped.has(key) || !archivedNow(key)) continue;
+					if (own.archived !== true || stopped.has(key)) continue;
+					// Asked here, not by the part: subagents work without the sessions plugin's functions until one is put away.
+					const conversations = await context.registry(Conversations);
+					if (stopped.has(key) || !archivedNow(key)) continue;
 					stopped.add(key);
 					// Only a run under way is work to stop (none, also for a row with no conversation: no wait for the
 					// parts). What stays queued (another agent's message, which a Stop keeps) goes too: nobody places a
 					// put-away conversation's queue, and a carrier waiting on one settles.
 					if ((await open.durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined)
-						await stopConversation(open, key, context);
-					await emptyQueue(open, key, context);
+						await conversations.value.stop({ open, conversation: key }, context);
+					await conversations.value.emptyQueue({ open, conversation: key }, context);
 				}
 			} catch (error) {
 				// The session's work ended while a Stop waited or ran (refused, or Durable closed under it): its work is over.

@@ -52,7 +52,8 @@ import {
 	ROOT_CONVERSATION_ID,
 } from "@earendil-works/pi-roam/v1/worker";
 import { SessionHarness, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { StopsDoc, stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
+import { Conversations, StopsDoc } from "@earendil-works/pi-roam/v1/worker/sessions";
+import { CONVERSATIONS } from "../../../test/conversations.ts";
 import {
 	FAUX,
 	harnessWorld,
@@ -1038,7 +1039,10 @@ describe("a person's Stop", () => {
 		// Both messages are in the run when it hangs.
 		await asked.promise;
 		// A person's Stop: the subagent's conversation stopped from its transcript (counted, then aborted).
-		await stopConversation(harness, napper, context);
+		await (await h.host.registry(Conversations, context)).value.stop(
+			{ open: harness, conversation: napper },
+			context,
+		);
 		await carriersDone();
 		assert.deepEqual(
 			(await reportsOf(napper)).map(({ author, said }) => [author.kind === "subagent" ? author.outcome : "", said]),
@@ -1614,7 +1618,8 @@ describe("stops, reported", () => {
 		const second = await child.submit({ type: "input", content: "pending second", whenBusy: "steer" }, context);
 		finish.resolve();
 		await both.promise;
-		await stopConversation(open, conversationKey(child.id), context);
+		const conversation = conversationKey(child.id);
+		await (await h.host.registry(Conversations, context)).value.stop({ open, conversation }, context);
 		const settled = [await first.wait(context), await second.wait(context)];
 		assert.equal(
 			(await open.durable.snapshot(LiveDoc, child.id, context))!.runFailure!.inputs.length,
@@ -2017,7 +2022,7 @@ async function archiveWorld() {
 	}));
 	const world = await harnessWorld(context, {
 		settings: SETTINGS,
-		facets: [{ name: "pi.subagents", facet: subagentsFacet }, part],
+		facets: [CONVERSATIONS, { name: "pi.subagents", facet: subagentsFacet }, part],
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Slow.name]: [PROVIDER] }),
 	});
 	return {

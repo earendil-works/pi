@@ -2,6 +2,7 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveAgentConversation } from "./agent-conversation.ts";
+import { serveConversations } from "./conversations.ts";
 import { serveHolding } from "./holding.ts";
 import { serveNaming } from "./naming.ts";
 import { serveReporter } from "./reporter.ts";
@@ -14,6 +15,7 @@ import { serveStart } from "./start.ts";
 import { sessionTools } from "./tools.ts";
 
 export default defineFacet((host, self) => {
+	serveConversations(host);
 	serveStart(host);
 	serveSettings(host);
 	serveHolding(host);

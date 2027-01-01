@@ -66,6 +66,7 @@ import { SERVER, workerPrincipal } from "../../../app.ts";
 import { openPrivateStore, privateDirectory } from "../../../files.ts";
 import { IDLE_MS } from "../../../server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
+import { serveConversations } from "./conversations.ts";
 import { FAUX_MODELS, FauxModelProvider } from "./faux-model-provider/contract.ts";
 import { scripted } from "./faux-model-provider/worker.ts";
 import { owner } from "./identities.ts";
@@ -439,8 +440,8 @@ export async function agentModel(
 }
 
 /**
- * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), its tools, its
- * mention type when the worker loads the mentions plugin (`beside.mentions`), the session's settings (the fixture's, or
+ * The fixture on the worker: the sessions plugin's holding (the agent's things, held as the worker), what it does to
+ * conversations for other plugins (`Conversations`), its tools, its mention type when the worker loads the mentions plugin (`beside.mentions`), the session's settings (the fixture's, or
  * followed from the agent thing as the sessions plugin follows them), and the test model provider's part giving the
  * faux provider while its thing is held.
  */
@@ -452,6 +453,7 @@ function fixtureFacet(
 	const providers = [model.provider];
 	return defineFacet<PiRoamPrincipal>((host, self) => {
 		serveHolding(host);
+		serveConversations(host);
 		// The sessions plugin's kinds' tools and its mention type, as its worker facet gives them (the fixture stands in
 		// for that facet). In a Pi the mentions plugin always runs beside it; here only when the test loads it: a
 		// contribution to a registry nothing serves is reported (`registry_undeclared`) as the worker's error.

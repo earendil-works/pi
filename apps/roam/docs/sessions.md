@@ -14,7 +14,7 @@ server and worker side.
 The plugin's API is its contract files: `SessionWorkspace`, `AgentKind`, `ReadAt`, `SessionSummary`,
 `AgentConversation`, `SessionControl` and `SessionSpend` come through `/v1/sessions`, `useMainConversation` and
 `useSessionAgent` through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `placeOf`,
-`stopConversation` and `emptyQueue` through `/v1/worker/sessions`;
+`stopConversation` and `emptyQueue` through the registry `Conversations` (`/v1/worker/sessions`);
 `conversationKey` is the harness plugin's (`/v1/harness`).
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
