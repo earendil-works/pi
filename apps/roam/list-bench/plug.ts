@@ -23,6 +23,8 @@ export type ListPlug = {
 	readonly List: <R extends { readonly key: string }>(props: ListProps<R>) => ReactNode;
 	/** The colours it was released with, where not hex: `?tokens` says otherwise. */
 	readonly tokens?: "oklch";
+	/** How its code was coloured then, where not ahead of the reader: `?code` says otherwise. */
+	readonly code?: "spans";
 	/** The whole chat is there from the start: nothing older to load. */
 	readonly all?: true;
 	/** The page scrolls, not a box in it. */

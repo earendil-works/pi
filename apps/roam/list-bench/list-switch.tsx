@@ -1,12 +1,12 @@
 // In place of the transcript's `list/plain-list.tsx`: the list the address names, its rows as the address wants them.
 
-import { type ReactNode, useCallback } from "react";
+import { type ReactNode, useCallback, useLayoutEffect } from "react";
 import type { AnyRow } from "../plugins/transcript/rows.ts";
 import { Block, type BlockRow, useBlockRows } from "./blocks.tsx";
 import { LightRow } from "./light-row.tsx";
 import { PARAMS } from "./params.ts";
 import type { ListProps } from "./plug.ts";
-import { PLUG } from "./start.ts";
+import { GIVEN, PLUG } from "./start.ts";
 
 /** Whether rows are drawn as the app draws them, with nothing of the bench's around them. */
 const AS_THEY_ARE = !PARAMS.numbers && PARAMS.rows === "app" && PARAMS.answerRows === "one";
@@ -39,6 +39,9 @@ function Drawn<R extends { readonly key: string }>(props: ListProps<R>) {
 		},
 		[renderRow],
 	);
+	useLayoutEffect(() => {
+		GIVEN.rows = props.rows;
+	}, [props.rows]);
 	const plug = PLUG!;
 	return <plug.List {...props} renderRow={AS_THEY_ARE ? renderRow : drawn} />;
 }

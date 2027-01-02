@@ -169,7 +169,10 @@ export class Writer {
 		if (kind < mix.paragraph) return this.paragraph();
 		if (kind < mix.heading) return `## ${this.words(this.int(2, 6))}`;
 		if (kind < mix.list) return this.list();
-		if (kind < mix.code) return this.code(this.int(...(this.chance(mix.long) ? mix.lines : mix.short)), this.chance(0.3));
+		if (kind < mix.code) {
+			const [from, to] = this.chance(mix.long) ? mix.lines : mix.short;
+			return this.code(this.int(from, to), this.chance(0.3));
+		}
 		if (kind < mix.table) return this.table();
 		return `> ${this.sentence()}`;
 	}

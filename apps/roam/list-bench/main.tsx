@@ -7,6 +7,7 @@ import "./bench.css";
 import { createHost } from "@earendil-works/chord";
 import { HostProvider } from "@earendil-works/chord/react";
 import { translationsFacet } from "../../../packages/chord/src/surfaces/index.ts";
+import { followLanguage } from "../../../packages/chord/src/web/language.ts";
 import { MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
 import { CSPProvider } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
@@ -41,13 +42,16 @@ if (PARAMS.ground !== undefined) {
 }
 for (const name of ["fades", "touch", "layers", "bounce"] as const)
 	if (PARAMS[name] !== "app") html.dataset[name] = PARAMS[name];
-document.title = `${PARAMS.list} · ${PARAMS.tokens} · ${document.title}`;
+document.title = `${PARAMS.list} · ${PARAMS.tokens} · code ${PARAMS.code} · ${document.title}`;
 
 const root = document.getElementById("root")!;
 if (PLUG === undefined) {
 	root.textContent = `No list "${PARAMS.list}". There are: ${Object.keys(LISTS).join(", ")}`;
 } else {
-	record(scroller, rowsBox, BENCH.uncoloured);
+	record(scroller, rowsBox, () => {
+		const { none, asleep } = BENCH.missing();
+		return [BENCH.uncoloured().px, none, asleep];
+	});
 	installBench();
 	bars(SERVER);
 	void start();
@@ -77,6 +81,7 @@ async function start(): Promise<void> {
 		BACKGROUND_CONTEXT,
 	);
 	for (const each of failed) console.error("bench:", each);
+	await followLanguage(host, (report) => console.info("bench words:", report), BACKGROUND_CONTEXT);
 	const engines = PARAMS.code === "plain" ? PLAIN : pageEngines();
 	const parts = { models: new ConversationModels(FRAMES), visits: new Map() };
 	createRoot(root).render(
