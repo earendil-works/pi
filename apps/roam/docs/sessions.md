@@ -536,8 +536,10 @@ the column, its groups, the top edge and even rows being written all have a laye
 for loose rows after 200 children, so the groups come in bundles. The same row keeps its parents as
 history arrives. If a group grows too tall its rows get separate layers, without moving them in the DOM
 or changing layers under a selection (`list/row-groups.ts`, `list/layered-rows.ts`). Nothing clips the
-buttons' touch targets or focus rings. A `position: fixed` inside a layer counts from it, not the window
-(`will-change: transform`). For a popup, put the trigger in the row and the popup outside it with
+buttons' touch targets or focus rings. The layers (`will-change: opacity`) let a plugin's fixed part
+count from the window. A layer can put that part behind a later row. For a dialog or menu opened
+inside the row, the layers above it go until it closes (`list/row-popups.ts`). For a popup of your
+own, put the trigger in the row and the popup outside it with
 `Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md), "Commands and keys").
 
 A settled row the transcript marks safe to set aside (`mayRest`), far from the reader, keeps its measured

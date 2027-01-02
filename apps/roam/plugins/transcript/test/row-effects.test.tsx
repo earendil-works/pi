@@ -158,7 +158,7 @@ describe("the transcript's row layers", () => {
 			const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
 			const rows = [...list.querySelectorAll<HTMLElement>("[data-row-key]")];
 			assert.equal(rows.length, 30);
-			const layer = (node: Element) => getComputedStyle(node).willChange === "transform";
+			const layer = (node: Element) => getComputedStyle(node).willChange === "opacity";
 			assert.ok(layer(list.firstElementChild!), "the column has its own layer");
 			assert.ok(layer(rows[0]!), "the edge has its own layer");
 			for (const row of rows.slice(1)) assert.ok(layer(row.parentElement!), "even a growing row lies in a layer");
@@ -244,7 +244,7 @@ describe("the transcript's row layers", () => {
 		const last = list.querySelector<HTMLElement>(live)!;
 		const layer = last.parentElement!;
 		assert.ok(last.querySelector('[data-transcript-answer="note"]') !== null, "answer being written");
-		assert.equal(getComputedStyle(layer).willChange, "transform");
+		assert.equal(getComputedStyle(layer).willChange, "opacity");
 		assert.equal(last.dataset.scrollAnchor, "a:777");
 		await writer.stream(answer, context);
 		await waitFor(() => assert.match(last.dataset.scrollAnchor!, /^entry:/, "committed"), {
@@ -284,7 +284,7 @@ describe("the transcript's row layers", () => {
 		assert.equal(snippet.offsetHeight, height);
 		last.style.minHeight = "2100px";
 		last.style.paddingBlockEnd = "0";
-		assert.equal(getComputedStyle(layer).willChange, "transform");
+		assert.equal(getComputedStyle(layer).willChange, "opacity");
 		assert.equal(getComputedStyle(last).overflow, "visible", "room for focus when a plugin takes away padding");
 	});
 });

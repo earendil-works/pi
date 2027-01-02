@@ -104,14 +104,17 @@
 
 /* WebKit: no paint on the scroller or its column, even when the answer is
  * being written. Each group is one picture unless its rows need their own.
- * Never clip a focus ring or a button's extended touch target. */
-.content[data-layered],
-.content[data-layered] > .row,
-.bundle,
-.sheet,
-.sheet[data-split] > .row,
+ * Never clip a focus ring or a button's extended touch target. Opacity,
+ * unlike transform, leaves fixed parts relative to the window. Even that
+ * stacking context goes while a menu or dialog in a row is up. */
+.content[data-layered]:not([data-row-popup]),
+.content[data-layered] > .row:not([data-row-popup]),
+.bundle:not([data-row-popup]),
+.sheet:not([data-row-popup]),
+.sheet[data-split] > .row:not([data-row-popup]),
+.content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
 .row[data-spare] {
-	will-change: transform;
+	will-change: opacity;
 }
 
 /* Measured and still searchable. Waking restores its contents, not a new wrapper. */
@@ -125,7 +128,6 @@
 
 /* Long code: WebKit can draw the rectangular background directly. A rounded
  * clip or a mask on the viewport paints the whole tall block into tiles. */
-.content[data-layered] .row:has([data-code-piece]:not(:only-child)),
 .content[data-layered] [data-code-piece]:not(:only-child),
 .content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > span {
 	will-change: transform;

@@ -5,6 +5,7 @@
 
 import { flushSync } from "react-dom";
 import { rowElements } from "./keep-row.ts";
+import { watchRowPopups } from "./row-popups.ts";
 
 export type Spare = { readonly row: object; readonly height: number; readonly text: string };
 
@@ -77,6 +78,7 @@ export class LayeredRows {
 		this.#root = root;
 		this.#top = root.scrollTop;
 		this.#held = held;
+		const stopPopups = watchRowPopups(root);
 		let width = root.clientWidth;
 		const resize = new ResizeObserver(() => {
 			if (!root.clientHeight) return;
@@ -98,6 +100,7 @@ export class LayeredRows {
 			root.removeEventListener("scroll", this.#check);
 			window.removeEventListener("keydown", this.#key);
 			document.removeEventListener("selectionchange", this.#selection);
+			stopPopups();
 			resize.disconnect();
 			clearTimeout(this.#timer);
 			cancelAnimationFrame(this.#frame);
