@@ -109,13 +109,17 @@
  * stacking context goes while a menu or dialog in a row is up. */
 .content[data-layered]:not([data-row-popup]),
 .content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
-.layer:not([data-row-popup]),
-.spare {
+.layer:not([data-row-popup]) {
 	will-change: opacity;
 }
 
-/* Measured and still searchable. Waking restores its contents, not a new wrapper. */
+/* These words stand in for the row or part, screens away, for Find.
+ * Leave their size and position alone, but don't paint them on the sheet
+ * or give them a layer of their own (even in a split sheet): the plain
+ * words of a long code block alone would make a picture thousands of px tall. */
 .spare {
+	opacity: 0;
+	will-change: auto;
 	overflow: clip;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

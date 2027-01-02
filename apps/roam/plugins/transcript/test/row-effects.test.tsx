@@ -169,6 +169,8 @@ describe("the transcript's row layers", () => {
 			await waitFor(() => assert.ok(spare(far), "the far row gave up its elements"), { timeout: 5000 });
 			assert.equal(far.textContent, "Message 2", "still searchable");
 			assert.equal(far.childElementCount, 0);
+			assert.equal(getComputedStyle(far).willChange, "auto", "no picture even in a split sheet");
+			assert.equal(getComputedStyle(far).opacity, "0", "the spare text does not paint on its sheet");
 			assert.ok(!spare(rows[3]!), "a settled row that must keep its state");
 			assert.equal(rows[17]!.assignedSlot!.parentElement!.childElementCount, 1, "the large block starts alone");
 			const height = list.scrollHeight;
@@ -189,6 +191,8 @@ describe("the transcript's row layers", () => {
 			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 			far.scrollIntoView({ block: "start" });
 			await waitFor(() => assert.equal(far.firstElementChild?.textContent, "Message 2"), { timeout: 5000 });
+			assert.equal(getComputedStyle(far).opacity, "1", "visible again");
+			assert.ok(layer(far), "its layer back");
 			assert.ok(kept === rows[20]!.firstElementChild, "what the throw passed stays laid out");
 			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await waitFor(() => assert.ok(spare(rows[20]!), "other rows let go behind the reader"), { timeout: 5000 });

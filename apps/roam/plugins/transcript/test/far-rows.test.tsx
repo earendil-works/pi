@@ -92,8 +92,16 @@ describe("a row far above the reader, in WebKit", () => {
 		assert.ok(isLong(LONG) && parts().length > 2, `${parts().length} parts`);
 		assert.ok(!asleep(row("a:5000")) && row("a:5000").querySelector("time") !== null, "the foot stays");
 		const [text, height] = [answer.textContent, row("a:5000").offsetHeight];
+		for (const part of parts()) {
+			assert.equal(getComputedStyle(part).willChange, "auto", "no picture of the plain words");
+			assert.equal(getComputedStyle(part).opacity, "0", "no paint on the answer either");
+		}
 		row("a:5000").scrollIntoView();
 		await waitFor(() => assert.ok(!parts().some(asleep), "drawn again"));
+		assert.ok(
+			parts().every((part) => getComputedStyle(part).opacity === "1"),
+			"every part visible again",
+		);
 		assert.equal(answer.textContent, text, "the same letters asleep as awake: a plugin's note counts them");
 		assert.equal(row("a:5000").offsetHeight, height);
 		assert.ok(text!.startsWith("Paragraph 0") && text!.includes("export const answer = 42;"));
