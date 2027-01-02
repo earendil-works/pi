@@ -93,6 +93,31 @@ describe("a reader inside the answer being written", () => {
 		assert.equal(topOf("a:1"), before);
 	});
 
+	// Where no run is known to go on, the position is written at each growth, and WebKit cuts off its fraction.
+	for (const growing of [true, false])
+		it(`drifts by no pixel over two hundred lines of a broken height (${growing ? "a run on" : "no run known"})`, async (t) => {
+			const draw = await safariList(t);
+			await draw({ key: "a:1", anchor: "a:1", height: 2000 }, growing);
+			const scroller = scrollerOf();
+			const position = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+			Object.defineProperty(scroller, "scrollTop", {
+				get: () => position.get!.call(scroller),
+				set: (top: number) => position.set!.call(scroller, Math.trunc(top)),
+			});
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -600 }));
+			scroller.scrollTop = -600;
+			await quiet();
+			const exact = () => document.querySelector('[data-row-key="a:1"]')!.getBoundingClientRect().top;
+			const before = exact();
+			const answer = document.querySelector<HTMLElement>('[data-row-key="a:1"] > div')!;
+			for (let n = 1; n <= 200; n++) {
+				answer.style.height = `${2000 + n * 23.3}px`;
+				await frames(1);
+			}
+			await quiet();
+			assert.ok(Math.abs(exact() - before) <= 1, `off by ${exact() - before} px`);
+		});
+
 	it("stays under a finger that rests, where the chrome has just put the list back", async (t) => {
 		const draw = await safariList(t);
 		await draw({ key: "a:1", anchor: "a:1", height: 2000 }, true);
