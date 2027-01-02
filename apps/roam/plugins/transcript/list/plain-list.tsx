@@ -94,11 +94,12 @@ const SLOW_ROWS = 2;
 /** Rows drawn at once where a flick stands at the edge of the stock: nothing moves there, so a long frame shows nothing. */
 const EDGE_ROWS = 24;
 /**
- * In Safari a settled row is a layer of its own (`data-layer`) where it is no taller than this, in the screen's pixels:
- * WebKit paints such a layer whole as it comes near, and a taller one, as the scroller itself, tile by tile, which a hard
- * flick outruns.
+ * In Safari a settled row is a layer of its own (`data-layer`) where it is no taller than this: WebKit paints such a layer
+ * whole as it comes near, and one over 2,048 px on a side (1,280 on an iPhone, less when it is short of memory; the
+ * browser's zoom counts), as the scroller itself, tile by tile, which a hard flick outruns.
  */
-const LAYER_PX = 2048;
+const LAYER_PX = 1300;
+const LAYER_PX_TOUCH = 1000;
 /** With fewer rows than this left above the drawn ones, the next earlier page is asked for. */
 const STOCK_ROWS = 120;
 /** The newest rows are always drawn: a text being written there goes on writing. */
@@ -759,9 +760,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					// measured before the first is changed.
 					const { anchors } = indexRef.current;
 					const newest = new Set(anchors.slice(-TAIL_ROWS));
-					const layers = seen.filter(
-						(row) => !newest.has(row.dataset.scrollAnchor!) && row.offsetHeight * devicePixelRatio <= LAYER_PX,
-					);
+					const most = navigator.maxTouchPoints > 0 ? LAYER_PX_TOUCH : LAYER_PX;
+					const layers = seen.filter((row) => !newest.has(row.dataset.scrollAnchor!) && row.offsetHeight <= most);
 					for (const row of layers) row.dataset.layer = "";
 				}
 				for (const row of seen) row.dataset.seen = "";
