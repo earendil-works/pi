@@ -422,14 +422,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const drawing = draw?.(top);
 			// With no correction yet (the reader just took the list), remember their row before drawing above.
 			if (!keeping || (drawing && top !== undefined)) return;
-			// WebKit can truncate each write. Keep measuring from the same row while stocking
-			// across frames, or those fractions add up to a visible drift.
-			if ((s.stockFrame !== 0 || s.stockTimer !== 0) && s.kept.length !== 0) {
-				if (top !== undefined) write(Math.round(top));
-				return;
-			}
-			if (top !== undefined) write(top);
-			readKept();
+			// WebKit truncates each write. Go on measuring from the same place until the reader moves, or those fractions
+			// add up, a pixel for each line written.
+			if (top !== undefined) write(Math.round(top));
+			if (firstKept(s.kept, names) === undefined) readKept();
 		},
 		[gestured, names, readKept, write],
 	);

@@ -78,7 +78,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "where the browser keeps no row, the fallback puts the reader's row back at rest",
 		file: `${T}/list/plain-list.tsx`,
-		find: "if (top !== undefined) write(top);",
+		find: "if (top !== undefined) write(Math.round(top));",
 		replace: "",
 		tests: PAGE,
 		fails: "the first visible row kept its place",
