@@ -930,7 +930,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// A pane opened or closed beside it: the page moves the list's element, which takes its position to 0, and the
 			// rows are as wide as the pane now. No scroll of the reader's: their row goes back before anything counts from it.
 			const width = element.clientWidth;
-			if (s.width !== 0 && width !== s.width && s.owner.kind === "place" && !gestured()) {
+			const lost = s.width !== 0 && width !== s.width && Math.abs(element.scrollTop - s.lastTop) >= 1;
+			if (lost && s.owner.kind === "place" && !gestured()) {
 				const back = keptAt(element, s.kept, names);
 				if (back !== undefined) write(back);
 			}
