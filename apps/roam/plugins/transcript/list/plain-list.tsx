@@ -171,7 +171,14 @@ type SeenHeights = {
 	changedAt: number;
 	changedBy: number;
 	reachedTop: number | undefined;
+	oldEnds: readonly { readonly top: number; readonly at: number }[];
 };
+
+/**
+ * A landing at an end the answer has grown past counts this long after the growth: the list can have seen that a frame
+ * before the scroll event, and a busy page's frame is late. Only to the pixel, so nobody who stops elsewhere is meant.
+ */
+const LANDS_MS = 500;
 
 /** Notes `element`'s content and viewport heights as the list's last seen ones, and their change as a recent one. */
 function sawHeights(element: HTMLElement, seen: SeenHeights): void {
@@ -184,6 +191,8 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 	if (height > seen.lastHeight && client === seen.lastClient && !reversed(element)) {
 		const top = element.scrollTop;
 		const end = seen.lastHeight - client;
+		const now = performance.now();
+		seen.oldEnds = [...seen.oldEnds.filter(({ at }) => now - at < LANDS_MS), { top: end, at: now }];
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
 		if (top > seen.lastTop && top > end && seen.fallback && seen.gesture?.active) seen.spring = true;
 	}
@@ -252,6 +261,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		spring: false,
 		/** A pending scroll to the end as it was before the rows grew. */
 		reachedTop: undefined as number | undefined,
+		/** The ends the rows lately grew past (`LANDS_MS`). */
+		oldEnds: [] as readonly { readonly top: number; readonly at: number }[],
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
 		/** A position seen as inline code was replaced, for the scroll that follows. */
@@ -1002,7 +1013,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.swappedTop = undefined;
 		sawHeights(element, s);
 		s.lastTop = element.scrollTop;
-		const reached = up < 0 && s.lastTop === s.reachedTop;
+		const landed = performance.now() - LANDS_MS;
+		const reached =
+			up < 0 &&
+			(s.lastTop === s.reachedTop || s.oldEnds.some(({ top, at }) => at > landed && Math.abs(top - s.lastTop) < 1));
 		s.reachedTop = undefined;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.

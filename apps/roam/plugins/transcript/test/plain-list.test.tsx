@@ -425,6 +425,59 @@ describe("the transcript's list", () => {
 		assert.equal(y(), before - 600, "same place after turning");
 	});
 
+	// The list sees the growth in one frame, the landing at the old end in the next one, which can be late.
+	for (const late of [0, 134])
+		it(`follows a growing answer whose growth was seen before the landing, ${late} ms late`, async (t) => {
+			const page = await componentPage({ builtIns: [] });
+			const supports = CSS.supports.bind(CSS);
+			t.mock.method(CSS, "supports", (key: string, value?: string) =>
+				value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+			);
+			page.render(
+				<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+					<PlainList<Row>
+						rows={[
+							{ key: "edge" },
+							...Array.from({ length: 30 }, (_, i) => ({ key: String(i) })),
+							{ key: "answer" },
+						]}
+						renderRow={({ key }) => <div id={key} style={{ height: 100 }} />}
+						anchorOf={(row) => row.key}
+						anchorAliasOf={() => undefined}
+						restoreAnchor={() => false}
+						deferEarlier={false}
+						earlier={false}
+						growing
+						onEarlier={() => {}}
+						toEndLabel="Scroll to the end"
+					/>
+				</div>,
+			);
+			await page.loaded();
+			const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+			const answer = document.getElementById("answer")!;
+			const end = () => scroller.scrollHeight - scroller.clientHeight;
+			const scrollTo = (top: number) => {
+				scroller.scrollTop = top;
+				scroller.dispatchEvent(new Event("scroll"));
+			};
+			await waitFor(() => assert.ok(Math.abs(scroller.scrollTop - end()) < 2, "opens at its end"));
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -600 }));
+			scrollTo(end() - 600);
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 600 }));
+			scrollTo(end() - 200);
+			const was = end();
+			answer.style.height = `${answer.offsetHeight + 40}px`;
+			// A frame: the observer tells the list. Then the page is busy, and the landing comes with the next one.
+			await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+			const until = performance.now() + late;
+			while (performance.now() < until);
+			scrollTo(was);
+			await new Promise((done) => setTimeout(done, 700));
+			const off = Math.round(end() - scroller.scrollTop);
+			assert.ok(off < 2, `${off} px short of the end`);
+		});
+
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
 	// stopped following its end with nothing scrolled.
 	it("keeps following its end when a row takes the wheel for itself", async () => {
