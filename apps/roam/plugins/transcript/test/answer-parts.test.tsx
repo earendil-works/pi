@@ -149,6 +149,44 @@ describe("a long answer in parts", () => {
 		assert.equal(CSS.highlights.get("elanor-reveal-hidden"), undefined, "nothing of it is left");
 	});
 
+	it("has highlights in the page only while the reader sees the words that come", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const names = () => [...CSS.highlights.keys()].filter((name) => name.startsWith("elanor-reveal"));
+		const reveal = new AnswerReveal("start");
+		const draw = (text: string, above: number) =>
+			page.render(
+				<div data-transcript-scroller="" style={{ height: 400, overflow: "auto" }}>
+					<div style={{ height: above }} />
+					<AnswerParts text={text} writing={true} reveal={reveal} />
+				</div>,
+			);
+		const words = "A few words come in. ".repeat(10);
+		const shown = () => document.querySelector("[data-transcript-markdown]")!.textContent;
+		draw(words, 0);
+		await waitFor(() => assert.equal(names().length, 7, "the letters that wait, and those that fade in"));
+		// The reader far above it: what comes is there at once.
+		draw(words, 4_000);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.deepEqual(names(), []);
+		const seen = new Set<string>();
+		const before = performance.now();
+		draw(words.repeat(3), 4_000);
+		while (performance.now() - before < 400) {
+			await new Promise((resolve) => requestAnimationFrame(resolve));
+			for (const name of names()) seen.add(name);
+		}
+		assert.equal(shown(), words.repeat(3).trim());
+		assert.deepEqual([...seen], []);
+		// Back at it, the next ones are written in again.
+		document.querySelector("[data-transcript-scroller]")!.scrollTop = 4_000;
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		draw(words.repeat(5), 4_000);
+		await waitFor(() => assert.equal(names().length, 7));
+		reveal.complete();
+		await waitFor(() => assert.ok(!reveal.revealing()), { timeout: 5_000 });
+		assert.deepEqual(names(), []);
+	});
+
 	it("shows as it comes, and ends, in a browser that paints no highlights", async (t) => {
 		const page = await componentPage({ builtIns: [] });
 		Object.defineProperty(CSS, "highlights", { value: undefined, configurable: true });

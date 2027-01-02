@@ -5,6 +5,10 @@
 // and the last letters in six steps, so a word has its place from its first letter on and nothing moves. React renders
 // the text as it arrives and is never asked for anything.
 //
+// WebKit looks up the style of every highlight the page has at every text it paints, whether a range is there or not (seven
+// took most of the painting in a throw through a long conversation). So they are there only while the reader sees the words
+// that come; elsewhere the letters come as they are.
+//
 // Here the point moves through the parts that are mounted, in order. Only those from the point on are read, again when they
 // change: one passed is done with and never looked at again.
 
@@ -72,12 +76,19 @@ export class AnswerReveal {
 	/** The point over the last fade, oldest first. */
 	#history: { readonly time: number; readonly point: number }[] = [];
 	#painted = -1;
+	/** As painted last, no letter is still fading in. */
+	#still = false;
+	/** The page has the highlights. */
+	#named = false;
 	readonly #tinted = new Set<HTMLElement>();
 	/** What the page lends, asked for as the first part mounts: a reveal is made where rows are, also outside a page. */
 	#hidden!: Range;
 	#fades!: readonly Range[];
 	#reduced!: MediaQueryList;
 	#changes: MutationObserver | undefined;
+	/** Which parts the reader can see; all until it says so. */
+	#sight!: IntersectionObserver;
+	readonly #unseen = new Set<Element>();
 
 	constructor(from: "start" | "now") {
 		this.#from = from;
@@ -96,9 +107,10 @@ export class AnswerReveal {
 		if (this.#done || CSS.highlights === undefined) return () => {};
 		const passed = this.#begun && start < this.#point.start;
 		if (passed) return () => {};
-		this.#changes ??= this.#equip();
+		this.#changes ??= this.#equip(root);
 		const part: Part = { start, root, texts: [], offsets: [], length: 0, marks: [], stale: true };
 		this.#parts.set(start, part);
+		this.#sight.observe(root);
 		this.#changes.observe(root, {
 			subtree: true,
 			childList: true,
@@ -120,10 +132,21 @@ export class AnswerReveal {
 		};
 	}
 
-	#equip(): MutationObserver {
+	#equip(root: HTMLElement): MutationObserver {
 		this.#hidden = new Range();
 		this.#fades = FADES.map(() => new Range());
 		this.#reduced = matchMedia("(prefers-reduced-motion: reduce)");
+		this.#sight = new IntersectionObserver(
+			(entries) => {
+				for (const { target, isIntersecting } of entries) {
+					if (isIntersecting) this.#unseen.delete(target);
+					else this.#unseen.add(target);
+				}
+				// Caught up with what came unseen: the letters after it are written in again.
+				if (this.#pace !== undefined && this.#atOnce) this.#returned();
+			},
+			{ root: root.closest("[data-transcript-scroller]"), rootMargin: "50% 0px" },
+		);
 		return new MutationObserver((records) => {
 			for (const { target } of records)
 				for (const part of this.#ahead) if (part.root.contains(target)) part.stale = true;
@@ -161,8 +184,6 @@ export class AnswerReveal {
 			this.#speed = this.#pace.least;
 			document.addEventListener("visibilitychange", this.#returned);
 			this.#reduced.addEventListener("change", this.#motionChanged);
-			addTo(HIDDEN, this.#hidden);
-			for (const [step, range] of this.#fades.entries()) addTo(FADES[step]!, range);
 		}
 		if (this.#total > before) this.#deadline = performance.now() + this.#pace.catchUp;
 		if (!this.#begun) {
@@ -170,7 +191,7 @@ export class AnswerReveal {
 			if (this.#from === "now" || this.#reduced.matches) this.#cursor = this.#total;
 			this.#showMarks("instant");
 			for (const { root } of this.#ahead) root.dataset.revealing = "";
-		} else if (this.#reduced.matches) this.#catchUp();
+		} else if (this.#atOnce) this.#catchUp();
 		else {
 			this.#passMarks();
 			this.#showMarks("fade");
@@ -215,6 +236,11 @@ export class AnswerReveal {
 		this.#schedule();
 	};
 
+	/** What comes shows as it is: no motion is wanted, or none of the parts that still wait is in sight. */
+	get #atOnce(): boolean {
+		return this.#reduced.matches || this.#ahead.every(({ root }) => this.#unseen.has(root));
+	}
+
 	#catchUp(): void {
 		this.#cursor = Math.max(this.#cursor, this.#limit());
 		this.#showMarks("instant");
@@ -233,7 +259,7 @@ export class AnswerReveal {
 		this.#frame = 0;
 		const elapsed = Math.min(Math.max(now - this.#last, 0), LONGEST_FRAME);
 		this.#last = now;
-		if (this.#reduced.matches) this.#catchUp();
+		if (this.#atOnce) this.#catchUp();
 		else {
 			this.#advance(elapsed);
 			this.#showMarks("fade");
@@ -333,13 +359,14 @@ export class AnswerReveal {
 
 	#paint(now: number): void {
 		const visible = this.#visible;
-		if (!this.#reduced.matches && this.#history.at(-1)?.point !== visible)
-			this.#history.push({ time: now, point: visible });
+		if (!this.#atOnce && this.#history.at(-1)?.point !== visible) this.#history.push({ time: now, point: visible });
 		const { fade } = this.#pace!;
 		while (this.#history.length > 1 && this.#history[1]!.time <= now - fade) this.#history.shift();
 		const moved = this.#history.at(-1)?.time ?? Number.NEGATIVE_INFINITY;
-		if (this.#painted === visible && now - moved >= fade) return;
+		this.#name(!this.#atOnce);
+		if (this.#painted === visible && this.#still) return;
 		this.#painted = visible;
+		this.#still = now - moved >= fade;
 		this.#set(this.#hidden, visible, this.#total);
 		const step = fade / FADES.length;
 		const fading: (readonly [number, number])[] = [];
@@ -350,6 +377,15 @@ export class AnswerReveal {
 			if (to > from) fading.push([from, to]);
 		}
 		if (tints()) this.#tint(fading);
+	}
+
+	/** Has the page know the highlights, or not. */
+	#name(named: boolean): void {
+		if (this.#named === named) return;
+		this.#named = named;
+		const change = named ? addTo : removeFrom;
+		change(HIDDEN, this.#hidden);
+		for (const [step, range] of this.#fades.entries()) change(FADES[step]!, range);
 	}
 
 	/** The point at `time`, from those painted over the last fade. */
@@ -427,6 +463,8 @@ export class AnswerReveal {
 		if (parts.length === 0) return;
 		for (const { start, root } of parts) {
 			this.#parts.delete(start);
+			this.#sight.unobserve(root);
+			this.#unseen.delete(root);
 			delete root.dataset.revealing;
 			for (const element of root.querySelectorAll<HTMLElement>("[data-reveal-shown]"))
 				delete element.dataset.revealShown;
@@ -461,8 +499,7 @@ export class AnswerReveal {
 		this.#pace = undefined;
 		document.removeEventListener("visibilitychange", this.#returned);
 		this.#reduced.removeEventListener("change", this.#motionChanged);
-		removeFrom(HIDDEN, this.#hidden);
-		for (const [step, range] of this.#fades.entries()) removeFrom(FADES[step]!, range);
+		this.#name(false);
 	}
 
 	#finish(): void {
