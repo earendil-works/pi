@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>list bench · %COMMIT%</title>
+<link rel="icon" href="data:,">
+<style>
+body { max-width: 720px; margin: 0 auto; padding: 20px; font: 17px/1.45 system-ui, sans-serif; }
+h2 { margin: 28px 0 4px; font-size: 20px; }
+p { margin: 0 0 8px; opacity: 0.75; }
+a { display: inline-block; margin: 0 6px 8px 0; padding: 10px 14px; border: 1px solid #8888; border-radius: 10px; color: inherit; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1>List bench</h1>
+<p>The same chat for every list. Build %COMMIT%.</p>
+<div id="lists"></div>
+<script>
+const CHATS = [["MARIO'S CASE: a 32,000 character answer growing", "chat=1000&answer=64000&mid=0.5"], ["the same, to film", "chat=1000&answer=64000&mid=0.5&film=on&record=light"], ["100 entries", "chat=100"], ["1,000", "chat=1000"], ["5,000", "chat=5000"], ["after 20 minutes", "chat=1000&after=20"], ["hex colours", "chat=1000&tokens=hex"], ["light rows", "chat=1000&rows=light"], ["to film", "chat=1000&film=on&record=light"]];
+for (const { name, about } of %LISTS%) {
+	const head = document.createElement("h2");
+	head.textContent = name;
+	const line = document.createElement("p");
+	line.textContent = about;
+	lists.append(head, line, ...CHATS.map(([text, query]) => Object.assign(document.createElement("a"), { textContent: text, href: `bench.html?list=${encodeURIComponent(name)}&${query}` })));
+}
+</script>
+</body>
+</html>

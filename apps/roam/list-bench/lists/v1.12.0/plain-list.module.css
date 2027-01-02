@@ -1,0 +1,178 @@
+/*
+ * The transcript's list (`plain-list.tsx`, Max's Transcript spec): a scroller filling its pane, its content the
+ * conversation's column, the fade at the top (rows that scroll up fade out below it), and the actions over the lower
+ * edge: the to-end button, which fades and scales in and out. Elanor's tokens only.
+ */
+
+.list {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	flex: 1;
+}
+
+/*
+ * Positioned, so it contains its rows' absolute elements (the visually hidden ", " of a call row): with `.list` as their
+ * containing block, those in rows below the scroller's edge stretched the pane's own scroller, which then scrolled the
+ * whole conversation, composer and all, up off its place. The browser's anchoring keeps the reader's row where rows
+ * above it change (`plain-list.tsx`).
+ */
+.scroller {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	overflow-anchor: auto;
+}
+
+/* Focused by a press on its rows or by the to-end button, for the keyboard's scrolling: the list is no control. */
+.scroller:focus {
+	outline: none;
+}
+
+/*
+ * The rows in the conversation's column (its width and keylines: `../column.module.css`), starting the fade's height
+ * lower, so the start of the conversation is clear of it.
+ */
+.content {
+	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
+	/* Room for what the dock stands over the list's lower edge (the coding app's Share line): the last row ends above it. */
+	padding-block-end: var(--transcript-dock-overlap, 0px);
+}
+
+/*
+ * Where the browser has no scroll anchoring (Safari before 27), the scroller stands on its end: its scroll position
+ * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
+ * (`edges.ts`).
+ */
+.scroller[data-reversed] {
+	display: flex;
+	flex-direction: column-reverse;
+}
+
+.scroller[data-reversed] > .content {
+	flex: none;
+}
+
+/*
+ * A row is laid out whole as it is drawn; from the next frame on (`data-seen`, the list's) it is neither laid out nor
+ * painted while off screen (`content-visibility: auto`), at the height the browser remembered from that first layout
+ * (`auto`; the 0 is never used). Skipped, it contains its paint, so its box spans the column's padding: what it hangs
+ * past its text (a run line's fill) stays inside it.
+ */
+.row {
+	contain-intrinsic-block-size: auto 0px;
+	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
+	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--transcript-column-padding, 0px);
+}
+
+/*
+ * Skipped only where the browser keeps the reader's row by itself and can widen a row's clip: skipping contains a row's
+ * paint, which clips a button's finger target hanging past the row (an answer's Copy and Quote on a touch screen) unless
+ * the clip stands out past the row (`overflow-clip-margin`, not in Safari). Safari before 27 has no anchoring, and
+ * may leave a row skipped once blank as it comes into view again (WebKit bug 321501): there no row is skipped.
+ */
+@supports (overflow-anchor: auto) and (overflow-clip-margin: 1px) {
+	.row[data-seen] {
+		content-visibility: auto;
+		overflow-clip-margin: var(--semantic-dimension-space-padding-x-large);
+	}
+}
+
+/*
+ * The top edge is never the row the browser keeps in place: it stays first as an earlier page arrives below it, and a
+ * reader kept by it would stay at the top of each new page, which asks for the next one.
+ */
+.row[data-row-key="edge"] {
+	overflow-anchor: none;
+}
+
+/*
+ * Nor a row right after the edge or a gap whose key follows the row before it (a run's or a compaction's row, `afterKey`
+ * in `rows.ts`): as an earlier page arrives there it is drawn anew, and the browser keeps no row whose element went.
+ * Any other row there (an answer screens high, filling the view) is kept as any row.
+ */
+.row[data-row-key="edge"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]),
+.row[data-row-key^="gap:"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]) {
+	overflow-anchor: none;
+}
+
+/* A requested streaming anchor lets the page put the committed row back by its measured top. */
+.rowWithAlias {
+	position: relative;
+}
+
+.anchorAlias {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+
+.fade {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline: 0;
+	z-index: 1;
+	block-size: var(--semantic-dimension-space-padding-xxx-large);
+	background-color: var(--semantic-color-background-canvas);
+	/* Solid only at the edge itself, thinning fast: the rows read close up to it. */
+	mask-image: linear-gradient(#000, rgb(0 0 0 / 0.55) 20%, rgb(0 0 0 / 0.2) 55%, transparent);
+	pointer-events: none;
+}
+
+/* Over the list, letting presses through to it but on its buttons. */
+.actions {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: calc(var(--semantic-dimension-space-padding-small) + var(--transcript-dock-overlap, 0px));
+	pointer-events: none;
+}
+
+.actions > * {
+	pointer-events: auto;
+}
+
+.toEnd {
+	display: flex;
+	opacity: 0;
+	visibility: hidden;
+	transform: scale(var(--semantic-number-scale-popup));
+	transform-origin: 50% 100%;
+	transition:
+		opacity var(--semantic-transition-fade),
+		transform var(--semantic-transition-movement-popup),
+		visibility var(--semantic-transition-fade);
+}
+
+.toEnd[data-shown] {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+}
+
+/* A bordered entry can mark the destination on its own edge, inside the row's vertical spacing. */
+.row[data-reveal-entry]:not(:has([data-reveal-border])) > * {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: 1px solid var(--semantic-color-focus-halo);
+	outline-offset: 3px;
+}
+
+.row[data-reveal-entry] [data-reveal-border] {
+	animation: revealBorder var(--semantic-transition-fade-content) backwards;
+	animation-delay: var(--semantic-duration-confirmation);
+}
+
+@keyframes revealBorder {
+	from {
+		border-color: var(--semantic-color-border-information);
+	}
+}

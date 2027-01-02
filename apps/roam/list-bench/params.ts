@@ -1,0 +1,59 @@
+// The address says everything: one page, all by parameter (README.md has the table).
+
+const asked = new URLSearchParams(location.search);
+
+function text<const T extends string>(name: string, known: readonly T[], otherwise: T): T {
+	const value = asked.get(name) as T | null;
+	return value !== null && known.includes(value) ? value : otherwise;
+}
+
+function number(name: string, otherwise: number): number {
+	const value = asked.get(name);
+	return value === null || value === "" || Number.isNaN(Number(value)) ? otherwise : Number(value);
+}
+
+function on(name: string, otherwise: boolean): boolean {
+	const value = asked.get(name);
+	return value === null ? otherwise : value !== "off" && value !== "0";
+}
+
+const film = on("film", false);
+
+/** What the address asks for, with the defaults filled in. */
+export const PARAMS = {
+	/** The list's file in `lists/`. */
+	list: asked.get("list") ?? "1.12",
+	/** Entries in the chat as it opens (an entry: a message, an answer, a call's result). */
+	chat: number("chat", 1000),
+	seed: number("seed", 1),
+	/** Characters of each answer streamed; `endless` never ends. */
+	answer: asked.get("answer") === "endless" ? Number.POSITIVE_INFINITY : number("answer", 8000),
+	/** Characters a second. */
+	rate: number("rate", 150),
+	/** How much of an answer is there as the page opens: 0 to 1; `off`: no answer is going on. */
+	mid: asked.get("mid") === "off" ? undefined : Math.min(1, Math.max(0, number("mid", 0.3))),
+	stream: on("stream", true),
+	/** Minutes of chatting gone by before the page opens, on top of `chat`. */
+	after: number("after", 0),
+	/** How much faster than life the chat goes on. */
+	speed: number("speed", 1),
+	/** Milliseconds from the first rows to the moment inline paths turn into chips. */
+	delay: number("delay", 30),
+	/** Milliseconds an older page takes. */
+	older: number("older", 100),
+	/** `repeat`: tool call ids come back every few turns, as some models send them. */
+	ids: text("ids", ["unique", "repeat"], "unique"),
+	tokens: text("tokens", ["oklch", "hex"], "oklch"),
+	fades: text("fades", ["app", "off"], "app"),
+	touch: text("touch", ["app", "off"], "app"),
+	rows: text("rows", ["app", "light"], "app"),
+	layers: text("layers", ["off", "rows"], "off"),
+	bounce: text("bounce", ["app", "contain", "none", "auto"], "app"),
+	tickers: on("tickers", false),
+	record: text("record", ["off", "light", "full"], "off"),
+	ground: asked.get("ground") ?? (film ? "pink" : undefined),
+	numbers: on("numbers", film),
+	blink: on("blink", film),
+	/** A name for the run, in its reports. */
+	run: asked.get("run") ?? undefined,
+};

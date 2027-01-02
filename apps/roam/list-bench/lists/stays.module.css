@@ -1,0 +1,48 @@
+.list {
+	position: relative;
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.scroller {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	outline: none;
+}
+
+.content {
+	padding-block-start: 32px;
+}
+
+.row {
+	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
+	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--transcript-column-padding, 0px);
+}
+
+/* The bars stand over the page's first and last rows. */
+.page {
+	padding-block: var(--bench-top, 48px) var(--bench-foot, 150px);
+}
+
+.toEnd {
+	position: absolute;
+	inset-block-end: 12px;
+	inset-inline-start: 50%;
+	visibility: hidden;
+	width: 36px;
+	height: 36px;
+	border: 1px solid #8888;
+	border-radius: 18px;
+	background: var(--semantic-color-background-canvas);
+	color: inherit;
+}
+
+.toEnd[data-shown] {
+	visibility: visible;
+}
