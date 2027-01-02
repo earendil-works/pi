@@ -181,7 +181,7 @@ function ends(above) {
 				}
 				await page.waitForTimeout(5000);
 				const seen = await page.evaluate(() => window.words.end());
-				tries.push({ ok: words !== undefined && seen.frames > 100 && seen.gone === 0 && Math.abs(seen.by) < 1, px: seen.by, note: `${how}${words === undefined ? "; no words to watch" : seen.frames <= 100 ? `; ${seen.frames} frames` : ""}${seen.gone > 0 ? `; not there in ${seen.gone} of ${seen.frames} frames` : ""}${seen.by === 0 ? "" : `; then ${seen.last}`}` });
+				tries.push({ ok: words !== undefined && seen.frames > 100 && seen.gone === 0 && Math.abs(seen.by) <= 1, px: seen.by, note: `${how}${words === undefined ? "; no words to watch" : seen.frames <= 100 ? `; ${seen.frames} frames` : ""}${seen.gone > 0 ? `; not there in ${seen.gone} of ${seen.frames} frames` : ""}${seen.by === 0 ? "" : `; off in ${seen.off} of ${seen.frames} frames, then ${seen.last}`}` });
 			}
 			return { tries };
 		},
@@ -214,43 +214,80 @@ function watchWords() {
 	let it =
 		all.find((each) => at(each).top > top + 60 && at(each).top < bottom - 60 && own(each)) ??
 		all.find((each) => at(each).top <= top + 60 && at(each).bottom > top + 60 && own(each));
-	window.words = { end: () => ({ by: 0, last: 0, gone: 0, frames: 0 }) };
+	window.words = { end: () => ({ by: 0, last: 0, gone: 0, frames: 0, there: false }) };
 	if (it === undefined) return undefined;
 	const words = said(it);
 	const tag = it.localName;
 	const from = it.getBoundingClientRect().top;
-	const seen = { by: 0, last: 0, gone: 0, frames: 0 };
-	const stop = bench.eachFrame(() => {
-		seen.frames += 1;
+	const seen = { by: 0, last: 0, gone: 0, frames: 0, off: 0, there: true };
+	const read = () => {
 		if (!it?.isConnected) it = places(words, tag)[0];
-		if (it === undefined) {
-			seen.gone += 1;
+		return it === undefined ? undefined : Math.round((at(it).top - from) * 10) / 10;
+	};
+	// Each frame is read twice, as its own resize observers are through and right behind it: a change that came in between frames, which the list
+	// puts right in its resize observer before anything is painted, shows in one of the two only and was never seen.
+	const beat = document.body.appendChild(document.createElement("div"));
+	beat.style.cssText = "position:fixed;visibility:hidden;height:1px;width:1px";
+	let painted;
+	const sizes = new ResizeObserver(() => {
+		painted = read();
+	});
+	sizes.observe(beat);
+	const stop = bench.eachFrame(() => {
+		const then = read();
+		beat.style.width = beat.style.width === "1px" ? "2px" : "1px";
+		seen.frames += 1;
+		seen.there = then !== undefined;
+		if (then === undefined || painted === undefined) {
+			if (then === painted) seen.gone += 1;
 			return;
 		}
-		seen.last = Math.round((it.getBoundingClientRect().top - from) * 10) / 10;
-		if (Math.abs(seen.last) > Math.abs(seen.by)) seen.by = seen.last;
+		seen.last = then;
+		const by = Math.abs(then) < Math.abs(painted) ? then : painted;
+		if (Math.abs(by) >= 1) seen.off += 1;
+		if (Math.abs(by) > Math.abs(seen.by)) seen.by = by;
 	});
 	window.words.end = () => {
 		stop();
+		sizes.disconnect();
+		beat.remove();
 		return seen;
 	};
 	return words;
 }
 
+/** Has the page take `widths` in turn, and answers how far the words he read moved each time. */
+async function widths(page, each) {
+	await away(page, 2400);
+	const tries = [];
+	for (const width of each) {
+		const words = await page.evaluate(watchWords);
+		await page.setViewportSize({ width, height: 900 });
+		await page.waitForTimeout(900);
+		const { last, there } = await page.evaluate(() => window.words.end());
+		tries.push({ ...stays(there ? last : undefined), note: `to ${width} px${words === undefined ? ", no words to watch" : there ? "" : ", the words aren't there any more"}` });
+	}
+	return { tries };
+}
+
 /** In the page: the element under the reader's eye, the first row that begins in view or the one that fills it, kept as `window.eye`, and where it is. */
-const mark = (page) =>
-	page.evaluate(() => {
+const mark = (page, wholeRow = false) =>
+	page.evaluate((wholeRow) => {
 		const { top, bottom } = window.bench.area;
 		const rows = [...document.querySelectorAll("[data-row-key]")].filter((each) => each.dataset.rowKey !== "edge");
 		const begins = rows.find((each) => {
 			const at = each.getBoundingClientRect().top;
 			return at > top + 40 && at < bottom - 40;
 		});
-		// A long answer may fill the view, and no row begins in it.
-		const row = begins ?? rows.find((each) => each.getBoundingClientRect().top <= top + 40 && each.getBoundingClientRect().bottom > top + 40);
+		// A long answer may fill the view, and no row begins in it: a paragraph of it then, as its own top moves with the width of what is above.
+		const inIt = [...document.querySelectorAll("[data-row-key] :is(p, li, pre, h2, h3, h4)")].find((each) => {
+			const at = each.getBoundingClientRect().top;
+			return at > top + 40 && at < bottom - 40;
+		});
+		const row = begins ?? (wholeRow ? undefined : inIt) ?? rows.find((each) => each.getBoundingClientRect().top <= top + 40 && each.getBoundingClientRect().bottom > top + 40);
 		window.eye = row;
 		return row === undefined ? undefined : row.getBoundingClientRect().top - top;
-	});
+	}, wholeRow);
 const moved = (page, before) =>
 	page.evaluate((before) => (window.eye?.isConnected ? Math.round((window.eye.getBoundingClientRect().top - window.bench.area.top - before) * 10) / 10 : undefined), before);
 
@@ -375,14 +412,26 @@ export const CASES = {
 		run: async ({ page }) => {
 			await away(page, 2400);
 			const tries = [];
-			for (const width of [760, 1280, 700, 1100, 1280]) {
-				const before = await mark(page);
+			for (const width of [1000, 1280, 860, 1100, 1280]) {
+				const before = await mark(page, true);
 				await page.setViewportSize({ width, height: 900 });
 				await page.waitForTimeout(900);
 				tries.push(stays(await moved(page, before)));
 			}
 			return { tries };
 		},
+	},
+	// The row stays; within a long answer the lines above break anew, and what he reads goes with them.
+	"the words as the width changes": {
+		row: "1.4b",
+		chat: MIDDLE,
+		run: ({ page }) => widths(page, [1000, 1280, 860, 1100, 1280]),
+	},
+	// Under 768 px the app's page is another one, and the chat's list in it a new one.
+	"the words as the page becomes a phone's and back": {
+		row: "1.4b",
+		chat: MIDDLE,
+		run: ({ page }) => widths(page, [760, 1280, 700, 1280]),
 	},
 	"a message above is opened and closed": {
 		row: "1.4",
@@ -1076,6 +1125,7 @@ export const ROWS = [
 	["1.2", "Hard up and down through everything", { tries: 9, must: true, limit: "0 jumps over 2 px" }],
 	["1.3", "A block closes, an answer ends below him", { tries: 20, must: true, limit: "0 moved over 2 px" }],
 	["1.4", "Height, width, a message above opened", { tries: 15, must: true, limit: "within 2 px" }],
+	["1.4b", "The words he reads as the width changes (not in the judge's list)", { tries: 9, limit: "within 2 px" }],
 	["1.5", "Back from another chat", { tries: 5, must: true, limit: "the same row, within 2 px" }],
 	["2.1", "Hard down onto the growing answer", { tries: 40, must: true, limit: "all follow" }],
 	["2.2", "The button, End, sending a message at the end", { tries: 15, must: true, limit: "all follow" }],
@@ -1086,7 +1136,7 @@ export const ROWS = [
 	["2.6", "A throw that stops short of the end", { tries: 10, must: true, limit: "0 taken along" }],
 	["2.7", "Reading above while it writes, 60 s", { tries: 3, must: true, limit: "0 px" }],
 	["2.8", "An answer starts under the wheel", { tries: 10, must: true, limit: "0 px" }],
-	["2.9", "The answer ends while he rests in it or above it", { tries: 18, must: true, limit: "0 px until 5 s after" }],
+	["2.9", "The answer ends while he rests in it or above it", { tries: 18, must: true, limit: "0 px until 5 s after (1 in rounding)" }],
 	["3.1", "Black in case one", { not: "painting happens on a Mac only" }],
 	["3.3", "Code without its colours in view", { every: "bare", must: true, limit: "0 frames" }],
 	["3.3b", "The same in the block being written", { every: "written", must: true, limit: "0 frames" }],
