@@ -97,8 +97,6 @@ const root = ReactDomClient.createRoot(document.getElementById("root")!, {
 
 // One provider shares the engine instances and their loaded libraries across plugins.
 const ENGINES = pageEngines();
-// Code that shows has its colors: the grammars come while the page asks for what it shows.
-ENGINES.fetchGrammars();
 
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders
@@ -182,6 +180,8 @@ if (!("navigation" in window)) {
 function start(token: string): void {
 	const reports = pagePluginReports();
 	const host = Promise.withResolvers<Host<PiRoamPrincipal>>();
+	// Code that shows has its colors: the grammars come while the page asks for what it shows.
+	ENGINES.fetchGrammars();
 	ERRORS.connect(sendOnHost(host.promise));
 	// Every report goes to the console but what concerns a plugin turned off (`quiet-reports.ts`).
 	const quiet = new QuietReports((error) => {
