@@ -108,10 +108,6 @@
  * unlike transform, leaves fixed parts relative to the window. Even that
  * stacking context goes while a menu or dialog in a row is up. */
 .content[data-layered]:not([data-row-popup]),
-.content[data-layered] > .row:not([data-row-popup]),
-.bundle:not([data-row-popup]),
-.sheet:not([data-row-popup]),
-.sheet[data-split] > .row:not([data-row-popup]),
 .content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
 .layer:not([data-row-popup]),
 .spare {

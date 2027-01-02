@@ -160,15 +160,17 @@ describe("the transcript's row layers", () => {
 			assert.equal(rows.length, 30);
 			const layer = (node: Element) => getComputedStyle(node).willChange === "opacity";
 			assert.ok(layer(list.firstElementChild!), "the column has its own layer");
-			assert.ok(layer(rows[0]!), "the edge has its own layer");
-			for (const row of rows.slice(1)) assert.ok(layer(row.parentElement!), "even a growing row lies in a layer");
+			await waitFor(() => assert.ok(layer(rows[19]!), "a tall sheet splits into row layers"), { timeout: 5000 });
+			assert.ok(layer(rows[0]!.assignedSlot!.parentElement!), "the edge has its own layer");
+			for (const row of rows.slice(1))
+				assert.ok(layer(row.assignedSlot!.parentElement!), "even a growing row lies in a layer");
 			const spare = (row: HTMLElement) => row.hasAttribute("data-spare");
 			const far = rows[2]!;
 			await waitFor(() => assert.ok(spare(far), "the far row gave up its elements"), { timeout: 5000 });
 			assert.equal(far.textContent, "Message 2", "still searchable");
 			assert.equal(far.childElementCount, 0);
 			assert.ok(!spare(rows[3]!), "a settled row that must keep its state");
-			assert.equal(rows[17]!.parentElement!.childElementCount, 1, "the large block starts alone");
+			assert.equal(rows[17]!.assignedSlot!.parentElement!.childElementCount, 1, "the large block starts alone");
 			const height = list.scrollHeight;
 			const button = rows[19]!.querySelector("button")!;
 			button.focus({ preventScroll: true });
@@ -178,9 +180,10 @@ describe("the transcript's row layers", () => {
 			const start = rows[22]!.firstElementChild!;
 			const end = rows[25]!.firstElementChild!;
 			selection.setBaseAndExtent(start, 0, end, end.childNodes.length);
+			assert.ok(rows[22]!.assignedSlot!.parentElement !== rows[25]!.assignedSlot!.parentElement, "across sheets");
 			const selected = selection.toString();
 			assert.ok(selected.includes("Message 22") && selected.includes("Message 25"), selected);
-			const held = rows.slice(22, 26).map((row) => [row.firstElementChild, row.parentElement, layer(row)]);
+			const held = rows.slice(22, 26).map((row) => [row.firstElementChild, row.assignedSlot, layer(row)]);
 			const kept = rows[20]!.firstElementChild;
 			assert.ok(kept !== null, "row seven views away still awake");
 			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
@@ -198,7 +201,7 @@ describe("the transcript's row layers", () => {
 			assert.equal(selection.toString(), selected);
 			for (const [i, row] of rows.slice(22, 26).entries()) {
 				assert.ok(row.firstElementChild === held[i]![0], "the selected contents stayed mounted");
-				assert.ok(row.parentElement === held[i]![1], "the selected row kept its layer");
+				assert.ok(row.assignedSlot === held[i]![1], "the selected row kept its layer");
 				assert.equal(layer(row), held[i]![2]);
 			}
 			assert.ok(!spare(rows[29]!), "never put away the live row");
@@ -214,8 +217,70 @@ describe("the transcript's row layers", () => {
 			assert.ok(spare(rows[20]!), "a consumed Tab left the rows alone");
 			list.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
 			assert.ok(!rows.some(spare), "Tab can reach the controls in document order");
+			// Chromium's non-standard Find selects (the actual scroll is tested on WebKit).
+			selection.removeAllRanges();
+			const finder = window as typeof window & {
+				find(text: string, match: boolean, backwards: boolean, wrap: boolean): boolean;
+			};
+			assert.ok(finder.find("Message 17", false, false, true), "Find through the sheets");
+			assert.equal(selection.toString(), "Message 17");
 		});
 	}
+
+	it("adds to a half-full sheet without assigning a connected slot", async (t) => {
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const page = await componentPage({ builtIns: [] });
+		const assign = HTMLSlotElement.prototype.assign;
+		let connected = 0;
+		t.mock.method(HTMLSlotElement.prototype, "assign", function (this: HTMLSlotElement, ...rows: (Element | Text)[]) {
+			// One such assignment makes WebKit tear down all the column's renderers. In a long
+			// conversation it reset a reader 24,500 px from the end back to zero in one frame.
+			if (this.isConnected) connected++;
+			assign.call(this, ...rows);
+		});
+		const messages = Array.from({ length: 18 }, (_, i) => ({ key: String(i) }));
+		const draw = async (from: number) => {
+			page.render(
+				<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+					<PlainList
+						rows={[{ key: "edge" }, ...messages.slice(from)]}
+						renderRow={({ key }) => <p style={{ height: 140, userSelect: "text" }}>Message {key}</p>}
+						anchorOf={(row) => row.key}
+						anchorAliasOf={() => undefined}
+						restoreAnchor={() => false}
+						deferEarlier
+						earlier={false}
+						growing={false}
+						onEarlier={() => {}}
+						toEndLabel="Scroll to the end"
+					/>
+				</div>,
+			);
+			await page.loaded();
+			await waitFor(() => assert.ok(document.querySelector(`[data-row-key="${from}"]`)), { timeout: 3000 });
+		};
+		await draw(4);
+		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		list.dispatchEvent(new WheelEvent("wheel", { deltaY: -1000 }));
+		list.scrollTop = -1000;
+		await waitFor(() => assert.ok(document.querySelector("[data-transcript-to-end][data-shown]")), { timeout: 3000 });
+		await draw(2);
+		const row = document.querySelector<HTMLElement>('[data-row-key="2"]')!;
+		const slot = row.assignedSlot!;
+		const sheet = slot.parentElement;
+		const y = row.getBoundingClientRect().top;
+		await draw(0);
+		assert.equal(connected, 0);
+		assert.ok(row.assignedSlot === slot && row.isConnected, "the same row in the same slot");
+		assert.ok(
+			document.querySelector<HTMLElement>('[data-row-key="0"]')!.assignedSlot!.parentElement === sheet,
+			"the new rows joined that sheet",
+		);
+		assert.equal(row.getBoundingClientRect().top, y, "still where the reader was");
+	});
 
 	it("keeps a streaming answer in the same layer through commit and a change of size", async (t) => {
 		const supports = CSS.supports.bind(CSS);
@@ -242,7 +307,7 @@ describe("the transcript's row layers", () => {
 		const live = '[data-row-key="a:777"]';
 		await waitFor(() => assert.ok(list.querySelector(live) !== null, "answer here"), { timeout: 5000 });
 		const last = list.querySelector<HTMLElement>(live)!;
-		const layer = last.parentElement!;
+		const layer = last.assignedSlot!.parentElement!;
 		assert.ok(last.querySelector('[data-transcript-answer="note"]') !== null, "answer being written");
 		assert.equal(getComputedStyle(layer).willChange, "opacity");
 		assert.equal(last.dataset.scrollAnchor, "a:777");
@@ -251,7 +316,25 @@ describe("the transcript's row layers", () => {
 			timeout: 5000,
 		});
 		assert.ok(list.querySelector(live) === last, "the live row stayed mounted");
-		assert.ok(last.parentElement === layer, "the committed row kept its layer");
+		assert.ok(last.assignedSlot!.parentElement === layer, "the committed row kept its layer");
+		// Back to the message while it was being written: the column still exposes
+		// both anchors, and the same slot shows the row sought under its earlier name.
+		const column = list.firstElementChild!;
+		assert.ok(last.parentElement === column, "a child of the column");
+		list.dataset.restoring = "";
+		list.dataset.scrollWanted = "a:777";
+		await waitFor(() => assert.ok(list.dataset.scrollWantedAt !== undefined), { timeout: 5000 });
+		const alias = '[data-scroll-anchor="a:777"]';
+		await waitFor(() => assert.ok(last.querySelector(alias)), { timeout: 5000 });
+		assert.equal(
+			Number(list.dataset.scrollWantedAt),
+			Math.round(list.scrollTop + last.getBoundingClientRect().top - list.getBoundingClientRect().top),
+			"the committed row at the saved anchor",
+		);
+		delete list.dataset.restoring;
+		delete list.dataset.scrollWanted;
+		await waitFor(() => assert.ok(!last.querySelector(alias)), { timeout: 5000 });
+		assert.ok(last.assignedSlot!.parentElement === layer, "the layer after Back");
 		const snippet = last.querySelector<HTMLElement>("[data-code-snippet]")!;
 		const viewport = snippet.querySelector<HTMLElement>("[data-fade]")!;
 		const pre = viewport.querySelector("pre")!;

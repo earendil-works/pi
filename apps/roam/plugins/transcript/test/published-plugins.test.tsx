@@ -7,11 +7,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import type { MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import { waitFor } from "@testing-library/dom";
 import { written } from "../../../test/coding-page.tsx";
+import { toolCard } from "../contract.web.ts";
 import { sent, transcriptPage } from "./transcript-page.tsx";
 
 const FILE = "pi.files.file";
@@ -52,7 +53,156 @@ async function opened() {
 
 const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)];
 
+function safari(t: it.TestContext) {
+	const supports = CSS.supports.bind(CSS);
+	t.mock.method(CSS, "supports", (key: string, value?: string) =>
+		value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+	);
+}
+
 describe("what published plugins look for in a conversation", () => {
+	// @apoapostolov/pi-roam-project-orchestrator 1.1.6 and @benvinegar/pi-roam-projects 0.9.1, src/chat/empty-chat.ts.
+	it("shows a plugin's conversation starters in Safari, even before the first message", async (t) => {
+		safari(t);
+		const world = await transcriptPage({ name: "Starters", viewport: DESKTOP }, async () => ({}));
+		const writer = await world.probe();
+		world.show();
+		await world.page.loaded();
+		const column = document.querySelector<HTMLElement>("[data-transcript-scroller] > [data-selectable]")!;
+		const edge = column.querySelector<HTMLElement>("[data-row-key]")!;
+		const host = document.createElement("div");
+		const button = document.createElement("button");
+		button.textContent = "Start here";
+		host.append(button);
+		column.append(host);
+		const visible = () => {
+			const { left, top, width, height } = button.getBoundingClientRect();
+			assert.ok(height > 0, "the plugin host is drawn");
+			assert.ok(
+				document.elementFromPoint(left + width / 2, top + height / 2) === button,
+				"its starter can be pressed",
+			);
+		};
+		await waitFor(visible, { timeout: 3000 });
+		const slot = host.assignedSlot!;
+		await writer.say({ from: world.reader, text: "Hello" }, context);
+		await waitFor(() => assert.ok(column.querySelector("[data-transcript-user]")), { timeout: 5000 });
+		const message = column.querySelector("[data-transcript-user]")!.closest<HTMLElement>("[data-row-key]")!;
+		visible();
+		assert.ok(
+			host.assignedSlot === slot && edge.nextElementSibling === host && host.nextElementSibling === message,
+			"the host between the edge and message",
+		);
+		assert.ok(
+			message.getBoundingClientRect().height > 0 &&
+				message.getBoundingClientRect().top >= host.getBoundingClientRect().bottom,
+			"the message below it",
+		);
+		const top = message.getBoundingClientRect().top;
+		const rowSlot = message.assignedSlot!;
+		const edgeSlot = edge.assignedSlot!;
+		// Changes to the column without a render of the list.
+		const first = document.createElement("div");
+		const last = document.createElement("div");
+		first.textContent = "Before";
+		last.textContent = "After";
+		column.prepend(first);
+		column.append(last);
+		await waitFor(
+			() => {
+				assert.ok(
+					first.getBoundingClientRect().height > 0 &&
+						first.getBoundingClientRect().bottom <= edge.getBoundingClientRect().top,
+				);
+				assert.ok(
+					last.getBoundingClientRect().height > 0 &&
+						last.getBoundingClientRect().top >= message.getBoundingClientRect().bottom,
+				);
+			},
+			{ timeout: 3000 },
+		);
+		const ends = [first.assignedSlot!, last.assignedSlot!];
+		first.remove();
+		last.remove();
+		await waitFor(() => assert.ok(ends.every((s) => !s.isConnected)), { timeout: 3000 });
+		assert.equal(message.getBoundingClientRect().top, top, "back where it was");
+		host.remove();
+		await waitFor(() => assert.ok(!slot.isConnected), { timeout: 3000 });
+		assert.ok(edge.assignedSlot === edgeSlot && message.assignedSlot === rowSlot, "no row lost its slot");
+		assert.ok(
+			edge.nextElementSibling === message && message.getBoundingClientRect().height > 0,
+			"no host left between the rows",
+		);
+	});
+
+	it("ultimate and kurowire, in Safari: every row is a direct neighbour, all the way to the last", async (t) => {
+		safari(t);
+		const world = await transcriptPage(
+			{
+				name: "Neighbours",
+				viewport: DESKTOP,
+				facets: [
+					{
+						name: "neighbours",
+						facet: defineFacet((_host, self) => {
+							toolCard(self, "neighbour", {
+								standalone: true,
+								item: () => <span data-neighbour="">Photo</span>,
+							});
+						}),
+					},
+				],
+			},
+			async () => ({}),
+		);
+		const writer = await world.probe();
+		await writer.seed({ from: world.reader, count: 48 }, context);
+		await writer.say({ from: world.reader, text: "Two neighbours" }, context);
+		await writer.call({ tool: "neighbour", what: "a picture", result: "blue" }, context);
+		await writer.failed({ error: "Please retry" }, context);
+		await writer.failed({ error: "Please retry" }, context);
+		await writer.stream({ text: ANSWER, deltas: 1 }, context);
+		world.show();
+		await world.page.loaded();
+		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		await waitFor(() => assert.ok(all("[data-row-key]", list).length > 14, "more than two groups"), {
+			timeout: 5000,
+		});
+		const rows = all("[data-row-key]", list);
+		const column = list.firstElementChild!;
+		// ultimate's callPlaceOf: the nearest message before the tool call.
+		const card = list.querySelector("[data-neighbour]")!;
+		const call = card.closest('[data-scroll-anchor^="c:"]')!;
+		let before = call.previousElementSibling;
+		while (before && !before.matches('[data-scroll-anchor^="entry:"]')) before = before.previousElementSibling;
+		assert.ok(before?.textContent?.includes("Two neighbours"), "the message before the tool");
+		// failures.tsx: tries are neighbours, a last answer and a run in the same column.
+		const failures = all('[data-row-key^="fail:"], [data-row-key^="rf:"]', list);
+		assert.equal(failures.length, 2);
+		assert.ok(
+			failures[1]!.previousElementSibling === failures[0] && failures[0]!.parentElement === column,
+			"consecutive failures",
+		);
+		// chat-stays: binary search over the column's direct children for the first visible row.
+		const view = list.getBoundingClientRect().top;
+		const first = rows.find((row) => row.getBoundingClientRect().bottom > view);
+		const children = column.children;
+		assert.equal(children.length, rows.length, "one column of rows");
+		let start = 0;
+		let end = children.length;
+		while (start < end) {
+			const at = Math.floor((start + end) / 2);
+			if (children[at]!.getBoundingClientRect().bottom > view) end = at;
+			else start = at + 1;
+		}
+		assert.ok(first && children[start] === first, "the first visible row");
+		assert.equal(all("[data-selectable] > [data-row-key] + [data-row-key]", list).length, rows.length - 1);
+		// kurowire looks for the last message by this selector, even across a paint group's edge.
+		const last = all("[data-row-key]:last-child, [data-kurowire-last]", list);
+		assert.equal(last.length, 1, "only the last row");
+		assert.ok(last[0] === rows.at(-1) && !!last[0]!.querySelector("[data-transcript-answer]"), "the answer");
+	});
+
 	it("inline-images (@apoapostolov 1.0.1, @codyde 0.1.1): the said text of a message's files, and the entry of their row", async () => {
 		await opened();
 		const chips = all(`[data-transcript-user] [data-mention-type="${FILE}"] [data-file-chip="said"]`);
