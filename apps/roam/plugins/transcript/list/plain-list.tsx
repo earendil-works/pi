@@ -1053,10 +1053,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		clearTimeout(s.stay);
 		const visit = latest.current.reveal?.visit;
 		if (visit !== undefined && !visit.isPlaced()) visit.placed();
-		// Rows let go of near the end are drawn first: the newest ones, as the list opens.
+		// Rows let go of near the end are drawn first: the newest ones, as the list opens, from the first one selected on.
 		if (s.to < rows.length) {
 			s.last = undefined;
-			flushSync(() => drawFrom(rows.length - KEEP_ROWS));
+			flushSync(() => drawFrom(Math.min(rows.length - KEEP_ROWS, selected(content.current, s) ?? rows.length)));
 			setHeld(0);
 		}
 		const glide = glideToEnd(element, write, () => {

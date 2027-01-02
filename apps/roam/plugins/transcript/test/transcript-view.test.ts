@@ -2388,6 +2388,45 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
+			// The button draws the newest rows where those between were let go of: a selection made further up stays whole, its
+			// rows drawn down to the end with it.
+			it("in WebKit, the to-end button keeps a selection made far up, and the rows go once it is taken away", async () => {
+				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
+				try {
+					const long = await w.session("Selected far up");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
+					// Until rows below were let go of (the newest stay mounted out of sight).
+					const gap = `document.querySelector("[data-transcript-scroller] [inert]") !== null`;
+					for (let turns = 0; turns < 400 && !(await read<boolean>(w, gap)); turns++) {
+						await wheel(w.page.browser, -900);
+						await frames(w.page.browser, 6);
+					}
+					await rested(w);
+					const chosen = await read<string>(
+						w,
+						`(() => { const s = document.querySelector("[data-transcript-scroller]"); const top = s.getBoundingClientRect().top;
+							const rows = [...s.querySelectorAll("[data-row-key]")].filter((row) => !row.closest("[inert]"));
+							const first = rows.findIndex((row) => row.getBoundingClientRect().bottom > top);
+							const last = rows[first + 6]; getSelection().setBaseAndExtent(rows[first], 0, last, last.childNodes.length); return String(getSelection()); })()`,
+					);
+					assert.ok(chosen.length > 100, `rows selected (${chosen.length} characters)`);
+					await read(w, `document.querySelector("[data-transcript-to-end] button").click()`);
+					await w.page.browser.wait(`!(${TO_END_SHOWN})`);
+					assert.equal((await rested(w)).atEnd, true, "at the end");
+					assert.equal(await read<string>(w, "String(getSelection())"), chosen, "the selection whole");
+					await read(w, "getSelection().removeAllRanges()");
+					await wheel(w.page.browser, -40);
+					await wheel(w.page.browser, 400);
+					await w.page.browser.wait(`${rows} <= 100`);
+				} finally {
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
 			// Safari before 27 has no scroll anchoring (and drops a position written while its scroll moves): there the
 			// scroller stands on its end while nothing grows there (`list/edges.ts`), so an earlier page arriving above the
 			// reader moves nothing, with no write, also with a finger down; while a run goes on it stands on its top, and it
