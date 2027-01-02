@@ -49,6 +49,12 @@ export function colorAhead(
 	return ahead.add(element, pieces, language);
 }
 
+/** Colors all code drawn in `element` now: it is about to show. Only for a list with `data-rows="near"`. */
+export function colorNow(element: HTMLElement): void {
+	const scroller = element.closest<HTMLElement>("[data-transcript-scroller]");
+	if (scroller !== null) AHEADS.get(scroller)?.finish(element);
+}
+
 /** How many px of code show without the colors they have in `scroller`, for a test or a measurement. */
 export function plainInView(scroller: HTMLElement): number {
 	return AHEADS.get(scroller)?.plainInView() ?? 0;
@@ -80,6 +86,8 @@ type View = { readonly top: number; readonly height: number };
 /** The code blocks in one scroller (`undefined`, the page). */
 class CodeAhead {
 	readonly #scroller: HTMLElement | null;
+	/** The list has only rows near the reader in the page (`data-rows="near"`): their code is colored whole and stays so. */
+	readonly #whole: boolean;
 	readonly #tokenizer: CodeTokenizer;
 	readonly #blocks = new Map<Element, Block>();
 	/** The blocks that may have a piece to color or to make plain again. */
@@ -103,6 +111,7 @@ class CodeAhead {
 
 	constructor(scroller: HTMLElement | null, tokenizer: CodeTokenizer) {
 		this.#scroller = scroller;
+		this.#whole = scroller?.dataset.rows === "near";
 		this.#tokenizer = tokenizer;
 		this.#edge = new IntersectionObserver(
 			(entries) => {
@@ -120,6 +129,7 @@ class CodeAhead {
 	}
 
 	add(element: HTMLElement, pieces: readonly string[], language: string): () => void {
+		if (this.#whole) return this.#addWhole(element, pieces, language);
 		if (this.#blocks.size === 0) {
 			const target = this.#scroller ?? document;
 			target.addEventListener("scroll", this.#scrolled, { capture: true, passive: true });
@@ -148,6 +158,44 @@ class CodeAhead {
 			target.removeEventListener("scroll", this.#scrolled, { capture: true });
 			document.removeEventListener("selectionchange", this.#moved);
 		};
+	}
+
+	#addWhole(element: HTMLElement, pieces: readonly string[], language: string): () => void {
+		const drawn = [...element.querySelectorAll<HTMLElement>("[data-code-piece]")];
+		const block: Block = {
+			pieces: drawn,
+			known: this.#knownOf(pieces, language),
+			colored: new Set([...drawn.keys()].filter((index) => drawn[index]!.childElementCount > 0)),
+			near: true,
+		};
+		this.#blocks.set(element, block);
+		this.#active.add(block);
+		this.#fill(block);
+		if (this.#active.has(block)) this.#wake();
+		return () => {
+			this.#blocks.delete(element);
+			this.#active.delete(block);
+		};
+	}
+
+	/** Puts in the colors known of `block`; it is done with once it has them all. */
+	#fill(block: Block): void {
+		const { pieces, known, colored } = block;
+		for (let index = 0; index < known.html.length; index++) {
+			if (colored.has(index)) continue;
+			pieces[index]!.innerHTML = known.html[index]!;
+			colored.add(index);
+		}
+		if (known.failed || colored.size === pieces.length) this.#active.delete(block);
+	}
+
+	/** Colors the code in `row`, whatever it takes: it shows in this frame or one of the next. */
+	finish(row: HTMLElement): void {
+		for (const block of [...this.#active]) {
+			if (!row.contains(block.pieces[0]!)) continue;
+			while (this.#findNext(block.known));
+			this.#fill(block);
+		}
 	}
 
 	plainInView(): number {
@@ -220,8 +268,11 @@ class CodeAhead {
 			port1.onmessage = () => {
 				port1.close();
 				this.#awake = false;
-				if (this.#stale) this.#look();
+				if (this.#stale && !this.#whole) this.#look();
 				this.#find();
+				if (!this.#whole) return;
+				this.#stale = false;
+				for (const block of [...this.#active]) this.#fill(block);
 			};
 			port2.postMessage(undefined);
 		});

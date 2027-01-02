@@ -7,6 +7,7 @@ import { IconButton } from "@earendil-works/elanor-react";
 import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import column from "../../../plugins/transcript/column.module.css";
+import { colorNow } from "../../../plugins/transcript/code-ahead.ts";
 import { listNearness, NearContext } from "../../../plugins/transcript/list/near.ts";
 import app from "../../../plugins/transcript/list/plain-list.module.css";
 import type { ListProps } from "../../plug.ts";
@@ -64,7 +65,7 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 			const made = new FreeList(
 				scroller,
 				{
-					draw(keys) {
+					draw(keys, aside, soon) {
 						const now = new Map(latest.current.elements);
 						let fresh = false;
 						const out = keys.map((key) => {
@@ -75,6 +76,8 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 								element.className = `${styles.row} ${column.column}${V.includes("flat") ? "" : ` ${styles.layer}`}`;
 								fresh = true;
 							}
+							// In the list before React fills it: what looks for the list around it finds it.
+							aside.append(element);
 							// The latest drawn last: the first ones are thrown out first.
 							now.delete(key);
 							now.set(key, element);
@@ -82,6 +85,8 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 						});
 						if (fresh) flushSync(() => show(now));
 						else latest.current.elements = now;
+						// What shows next has its colors, whatever they take.
+						if (soon) for (const element of out) colorNow(element);
 						return out;
 					},
 					drop(key) {
@@ -178,7 +183,7 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 	}
 	return (
 		<div className={app.list}>
-			<div className={styles.scroller} data-transcript-scroller="" data-follows-end="" ref={attach} tabIndex={-1} />
+			<div className={styles.scroller} data-transcript-scroller="" data-follows-end="" data-rows="near" ref={attach} tabIndex={-1} />
 			<NearContext value={near.nearness}>{drawnRows}</NearContext>
 			<div className={app.fade} aria-hidden="true" />
 			<div className={app.actions}>

@@ -11,8 +11,11 @@
 
 /** What draws the rows. */
 export type Drawer = {
-	/** The elements of rows `keys`, each filled whole; the list places them in the page. */
-	draw(keys: readonly string[]): readonly HTMLElement[];
+	/**
+	 * The elements of rows `keys`, each filled whole, in `aside` of the list's; the list places them in the page. `soon`: they
+	 * show in this frame or one of the next.
+	 */
+	draw(keys: readonly string[], aside: HTMLElement, soon: boolean): readonly HTMLElement[];
 	/** Row `key` left the page: its element is the drawer's again, to keep for the next time or to throw away. */
 	drop(key: string): void;
 	/** A row's height before it was ever measured. */
@@ -51,7 +54,7 @@ const KEPT = 6;
 /** Room above the first row for older ones to come into, in views, where the room can't grow in a glide. */
 const SPARE = 20;
 /** Rows further ahead are drawn in pieces of this many views. */
-const AT_ONCE = 0.15;
+const AT_ONCE = 0.3;
 /** A frame drawn now is seen about this long after, on top of what the last frames took. */
 const LATE_MS = 20;
 /** What a frame may spend on rows further ahead: while scrolling, and at rest. */
@@ -409,7 +412,7 @@ export class FreeList {
 	// ---- Drawing
 
 	/** Draws the rows from place `top` to `bottom` that aren't, all together, and measures them. */
-	#draw(top: number, bottom: number): void {
+	#draw(top: number, bottom: number, soon = false): void {
 		const count = this.#keys.length;
 		if (count === 0) return;
 		let from = this.#rowAt(top);
@@ -431,7 +434,7 @@ export class FreeList {
 		const keys = indices.map((index) => this.#keys[index]!);
 		const fresh = keys.filter((key) => !this.#strays.has(key));
 		const began = performance.now();
-		const made = new Map(this.#drawer.draw(fresh).map((element, n) => [fresh[n]!, element]));
+		const made = new Map(this.#drawer.draw(fresh, this.#aside, soon).map((element, n) => [fresh[n]!, element]));
 		const filled = performance.now();
 		// Upward from the first drawn row, then downward from the last: each next to one that is there.
 		const before = indices.filter((index) => jumped || index < first).reverse();
@@ -576,7 +579,7 @@ export class FreeList {
 		const bottom = Math.max(...ends) + NEAR * view;
 		for (let pass = 0; pass < 6; pass++) {
 			const before = this.counts.drawn;
-			this.#draw(top, bottom);
+			this.#draw(top, bottom, true);
 			if (this.counts.drawn === before) break;
 		}
 		if (spend === Number.POSITIVE_INFINITY) return false;
@@ -623,8 +626,7 @@ export class FreeList {
 		let index = next();
 		for (; index !== undefined && performance.now() < until; index = next()) {
 			const key = this.#keys[index]!;
-			const [element] = this.#drawer.draw([key]);
-			this.#aside.append(element!);
+			const [element] = this.#drawer.draw([key], this.#aside, false);
 			const { height } = element!.getBoundingClientRect();
 			element!.remove();
 			this.#drawer.drop(key);
