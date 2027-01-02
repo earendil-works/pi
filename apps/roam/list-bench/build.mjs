@@ -170,6 +170,7 @@ const fonts = dirname(require.resolve("@earendil-works/elanor-fonts/niphra-sans.
 cpSync(fonts, join(OUT, "fonts"), { recursive: true });
 copyFileSync(require.resolve("@earendil-works/design-tokens/pi.css"), join(OUT, "tokens-oklch.css"));
 copyFileSync(join(HERE, "tokens-hex.css"), join(OUT, "tokens-hex.css"));
+cpSync(join(HERE, "app-sheets"), join(OUT, "app-sheets"), { recursive: true });
 writeFileSync(join(OUT, "index.html"), readFileSync(join(HERE, "lists.html"), "utf8").replaceAll("%COMMIT%", commit).replace("%LISTS%", JSON.stringify(lists)));
 rmSync(`${DONE}.old`, { recursive: true, force: true });
 if (existsSync(DONE)) renameSync(DONE, `${DONE}.old`);

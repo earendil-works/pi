@@ -21,6 +21,10 @@
 	document.documentElement.dataset.rows = rows;
 	// The rows are a bundle each; static HTML stands in for the settled ones of the light.
 	const bundle = %BUNDLES%[rows === "today" ? "today" : "light"];
+	// `?sheets=app`: the style sheets of the app itself (app-sheets/, as fb3a63bc62 serves them) before the bench's own; or some of them by number.
+	const sheets = asked.get("sheets") ?? "";
+	for (const name of sheets === "app" ? Array.from({ length: 32 }, (_, n) => n + 4) : sheets.split(",").filter((each) => /^\d+$/.test(each)))
+		document.write(`<link rel="stylesheet" href="app-sheets/${String(name).padStart(2, "0")}.css">`);
 	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css"><link rel="stylesheet" href="${bundle.css}">`);
 	document.write(`<script type="module" src="${bundle.js}"><\/script>`);
 }</script>

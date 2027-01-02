@@ -66,6 +66,8 @@ export const PARAMS = {
 	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
 	/** `old`: with the rule for a going run's icons that had WebKit style rows anew for any row drawn above them (before 2b1f4bfa1b). */
 	siblings: text("siblings", ["new", "old"], "new"),
+	/** `app`: the style sheets of the app's page too, or some of them by number (`index.html`, app-sheets/). */
+	sheets: asked.get("sheets") ?? "",
 	/** When raft and what is made of it let far rows go: also while the reader scrolls, or at `rest` only and far later, as the app (`raft-rows.ts`). */
 	letgo: text("letgo", ["throw", "rest"], "throw"),
 	/**
