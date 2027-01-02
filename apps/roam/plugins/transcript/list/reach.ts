@@ -181,9 +181,10 @@ export class Reach {
 		if (!this.#emptying) return false;
 		const view = this.#root.getBoundingClientRect();
 		const selection = document.getSelection();
+		const selected = selection === null || selection.isCollapsed ? undefined : selection.getRangeAt(0);
 		const far = [...this.#groups]
 			.filter((group) => !this.#within.has(group) && group.dataset.far !== undefined && group.childElementCount > 0)
-			.filter((group) => selection?.isCollapsed !== false || !selection.containsNode(group, true))
+			.filter((group) => selected?.intersectsNode(group) !== true)
 			.map((group) => ({ group, away: distance(group, view) }))
 			.sort((a, b) => b.away - a.away)
 			.slice(0, TIDIED_A_FRAME);
