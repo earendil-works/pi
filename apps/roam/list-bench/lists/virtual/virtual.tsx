@@ -27,7 +27,14 @@ const BEFORE = 32;
 
 /** For comparing on a Mac: `?v=flat` (no layer for each row), `v=bare` (nothing prepared), `v=kept20` (rows stay 20 views around), `v=prose` (`prose.ts`). */
 const V = new URLSearchParams(location.search).get("v")?.split(",") ?? [];
-const KEPT = Number(V.find((each) => each.startsWith("kept"))?.slice(4) ?? 6);
+const number = (name: string) => {
+	const found = V.find((each) => each.startsWith(name));
+	return found === undefined ? undefined : Number(found.slice(name.length));
+};
+/** `v=run50`: the steps between the page's frames are drawn by the compositor, 50 % of each ahead. */
+const RUN = number("run");
+/** `v=even256`: each row's layer is a multiple of 256 px high. */
+const EVEN = number("even");
 
 if (V.includes("prose")) lighterProse();
 if (V.includes("prose2")) lighterProse(false);
@@ -125,7 +132,10 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 					wheel,
 					more: () => latest.current.props.earlier,
 					prepare: V.includes("bare") ? [0, 0] : [20, 8],
-					kept: KEPT,
+					kept: number("kept") ?? (RUN === undefined ? undefined : 1.5),
+					ahead: number("ahead") ?? (RUN === undefined ? undefined : 1.5),
+					layers: EVEN === undefined ? undefined : { step: EVEN, className: styles.even! },
+					between: RUN === undefined ? undefined : RUN / 100,
 					moved() {
 						const visit = latest.current.props.reveal?.visit;
 						if (scroller.dataset.restoring === undefined && visit !== undefined && !visit.isPlaced()) visit.placed();

@@ -9,6 +9,9 @@
 // with no write. Where a browser stops at the fixed point (Chromium, Firefox), the scroller stands on its top and the
 // position is moved by as much as the room above changed: those browsers keep such a write in the middle of a glide.
 
+import { HeldWheel } from "../held-wheel.ts";
+import { StepsBetween } from "../steps-between.ts";
+
 /** What draws the rows. */
 export type Drawer = {
 	/**
@@ -36,12 +39,21 @@ export type Options = {
 	readonly wheel?: "native" | "held";
 	/** How many views of rows further up, and down, are filled and measured out of the page while nothing else goes on. */
 	readonly prepare?: readonly [up: number, down: number];
+	/** With a held wheel: the compositor draws the steps between the page's frames, this much of each ahead (0 to 1). */
+	readonly between?: number | undefined;
 	/** Whether the room above changes at once also in a glide, or waits for rest. Left out: at once in Apple's WebKit only. */
 	readonly range?: "live" | "rest";
 	/** Whether older rows are left to load. */
 	readonly more?: () => boolean;
+	/**
+	 * Each row's place is its layer, its height a multiple of this. WebKit keeps the memory of a layer that went only for one of
+	 * the same size: rows as high as they are never find any, and each takes new memory in a throw.
+	 */
+	readonly layers?: { readonly step: number; readonly className: string } | undefined;
+	/** How far ahead rows are drawn, in views. */
+	readonly ahead?: number | undefined;
 	/** How far rows stay in the page past the view, in views. */
-	readonly kept?: number;
+	readonly kept?: number | undefined;
 	/** The reader moved the list: a wheel, a finger, a key, the scroll bar; not what the list or the chrome wrote. */
 	readonly moved?: () => void;
 	/** Called after each step that changed something: what is drawn, whether older rows are wanted. */
@@ -82,25 +94,22 @@ const AT_END = 2;
  * 200 with all else in the scroller that is no layer of its own: from there on WebKit takes the scroller for one that
  * paints, and paints it, 4 MB a piece, the whole way of a throw.
  */
-const PLACES = 160;
+const PLACES = 130;
 const PLACES_AFTER = 24;
-const MORE_PLACES = 24;
+const MORE_PLACES = 16;
 /** At most this many rows are in the page. */
-const MOST_ROWS = 110;
+const MOST_ROWS = 80;
 /** A row put in a place stays there this long, whatever changes its height around it. */
 const KEPT_MS = 1_500;
 /** Catching up with an end that grew on while a throw went there. */
 const CATCH_UP_MS = 200;
 /** A change this soon after a move up belongs to a row that came in with it. */
 const LATE_CHANGE_MS = 500;
-/** A turn of the wheel is one until it rests this long. */
-const GESTURE_MS = 200;
-/** How far rows can be pulled past an end, in px; how much of the way they give at first; and how much of it a frame leaves. */
-const OVER = 90;
-const PULL = 0.35;
-const BACK = 0.86;
 
-type Drawn = { readonly key: string; readonly element: HTMLElement; top: number };
+/** `box` is placed: the row's element, or the place around it as a layer of an even height (`high`, -1 for none). */
+type Drawn = { readonly key: string; readonly element: HTMLElement; readonly box: HTMLElement; top: number; high: number };
+/** WebKit paints a layer whole up to this height. */
+const LAYER_MOST = 2_048;
 
 export class FreeList {
 	readonly scroller: HTMLElement;
@@ -158,8 +167,9 @@ export class FreeList {
 	#movedAt = -1e9;
 	/** The ends the list had during this scroll: a glide aims at the one there was as it began. */
 	readonly #ends = new Set<number>();
-	/** The last move was up. */
+	/** The last move was up, or down; neither since the list was put somewhere. */
 	#rising = false;
+	#sank = false;
 	/** A finger is on the list. */
 	#pressed = false;
 	/** What a frame took lately, in ms. */
@@ -171,12 +181,8 @@ export class FreeList {
 	#steppedAt = 0;
 	#frame = 0;
 	#timer: ReturnType<typeof setTimeout> | 0 = 0;
-	/** The wheel's way not yet taken, and the exact place it has led to (the browser rounds). */
-	#pending = 0;
-	#exact = 0;
-	#gesture: { at: number; held: boolean } = { at: -1e9, held: false };
-	/** The wheel turns in notches: its way is taken over some frames. */
-	#notched = false;
+	readonly #wheel: HeldWheel | undefined;
+	readonly #between: StepsBetween | undefined;
 	/** How far the rows are pulled past an end. */
 	#over = 0;
 	/** The row `put` put somewhere: the one being read for a while, wherever it is in the view. */
@@ -213,9 +219,22 @@ export class FreeList {
 		this.#width = scroller.clientWidth;
 		scroller.addEventListener("scroll", this.#onScroll, { passive: true });
 		scroller.addEventListener("scrollend", this.#onScrollEnd, { passive: true });
-		// The whole page's: each event of a turn goes to what is under the pointer then, which may be a tooltip that came up. For
-		// good, not for a turn: a wheel listener more or less has WebKit style the whole page anew.
-		if (options.wheel === "held") window.addEventListener("wheel", this.#onWheel, { passive: false, capture: true });
+		if (options.between !== undefined) this.#between = new StepsBetween(this.rows, options.between);
+		if (options.wheel === "held")
+			this.#wheel = new HeldWheel(scroller, {
+				at: () => this.#at,
+				range: () => [this.start, this.#below],
+				go: (at) => this.#goTo(at),
+				pull: (by) => {
+					this.#over = by;
+					this.#place();
+					this.#wake();
+				},
+				taken: () => {
+					this.#options.moved?.();
+					this.#leaveGlide();
+				},
+			});
 		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) scroller.addEventListener(kind, this.#onTouch, { passive: true });
 	}
 
@@ -226,7 +245,8 @@ export class FreeList {
 		this.#observer.disconnect();
 		this.scroller.removeEventListener("scroll", this.#onScroll);
 		this.scroller.removeEventListener("scrollend", this.#onScrollEnd);
-		window.removeEventListener("wheel", this.#onWheel, { capture: true });
+		this.#wheel?.stop();
+		this.#between?.stop();
 		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) this.scroller.removeEventListener(kind, this.#onTouch);
 		for (const key of this.#drawn.keys()) this.#drawer.drop(key);
 		this.#drawn.clear();
@@ -337,7 +357,9 @@ export class FreeList {
 	 * its height soon after moves the other rows, not this one.
 	 */
 	put(place: { key: string; offset: number; following?: boolean } | "end"): void {
-		this.#pending = 0;
+		this.#wheel?.cancel();
+		this.#between?.stop();
+		this.#rising = this.#sank = false;
 		this.#glide = undefined;
 		this.#over = 0;
 		const top = this.#at - this.#view;
@@ -357,6 +379,7 @@ export class FreeList {
 		aim();
 		this.refix();
 		this.#range();
+		this.#ends.clear();
 		this.#place();
 		this.#wake();
 	}
@@ -521,7 +544,7 @@ export class FreeList {
 	 */
 	#landed(): void {
 		if (this.#ends.size === 0) return;
-		const there = !this.following && !this.#rising && this.#glide === undefined;
+		const there = !this.following && this.#sank && this.#glide === undefined;
 		const old = there && [...this.#ends].some((end) => Math.abs(end - this.#at) <= 1);
 		this.#ends.clear();
 		if (old) this.glideToEnd(CATCH_UP_MS);
@@ -537,10 +560,21 @@ export class FreeList {
 		if (this.#shifted !== shift) this.rows.style.top = this.#shifted = shift;
 		for (const row of this.#drawn.values()) {
 			const top = this.#top(this.#index.get(row.key)!) - this.#shift;
+			if (row.box !== row.element) this.#sizeLayer(row);
 			if (row.top === top) continue;
 			row.top = top;
-			row.element.style.top = `${top}px`;
+			row.box.style.top = `${top}px`;
 		}
+	}
+
+	#sizeLayer(row: Drawn): void {
+		const { step } = this.#options.layers!;
+		const height = this.#heights.get(row.key)!;
+		const even = Math.ceil(height / step) * step;
+		const high = height <= LAYER_MOST ? Math.min(LAYER_MOST, even) : even;
+		if (row.high === high) return;
+		row.high = high;
+		row.box.style.blockSize = `${high}px`;
 	}
 
 	/** Writes the view's lower edge: only where no hand is on the list. */
@@ -600,9 +634,13 @@ export class FreeList {
 			}
 			const top = this.#top(index) - this.#shift;
 			element.dataset.rowKey = key;
-			element.style.top = `${top}px`;
-			this.#slot(index).append(element);
-			this.#drawn.set(key, { key, element, top });
+			const slot = this.#slot(index);
+			const { layers } = this.#options;
+			if (layers !== undefined) slot.className = layers.className;
+			const box = layers !== undefined ? slot : element;
+			box.style.top = `${top}px`;
+			slot.append(element);
+			this.#drawn.set(key, { key, element, box, top, high: -1 });
 		}
 		this.#from = from;
 		this.#to = to;
@@ -685,6 +723,10 @@ export class FreeList {
 		this.#strays.delete(row.key);
 		this.#observer.unobserve(row.element);
 		row.element.remove();
+		if (row.box !== row.element) {
+			row.box.className = "";
+			row.box.removeAttribute("style");
+		}
 		this.#weight -= this.#weights.get(row.key) ?? 0;
 		this.counts.dropped++;
 		this.#drawer.drop(row.key);
@@ -749,8 +791,9 @@ export class FreeList {
 		}
 		if (spend === Number.POSITIVE_INFINITY) return false;
 		const moving = speed !== 0;
-		const upTo = at - view - (moving && speed > 0 ? BEHIND : AHEAD) * view;
-		const downTo = at + (moving && speed < 0 ? BEHIND : AHEAD) * view;
+		const ahead = this.#options.ahead ?? AHEAD;
+		const upTo = at - view - (moving && speed > 0 ? BEHIND : ahead) * view;
+		const downTo = at + (moving && speed < 0 ? BEHIND : ahead) * view;
 		while (performance.now() < until) {
 			const top = this.#top(this.#from);
 			const bottom = this.#top(this.#to);
@@ -863,7 +906,7 @@ export class FreeList {
 		this.#place();
 		if (resting && !this.#gliding()) this.#landed();
 		const waits = resting && !more && this.#prepare(now + SPEND_RESTING_MS);
-		if (more || !resting || waits || this.#gliding() || this.#ends.size > 0) this.#wake();
+		if (more || !resting || waits || this.#gliding() || this.#ends.size > 0 || this.#between?.running === true) this.#wake();
 		this.#options.stepped?.(this);
 	}
 
@@ -873,7 +916,9 @@ export class FreeList {
 			this.#frame = 0;
 			const began = performance.now();
 			this.#glideOn();
-			this.#takeWheel();
+			// A turn of the held wheel takes its own steps, each with the list's.
+			if (this.#wheel?.moving === true) return this.#wake();
+			if (this.#between?.running === true) this.#between.to(0, this.#view);
 			const taken = performance.now();
 			this.#step();
 			(globalThis as { work?: unknown[] }).work?.push(["wheel", taken - began], ["step", performance.now() - taken]);
@@ -902,6 +947,7 @@ export class FreeList {
 		if (at !== this.#at) {
 			this.#kept = undefined;
 			this.#rising = at < this.#at;
+			this.#sank = !this.#rising;
 			const past = now - this.#lastTime;
 			if (past > 4) {
 				this.speed = past > REST_MS ? 0 : (at - this.#lastAt) / past;
@@ -920,69 +966,27 @@ export class FreeList {
 		if (!this.#pressed) this.#wake();
 	};
 
-	#onWheel = (event: WheelEvent): void => {
-		// A pinch, or a turn the browser scrolls by itself already.
-		if (event.ctrlKey || !event.cancelable) return;
-		const inside = this.scroller.contains(event.target as Node | null);
-		const gap = event.timeStamp - this.#gesture.at;
-		if (gap > GESTURE_MS) {
-			this.#gesture.held = false;
-			if (!inside) return;
-			this.#gesture.held = Math.abs(event.deltaY) >= Math.abs(event.deltaX) && !scrollsItself(event, this.scroller);
-			this.#notched = Math.abs(event.deltaY) >= 4;
-		} else if (gap < 30) this.#notched = false;
-		this.#gesture.at = event.timeStamp;
-		if (!this.#gesture.held) return;
-		event.preventDefault();
-		this.#options.moved?.();
-		this.#leaveGlide();
-		// What came up under the pointer (a tooltip) gets none of it.
-		if (!inside) event.stopPropagation();
-		if (this.#pending === 0) this.#exact = Math.abs(this.#exact - this.#at) < 1 ? this.#exact : this.#at;
-		this.#pending += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * this.#view : event.deltaY;
-		this.#wake();
-	};
-
-	/** The wheel's way since the last frame: the rows there are drawn first, then the position is written. */
-	#takeWheel(): void {
-		if (this.#glide !== undefined || (this.#pending === 0 && this.#over === 0)) return;
-		const by = this.#notched && Math.abs(this.#pending) > 1 ? this.#pending * 0.35 : this.#pending;
-		this.#pending -= by;
+	/** A held wheel goes to `at`: the rows there are drawn first, then the position is written, all in this frame. */
+	#goTo(at: number): void {
 		const now = performance.now();
 		const past = now - this.#lastTime;
-		// Rows came in past the end he was pulling at: he goes on from where the rows stand.
-		if (this.#over < 0 ? this.#exact > this.start + 1 : this.#over > 0 && this.#exact < this.#below - 1) {
-			this.#exact += this.#over;
-			this.#over = 0;
-		}
-		const aim = Math.max(this.start, Math.min(this.#below, this.#exact + by));
-		this.#pull(this.#exact + by - aim);
-		if (aim !== this.#exact) {
-			this.speed = past > REST_MS ? 0 : (aim - this.#at) / Math.max(past, 8);
-			this.following = aim >= this.#below - AT_END;
-			this.#exact = aim;
-			this.#kept = undefined;
-			this.#rising = aim < this.#at;
-			this.#at = Math.round(aim);
-			this.#movedAt = now;
-			this.#quiet = -1;
-			this.#lastTime = now;
-			this.#band(this.#at, 0, 0);
-			this.#range();
-			// Heights found while drawing may have moved the edges in.
-			const at = Math.max(this.start, Math.min(this.#below, this.#at));
-			this.#place();
-			this.#write(at);
-		} else this.#place();
-		if (this.#pending !== 0 || this.#over !== 0) this.#wake();
-	}
-
-	/** Pulls the rows past an end by `by` more, the less the further they are, and always lets them back a little. */
-	#pull(by: number): void {
-		const room = Math.max(0, 1 - Math.abs(this.#over) / OVER);
-		const out = Math.max(-OVER * room, Math.min(OVER * room, by * PULL * room));
-		this.#over = (this.#over + out) * BACK;
-		if (Math.abs(this.#over) < 0.5) this.#over = 0;
+		const before = this.#at;
+		this.speed = past > REST_MS ? 0 : (at - before) / Math.max(past, 8);
+		this.following = at >= this.#below - AT_END;
+		this.#kept = undefined;
+		this.#rising = at < before;
+		this.#sank = !this.#rising;
+		this.#at = at;
+		this.#movedAt = now;
+		this.#quiet = -1;
+		this.#lastTime = now;
+		this.#band(at, 0, 0);
+		this.#range();
+		this.#place();
+		// Heights found while drawing may have moved the edges in.
+		this.#write(Math.max(this.start, Math.min(this.#below, at)));
+		this.#between?.to(this.#at - before, this.#view);
+		this.#step();
 	}
 
 	#resized(entries: readonly ResizeObserverEntry[]): void {
@@ -1026,16 +1030,6 @@ export class FreeList {
 /** Empty places for rows. */
 function places(count: number): HTMLElement[] {
 	return Array.from({ length: count }, () => document.createElement("div"));
-}
-
-/** Whether the wheel is over something in the list that scrolls by itself that way. */
-function scrollsItself(event: WheelEvent, scroller: HTMLElement): boolean {
-	for (let at = event.target as HTMLElement | null; at !== null && at !== scroller; at = at.parentElement) {
-		if (at.scrollHeight <= at.clientHeight + 1) continue;
-		if (!/auto|scroll/.test(getComputedStyle(at).overflowY)) continue;
-		if (event.deltaY < 0 ? at.scrollTop > 0 : at.scrollTop < at.scrollHeight - at.clientHeight - 1) return true;
-	}
-	return false;
 }
 
 /** Whether a scroller standing on its end scrolls on into what hangs past it (WebKit does, the others don't). */
