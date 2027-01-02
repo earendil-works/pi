@@ -71,6 +71,23 @@
 	inset-inline: calc(-1 * min(var(--semantic-dimension-space-padding-x-large), var(--line-reach)));
 }
 
+/* A line nobody has reached for (`line-at-rest.ts`): the same look without a mask, a clip or a place of its own. */
+.atRest,
+.atRest > span,
+.atRest > span > span {
+	position: static;
+}
+
+.atRest::before {
+	content: none;
+}
+
+.atRest > :first-child {
+	align-self: center;
+	overflow: visible;
+	mask-image: none;
+}
+
 /* A step's verb is stressed, as in Elanor's agent-activity example. */
 .verb {
 	font-weight: var(--semantic-font-weight-ui-selected);
@@ -85,13 +102,12 @@
 	color: var(--semantic-color-text-negative);
 }
 
+/* Unseen without a clip or a place of its own, which Safari would give a layer each. */
 .hidden {
-	position: absolute;
-	inline-size: var(--semantic-dimension-border-width-small);
-	block-size: var(--semantic-dimension-border-width-small);
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
+	display: inline-block;
+	inline-size: 0;
+	color: transparent;
+	white-space: pre;
 }
 
 /* A settled context marker's words as its button (`marker-row.tsx`): Elanor's Label, quiet until hovered, its chevron
