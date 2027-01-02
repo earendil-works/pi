@@ -21,6 +21,8 @@ export type ListPlug = {
 	 * `data-shown` on it while it shows.
 	 */
 	readonly List: <R extends { readonly key: string }>(props: ListProps<R>) => ReactNode;
+	/** The list whose stylesheets it goes by, where those ask for a list by its name (`html[data-list="sail"]`): for a list that is another one plus something. */
+	readonly styledAs?: string;
 	/** The colours it was released with, where not hex: `?tokens` says otherwise. */
 	readonly tokens?: "oklch";
 	/** How its code was coloured then, where not ahead of the reader: `?code` says otherwise. */
@@ -33,6 +35,8 @@ export type ListPlug = {
 	readonly page?: true;
 	/** Whether the list follows its end now; without it the bench goes by the button to the end. */
 	readonly following?: () => boolean;
+	/** It draws an answer's blocks inside the answer's one element (`?answerRows=inside`, `AnswerElement` in `blocks.tsx`). */
+	readonly inside?: true;
 	/** How many layers of its own the list has now, if it makes any. */
 	readonly layers?: () => number;
 };

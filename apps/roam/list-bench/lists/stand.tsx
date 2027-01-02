@@ -417,7 +417,8 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		// Or down to where the end was a moment ago: the browser stopped them there, and the answer has grown on since.
 		const now = performance.now();
 		while (ends.length > 0 && ends[0]!.at < Math.min(now - LANDS_MS, hand)) ends.shift();
-		const end = speed < 0 ? Math.max(below, ...ends.map((each) => each.below)) : below;
+		// Elsewhere than in WebKit nobody gets past the browser's own end, 0, and what hangs below it came since they set out.
+		const end = speed < 0 ? Math.max(below, WEBKIT ? below : 0, ...ends.map((each) => each.below)) : below;
 		if (here <= end + AT_END && (speed < 0 || !moving)) follows = true;
 	}
 
@@ -743,12 +744,13 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		step(by);
 	};
 	if (reach.held) window.addEventListener("wheel", onWheel, { passive: false });
-	const onHand = () => {
-		// Elsewhere than in WebKit nobody scrolls on past the end into what hangs there: standing on it, with more to come below,
-		// the reader is brought back at once, also with the wheel still turning. No glide runs any more there.
-		if (!WEBKIT && !follows && position() < 1 && below < 0) settle();
+	const onHand = (event: Event) => {
 		hand = performance.now();
 		stir();
+		// Standing on the browser's own end, no scroll tells of a wheel that goes on down: they are at the end.
+		if (WEBKIT || follows || position() >= 1 || !(event instanceof WheelEvent) || event.deltaY <= 0) return;
+		follows = true;
+		settle();
 	};
 	for (const type of ["wheel", "keydown", "touchmove", "touchend"])
 		scroller.addEventListener(type, onHand, { passive: true, capture: true });

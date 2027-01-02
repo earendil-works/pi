@@ -1,0 +1,11 @@
+/* `?answerRows=inside`, for raft and what is made of it: a block in an answer's one element gets what a block that is a row gets there (raft.module.css,
+ * sail.module.css), and the answer's element itself no layer: it paints nothing. */
+html:is([data-list="raft"], [data-list="sail"], [data-list="hush"]) [data-sheet][data-split] > [data-block-key],
+html:is([data-list="sail"], [data-list="hush"]) [data-block-key]:has([data-code-piece]:not(:only-child)),
+html:is([data-list="sail"], [data-list="hush"]) [data-block-key]:has([data-code-piece]:not(:only-child)) > [class~="bench-number"] {
+	will-change: transform;
+}
+
+html [data-blocks] {
+	will-change: auto !important;
+}

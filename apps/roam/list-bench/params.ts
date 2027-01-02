@@ -64,8 +64,14 @@ export const PARAMS = {
 	rows: document.documentElement.dataset.rows as "light" | "today" | "static",
 	/** How Prose spaces its blocks: `plain`, without an `@scope` (light-rows; what light and static rows come with), or `scope`, as Elanor writes it. */
 	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
-	/** `blocks`: an answer is one row per Markdown block. */
-	answerRows: text("answerRows", ["one", "blocks"], "one"),
+	/** `old`: with the rule for a going run's icons that had WebKit style rows anew for any row drawn above them (before 2b1f4bfa1b). */
+	siblings: text("siblings", ["new", "old"], "new"),
+	/**
+	 * `blocks`: an answer is one row per Markdown block. `inside`: it stays one row's element, and its blocks in it are what the list draws, layers
+	 * and lets sleep (raft, sail and sail-held). `parts`: the same, but only a long answer is cut, and into parts of some blocks each, as light-rows
+	 * does it for the app (`answer-parts.ts`): a short one is a row like any other and shares a group with its neighbours.
+	 */
+	answerRows: text("answerRows", ["one", "blocks", "inside", "parts"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),
 	bounce: text("bounce", ["app", "contain", "none", "auto"], "app"),
 	tickers: on("tickers", false),

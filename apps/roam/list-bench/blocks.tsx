@@ -7,7 +7,7 @@ import { marked, type Token } from "marked";
 import { memo, type ReactNode, useMemo, useState, useSyncExternalStore } from "react";
 import { AnswerMarkdown } from "../plugins/transcript/answer-markdown.tsx";
 import { answerOf } from "../plugins/transcript/content.ts";
-import type { AnyRow } from "../plugins/transcript/rows.ts";
+import { type AnyRow, scrollAnchor } from "../plugins/transcript/rows.ts";
 import { AnswerFootImpl } from "../plugins/transcript/rows/answer-foot.tsx";
 import styles from "../plugins/transcript/rows/rows.module.css";
 import { useSliceSubscribe, useTranscript } from "../plugins/transcript/transcript-context.ts";
@@ -29,21 +29,55 @@ export type BlockRow = {
 	readonly gap: Gap | undefined;
 	/** Written while the page shows it, letter by letter. */
 	readonly arrives: boolean;
+	/** `answerRows=inside`: the answer's row it lies in, whose element holds all its blocks; its foot is a block of its own then. */
+	readonly inside: AnswerBox | undefined;
 };
 
+/** An answer's row element, around its blocks. */
+export type AnswerBox = { readonly key: string; readonly anchor: string; readonly final: boolean };
+
 type Gap = "x-small" | "small" | "medium" | "large" | "x-large";
-type Piece = { readonly text: string; readonly type: string };
+/** A block, or several in one part: `type` is the first one's, `end` the last one's. */
+type Piece = { readonly text: string; readonly type: string; readonly end?: string };
+
+/** How answers are cut (`PARAMS.answerRows`). */
+type Cut = "blocks" | "inside" | "parts";
+
+/** From this many lines of a phone's width on a part is full, and an answer long (light-rows' `answer-parts.ts`, a89205f790). */
+const FULL = 30;
+const LINE = 45;
+
+function linesOf(text: string): number {
+	let lines = 0;
+	for (const line of text.split("\n")) lines += Math.ceil(line.length / LINE);
+	return lines;
+}
+
+/** `pieces` put together until each part is full: by what stands in it, never by what comes, so text to come moves no block. */
+function inParts(pieces: readonly Piece[]): readonly Piece[] {
+	const parts: Piece[] = [];
+	let lines = FULL;
+	for (const piece of pieces) {
+		const last = parts.at(-1);
+		if (last === undefined || lines >= FULL) {
+			parts.push(piece);
+			lines = 0;
+		} else parts[parts.length - 1] = { text: last.text + piece.text, type: last.type, end: piece.type };
+		lines += linesOf(piece.text);
+	}
+	return parts;
+}
 
 /** `rows` with each answer's row exchanged for its blocks', a block that didn't change the same object as before. */
-export function useBlockRows(rows: readonly AnyRow[]): readonly (AnyRow | BlockRow)[] {
+export function useBlockRows(rows: readonly AnyRow[], cut: Cut): readonly (AnyRow | BlockRow)[] {
 	const { live } = useTranscript().model;
 	const writing = useSyncExternalStore(useSliceSubscribe(live, "answer"), () => live.get("answer"));
-	const [blocks] = useState(() => new Blocks());
+	const [blocks] = useState(() => new Blocks(cut));
 	return useMemo(() => {
 		const text = writing === undefined ? "" : answerOf(writing as Parameters<typeof answerOf>[0]).text;
 		const all = rows.flatMap((row): readonly (AnyRow | BlockRow)[] => {
-			if (row.kind === "answer") return blocks.of(row.key, answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text, row.entry.id / 3, false, row.final);
-			if (row.kind === "streaming") return blocks.of(row.key, text, undefined, true, false);
+			if (row.kind === "answer" && blocks.cuts(answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text)) return blocks.of(row.key, answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text, row.entry.id / 3, false, row.final, scrollAnchor(row));
+			if (row.kind === "streaming" && blocks.cuts(text)) return blocks.of(row.key, text, undefined, true, false, scrollAnchor(row));
 			return [row];
 		});
 		blocks.opened = true;
@@ -55,13 +89,26 @@ export function useBlockRows(rows: readonly AnyRow[]): readonly (AnyRow | BlockR
 class Blocks {
 	/** The first rows are there: what comes now is written while the reader watches. */
 	opened = false;
+	readonly #cut: Cut;
+	readonly #boxes = new Map<string, AnswerBox>();
 	readonly #held = new Map<string, { readonly text: string; readonly pieces: readonly Piece[]; readonly rows: readonly BlockRow[] }>();
 
-	of(key: string, text: string, entry: number | undefined, open: boolean, final: boolean): readonly BlockRow[] {
+	constructor(cut: Cut) {
+		this.#cut = cut;
+	}
+
+	/** Whether an answer of `text` is cut at all. */
+	cuts(text: string): boolean {
+		return this.#cut !== "parts" || linesOf(text) >= FULL;
+	}
+
+	of(key: string, text: string, entry: number | undefined, open: boolean, final: boolean, anchor: string): readonly BlockRow[] {
+		const box = this.#cut === "blocks" ? undefined : this.#box(key, anchor, final);
 		const held = this.#held.get(key);
 		const pieces = held?.text === text ? held.pieces : cut(text, held);
-		const rows = pieces.map((piece, n): BlockRow => {
-			const last = n === pieces.length - 1;
+		const drawn = this.#cut === "parts" ? inParts(pieces) : pieces;
+		const rows = drawn.map((piece, n): BlockRow => {
+			const last = n === drawn.length - 1;
 			const before = held?.rows[n];
 			const row: BlockRow = {
 				kind: "block",
@@ -70,19 +117,36 @@ class Blocks {
 				n,
 				text: piece.text,
 				open: open && last,
-				foot: final && last ? text : undefined,
-				gap: n === 0 ? undefined : gapBetween(pieces[n - 1]!.type, piece.type),
+				foot: final && last && box === undefined ? text : undefined,
+				gap: n === 0 ? undefined : gapBetween(drawn[n - 1]!.end ?? drawn[n - 1]!.type, piece.type),
 				arrives: before?.arrives ?? (this.opened && open),
+				inside: box,
 			};
 			return before !== undefined && same(before, row) ? before : row;
 		});
 		this.#held.set(key, { text, pieces, rows });
-		return rows;
+		if (box === undefined || !final) return rows;
+		const last = rows.at(-1);
+		const foot: BlockRow = { kind: "block", key: `${key}#foot`, entry, n: rows.length, text: "", open: false, foot: text, gap: undefined, arrives: last?.arrives ?? false, inside: box };
+		const before = this.#feet.get(key);
+		if (before === undefined || !same(before, foot)) this.#feet.set(key, foot);
+		return [...rows, this.#feet.get(key)!];
+	}
+
+	readonly #feet = new Map<string, BlockRow>();
+
+	/** An answer's box, the same object while nothing of it changes. */
+	#box(key: string, anchor: string, final: boolean): AnswerBox {
+		const before = this.#boxes.get(key);
+		if (before?.anchor === anchor && before.final === final) return before;
+		const box = { key, anchor, final };
+		this.#boxes.set(key, box);
+		return box;
 	}
 }
 
 function same(a: BlockRow, b: BlockRow): boolean {
-	return a.text === b.text && a.open === b.open && a.foot === b.foot && a.gap === b.gap && a.entry === b.entry;
+	return a.text === b.text && a.open === b.open && a.foot === b.foot && a.gap === b.gap && a.entry === b.entry && a.inside === b.inside;
 }
 
 /** `text`'s blocks; all but the last two of an earlier cut of its start stand, whatever is written after them. */
@@ -119,6 +183,20 @@ export const Block = memo(function Block({ row }: { readonly row: BlockRow }): R
 	const [reveal] = useState(() => (row.arrives ? reveals.of(row.key) : undefined));
 	const revealing = TextReveal.useRevealing(reveal?.handle ?? reveals.whole);
 	const markdown = <AnswerMarkdown text={row.text} writing={row.open} />;
+	if (row.inside !== undefined)
+		return (
+			<div className="bench-block" data-gap={row.foot === undefined ? row.gap : "none"} ref={withinAnswer}>
+				{row.foot !== undefined ? (
+					<Foot arrived={reveal !== undefined} id={row.key} text={row.foot} />
+				) : reveal === undefined ? (
+					markdown
+				) : (
+					<WrittenIn complete={!row.open} id={row.key} reveal={reveal}>
+						{markdown}
+					</WrittenIn>
+				)}
+			</div>
+		);
 	return (
 		<article className={`${styles.answer} bench-block`} data-gap={row.gap}>
 			{reveal === undefined ? (
@@ -129,17 +207,41 @@ export const Block = memo(function Block({ row }: { readonly row: BlockRow }): R
 				</WrittenIn>
 			)}
 			{row.foot === undefined || revealing ? null : (
-				<AnswerFootImpl
-					answer={{ key: row.key, markdown: row.foot }}
-					arrived={reveal !== undefined}
-					BuiltIn={AnswerFootImpl}
-					copy={<CopyButton aria-label="Copy" copiedLabel="Copied" value={row.foot} />}
-					quote={null}
-					quoteButton={null}
-					time={null}
-					timeNode={null}
-				/>
+				<Foot arrived={reveal !== undefined} id={row.key} text={row.foot} />
 			)}
 		</article>
 	);
 });
+
+function Foot({ id, text, arrived }: { readonly id: string; readonly text: string; readonly arrived: boolean }) {
+	return (
+		<AnswerFootImpl
+			answer={{ key: id, markdown: text }}
+			arrived={arrived}
+			BuiltIn={AnswerFootImpl}
+			copy={<CopyButton aria-label="Copy" copiedLabel="Copied" value={text} />}
+			quote={null}
+			quoteButton={null}
+			time={null}
+			timeNode={null}
+		/>
+	);
+}
+
+/** The answer's Markdown element is the one around all its blocks (`AnswerElement`): a block's own gives up the name. */
+function withinAnswer(element: HTMLElement | null): void {
+	element?.querySelector("[data-transcript-markdown]")?.removeAttribute("data-transcript-markdown");
+}
+
+/** An answer's one row element, as the app has it and plugins know it, around what the list makes of its blocks (`body`) and its foot. */
+export function AnswerElement(props: { readonly box: AnswerBox; readonly body: ReactNode; readonly foot: ReactNode }) {
+	const { box } = props;
+	return (
+		<div data-blocks="" data-row-key={box.key} data-scroll-anchor={box.anchor}>
+			<article className={styles.answer} data-transcript-answer={box.final ? "final" : "note"}>
+				<div data-transcript-markdown="">{props.body}</div>
+				{props.foot}
+			</article>
+		</div>
+	);
+}

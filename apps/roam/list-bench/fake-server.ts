@@ -20,8 +20,12 @@ type Options = {
 	readonly older: number;
 	/** The whole chat in the first value: nothing older to ask for. */
 	readonly all: boolean;
+	/** Who writes the messages (`inputDraft`'s author); none: the bench's reader. */
+	readonly person?: never;
 };
 
+/** A watch's listener, as the app's model gives one. */
+type Listener = (call: { kind: "value"; value: unknown }) => Promise<void>;
 type Query = { minEntry?: number; maxEntry?: number; order?: "ascending" | "descending"; limit: number };
 type Live = {
 	run?: object;
@@ -44,12 +48,12 @@ export class FakeServer {
 	#on = false;
 	#written = 0;
 	#timer: ReturnType<typeof setInterval> | undefined;
-	#listener: ((call: { kind: "value"; value: unknown }) => Promise<void>) | undefined;
+	#listener: Listener | undefined;
 
 	constructor(options: Options, mark: Mark) {
 		this.#options = options;
 		this.#mark = mark;
-		this.chat = new Chat(options.seed, options.chat, options.repeat, options.mix);
+		this.chat = new Chat(options.seed, options.chat, options.repeat, options.mix, options.person);
 		if (options.after > 0) {
 			this.#on = true;
 			this.#advance(options.after * 60_000);
@@ -69,6 +73,11 @@ export class FakeServer {
 
 	get busy(): boolean {
 		return this.#live.run !== undefined;
+	}
+
+	/** How many turns were begun. */
+	get turns(): number {
+		return this.#turns;
 	}
 
 	/** Whether an answer or a thought is being written. */
@@ -115,7 +124,7 @@ export class FakeServer {
 		view: {
 			watch: async () => ({
 				value: this.#view(),
-				start: (listener: NonNullable<typeof this.#listener>) => {
+				start: (listener: Listener) => {
 					this.#listener = listener;
 				},
 				stop: async () => {

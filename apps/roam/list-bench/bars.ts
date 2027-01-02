@@ -5,7 +5,7 @@ import { BENCH, scroller } from "./bench.ts";
 import type { FakeServer } from "./fake-server.ts";
 import { PARAMS } from "./params.ts";
 import { COMMIT, mark, send } from "./record.ts";
-import { LISTS } from "./start.ts";
+import { LISTS, PLUG } from "./start.ts";
 
 export function bars(server: FakeServer): void {
 	// How much of the window they take, for the list whose page scrolls under them.
@@ -32,8 +32,9 @@ export function bars(server: FakeServer): void {
 		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
 		`rows ${PARAMS.rows}`,
 		...(["fades", "touch"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		PARAMS.siblings === "new" ? "" : "old sibling rule",
 		PARAMS.layers === "off" ? "" : "row layers",
-		PARAMS.answerRows === "one" ? "" : "a row per block",
+		PARAMS.answerRows === "one" ? "" : PARAMS.answerRows === "blocks" ? "a row per block" : PLUG?.inside ? (PARAMS.answerRows === "parts" ? "long answers in parts" : "blocks inside an answer") : "AN ANSWER IS ONE ROW: this list draws no blocks inside",
 		COMMIT,
 	]
 		.filter(Boolean)

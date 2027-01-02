@@ -27,7 +27,7 @@ const app = git("log", "-1", "--format=%h", "--", "../plugins", "../src");
  * of its own, as its parts reach from a row's line to the styles of a whole chat.
  */
 const TODAY = "97dd07f54c";
-const LIGHT = "2e38100b1a";
+const LIGHT = "7142f5fb77";
 const ROOT = resolve(APP, "../..");
 const before = new Map(
 	git("diff", "--name-only", "--diff-filter=MD", TODAY, LIGHT, "--", ":/apps/roam/plugins", ":/apps/roam/src")
@@ -35,6 +35,19 @@ const before = new Map(
 		.filter((name) => !name.includes("/test/"))
 		.map((name) => [join(ROOT, name), execFileSync("git", ["show", `${TODAY}:${name}`], { cwd: HERE, encoding: "utf8" })]),
 );
+/**
+ * What was mended in those files since and belongs to both rows: 2b1f4bfa1b, which hides a going run's icons by a rule that looks at no
+ * sibling (`?siblings=old` brings the one before back).
+ */
+for (const [name, was, is] of [
+	["rows/rows.module.css", ".working + * :where([data-semantic]) > svg {", ".comet :where([data-semantic]) > svg {"],
+	["rows/activity-row.tsx", "<Ticker.Viewport>{items}", "<Ticker.Viewport className={going ? styles.comet : undefined}>{items}"],
+]) {
+	const path = join(APP, "plugins/transcript", name);
+	const text = before.get(path);
+	if (!text?.includes(was)) throw new Error(`${name} looks different: mend build.mjs`);
+	before.set(path, text.replace(was, is));
+}
 const LOADERS = { ".ts": "ts", ".tsx": "tsx", ".css": "local-css" };
 
 const todaysRows = {
@@ -127,10 +140,10 @@ async function bundle(name, plugins) {
 
 const [light, today] = await Promise.all([bundle("light", [bench]), bundle("today", [bench, todaysRows])]);
 /** The lists as their files say them: as released or as tried first, the controls last. */
-const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail"];
+const ORDER = ["1.12", "1.13", "1.13.1", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail", "hush", "sail-held"];
 const CONTROLS = ["stays", "all", "page", "bare"];
 /** Made for an answer cut into its blocks: the start page's links say so in the address. */
-const BLOCKS = new Set(["rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail"]);
+const BLOCKS = new Set(["rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail", "hush", "sail-held"]);
 const place = ({ name }) => (ORDER.includes(name) ? ORDER.indexOf(name) : CONTROLS.includes(name) ? 200 + CONTROLS.indexOf(name) : 100);
 const lists = readdirSync(join(HERE, "lists"))
 	.filter((name) => name.endsWith(".tsx"))
@@ -151,6 +164,8 @@ const page = readFileSync(join(HERE, "index.html"), "utf8")
 	.replace("%TODAY%", todays)
 	.replace("%BUNDLES%", JSON.stringify({ light, today }));
 writeFileSync(join(OUT, "bench.html"), page);
+// The measures alone, for the app's own page (`measure-app.ts`).
+await build({ entryPoints: { "measure-app": join(HERE, "measure-app.ts") }, outdir: OUT, bundle: true, format: "iife", target: "es2022", tsconfigRaw: "{}", logLevel: "warning" });
 const fonts = dirname(require.resolve("@earendil-works/elanor-fonts/niphra-sans.css"));
 cpSync(fonts, join(OUT, "fonts"), { recursive: true });
 copyFileSync(require.resolve("@earendil-works/design-tokens/pi.css"), join(OUT, "tokens-oklch.css"));

@@ -56,12 +56,12 @@ function look(layer: HTMLElement, outermost: boolean, inner: HTMLElement[]): Lev
 			if (!(child instanceof HTMLElement || child instanceof SVGElement)) continue;
 			const style = getComputedStyle(child);
 			if (style.display === "none") continue;
-			const row = child instanceof HTMLElement && child.dataset.rowKey !== undefined;
+			const row = child instanceof HTMLElement && (child.dataset.blockKey ?? (child.dataset.blocks === undefined ? child.dataset.rowKey : undefined)) !== undefined;
 			if (style.display !== "contents") counted += 1;
 			if (counted > LOOKS) paints ??= `more than ${LOOKS} elements in one layer`;
 			if (row) rows += 1;
 			if (layered(style)) {
-				if (!row && child instanceof HTMLElement && child.querySelector("[data-row-key]") !== null) inner.push(child);
+				if (!row && child instanceof HTMLElement && child.querySelector("[data-row-key], [data-block-key]") !== null) inner.push(child);
 				continue;
 			}
 			if (row) {
@@ -100,6 +100,7 @@ function decorated(style: CSSStyleDeclaration): string | undefined {
 }
 
 function rowOf(element: Element): string {
-	const key = element.closest<HTMLElement>("[data-row-key]")?.dataset.rowKey;
+	const near = element.closest<HTMLElement>("[data-block-key], [data-row-key]");
+	const key = near?.dataset.blockKey ?? near?.dataset.rowKey;
 	return key === undefined ? `<${element.nodeName.toLowerCase()}>` : `row ${key}`;
 }

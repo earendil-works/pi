@@ -27,6 +27,8 @@ export function groupRows(rows: readonly { readonly key: string }[], start: numb
 			const row = actual[i]!;
 			return row.kind === "block" && (row.open || row.text.length > 720);
 		},
+		// An answer that stays one element holds its sheets: none reaches past its edge.
+		(a, b) => answerOf(actual[a]!) !== answerOf(actual[b]!) || footOf(actual[a]!) !== footOf(actual[b]!),
 	);
 	const pages = group(
 		sheets.groups,
@@ -34,8 +36,24 @@ export function groupRows(rows: readonly { readonly key: string }[], start: numb
 		96,
 		(sheet) => sheet.id,
 		() => false,
+		() => false,
+		// Nor does a bundle end within one.
+		(a, b) => {
+			const answer = answerOf(actual[a.items[0]!]!);
+			return answer !== undefined && answer === answerOf(actual[b.items[0]!]!);
+		},
 	);
 	return { sheets: sheets.index, pages: pages.index, bundles: pages.groups };
+}
+
+/** The answer whose one element a block lies in (`?answerRows=inside`). */
+export function answerOf(row: AnyRow | BlockRow): string | undefined {
+	return row.kind === "block" ? row.inside?.key : undefined;
+}
+
+/** Whether it is that answer's foot, which lies beside its blocks. */
+export function footOf(row: AnyRow | BlockRow): boolean {
+	return row.kind === "block" && row.inside !== undefined && row.foot !== undefined;
 }
 
 function group<T, K>(
@@ -44,6 +62,8 @@ function group<T, K>(
 	limit: number,
 	key: (item: T) => K,
 	alone: (item: T) => boolean,
+	apart: (before: T, item: T) => boolean,
+	together: (before: T, item: T) => boolean = () => false,
 ) {
 	const groups: Group<T>[] = [];
 	const of = new Map<K, number>();
@@ -61,7 +81,7 @@ function group<T, K>(
 		const id = known[first]!;
 		let room = limit - (last.get(id)! - first + 1);
 		if (!alone(items[first]!)) {
-			for (let i = first - 1; i >= 0 && room > 0 && !alone(items[i]!); i--, room--) known[i] = id;
+			for (let i = first - 1; i >= 0 && room > 0 && !alone(items[i]!) && !apart(items[i]!, items[i + 1]!); i--, room--) known[i] = id;
 		}
 	}
 	let current: Group<T> | undefined;
@@ -72,9 +92,11 @@ function group<T, K>(
 		const single = alone(item);
 		// If a gap filled inside a group, keep its old rows together even
 		// above the limit. The observer splits oversized sheets into row layers.
+		const before = i > 0 ? items[i - 1]! : undefined;
 		if (
 			!current ||
-			(id !== undefined
+			(before !== undefined && apart(before, item)) ||
+			(before === undefined || !together(before, item)) && (id !== undefined
 				? id !== current.id
 				: (closed || single || current.items.length >= limit) && (last.get(current.id) ?? -1) < i)
 		) {

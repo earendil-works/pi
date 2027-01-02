@@ -13,7 +13,7 @@ export type Entry = {
 
 export type Call = { readonly id: string; readonly name: string; readonly arguments: Record<string, unknown> };
 
-/** The reader of the chat and the one who writes in it. */
+/** The one who writes in the chat, where nobody else is named: its reader. */
 const PERSON = { kind: "person", person: "bench-person", name: "Mario" } as never;
 
 /** Random numbers from `seed` (mulberry32): 0 to 1. */
@@ -221,13 +221,15 @@ export function assistant(at: number, text: string, thinking = "", calls: readon
 export class Chat {
 	readonly entries: Entry[] = [];
 	readonly #repeat: boolean;
+	readonly #person: typeof PERSON;
 	#id = 0;
 	#call = 0;
 	/** The chat's own clock, in its entries' times only: no two alike. */
 	#at = Date.UTC(2027, 0, 1, 6);
 
-	constructor(seed: number, count: number, repeat: boolean, mix: Mix) {
+	constructor(seed: number, count: number, repeat: boolean, mix: Mix, person = PERSON) {
 		this.#repeat = repeat;
+		this.#person = person;
 		const writer = new Writer(random(seed), mix);
 		while (this.entries.length < count) this.#turn(writer);
 	}
@@ -246,7 +248,7 @@ export class Chat {
 	}
 
 	say(text: string): void {
-		const { entry, content } = inputDraft(PERSON, text, []);
+		const { entry, content } = inputDraft(this.#person, text, []);
 		this.commit(INPUT_ENTRY, { data: entry.data, model: [{ role: "user", content, timestamp: this.time() }] });
 	}
 

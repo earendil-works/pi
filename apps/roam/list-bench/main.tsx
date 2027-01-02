@@ -18,6 +18,7 @@ import preferencesWeb from "../plugins/preferences/web.tsx";
 import toolsWeb from "../plugins/tools/web.tsx";
 import { ConversationModels } from "../plugins/transcript/conversation-model.ts";
 import { FRAMES } from "../plugins/transcript/live-store.ts";
+import rowStyles from "../plugins/transcript/rows/rows.module.css";
 import { TranscriptView } from "../plugins/transcript/transcript-view.tsx";
 import transcriptWeb from "../plugins/transcript/web.tsx";
 import { CodeTokenizerContext } from "../src/api/v1/web/code-colors.ts";
@@ -35,7 +36,7 @@ import { mark, record } from "./record.ts";
 import { LISTS, PLUG, SERVER } from "./start.ts";
 
 const html = document.documentElement;
-html.dataset.list = PARAMS.list;
+html.dataset.list = PLUG?.styledAs ?? PARAMS.list;
 if (PLUG?.page) html.dataset.scrolls = "page";
 if (PARAMS.ground !== undefined) {
 	html.dataset.ground = "";
@@ -45,6 +46,13 @@ for (const name of ["fades", "touch", "layers", "bounce"] as const)
 	if (PARAMS[name] !== "app") html.dataset[name] = PARAMS[name];
 // What the app's own page does as it starts (`src/web/page.tsx`), which this one stands in for.
 if (PARAMS.prose === "plain") mark("Prose's rules without @scope", { rules: unscopeProse(document.styleSheets) });
+
+// Put in only when asked for: WebKit marks rows by such a rule wherever it stands, also behind a condition that doesn't hold.
+if (PARAMS.siblings === "old") {
+	const old = document.createElement("style");
+	old.textContent = `.${rowStyles.working} + * :where([data-semantic]) > svg { display: none; }`;
+	document.head.append(old);
+}
 
 document.title = `${PARAMS.list} · ${PARAMS.tokens} · code ${PARAMS.code} · rows ${PARAMS.rows} · ${document.title}`;
 
