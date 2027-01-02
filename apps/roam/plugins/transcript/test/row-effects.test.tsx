@@ -19,7 +19,10 @@ describe("the transcript's edge fades", () => {
 		const box = document.querySelector("[data-transcript-markdown] pre")!.parentElement!;
 		assert.equal(box.scrollWidth, box.clientWidth);
 		assert.ok(box.getAnimations().length > 0, "Elanor's own scroll timelines");
-		assert.equal(document.querySelector("[data-transcript-fades], [data-transcript-fade]"), null);
+		assert.ok(
+			document.querySelector("[data-transcript-fades], [data-transcript-fade]") === null,
+			"neither the mark nor a fade of the transcript's own",
+		);
 	});
 
 	for (const viewport of [DESKTOP, PHONE]) {
