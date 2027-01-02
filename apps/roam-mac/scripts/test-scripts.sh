@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the release scripts' tests (ERNDL-1383): every `test_*` function of every scripts/test/*.sh, each in a shell of
-# its own under scripts/bounded 300, with scripts/test/lib.sh sourced first, as many at a time as the Mac has cores.
+# its own under scripts/bounded 600 (the longest makes eight disk images: minutes on a busy runner), with
+# scripts/test/lib.sh sourced first, as many at a time as the Mac has cores.
 # Prints one line per test in file order once all ended, and fails unless all passed. Needs Sparkle's package artifact
 # (`swift package resolve` in PiKit, which it runs).
 #
@@ -33,7 +34,7 @@ run() {
 	name="$(basename "$2" .sh)"
 	if [ "$3" = - ]; then
 		echo "FAIL $name: it does not parse, or holds no test_* function" >"$results/$1.fail"
-	elif output="$(scripts/bounded 300 /bin/bash -c \
+	elif output="$(scripts/bounded 600 /bin/bash -c \
 		'set -euo pipefail; source scripts/test/lib.sh; source "$1"; "$2"' _ "$2" "$3" 2>&1)"; then
 		echo "ok   $name $3" >"$results/$1.ok"
 	else

@@ -57,9 +57,10 @@ dmg() {
 	local dmg attempt said
 	dmg="$scratch/$(dmg_name "$1")"
 	rm -f "$dmg"
-	# hdiutil create fails now and then on CI's runner ("Resource busy"): tried again, its last answer said.
+	# hdiutil create fails now and then on CI's runner ("Resource busy"), or stands still: tried again, its last answer
+	# said.
 	for attempt in 1 2 3 4 5; do
-		said="$(hdiutil create -volname "Pi Roam Dev" -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
+		said="$(scripts/bounded 120 hdiutil create -volname "Pi Roam Dev" -srcfolder "$stage" -fs HFS+ -format ULFO "$dmg" 2>&1)" && break
 		[ "$attempt" != 5 ] || fail "hdiutil create: $said"
 		rm -f "$dmg"
 		sleep 2
