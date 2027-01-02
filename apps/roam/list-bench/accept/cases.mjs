@@ -783,6 +783,12 @@ export const CASES = {
 				await aside(page);
 				await page.waitForTimeout(400);
 				await page.evaluate(watchRow);
+				await page.evaluate(() => {
+					const times = (window.times = []);
+					window.hear?.abort();
+					window.hear = new AbortController();
+					addEventListener("wheel", (event) => times.push([event.timeStamp, performance.now()]), { capture: true, passive: true, signal: window.hear.signal });
+				});
 				// Begun beside the column; the pointer is on the line from the second step on, and the steps come closer than one gesture's pause.
 				await page.mouse.wheel(0, -4);
 				await page.mouse.move(spot.x, spot.y);
@@ -797,7 +803,9 @@ export const CASES = {
 					continue;
 				}
 				const turned = await line.evaluate((line, before) => line.isConnected && line.dataset.value !== before, before);
-				tries.push({ ok: went >= seen.asked * 0.9 && !turned, px: Math.round(went), note: `of ${Math.round(seen.asked)} px asked${turned ? ", and its steps turned" : ""}` });
+				// The longest pause between two steps, as they happened and as the page heard of them.
+				const [made, heard] = await page.evaluate(() => [0, 1].map((of) => Math.round(Math.max(...window.times.slice(1).map((time, n) => time[of] - window.times[n][of])))));
+				tries.push({ ok: went >= seen.asked * 0.9 && !turned, px: Math.round(went), note: `of ${Math.round(seen.asked)} px asked${turned ? ", and its steps turned" : ""}; longest pause between steps ${made} ms, heard ${heard} ms` });
 			}
 			return { tries };
 		},

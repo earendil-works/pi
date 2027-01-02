@@ -60,6 +60,12 @@ for (const target of targets) {
 		}),
 	);
 	await target.stop();
+	// After each: a yardstick takes as long again, and a run that is ended in it has said the rest.
+	if (values.out !== "") writeFileSync(values.out, JSON.stringify(runs, null, 1));
+	if (target !== targets.at(-1)) {
+		console.log(`The candidate alone, before its yardstick:\n`);
+		report();
+	}
 }
 report();
 
@@ -67,17 +73,21 @@ report();
 async function once(target, engine, name, each) {
 	const run = { target: target.name, engine, name, row: each.row, tries: [], faults: [], loads: 1 };
 	let opened;
-	const limit = setTimeout(() => void opened?.close(), 600_000);
+	let limit;
 	try {
 		opened = await target.open(engine, WIDE, each.chat);
-		Object.assign(run, await each.run(opened));
+		// A page that hangs answers nothing, closing it neither.
+		const late = new Promise((_, failed) => {
+			limit = setTimeout(() => failed(new Error("not done after 10 minutes")), 600_000);
+		});
+		Object.assign(run, await Promise.race([each.run(opened), late]));
 		run.loads = opened.loads();
 	} catch (error) {
 		run.broke = String(error.message ?? error).split("\n")[0].slice(0, 200);
 	}
 	clearTimeout(limit);
 	run.faults = opened?.faults ?? [];
-	await opened?.close();
+	await Promise.race([opened?.close(), new Promise((next) => setTimeout(next, 10_000))]);
 	return run;
 }
 
@@ -85,7 +95,7 @@ function report() {
 	const lines = [];
 	const engines = values.engines.split(",");
 	const must = { passes: 0, FAILS: [], open: [] };
-	for (const target of targets) {
+	for (const target of targets.filter(({ name }) => runs.some((run) => run.target === name))) {
 		lines.push(`## ${target.name}`, "", `| Row | What | Limit | ${engines.join(" | ")} |`, `|---|---|---|${engines.map(() => "---|").join("")}`);
 		for (const [id, what, rule] of ROWS) {
 			if (rowsAsked !== undefined && !rowsAsked.some((each) => id === each || id.startsWith(`${each}.`))) continue;
@@ -112,7 +122,6 @@ function report() {
 		"Behaviour in WebKit 27.2 on Linux and Chromium: black, memory, a trackpad's glide, fingers and times of a Mac are not in it.",
 	);
 	console.log(lines.join("\n"));
-	if (values.out !== "") writeFileSync(values.out, JSON.stringify(runs, null, 1));
 }
 
 /** A row's answer in one engine: passes, fails, told only, not run; each with its count. */
