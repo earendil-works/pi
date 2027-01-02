@@ -7,7 +7,7 @@ import { stand } from "./stand.tsx";
 
 export default {
 	about: "stand, its rows in groups, each a layer painted whole before it comes into view; the scroller paints nothing",
-	List: withoutReact(stand({ rest: 4, lead: 400, ahead: 10, behind: 1, held: false, layers: true })),
+	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: true })),
 	following: () => mountedList()?.following?.() ?? false,
 	layers: () => document.querySelectorAll('[data-transcript-scroller] [style*="will-change"]').length,
 } satisfies ListPlug;

@@ -15,6 +15,8 @@ import styles from "./stand.module.css";
 export type Reach = {
 	/** At rest, on both sides. */
 	readonly rest: number;
+	/** In the page around where the reader rests, hung in a group a frame: a throw's rows are laid out before it. */
+	readonly stock: number;
 	/** In motion, the way the reader goes: at least as far as they get in `lead` ms, at most `ahead`; and behind them. */
 	readonly lead: number;
 	readonly ahead: number;
@@ -42,6 +44,8 @@ const UNKNOWN = 200_000;
 const QUIET_MS = 160;
 /** A row may still fold itself for this long after it came in. */
 const FOLDS_MS = 500;
+/** Empty slots above the drawn rows. */
+const SLOTS = 40;
 /** Wheel events no further apart are one move. */
 const GESTURE_MS = 200;
 /** Coming down to an end counts for this long after the answer grew past it. */
@@ -69,7 +73,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	const around = scroller.appendChild(document.createElement("div"));
 	around.className = LOOK.host;
 	around.style.flex = "none";
-	const above = around.appendChild(document.createElement("div"));
+	const free = around.appendChild(document.createElement("div"));
 	const box = around.appendChild(document.createElement("div"));
 	box.className = LOOK.column;
 	/** Where rows are measured: as wide as in their place, no part of any height. */
@@ -122,7 +126,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		return all;
 	};
 	const room = () => {
-		above.style.height = `${Math.max(0, top)}px`;
+		free.style.height = `${Math.max(0, top)}px`;
 		box.style.marginBlockEnd = `${below}px`;
 	};
 
@@ -170,7 +174,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 	/** Takes `one` apart; its rows stay ready. */
 	function disband(one: Group): void {
+		const slot = one.element.parentElement;
 		one.element.remove();
+		if (slot !== null && slot.nextElementSibling === null) slot.remove();
 		for (const key of one.keys) {
 			groups.delete(key);
 			const row = held.get(key);
@@ -291,7 +297,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		while (from > a) {
 			const one = group(from - 1, -1);
-			box.prepend(one.element);
+			above(one);
 			const now = performance.now();
 			for (const key of one.keys) fresh.set(key, now);
 			top -= one.height;
@@ -300,13 +306,54 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		while (to < b) {
 			const one = group(to, 1);
-			box.append(one.element);
+			under(one);
 			for (const key of one.keys) fresh.delete(key);
 			below -= one.height;
 			to += one.keys.length;
 			watch(one);
 		}
 		room();
+	}
+
+	/**
+	 * `one` above all that is drawn, in an empty slot standing ready there. Put in as a sister of the groups it would have WebKit
+	 * style every element of those after it anew (57 ms for 7,000 elements on slayer, for an empty `div` too); alone in its slot, none.
+	 */
+	function above(one: Group): void {
+		const first = from < to ? groups.get(keys[from]!)!.element.parentElement : null;
+		let slot = first === null ? box.lastElementChild : first.previousElementSibling;
+		if (slot === null) {
+			slots(SLOTS);
+			slot = first === null ? box.lastElementChild! : first.previousElementSibling!;
+		}
+		slot.append(one.element);
+	}
+
+	/** `one` below all that is drawn: nothing comes after it. */
+	function under(one: Group): void {
+		if (from === to) box.replaceChildren();
+		const slot = document.createElement("div");
+		slot.append(one.element);
+		box.append(slot);
+	}
+
+	/** `count` empty slots more above everything. */
+	function slots(count: number): void {
+		const more = document.createDocumentFragment();
+		for (let n = 0; n < count; n++) more.append(document.createElement("div"));
+		box.prepend(more);
+	}
+
+	/** At rest: slots again where few are left above, and none too many: WebKit looks through 200 of them, no more, for what paints. */
+	function slotted(): void {
+		const first = from < to ? groups.get(keys[from]!)!.element.parentElement : null;
+		if (first === null) return;
+		const free = Array.prototype.indexOf.call(box.children, first) as number;
+		if (free < SLOTS / 4) slots(SLOTS - free);
+		else for (let n = free; n > 2 * SLOTS; n--) box.firstElementChild!.remove();
+		// Those left between the groups where small ones became one.
+		const between = [...box.children].slice(free).filter((slot) => slot.childElementCount === 0);
+		if (between.length > SLOTS / 2) for (const slot of between) slot.remove();
 	}
 
 	function watch(one: Group): void {
@@ -316,7 +363,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	/** The group that begins with row `n` out of the page, where it stands ready; the row after it. */
 	function out(n: number): number {
 		const one = groups.get(keys[n]!)!;
+		const slot = one.element.parentElement!;
 		one.element.remove();
+		if (slot.nextElementSibling === null) slot.remove();
 		for (const key of one.keys) sizes.unobserve(held.get(key)!.element);
 		return n + one.keys.length;
 	}
@@ -331,20 +380,14 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		const fast = Math.min(reach.ahead * view, Math.abs(speed) * reach.lead);
 		const up = (moving ? (speed > 0 ? Math.max(reach.rest, fast / view) : reach.behind) : reach.rest) * view;
 		const down = (moving ? (speed < 0 ? Math.max(reach.rest, fast / view) : reach.behind) : reach.rest) * view;
-		// From the drawn rows outward: `high` and `low` are the edges of what has to be covered, from the end of the whole.
-		const high = here + view + up;
-		const low = here - down;
-		let b = to;
-		let edge = below;
-		while (b < keys.length && edge > low) edge -= heightOf(b++);
-		while (b > 1 && edge + heightOf(b - 1) < low) edge += heightOf(--b);
-		let a = b;
-		let covered = edge;
-		while (a > 0 && (covered < high || a === b)) covered += heightOf(--a);
+		let [a, b] = range(here, up, down);
+		// What was laid out once stays for the whole move, and for a while around where the reader rests: hung in again, the
+		// browser styles and lays all of it out anew, which is nearly all a throw costs. Off screen it is neither painted nor held in memory.
+		const keep = (moving ? 3 * reach.stock : reach.stock + 2) * view;
+		const [first, last] = range(here, keep, keep);
+		if (from <= a && from < to && a <= to) a = Math.max(from, first);
+		if (to >= b && from < to && b >= from) b = Math.min(to, last);
 		if (follows) b = keys.length;
-		// Let go of with room to spare, so that no row comes and goes at each turn.
-		if (a > from && a < to && sum(from, a) < view) a = from;
-		if (b < to && b > from && sum(b, to) < view) b = to;
 		if (a > from || b < to)
 			for (let n = from; n < to; n++)
 				if ((n < a || n >= b) && needed(held.get(keys[n]!)!.element)) {
@@ -356,6 +399,20 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		button.toggleAttribute("data-shown", !follows && (to < keys.length || here - below > view / 2));
 		if (from < STOCK && chat.more()) chat.loadEarlier();
 		prepare();
+	}
+
+	/** The rows that cover the view and `up` and `down` px around it, counted from the drawn ones outward; the reader is at `here`. */
+	function range(here: number, up: number, down: number): [from: number, to: number] {
+		const high = here + view + up;
+		const low = here - down;
+		let b = to;
+		let edge = below;
+		while (b < keys.length && edge > low) edge -= heightOf(b++);
+		while (b > 1 && edge + heightOf(b - 1) < low) edge += heightOf(--b);
+		let a = b;
+		let covered = edge;
+		while (a > 0 && (covered < high || a === b)) covered += heightOf(--a);
+		return [a, b];
 	}
 
 	/** At the chat's two ends the free room is none: the first row is the first, the last one the last. */
@@ -404,25 +461,20 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 						if (n === undefined || n < from - 1.5 * READY || n > to + 1.5 * READY) drop(key);
 					}
 				});
-			if (more || (!moving && ready())) prepare();
+			if (more || (!moving && stocked())) prepare();
 		});
 	}
 
-	/** At rest: makes the next group not made yet, of the three on each side; whether it did. */
-	function ready(): boolean {
-		let n = from - 1;
-		for (let count = 0; count < 3 && n > 0; count++) {
-			const made = groups.has(keys[n]!);
-			n -= group(n, -1).keys.length;
-			if (!made) return true;
-		}
-		n = to;
-		for (let count = 0; count < 3 && n < keys.length; count++) {
-			const made = groups.has(keys[n]!);
-			n += group(n, 1).keys.length;
-			if (!made) return true;
-		}
-		return false;
+	/** At rest: one more group into the page, until the stock on both sides is there; whether it did. */
+	function stocked(): boolean {
+		const [first, last] = range(position(), reach.stock * view, reach.stock * view);
+		const above = from > first && from > 1;
+		const under = to < last;
+		if (!above && !under) return false;
+		// The side with less of it first.
+		if (above && (!under || to - reading() > reading() - from)) draw(from - 1, to);
+		else draw(from, to + 1);
+		return true;
 	}
 
 	/** The first row with a part of it in the view: what is below its upper edge changes downward, the rest upward. */
@@ -560,6 +612,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		speed = 0;
 		settle();
 		join();
+		slotted();
 		update();
 	}
 
@@ -697,6 +750,6 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 export default {
 	about: "Stands on its end, few rows, free room for the rest, the next ones ready outside the page; writes no position in motion",
-	List: withoutReact(stand({ rest: 4, lead: 400, ahead: 10, behind: 1, held: false, layers: false })),
+	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: false })),
 	following: () => mountedList()?.following?.() ?? false,
 } satisfies ListPlug;
