@@ -6,15 +6,23 @@
 //
 // The next rows stand ready outside the page, drawn with their colours: there they cost no style, no layout, no layer.
 
+import { colorNow } from "../../plugins/transcript/code-ahead.ts";
 import type { ListPlug } from "../plug.ts";
 import { LOOK, type Mount, mountedList, withoutReact } from "../without-react.tsx";
+import styles from "./stand.module.css";
 
-/** In views: what is drawn past the one seen at rest, and the most ahead and behind in a flick. */
-const REST = 1.5;
-const AHEAD = 4;
-const BEHIND = 0.75;
-/** A flick's rows are drawn this many milliseconds before they come into view. */
-const LEAD_MS = 130;
+/** How far past the view rows are in the page, in views, and who moves it. */
+export type Reach = {
+	/** At rest, on both sides. */
+	readonly rest: number;
+	/** In motion, the way the reader goes: at least as far as they get in `lead` ms, at most `ahead`; and behind them. */
+	readonly lead: number;
+	readonly ahead: number;
+	readonly behind: number;
+	/** The page takes the wheel and moves the list itself, so that no frame shows what isn't painted yet; a finger scrolls as ever. */
+	readonly held: boolean;
+};
+
 /** Rows kept ready outside the page on each side of the drawn ones, and the most drawn there in a frame, in milliseconds. */
 const READY = 50;
 const READY_MS = 5;
@@ -32,9 +40,11 @@ const WEBKIT = CSS.supports("font", "-apple-system-body");
 /** `frame` is as high as the list says, whatever the row in it (`element`) does: the two change together, with the free room. */
 type Row = { readonly key: string; readonly frame: HTMLElement; readonly element: HTMLElement; readonly undo: () => void };
 
-const mount: Mount = (host, chat) => {
+/** The list with that reach. */
+export const stand = (reach: Reach): Mount => (host, chat) => {
 	const scroller = host.appendChild(document.createElement("div"));
 	scroller.dataset.transcriptScroller = "";
+	scroller.dataset.codeKept = "";
 	scroller.tabIndex = 0;
 	scroller.style.cssText =
 		"flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; position: relative; display: flex; flex-direction: column-reverse; outline: none";
@@ -93,6 +103,7 @@ const mount: Mount = (host, chat) => {
 		let one = held.get(key);
 		if (one === undefined) {
 			const frame = document.createElement("div");
+			frame.className = styles.frame!;
 			const element = frame.appendChild(document.createElement("div"));
 			one = { key, frame, element, undo: chat.render(key, element) };
 			held.set(key, one);
@@ -157,6 +168,7 @@ const mount: Mount = (host, chat) => {
 			const key = keys[n]!;
 			const { element, frame } = held.get(key)!;
 			const height = heights.get(key)!;
+			colorNow(element);
 			frame.style.height = `${height}px`;
 			if (n < head) {
 				box.insertBefore(frame, first);
@@ -189,9 +201,9 @@ const mount: Mount = (host, chat) => {
 		view = scroller.clientHeight;
 		if (view === 0) return;
 		const here = position();
-		const fast = Math.min(AHEAD * view, Math.abs(speed) * LEAD_MS);
-		const up = moving ? (speed > 0 ? Math.max(REST * view, fast) : BEHIND * view) : REST * view;
-		const down = moving ? (speed < 0 ? Math.max(REST * view, fast) : BEHIND * view) : REST * view;
+		const fast = Math.min(reach.ahead * view, Math.abs(speed) * reach.lead);
+		const up = (moving ? (speed > 0 ? Math.max(reach.rest, fast / view) : reach.behind) : reach.rest) * view;
+		const down = (moving ? (speed < 0 ? Math.max(reach.rest, fast / view) : reach.behind) : reach.rest) * view;
 		// From the drawn rows outward: `high` and `low` are the edges of what has to be covered, from the end of the whole.
 		const high = here + view + up;
 		const low = here - down;
@@ -200,8 +212,8 @@ const mount: Mount = (host, chat) => {
 		while (b < keys.length && edge > low) edge -= heightOf(b++);
 		while (b > 1 && edge + heightOf(b - 1) < low) edge += heightOf(--b);
 		let a = b;
-		let reach = edge;
-		while (a > 0 && (reach < high || a === b)) reach += heightOf(--a);
+		let covered = edge;
+		while (a > 0 && (covered < high || a === b)) covered += heightOf(--a);
 		if (follows) b = keys.length;
 		// Let go of with room to spare, so that no row comes and goes at each turn.
 		if (a > from && a < to && sum(from, a) < view) a = from;
@@ -365,10 +377,11 @@ const mount: Mount = (host, chat) => {
 		top = spare() + sum(0, from);
 		const should = sum(to, keys.length);
 		// WebKit scrolls past the end into what hangs there; it is put right only where nobody is reading on.
-		const off = should - below;
+		// By whole px: Chromium rounds what is written. At the end it is exact, the position is 0 there.
+		const off = follows ? should - below : Math.round(should - below);
 		if (off !== 0 && (!WEBKIT || follows)) {
 			const here = position();
-			below = should;
+			below += off;
 			room();
 			scroller.scrollTop = follows ? 0 : -(here + off);
 			seen = { position: position(), at: performance.now() };
@@ -425,6 +438,27 @@ const mount: Mount = (host, chat) => {
 		pressed = event.touches.length > 0;
 		stir();
 	};
+	let asked = 0;
+	let turning = 0;
+	/** The wheel's way since the last frame, in one step before this one is painted. */
+	const turn = () => {
+		turning = 0;
+		const by = asked;
+		asked = 0;
+		if (gone || by === 0) return;
+		scroller.scrollTop += by;
+		onScroll();
+	};
+	const onWheel = (event: WheelEvent) => {
+		// Zooming, a row that took it, and what scrolls sideways or in a box of its own stay the browser's.
+		if (event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+		for (let each = event.target as Element | null; each !== null && each !== scroller; each = each.parentElement)
+			if (each.scrollHeight > each.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(each).overflowY)) return;
+		event.preventDefault();
+		asked += event.deltaMode === 1 ? event.deltaY * 20 : event.deltaMode === 2 ? event.deltaY * view : event.deltaY;
+		if (turning === 0) turning = requestAnimationFrame(turn);
+	};
+	if (reach.held) scroller.addEventListener("wheel", onWheel, { passive: false });
 	scroller.addEventListener("scroll", onScroll, { passive: true });
 	scroller.addEventListener("touchstart", press, { passive: true });
 	scroller.addEventListener("touchend", lift, { passive: true });
@@ -470,6 +504,7 @@ const mount: Mount = (host, chat) => {
 			frameSize.disconnect();
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(preparing);
+			cancelAnimationFrame(turning);
 			clearTimeout(quiet);
 			chat.batch(() => {
 				for (const { undo } of held.values()) undo();
@@ -481,6 +516,6 @@ const mount: Mount = (host, chat) => {
 
 export default {
 	about: "Stands on its end, few rows, free room for the rest, the next ones ready outside the page; writes no position in motion",
-	List: withoutReact(mount),
+	List: withoutReact(stand({ rest: 4, lead: 400, ahead: 10, behind: 1, held: false })),
 	following: () => mountedList()?.following?.() ?? false,
 } satisfies ListPlug;

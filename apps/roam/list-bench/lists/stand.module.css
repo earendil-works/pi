@@ -1,0 +1,4 @@
+/* As high as the list says (`stand.tsx`): what happens in it lays out and paints nothing else. */
+.frame {
+	contain: strict;
+}

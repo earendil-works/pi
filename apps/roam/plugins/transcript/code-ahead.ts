@@ -49,6 +49,14 @@ export function colorAhead(
 	return ahead.add(element, pieces, language);
 }
 
+/**
+ * Gives the code in `row`, drawn outside the page and about to come into it, the colors it doesn't have yet. A list that
+ * keeps rows ready there calls it; most have theirs by then (`#find`).
+ */
+export function colorNow(row: Element): void {
+	AHEADS.get(document.documentElement)?.finish(row);
+}
+
 /** How many px of code show without the colors they have in `scroller`, for a test or a measurement. */
 export function plainInView(scroller: HTMLElement): number {
 	return AHEADS.get(scroller)?.plainInView() ?? 0;
@@ -84,6 +92,8 @@ class CodeAhead {
 	readonly #blocks = new Map<Element, Block>();
 	/** The blocks that may have a piece to color or to make plain again. */
 	readonly #active = new Set<Block>();
+	/** Code drawn outside the page, where an element costs no style: colored whole, and for good. */
+	readonly #apart = new Map<Element, Block>();
 	/** The codes whose colors aren't all found yet, the newest drawn last. */
 	readonly #unknown = new Set<Known>();
 	/** The colors found, by language and code: a row drawn again has them at once. */
@@ -120,6 +130,13 @@ class CodeAhead {
 	}
 
 	add(element: HTMLElement, pieces: readonly string[], language: string): () => void {
+		if (!element.isConnected) {
+			const drawn = [...element.querySelectorAll<HTMLElement>("[data-code-piece]")];
+			const colored = new Set([...drawn.keys()].filter((index) => drawn[index]!.childElementCount > 0));
+			this.#apart.set(element, { pieces: drawn, known: this.#knownOf(pieces, language), colored, near: undefined });
+			this.#wake();
+			return () => this.#apart.delete(element);
+		}
 		if (this.#blocks.size === 0) {
 			const target = this.#scroller ?? document;
 			target.addEventListener("scroll", this.#scrolled, { capture: true, passive: true });
@@ -148,6 +165,26 @@ class CodeAhead {
 			target.removeEventListener("scroll", this.#scrolled, { capture: true });
 			document.removeEventListener("selectionchange", this.#moved);
 		};
+	}
+
+	/** Colors what is left of the code in `row`. */
+	finish(row: Element): void {
+		for (const [element, block] of this.#apart) {
+			if (!row.contains(element)) continue;
+			while (this.#findNext(block.known));
+			this.#dress(element, block);
+		}
+	}
+
+	/** Gives an apart `block` the colors found so far; done with all of them, it is forgotten. */
+	#dress(element: Element, block: Block): void {
+		const { pieces, colored, known } = block;
+		for (const [index, html] of known.html.entries()) {
+			if (colored.has(index)) continue;
+			pieces[index]!.innerHTML = html;
+			colored.add(index);
+		}
+		if (known.failed || known.html.length === pieces.length) this.#apart.delete(element);
 	}
 
 	plainInView(): number {
@@ -285,7 +322,8 @@ class CodeAhead {
 			block.pieces[index]!.innerHTML = html;
 			block.colored.add(index);
 		}
-		if (what === "soon") return;
+		// A list with few rows in the page keeps the colors of all of them.
+		if (what === "soon" || this.#scroller?.dataset.codeKept !== undefined) return;
 		// At least one a frame, or a long flick would leave its colors behind.
 		for (const [count, { block, index }] of behind.entries()) {
 			if (count > 0 && late()) {
@@ -302,6 +340,13 @@ class CodeAhead {
 	/** Finds colors in the background, for a part of this frame. */
 	#find(): void {
 		const before = performance.now();
+		for (const [element, block] of this.#apart) {
+			while (performance.now() - before < TASK_MS && this.#findNext(block.known));
+			this.#dress(element, block);
+			if (performance.now() - before < TASK_MS) continue;
+			this.#wake();
+			return;
+		}
 		for (const known of [...this.#unknown].reverse()) {
 			while (known.html.length < known.pieces.length) {
 				if (performance.now() - before > TASK_MS) {
