@@ -387,10 +387,10 @@
 ### Fixed
 
 - Fixed a plugin's own tests refusing it (`outside the plugin's root`) where Pi Roam is installed in the plugin's folder, as `npm install` does, and the plugin imports a built-in plugin's contract: `testServer` and `componentPage` build it
-- Reduced jumps when catching a gliding conversation with a finger on an iPhone and dragging on, or scrolling up with a trackpad while an answer is written in Safari or the Mac app. The list could load earlier messages in the middle of a scroll after a bounce at the top ([#13531](https://github.com/earendil-works/pi/issues/13531))
+- Fixed one cause of a conversation jumping when you catch it gliding with a finger on an iPhone and drag on, or scroll up with a trackpad while an answer is written in Safari or the Mac app: after a bounce at the top it loaded earlier messages in the middle of the scroll ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed the buttons appearing under a finished answer moving what you read further up in Safari and the Mac app
 - Fixed losing your place as earlier messages load at a compaction, or at an activity line when two answers used the same tool call id
-- Reduced the pause in long conversations in Safari and the Mac app as an answer starts and ends
+- Fixed part of the pause in long conversations in Safari and the Mac app as an answer starts and ends
 - Fixed a conversation in Safari and the Mac app stopping short of its end while an answer is written, with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Fixed a conversation no longer following its end once the mouse wheel turned the steps of an activity line ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Fixed scrolling up through many very short messages in Safari and the Mac app drawing them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))
