@@ -8,6 +8,25 @@
 	display: block;
 }
 
+/*
+ * The copy button while nothing touches it: without the fill and the places Elanor gives it and its edge, each a layer
+ * in Safari. The same look: the fill is clear then, and the edge shows with the block hovered or focused.
+ */
+.block > span > button:not(:hover, :focus-visible, :active) {
+	position: static;
+	isolation: auto;
+}
+
+.block > span > button:not(:hover, :focus-visible, :active)::before {
+	content: none;
+}
+
+@media (hover: hover) {
+	.block:not(:hover, :focus-within) > span::before {
+		content: none;
+	}
+}
+
 .comment {
 	color: var(--semantic-color-text-code-comment);
 }

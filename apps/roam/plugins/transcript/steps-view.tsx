@@ -42,7 +42,7 @@ import { DetailLevel } from "./detail.ts";
 import { WaitingLines } from "./in-place.ts";
 import { KnownMentions } from "./known-mentions.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
-import { copyWithMentions } from "./mention-copy.ts";
+import { useCopyWithMentions } from "./mention-copy.ts";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
@@ -238,10 +238,11 @@ export function Steps({ spot }: { readonly spot: StepsSpot }) {
 		if (spot.step !== undefined && !open.includes(spot.step)) setChosen([...open, spot.step]);
 	}
 	const root = useRef<HTMLDivElement>(null);
+	useCopyWithMentions(root);
 	useStepScroll(root, spot.step, steps.length + streaming.length);
 	if (!known) return earlier === "start" ? <Said text={t("runGone")} /> : <FurtherBack earlier={earlier} />;
 	return (
-		<div ref={root} className={styles.steps} data-transcript-steps={spot.run} onCopy={copyWithMentions}>
+		<div ref={root} className={styles.steps} data-transcript-steps={spot.run}>
 			<Timeline.Root value={open} onValueChange={(value) => setChosen(value.map(String))}>
 				{steps.map((step) =>
 					step.kind === "call" ? (

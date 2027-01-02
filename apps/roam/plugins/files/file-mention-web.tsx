@@ -34,7 +34,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web/mentions";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFailureText } from "./failure-text.ts";
-import { FileChip } from "./file-chip.tsx";
+import { FileChip, useSentFile } from "./file-chip.tsx";
 import { fileDragFile } from "./file-drag.ts";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { fileOpenAt, folderScope, isPathQuery } from "./file-open.ts";
@@ -60,6 +60,7 @@ export function fileMentionPage(self: FacetSelf): void {
 		dragText: ({ path }) => path,
 		dragFile: fileDragFile,
 		chip: FileChip,
+		useSentChip: useSentFile,
 		scope: folderScope,
 		pathReader: FilePathReader,
 	});

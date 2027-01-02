@@ -16,6 +16,14 @@
 	mask: none;
 }
 
+/*
+ * The kit's icons fit their view box: without the clip an SVG has by itself, which is a layer in Safari, and a chat has
+ * thousands.
+ */
+.transcript svg[focusable="false"][viewBox="0 -960 960 960"] {
+	overflow: visible;
+}
+
 .loading,
 .denied,
 .failed {

@@ -8,6 +8,7 @@ import { useEffect, useRef } from "react";
 import { ThoughtIcon, ThoughtWords } from "../call-words.tsx";
 import { answerOf } from "../content.ts";
 import { useTranscript } from "../transcript-context.ts";
+import { useLineAtRest } from "./line-at-rest.ts";
 import styles from "./rows.module.css";
 
 /** Answer `entry`'s thinking, open at first with `open` (keyed by it: `open` never changes for one mount). */
@@ -23,16 +24,13 @@ export function ThoughtRow(props: {
 		() => (answeredAt === undefined || root.current === null ? undefined : shown.watch(root.current, answeredAt)),
 		[shown, answeredAt],
 	);
+	const line = useLineAtRest(false, false);
 	return (
 		// Its host keys it by its first state (`row-view.tsx`): the reader's level changed, the whole row mounts anew
 		// (open or closed with it), and its watch with it.
 		<Collapsible.Root ref={root} defaultOpen={open} className={styles.thoughtRow}>
 			<Ticker.Root active={false} live={false}>
-				<Ticker.Line
-					className={styles.line}
-					data-transcript-thought-row=""
-					render={(line) => <Collapsible.Trigger {...line} />}
-				>
+				<Ticker.Line {...line} data-transcript-thought-row="" render={(line) => <Collapsible.Trigger {...line} />}>
 					<Ticker.Viewport>
 						<Ticker.Item value="thought">
 							<ThoughtIcon />

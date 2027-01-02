@@ -54,7 +54,7 @@ import listStyles from "./list/plain-list.module.css";
 import { PlainList } from "./list/plain-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
-import { copyWithMentions } from "./mention-copy.ts";
+import { useCopyWithMentions } from "./mention-copy.ts";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
@@ -447,6 +447,7 @@ function Conversation(
 	useEffect(() => () => pictureUrls.close(), [pictureUrls]);
 	// The viewer's focus on close when its picture's row left the list: the transcript's scroller.
 	const scroller = useRef<HTMLElement | null>(null);
+	useCopyWithMentions(scroller);
 	const finalFocus = useCallback(() => scroller.current, []);
 	const shared = useMemo<TranscriptShared>(
 		() => ({
@@ -517,7 +518,6 @@ function Conversation(
 									className={styles.transcript}
 									aria-label={t("sessionView")}
 									data-transcript={conversation}
-									onCopy={copyWithMentions}
 								>
 									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
 									<PlainList

@@ -7403,6 +7403,9 @@ which path an answer wrote names one of its subjects.
   icon: ComponentType;
   source?: ComponentType<SourceProps<R>>;              // none: never suggested
   chip?: ComponentType<ChipProps<R>>;                  // none: the generic chip (icon, label, `describe` in the tooltip)
+  useSentChip?: (props: { subject, label, where, outcome? }) => SentChip | undefined;  // a hook: what a sent chip
+                                                       // shows, { icon, label, tooltip }, for the transcript to draw as
+                                                       // one box where `chip` needs no more; undefined: as `chip`
   open?: (subject: R, label: string, where: MentionWhere) => OpenAt | undefined;  // { kind: "target", target, face? } | { kind: "side", show }
   look?: MentionLook<R>;                               // a quick look a press shows instead (a picture file's); none: open
   describe?: (subject: R) => MessageData;              // what a screen reader says it is; none: the title
