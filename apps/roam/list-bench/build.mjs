@@ -1,7 +1,7 @@
 // Builds the bench into `out/`: static files, to be served by anything. `node build.mjs [--dev]`, Node 26.
 //
-// It takes the app's transcript from the checkout it lies in, as it is, and exchanges three of its modules: the list
-// (`list-switch.tsx`), the feed (`conversation-hold.ts`) and who knows the paths (`path-reader.tsx`).
+// It takes the app's transcript from the checkout it lies in, as it is, and exchanges four of its modules: the list
+// (`list-switch.tsx`), the feed (`conversation-hold.ts`), who knows the paths (`path-reader.tsx`) and an answer's code (`code-switch.tsx`).
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -27,6 +27,7 @@ const TRANSCRIPT = join(APP, "plugins/transcript");
 const OWN = new Map([
 	[join(TRANSCRIPT, "list/plain-list.tsx"), join(HERE, "list-switch.tsx")],
 	[join(TRANSCRIPT, "conversation-hold.ts"), join(HERE, "conversation-hold.ts")],
+	[join(TRANSCRIPT, "answer-code.tsx"), join(HERE, "code-switch.tsx")],
 	[join(TRANSCRIPT, "path-reader.tsx"), join(HERE, "path-reader.tsx")],
 ]);
 
@@ -102,15 +103,17 @@ const lists = readdirSync(join(HERE, "lists"))
 	.flatMap((name) => {
 		const source = readFileSync(join(HERE, "lists", name), "utf8");
 		const about = /about:\s*"([^"]+)"/.exec(source)?.[1];
-		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source) }];
+		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source), spans: /code:\s*"spans"/.test(source) }];
 	})
 	.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 const oklch = JSON.stringify(lists.filter((each) => each.oklch).map(({ name }) => name));
+const spans = JSON.stringify(lists.filter((each) => each.spans).map(({ name }) => name));
 const [js, entry] = Object.entries(metafile.outputs).find(([, { entryPoint }]) => entryPoint?.endsWith("main.tsx"));
 const page = readFileSync(join(HERE, "index.html"), "utf8")
 	.replaceAll("%COMMIT%", commit)
 	.replaceAll("%APP%", app)
 	.replace("%OKLCH%", oklch)
+	.replace("%SPANS%", spans)
 	.replaceAll("%JS%", basename(js))
 	.replaceAll("%CSS%", basename(entry.cssBundle));
 writeFileSync(join(OUT, "bench.html"), page);

@@ -33,7 +33,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `delay` | 30 | ms from the first rows until inline paths turn into chips |
 | `older` | 100 | ms an older page takes |
 | `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
-| `code` | `spans`, `plain` | every coloured word of code an element of its own, as in the app, or no colouring at all |
+| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, a6bb4ab6c6); `plain`: never coloured |
 | `ids` | `unique`, `repeat` | tool call ids that come back |
 | `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
@@ -51,14 +51,17 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 ## What it says
 
 `window.bench`: `atEnd()` (px from the last row's lower edge to the area's, never by `scrollTop`), `following`, `firstVisible()`, `topOf(key)`, `track()` (follows what the
-reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `rows`,
+reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `eachFrame(look)` (calls `look` after each frame, as it was
+painted), `missing()` (px of the view
+where no row is, `none`, or one that only keeps its room, `asleep`: `data-spare` or `data-asleep` on its wrapper), `rows`,
 `firstKey`, `lastKey`, `elements`, `layers`, `state` (`waiting`, `idle`), `area`, `marks`, `now()` (all in one), `server` (`start()`, `stop()`, `longer(n)`, `speed`).
 
 Marks (a run or an answer starts or ends, an older page asked for and here, paths turned into chips, each button, "it jumped", "it went black") are
-always kept and sent. `record=light` adds each frame's time and scroll position, `full` also heights, the uncoloured px of code in view, wheel and touch events, every write of the
+always kept and sent. `record=light` adds each frame's time and scroll position, `full` also, in the same line, the content's and the scroller's height, the px of code in view without colour, without a row, asleep; then wheel and touch events, every write of the
 position with its stack, rows drawn and let go of, blocks exchanged. Both cost frames, so they are off by default.
 
-`node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
-fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is.
+`node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
+fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `idle` in this WebKit goes by
+its animated wheel, which a Mac's trackpad doesn't have: a jump there is a question for keys and a mouse on a Mac, not an answer.
 
 `node look.mjs <webkit|chromium> "<query>" [picture.png] [width] [height] [seconds]` opens one address on slayer.

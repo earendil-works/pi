@@ -26,7 +26,7 @@ export function bars(server: FakeServer): void {
 		`${PARAMS.chat} entries`,
 		`answers ${PARAMS.answer}`,
 		PARAMS.mix === "mixed" ? "" : PARAMS.mix,
-		PARAMS.code === "spans" ? "" : `code ${PARAMS.code}`,
+		`code ${PARAMS.code}`,
 		PARAMS.after > 0 ? `+${PARAMS.after} min` : "",
 		PARAMS.tokens,
 		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,

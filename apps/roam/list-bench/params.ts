@@ -43,8 +43,12 @@ export const PARAMS = {
 	older: number("older", 100),
 	/** What answers are made of: mostly words, mostly long code, or some of everything. */
 	mix: text("mix", ["mixed", "ordinary", "code"], "mixed"),
-	/** `plain`: no code is coloured, no word of it an element of its own. */
-	code: text("code", ["spans", "plain"], "spans"),
+	/**
+	 * How an answer's code is coloured, as the page's head chose it (the address, else the list's own, else `ahead`). `spans`: as up to
+	 * 1.13.0, every coloured word an element; `ahead`: plain far from the reader, coloured before it shows (`code-ahead.ts`);
+	 * `plain`: never coloured.
+	 */
+	code: document.documentElement.dataset.code as "spans" | "ahead" | "plain",
 	/** `repeat`: tool call ids come back every few turns, as some models send them. */
 	ids: text("ids", ["unique", "repeat"], "unique"),
 	/** The colours' form, as the page's head chose it: the address, else the list's own (`plug.ts`), else hex. */

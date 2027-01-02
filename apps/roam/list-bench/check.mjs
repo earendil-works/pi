@@ -1,6 +1,6 @@
 // The checks without fingers, for every list, in WebKit 27.2 and Chromium on this machine: how far the reader's row moves that
 // the wheel doesn't explain, whether the list follows its end and lets go of it, rows, elements, writes. Behaviour only: nothing here says how
-// fast or how black a list is. `node check.mjs [--lists a,b] [--engines webkit,chromium] [--query "chat=1000&…"] [--only opens,rest,up,edge,back,code] [--phone] [--jobs 4]`
+// fast or how black a list is. `node check.mjs [--lists a,b] [--engines webkit,chromium] [--query "chat=1000&…"] [--only opens,rest,up,idle,edge,back,code] [--phone] [--jobs 4]`
 
 import { parseArgs } from "node:util";
 import { browser } from "./browsers.mjs";
@@ -27,7 +27,7 @@ const lists = values.lists === "" ? known.filter((name) => name !== "bare") : va
  */
 function watchRow() {
 	const bench = window.bench;
-	const watch = { jumps: [], back: 0, frames: 0, lost: 0, gone: 0, asked: 0, bare: 0, most: 0, stop: false };
+	const watch = { jumps: [], back: 0, frames: 0, lost: 0, gone: 0, asked: 0, bare: 0, most: 0, empty: 0, emptiest: 0, stop: false };
 	window.watch = watch;
 	const moved = bench.track();
 	moved();
@@ -57,8 +57,8 @@ function watchRow() {
 		way = 0;
 	};
 	watch.settle = settle;
-	const read = () => {
-		if (watch.stop) return;
+	const end = bench.eachFrame(() => {
+		if (watch.stop) return end();
 		watch.frames += 1;
 		const by = moved();
 		if (by === undefined) watch.gone += 1;
@@ -71,9 +71,10 @@ function watchRow() {
 		const { px } = bench.uncoloured();
 		if (px > 0) watch.bare += 1;
 		watch.most = Math.max(watch.most, px);
-		requestAnimationFrame(read);
-	};
-	requestAnimationFrame(read);
+		const { none, asleep } = bench.missing();
+		if (none + asleep > 2) watch.empty += 1;
+		watch.emptiest = Math.max(watch.emptiest, none + asleep);
+	});
 }
 
 const CASES = {
@@ -115,6 +116,18 @@ const CASES = {
 			return still(page, 20);
 		},
 	},
+	/** The same with no run going on. WebKit here glides after a wheel step by an animation of its own, which a Mac has only for keys and a mouse. */
+	idle: {
+		query: "chat=1000&stream=off&mid=off",
+		run: async (page) => {
+			await page.evaluate(watchRow);
+			for (let n = 0; n < 14; n++) {
+				await wheel(page, -400, 12, 16);
+				await page.waitForTimeout(700);
+			}
+			return still(page, 20);
+		},
+	},
 	/** The same without a pause: into the upper edge again and again while the wheel goes on. */
 	edge: {
 		query: "chat=1000&older=300",
@@ -129,17 +142,17 @@ const CASES = {
 	},
 	/** Up and down through a chat full of code: none of it may show without its colours. */
 	code: {
-		query: "chat=600&mix=code&stream=off&mid=off",
+		query: "chat=600&mix=code&answer=64000&mid=0.02",
 		run: async (page) => {
 			await wheel(page, -900, 4, 30);
 			await page.waitForTimeout(500);
 			await page.evaluate(watchRow);
 			for (const [by, times] of [[-900, 40], [-900, 40], [900, 30], [900, 20], [-900, 20], [900, 20]]) {
 				await wheel(page, by, times, 16);
-				await page.waitForTimeout(300);
+				await page.waitForTimeout(900);
 			}
 			const { ok, says } = await still(page, 20);
-			return { ok: ok && !/ [1-9]\d* px at most; \d+ rows/.test(says), says };
+			return { ok: ok && !/ [1-9]\d* px at most; no or/.test(says), says };
 		},
 	},
 	/** From far up back to the end: it reaches the last line and follows again; a small step up lets go. */
@@ -170,7 +183,7 @@ async function wheel(page, by, times, every) {
 }
 
 async function still(page, allowed) {
-	const { jumps, back, lost, gone, asked, bare, most, frames, now } = await page.evaluate(() => {
+	const { jumps, back, lost, gone, asked, bare, most, empty, emptiest, frames, now } = await page.evaluate(() => {
 		window.watch.stop = true;
 		window.watch.settle();
 		delete window.watch.settle;
@@ -180,7 +193,7 @@ async function still(page, allowed) {
 	const over = jumps.filter(({ by }) => Math.abs(by) > 20).length;
 	return {
 		ok: Math.abs(worst) <= allowed && back <= Math.max(20, allowed),
-		says: `moved by itself: ${worst} px at most, ${over} times over 20; against the wheel ${back} px${gone > 0 ? `, ${gone} times gone` : ""}; wheel without effect ${Math.round(lost)} of ${Math.round(asked)} px; code without colour in ${bare} of ${frames} frames, ${most} px at most; ${now.rows} rows, ${now.elements} elements`,
+		says: `moved by itself: ${worst} px at most, ${over} times over 20; against the wheel ${back} px${gone > 0 ? `, ${gone} times gone` : ""}; wheel without effect ${Math.round(lost)} of ${Math.round(asked)} px; code without colour in ${bare} of ${frames} frames, ${most} px at most; no or sleeping rows in view in ${empty}, ${emptiest} px at most; ${now.rows} rows, ${now.elements} elements`,
 	};
 }
 
