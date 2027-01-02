@@ -545,6 +545,39 @@ describe("the transcript's list", () => {
 			await waitFor(() => assert.equal(gap(), 0, "followed the old end after growth"), { timeout: 5000 });
 		}
 
+		// WebKit at 450 characters/s: 16989 at the last growth before
+		// landing, 17050, 17063, then exactly the old end 17065.
+		await leave(300);
+		const last = scroller.scrollTop + gap();
+		wheel(600);
+		scroller.scrollTop = last - 76;
+		scroller.dispatchEvent(new Event("scroll"));
+		await grow(40);
+		for (const short of [15, 2, 0]) {
+			scroller.scrollTop = last - short;
+			scroller.dispatchEvent(new Event("scroll"));
+		}
+		assert.equal(gap(), 40, "no write under the wheel");
+		await waitFor(() => assert.equal(gap(), 0, "followed from the last step of the old wheel"), { timeout: 5000 });
+
+		// Even a step that lands on an old end doesn't count if another
+		// wheel step was needed to get there after the answer grew.
+		await leave(300);
+		const older = scroller.scrollTop + gap();
+		wheel(180);
+		await grow(179);
+		scroller.scrollTop = older - 120;
+		scroller.dispatchEvent(new Event("scroll"));
+		wheel(120);
+		scroller.scrollTop = older;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 150));
+		assert.equal(gap(), 179, "a fresh step stopped short of the end after growth");
+		assert.ok(away(), "stale edge consumed by a fresh wheel");
+		wheel(300);
+		scroller.scrollTop += gap();
+		await waitFor(() => assert.ok(!away()), { timeout: 5000 });
+
 		await leave(300);
 		const end = scroller.scrollTop + gap();
 		wheel(750);

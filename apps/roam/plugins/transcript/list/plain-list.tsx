@@ -201,7 +201,7 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
 		if (seen.fallback && seen.gesture?.active) pastEnd(seen, top, end);
 		// In Safari even the position may arrive after several resizes. Remember
-		// only actual ends, not the range between them, for the wheel's next move.
+		// only actual ends, not the range between them, for the wheel step in flight.
 		if (seen.fallback && seen.gesture?.wheelingDown && end > seen.lastTop) {
 			if (seen.wheelEnds.length === WHEEL_ENDS) seen.wheelEnds.shift();
 			seen.wheelEnds.push(end);
@@ -945,12 +945,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const unlisten = listenToReader(element, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
 				started: () => {
+					s.wheelEnds.length = 0;
 					// Before we hear the turn, remember if this press caught the spring.
 					if (gesture.wheelingDown) s.spring = undefined;
-					else {
-						s.wheelEnds.length = 0;
-						if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
-					}
+					else if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
@@ -1060,8 +1058,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.lastTop = element.scrollTop;
 		const reached = up < 0 && (s.lastTop === s.reachedTop || s.wheelEnds.includes(s.lastTop));
 		s.reachedTop = undefined;
-		// A scroll at the same position again is not the wheel's landing.
-		if (up !== 0) s.wheelEnds.length = 0;
+		// A wheel step can take several frames to reach its old end. Keep those
+		// exact pixels until the first crossing, a turn, or another input.
+		if (up > 0 || (s.wheelEnds.length > 0 && s.lastTop >= s.wheelEnds[0]!)) s.wheelEnds.length = 0;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
