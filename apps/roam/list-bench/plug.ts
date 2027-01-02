@@ -33,8 +33,6 @@ export type ListPlug = {
 	readonly page?: true;
 	/** Whether the list follows its end now; without it the bench goes by the button to the end. */
 	readonly following?: () => boolean;
-	/** Whether the rows lie in another order in the page than in the chat now: the bench then goes by where they are. */
-	readonly round?: () => boolean;
 	/** How many layers of its own the list has now, if it makes any. */
 	readonly layers?: () => number;
 };

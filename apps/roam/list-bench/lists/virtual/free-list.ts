@@ -82,12 +82,11 @@ const AT_END = 2;
  */
 const PLACES = 160;
 const PLACES_AFTER = 24;
+const MORE_PLACES = 24;
 /** At most this many rows are in the page. */
 const MOST_ROWS = 110;
 /** A change this soon after a move up belongs to a row that came in with it. */
 const LATE_CHANGE_MS = 500;
-/** Rest this long before the rows are put back into order. */
-const STRAIGHT_MS = 400;
 /** A turn of the wheel is one until it rests this long. */
 const GESTURE_MS = 200;
 /** How far rows can be pulled past an end, in px; how much of the way they give at first; and how much of it a frame leaves. */
@@ -133,8 +132,6 @@ export class FreeList {
 	/** The rows in the page: those from `#from` to `#to`, in one piece around the view, and pinned ones left behind. */
 	readonly #drawn = new Map<string, Drawn>();
 	readonly #strays = new Set<string>();
-	/** The rows' places have gone round (`#slot`). */
-	#turned = false;
 	/** How many elements a row has, by key, once drawn; what drawing took lately, in ms for each; and all in the page. */
 	readonly #weights = new Map<string, number>();
 	#rate = 0.03;
@@ -254,10 +251,6 @@ export class FreeList {
 	/** How many pixels of rows are above the view; below 0 where it shows room before the first one. */
 	get rowsAbove(): number {
 		return this.#at - this.#view - this.#base + this.#before;
-	}
-	/** The rows lie in the page in another order than in the chat, until rest. */
-	get turned(): boolean {
-		return this.#turned;
 	}
 	get base(): number {
 		return this.#base;
@@ -606,37 +599,31 @@ export class FreeList {
 	}
 
 	/**
-	 * An empty place for row `index`, next to its neighbour's. The places are there before the rows and stay after them: with
-	 * one more before the others, WebKit styles every row in the page anew (Prose's `* + *` looks at every element). So
-	 * they go round: past the first comes the last. The rows are then out of the chat's order in the page, until `#straighten`.
+	 * An empty place for row `index`, next to its neighbour's, in the chat's order. Most places are there before the rows
+	 * and stay after them, as WebKit looks at the style of each one after a place put in (Prose's `* + *` matches any).
 	 */
 	#slot(index: number): HTMLElement {
 		const beside = (at: number) => this.#drawn.get(this.#keys[at] ?? "")?.element.parentElement ?? undefined;
 		const after = beside(index - 1);
 		const next = after === undefined ? beside(index + 1) : undefined;
-		const count = this.rows.childElementCount;
 		if (after === undefined && next === undefined) {
-			if (this.#strays.size === 0) return this.rows.children[this.following ? count - PLACES_AFTER : count >> 1] as HTMLElement;
-			return this.#among(index);
+			if (this.#strays.size > 0) return this.#among(index);
+			const count = this.rows.childElementCount;
+			return this.rows.children[this.following ? count - PLACES_AFTER : count >> 1] as HTMLElement;
 		}
 		const from = (after ?? next)!;
 		const near = after !== undefined ? from.nextElementSibling : from.previousElementSibling;
 		if (near?.childElementCount === 0) return near as HTMLElement;
-		// A selection reads the page's order: with one, places come in between where they belong, whatever it costs.
-		const round = near === null && this.#strays.size === 0 && !this.#pins() ? (after !== undefined ? this.rows.firstElementChild : this.rows.lastElementChild) : null;
-		if (round?.childElementCount === 0) {
-			this.#turned = true;
-			return round as HTMLElement;
-		}
-		const made = places(8);
+		const made = places(MORE_PLACES);
 		if (after !== undefined) from.after(...made);
 		else from.before(...made);
+		// As many go at the other end, where no row is.
+		for (let count = this.rows.childElementCount; count > PLACES; count--) {
+			const last = after !== undefined ? this.rows.firstElementChild : this.rows.lastElementChild;
+			if (last === null || last.childElementCount > 0) break;
+			last.remove();
+		}
 		return after !== undefined ? made[0]! : made.at(-1)!;
-	}
-
-	/** Whether any row is pinned: the order and the places of rows then stay as they are. */
-	#pins(): boolean {
-		return (this.#drawer.pinned?.().size ?? 0) > 0;
 	}
 
 	/** A place for row `index`, which has no neighbour in the page, in order among the pinned ones. */
@@ -647,17 +634,6 @@ export class FreeList {
 		if (next === undefined) this.rows.append(slot!);
 		else next.before(slot!);
 		return slot!;
-	}
-
-	/** Puts the rows back into the chat's order in the page, once nothing goes on. */
-	#straighten(): void {
-		if (!this.#turned || this.#strays.size > 0 || this.#pins()) return;
-		this.#turned = false;
-		const rows = Array.from({ length: this.#to - this.#from }, (_, n) => this.#drawn.get(this.#keys[this.#from + n]!)!.element);
-		const slots = [...this.rows.children];
-		const start = Math.max(0, this.following ? slots.length - PLACES_AFTER - rows.length : (slots.length - rows.length) >> 1);
-		for (const row of rows) row.remove();
-		for (const [n, row] of rows.entries()) slots[start + n]!.append(row);
 	}
 
 	#take(row: Drawn): void {
@@ -842,8 +818,7 @@ export class FreeList {
 		this.#range();
 		this.#place();
 		const waits = resting && !more && this.#prepare(now + SPEND_RESTING_MS);
-		if (now - this.#movedAt > STRAIGHT_MS) this.#straighten();
-		if (more || !resting || waits || this.#turned || (this.#leaps && this.#gliding())) this.#wake();
+		if (more || !resting || waits || (this.#leaps && this.#gliding())) this.#wake();
 		this.#options.stepped?.(this);
 	}
 
@@ -870,8 +845,9 @@ export class FreeList {
 	#onScroll = (): void => {
 		this.#ended = false;
 		const at = this.#read();
-		if (Math.abs(at - this.#at) > 1) this.#leaveGlide();
+		const taken = Math.abs(at - this.#at) > 1;
 		this.#moved(at);
+		if (taken) this.#leaveGlide();
 		this.#step();
 	};
 

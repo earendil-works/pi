@@ -14,11 +14,8 @@ export function scroller(): HTMLElement | null {
 }
 
 /** Every row's wrapper that is in the page, top to bottom. */
-function rows(): readonly HTMLElement[] {
-	const all = [...document.querySelectorAll<HTMLElement>("#root [data-row-key]")];
-	if (PLUG?.round?.() !== true) return all;
-	const tops = new Map(all.map((row) => [row, row.getBoundingClientRect().top]));
-	return all.sort((a, b) => tops.get(a)! - tops.get(b)!);
+function rows(): NodeListOf<HTMLElement> {
+	return document.querySelectorAll<HTMLElement>("#root [data-row-key]");
 }
 
 /** What holds the rows, for an observer of them. */
