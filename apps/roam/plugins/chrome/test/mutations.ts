@@ -1758,7 +1758,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a scroller laid out from its end (column-reverse) at position 0 is kept as at its end",
 		file: `${C}/scrollers.ts`,
-		find: 'if (style.display.endsWith("flex") && style.flexDirection === "column-reverse")\n\t\treturn Number(scroller.dataset.held ?? 0) - top <= AT_END;',
+		find: 'if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;',
 		replace: "",
 		tests: ["plugins/coding/test/back-scroll.test.ts"],
 		fails: "put back as at its end",
@@ -1766,7 +1766,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a scroller laid out from its end (column-reverse) away from it is kept by its rows",
 		file: `${C}/scrollers.ts`,
-		find: "return Number(scroller.dataset.held ?? 0) - top <= AT_END;",
+		find: "return -top <= AT_END;",
 		replace: "return true;",
 		tests: ["plugins/coding/test/back-scroll.test.ts"],
 		fails: "the chrome restored a place, not the end",

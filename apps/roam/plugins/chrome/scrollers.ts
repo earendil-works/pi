@@ -256,14 +256,13 @@ export class Scrollers {
 
 /**
  * Whether `scroller` is at its content's end. Laid out from its end (`flex-direction: column-reverse`: the transcript
- * in Safari), it counts from there: 0 at the end, negative above; `data-held` pixels further where content hangs past it
- * (what came below a reader away from the end). Elsewhere 0 is the start, never the end.
+ * where the browser has no scroll anchoring), it counts from there: 0 at the end, negative above. Elsewhere 0 is the
+ * start, never the end.
  */
 function atEnd(scroller: HTMLElement): boolean {
 	const top = scroller.scrollTop;
 	const style = getComputedStyle(scroller);
-	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse")
-		return Number(scroller.dataset.held ?? 0) - top <= AT_END;
+	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;
 	return top > 0 && scroller.scrollHeight - scroller.clientHeight - top <= AT_END;
 }
 

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { grownBelow, keptAt, visibleRows } from "../list/keep-row.ts";
+import { keptAt, visibleRows } from "../list/keep-row.ts";
 
 /** A scroller of rows `heights` high (keys `edge`, then `r1`…), laid out one below the other, at scroll position 0. */
 function laidOut(heights: readonly number[]) {
@@ -69,35 +69,5 @@ describe("the fallback keeping the reader's row", () => {
 		// A page arriving below the edge moves the reader's row, never the edge, down: the position follows it.
 		add("p1", 200, rowsBox.children[1]);
 		assert.equal(keptAt(scroller, kept), 200);
-	});
-
-	// A plugin draws the transcript scaled: what is read from the screen is scaled, a margin isn't.
-	it("counts what came below in the layout's pixels, also where the list is drawn scaled", async () => {
-		_page = await componentPage({ builtIns: [], as: "owner" });
-		const { scroller, rowsBox, add } = laidOut([40, 100, 100, 100, 100]);
-		scroller.scrollTop = 150;
-		for (const scale of ["1", "0.5", "1.25"]) {
-			scroller.style.transform = `scale(${scale})`;
-			const kept = visibleRows(scroller, rowsBox);
-			const row = add(`below ${scale}`, 400);
-			assert.ok(Math.abs(grownBelow(scroller, rowsBox, kept) - 400) < 1, `an answer of 400 px at scale ${scale}`);
-			row.remove();
-			assert.equal(grownBelow(scroller, rowsBox, kept), 0, "gone again");
-			scroller.style.height = "300px";
-			assert.ok(Math.abs(grownBelow(scroller, rowsBox, kept) - 100) < 1, "a viewport 100 px lower counts too");
-			scroller.style.height = "400px";
-		}
-	});
-
-	it("reads nothing while the list is scaled to nothing, and counts what came meanwhile once it shows", async () => {
-		_page = await componentPage({ builtIns: [], as: "owner" });
-		const { scroller, rowsBox, add } = laidOut([40, 100, 100, 100, 100]);
-		scroller.scrollTop = 150;
-		const kept = visibleRows(scroller, rowsBox);
-		scroller.style.transform = "scale(0)";
-		add("below", 400);
-		assert.equal(grownBelow(scroller, rowsBox, kept), 0);
-		scroller.style.transform = "";
-		assert.equal(grownBelow(scroller, rowsBox, kept), 400);
 	});
 });
