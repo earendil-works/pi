@@ -46,6 +46,14 @@ export type CodeTokenizer = {
 /** The page's tokenizer, provided by the page's entry beside Markdown's engines. */
 export const CodeTokenizerContext = createContext<CodeTokenizer | undefined>(undefined);
 
+/**
+ * The page's tokenizer, for code a view colors itself, ahead of the reader (the transcript's answers); `undefined`
+ * outside the page's provider.
+ */
+export function useCodeTokenizer(): CodeTokenizer | undefined {
+	return use(CodeTokenizerContext);
+}
+
 /** Lines in a block of `CodeLines`, and between the grammar's kept states. */
 export const BLOCK_LINES = 64;
 
