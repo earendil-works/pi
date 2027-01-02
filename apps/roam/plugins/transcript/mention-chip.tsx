@@ -365,7 +365,7 @@ function SentWords(props: { readonly chip: SentChip; readonly at: boolean; reado
 /** The files plugin's mention type: a published plugin finds a file's words in an answer as its own chip marks them. */
 const FILE_MENTION = "pi.files.file";
 
-/** Words no chip ever cuts, on a phone neither: cutting them takes the browser a layer of its own. */
+/** Words only a table cuts, on a phone neither: cutting them takes the browser a layer of its own. */
 const SHORT = /^[ -~]{1,24}$/;
 
 const useNoSentChip = () => undefined;

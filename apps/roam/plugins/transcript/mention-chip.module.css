@@ -85,7 +85,9 @@
 	color: transparent;
 }
 
-.long {
+/* In a table's cell, which a wide neighbour can leave next to no room, also short ones. */
+.long,
+:is(th, td) .words {
 	overflow: clip visible;
 	text-overflow: ellipsis;
 }
