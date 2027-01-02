@@ -1,8 +1,9 @@
 // Elanor's Prose spaces its blocks with fourteen selectors in an `@scope`. Safari tries each of them on every element of
 // the page and walks up from it to find the scope: a third to half of the time it takes to style the page anew, which
 // it does in one go when the cursor changes or memory runs short. Here the same rules without the scope, written from
-// Elanor's own as the page starts, before it draws anything. Rules that read otherwise than expected (another Elanor)
-// stay as they are. The margins are the same on any blocks with up to two Proses inside each other's UI parts
+// Elanor's own as the page starts, before it draws anything, and only in WebKit: Chromium files a scope's rules better
+// and takes three times as long for new rows with these. Rules that read otherwise than expected (another Elanor) stay
+// as they are. The margins are the same on any blocks with up to two Proses inside each other's UI parts
 // (`test/prose-rules.test.tsx`).
 
 /** The element Prose renders, by its class in Elanor's stylesheet. */
@@ -10,10 +11,10 @@ const ROOT = /^\.prose-module_root__[\w-]+$/;
 
 const UI = '[data-text-context="ui"]';
 
-/** Rewrites Prose's scoped rules in `sheets`; answers how many it rewrote. */
+/** Rewrites Prose's scoped rules in `sheets` where that pays, in WebKit; answers how many it rewrote. */
 export function unscopeProse(sheets: Iterable<CSSStyleSheet>): number {
-	// Feature detection: a browser without `@scope` read nothing of the block.
-	if (!("CSSScopeRule" in window)) return 0;
+	// WebKit by its font, as the transcript's list knows it; and a browser without `@scope` read nothing of the block.
+	if (!CSS.supports("font", "-apple-system-body") || !("CSSScopeRule" in window)) return 0;
 	let count = 0;
 	for (const sheet of sheets) if (ours(sheet)) count += unscope(sheet);
 	return count;
