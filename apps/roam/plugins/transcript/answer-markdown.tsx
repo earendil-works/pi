@@ -217,10 +217,17 @@ const LEVEL = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 6 } as const;
 
 const SIZE = { 1: 4, 2: 5, 3: 6, 4: 6, 5: 6, 6: 6 } as const;
 
+/** Tells the block a heading stands in which one it holds, for the room around that block (`src/web/prose-rules.ts`). */
+function markHolder(heading: HTMLElement | null): void {
+	const holder = heading?.parentElement;
+	if (holder == null || holder.matches(`[data-heads~="${heading!.localName}"]`)) return;
+	holder.dataset.heads = `${holder.dataset.heads ?? ""} ${heading!.localName}`;
+}
+
 function AnswerHeading({ depth, children }: MarkdownHeadingProps) {
 	const drawnChildren = useChips(children);
 	return (
-		<Heading level={LEVEL[depth]} size={SIZE[depth]} dir="auto">
+		<Heading level={LEVEL[depth]} ref={markHolder} size={SIZE[depth]} dir="auto">
 			{drawnChildren}
 		</Heading>
 	);
