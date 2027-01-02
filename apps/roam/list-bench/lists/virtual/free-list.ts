@@ -17,6 +17,8 @@ export type Drawer = {
 	drop(key: string): void;
 	/** A row's height before it was ever measured. */
 	guess(key: string): number;
+	/** Row `key` was measured for the first time. */
+	measured?(key: string, height: number): void;
 	/** Whether row `key` is filled and at hand: bringing it in costs no drawing. */
 	ready?(key: string): boolean;
 	/** Rows that stay in the page however far the view is: what a selection holds, or the focus is in. */
@@ -31,6 +33,10 @@ export type Options = {
 	readonly wheel?: "native" | "held";
 	/** How many views of rows further up, and down, are filled and measured out of the page while nothing else goes on. */
 	readonly prepare?: readonly [up: number, down: number];
+	/** Whether the room above changes at once also in a glide, or waits for rest. Left out: at once on a Mac only. */
+	readonly range?: "live" | "rest";
+	/** Whether older rows are left to load. */
+	readonly more?: () => boolean;
 	/** How far rows stay in the page past the view, in views. */
 	readonly kept?: number;
 	/** Called after each step that changed something: what is drawn, whether older rows are wanted. */
@@ -42,6 +48,8 @@ const NEAR = 0.3;
 const AHEAD = 4;
 const BEHIND = 1.5;
 const KEPT = 6;
+/** Room above the first row for older ones to come into, in views, where the room can't grow in a glide. */
+const SPARE = 20;
 /** Rows further ahead are drawn in pieces of this many views. */
 const AT_ONCE = 0.15;
 /** A frame drawn now is seen about this long after, on top of what the last frames took. */
@@ -65,6 +73,8 @@ export class FreeList {
 	readonly #aside = document.createElement("div");
 	/** The browser scrolls on past the fixed point (see the file's head). */
 	readonly free: boolean;
+	/** Its glides count from the top, so a room above that changes during one moves the reader (WebKit but on a Mac). */
+	readonly #leaps: boolean;
 	readonly #drawer: Drawer;
 	readonly #options: Options;
 	readonly #before: number;
@@ -104,6 +114,8 @@ export class FreeList {
 	/** Pixels a millisecond, down positive. */
 	speed = 0;
 	#movedAt = -1e9;
+	/** A finger is on the list. */
+	#pressed = false;
 	/** What a frame took lately, in ms. */
 	#pace = 16;
 	#steppedAt = 0;
@@ -125,6 +137,8 @@ export class FreeList {
 		this.#before = options.before ?? 0;
 		this.#after = options.after ?? 0;
 		this.free = reachesPastItsStart();
+		const mac = navigator.platform === "MacIntel" && navigator.maxTouchPoints === 0;
+		this.#leaps = this.free && options.wheel !== "held" && (options.range ?? (mac ? "live" : "rest")) === "rest";
 		scroller.style.overflowAnchor = "none";
 		if (this.free) Object.assign(scroller.style, { display: "flex", flexDirection: "column-reverse" });
 		Object.assign(this.room.style, { position: "relative", flex: "none", inlineSize: "100%" });
@@ -140,6 +154,7 @@ export class FreeList {
 		this.#width = scroller.clientWidth;
 		scroller.addEventListener("scroll", this.#onScroll, { passive: true });
 		if (options.wheel === "held") scroller.addEventListener("wheel", this.#onWheel, { passive: false });
+		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) scroller.addEventListener(kind, this.#onTouch, { passive: true });
 	}
 
 	stop(): void {
@@ -149,6 +164,7 @@ export class FreeList {
 		this.#observer.disconnect();
 		this.scroller.removeEventListener("scroll", this.#onScroll);
 		this.scroller.removeEventListener("wheel", this.#onWheel);
+		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) this.scroller.removeEventListener(kind, this.#onTouch);
 		for (const key of this.#drawn.keys()) this.#drawer.drop(key);
 		this.#drawn.clear();
 		this.room.remove();
@@ -179,6 +195,10 @@ export class FreeList {
 	/** What the rows' boxes are made of, for the drawer to style. */
 	get boxes(): readonly HTMLElement[] {
 		return [this.rows, this.#aside];
+	}
+	/** How many pixels of rows are above the view; below 0 where it shows room before the first one. */
+	get rowsAbove(): number {
+		return this.#at - this.#view - this.#base + this.#before;
 	}
 	get base(): number {
 		return this.#base;
@@ -330,10 +350,19 @@ export class FreeList {
 		this.#base = short ? this.#below - this.#view + this.#before : this.#below - this.#after - total;
 	}
 
+	/** Whether a scroll goes on, or a finger is down. */
+	#moving(): boolean {
+		return this.#pressed || performance.now() - this.#movedAt <= REST_MS;
+	}
+
 	/** The scroller's range: from the first row's top to the last one's bottom, at least a view, whatever the position. */
 	#range(at = this.#at): void {
 		const first = this.#base - this.#before;
-		const above = Math.max(this.#view, Math.ceil(-first));
+		// A glide that counts from the top would carry the reader along with the room above: it waits for rest.
+		const waits = this.#leaps && at === this.#at && this.#above !== 0 && this.#moving();
+		// Nor can it grow then: room for the rows a page brings in the middle of a throw is there before.
+		const spare = this.#leaps && !this.#moving() && this.#options.more?.() === true ? SPARE * this.#view : 0;
+		const above = waits ? this.#above : Math.max(this.#view, Math.ceil(-first) + spare);
 		const below = Math.max(0, Math.ceil(Math.max(this.#top(this.#keys.length) + this.#after, first + this.#view)));
 		if (this.free) {
 			if (above !== this.#above) this.room.style.blockSize = `${above}px`;
@@ -434,7 +463,7 @@ export class FreeList {
 		for (const [n, [key, height]] of changes.entries()) {
 			const index = indices[n]!;
 			const by = height - this.#heights.get(key)!;
-			this.#measured.add(key);
+			this.#learn(key, height);
 			if (made.has(key)) this.#observer.observe(made.get(key)!);
 			if (by === 0) continue;
 			this.#heights.set(key, height);
@@ -535,6 +564,12 @@ export class FreeList {
 		return true;
 	}
 
+	#learn(key: string, height: number): void {
+		if (this.#measured.has(key)) return;
+		this.#measured.add(key);
+		this.#drawer.measured?.(key, height);
+	}
+
 	/** Fills and measures rows further on, out of the page, until `until`. Whether any are left. */
 	#prepare(until: number): boolean {
 		const [up, down] = this.#options.prepare ?? [0, 0];
@@ -561,7 +596,7 @@ export class FreeList {
 			const { height } = element!.getBoundingClientRect();
 			element!.remove();
 			this.#drawer.drop(key);
-			this.#measured.add(key);
+			this.#learn(key, height);
 			found.push([key, height]);
 			this.#grow([[key, height]], true);
 		}
@@ -638,6 +673,11 @@ export class FreeList {
 		this.#at = at;
 		this.following = at >= this.#below - AT_END;
 	}
+
+	#onTouch = (event: TouchEvent): void => {
+		this.#pressed = event.touches.length > 0;
+		if (!this.#pressed) this.#wake();
+	};
 
 	#onWheel = (event: WheelEvent): void => {
 		if (event.ctrlKey || !event.cancelable) return;

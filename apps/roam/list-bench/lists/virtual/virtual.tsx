@@ -10,15 +10,15 @@ import column from "../../../plugins/transcript/column.module.css";
 import { listNearness, NearContext } from "../../../plugins/transcript/list/near.ts";
 import app from "../../../plugins/transcript/list/plain-list.module.css";
 import type { ListProps } from "../../plug.ts";
+import { answerOf, contentOf, saidOf, textOf as wordsOf } from "../../../plugins/transcript/content.ts";
 import { FreeList } from "./free-list.ts";
+import { Guesses } from "./guess.ts";
 import styles from "./virtual.module.css";
 
 /** Rows let go of that are kept whole, those longest away thrown out first. */
 const KEPT_ROWS = 300;
 /** Older entries are asked for within this many views of the first row. */
 const EARLIER_WITHIN = 30;
-/** A row's height before it was drawn: it only says how long the scroll bar is. */
-const GUESS = 110;
 /** Room above the first row, clear of the fade. */
 const BEFORE = 32;
 
@@ -40,14 +40,18 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 	const [away, setAway] = useState(false);
 	const [near] = useState(listNearness);
 	const byKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
+	const known = useRef(byKey);
 	useLayoutEffect(() => {
 		latest.current.props = props;
+		known.current = byKey;
 	});
 
 	const attach = useCallback(
 		(scroller: HTMLDivElement | null) => {
 			if (scroller === null) return;
 			const drawn = new Set<string>();
+			const guesses = new Guesses();
+			const width = () => Math.min(768, scroller.clientWidth - (scroller.clientWidth > 672 ? 64 : 24));
 			let pins = new Set<string>();
 			const show = (now: ReadonlyMap<string, HTMLElement>) => {
 				latest.current.elements = now;
@@ -79,7 +83,15 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 					drop(key) {
 						drawn.delete(key);
 					},
-					guess: () => GUESS,
+					guess(key) {
+						const row = known.current.get(key);
+						return guesses.of(row?.kind ?? "", textOf(row), width());
+					},
+					measured(key, height) {
+						const row = known.current.get(key);
+						(globalThis as { guessed?: unknown[] }).guessed?.push([row?.kind, guesses.of(row?.kind ?? "", textOf(row), width()), height]);
+						guesses.learn(row?.kind ?? "", textOf(row), width(), height);
+					},
 					ready: (key) => latest.current.elements.has(key),
 					pinned: () => pins,
 				},
@@ -87,12 +99,13 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 					before: BEFORE,
 					after: 0,
 					wheel,
+					more: () => latest.current.props.earlier,
 					prepare: V.includes("bare") ? [0, 0] : [20, 8],
 					kept: KEPT,
 					stepped(now) {
 						setAway(!now.following);
 						const { earlier, onEarlier, deferEarlier } = latest.current.props;
-						if (earlier && !deferEarlier && now.at - now.view - now.start < EARLIER_WITHIN * now.view) onEarlier();
+						if (earlier && !deferEarlier && now.rowsAbove < EARLIER_WITHIN * now.view) onEarlier();
 						if (now.speed !== 0 || latest.current.elements.size - drawn.size <= KEPT_ROWS) return;
 						// At rest: what was away longest goes, a few at a time.
 						const left = new Map(latest.current.elements);
@@ -181,6 +194,16 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 			</div>
 		</div>
 	);
+}
+
+/** A row's text, for its guess: a message's, an answer's, or a block's. */
+function textOf(row: AnyRow | undefined): string | undefined {
+	if (row === undefined) return undefined;
+	if ("text" in row && typeof row.text === "string") return row.text;
+	const entry = (row as { entry?: { model?: readonly unknown[] } }).entry;
+	if (row.kind === "answer") return answerOf(entry!.model![0] as never).text;
+	if (row.kind === "user") return wordsOf(saidOf(entry as never, contentOf(entry as never)).content);
+	return undefined;
 }
 
 /** One row in its element: drawn again only as what it shows changes. */
