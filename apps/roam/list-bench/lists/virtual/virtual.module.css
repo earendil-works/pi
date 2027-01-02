@@ -1,0 +1,36 @@
+/* The virtual list's React side (`virtual.tsx`). The fade, the button and their places are the app's list's. */
+
+.scroller {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	overflow-x: clip;
+	overscroll-behavior: contain;
+	overflow-anchor: none;
+}
+
+.scroller:focus {
+	outline: none;
+}
+
+/*
+ * A row stands by itself, as wide as the column: nothing in it reaches the rows around it, and its box clips what it
+ * paints, so that WebKit keeps it as one layer, painted whole.
+ */
+.row {
+	position: absolute;
+	inset-inline: 0;
+	display: flow-root;
+	padding-block: var(--semantic-dimension-space-gap-small);
+	overflow: clip;
+	contain: layout style;
+}
+
+.layer {
+	will-change: transform;
+}
+
+.row[data-row-key^="head:"]:empty {
+	padding-block: 0;
+}

@@ -1,0 +1,197 @@
+// The virtual list for React (`free-list.ts` is the list). Each row is drawn by React into an element of the list's through a
+// portal, so a row stays in the app's tree, with its contexts and its state, while its element comes and goes. Rows let
+// go of are kept whole for a while: coming back is putting the element in again, with no React.
+
+import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
+import { IconButton } from "@earendil-works/elanor-react";
+import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
+import column from "../../../plugins/transcript/column.module.css";
+import { listNearness, NearContext } from "../../../plugins/transcript/list/near.ts";
+import app from "../../../plugins/transcript/list/plain-list.module.css";
+import type { ListProps } from "../../plug.ts";
+import { FreeList } from "./free-list.ts";
+import styles from "./virtual.module.css";
+
+/** Rows let go of that are kept whole, those longest away thrown out first. */
+const KEPT_ROWS = 300;
+/** Older entries are asked for within this many views of the first row. */
+const EARLIER_WITHIN = 30;
+/** A row's height before it was drawn: it only says how long the scroll bar is. */
+const GUESS = 110;
+/** Room above the first row, clear of the fade. */
+const BEFORE = 32;
+
+/** For comparing on a Mac: `?v=flat` (no layer for each row), `v=bare` (nothing prepared), `v=kept20` (rows stay 20 views around). */
+const V = new URLSearchParams(location.search).get("v")?.split(",") ?? [];
+const KEPT = Number(V.find((each) => each.startsWith("kept"))?.slice(4) ?? 6);
+
+/** The list shown last, for the bench. */
+export const shown: { list: FreeList | undefined } = { list: undefined };
+
+type AnyRow = { readonly key: string; readonly kind?: string };
+
+export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel: "native" | "held" }) {
+	const { rows, renderRow, wheel } = props;
+	// Every row's element there is, drawn or kept, in the order they were last drawn.
+	const [elements, setElements] = useState<ReadonlyMap<string, HTMLElement>>(() => new Map());
+	const latest = useRef({ props, elements });
+	const list = useRef<FreeList>(undefined);
+	const [away, setAway] = useState(false);
+	const [near] = useState(listNearness);
+	const byKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
+	useLayoutEffect(() => {
+		latest.current.props = props;
+	});
+
+	const attach = useCallback(
+		(scroller: HTMLDivElement | null) => {
+			if (scroller === null) return;
+			const drawn = new Set<string>();
+			let pins = new Set<string>();
+			const show = (now: ReadonlyMap<string, HTMLElement>) => {
+				latest.current.elements = now;
+				setElements(now);
+			};
+			const made = new FreeList(
+				scroller,
+				{
+					draw(keys) {
+						const now = new Map(latest.current.elements);
+						let fresh = false;
+						const out = keys.map((key) => {
+							drawn.add(key);
+							let element = now.get(key);
+							if (element === undefined) {
+								element = document.createElement("div");
+								element.className = `${styles.row} ${column.column}${V.includes("flat") ? "" : ` ${styles.layer}`}`;
+								fresh = true;
+							}
+							// The latest drawn last: the first ones are thrown out first.
+							now.delete(key);
+							now.set(key, element);
+							return element;
+						});
+						if (fresh) flushSync(() => show(now));
+						else latest.current.elements = now;
+						return out;
+					},
+					drop(key) {
+						drawn.delete(key);
+					},
+					guess: () => GUESS,
+					ready: (key) => latest.current.elements.has(key),
+					pinned: () => pins,
+				},
+				{
+					before: BEFORE,
+					after: 0,
+					wheel,
+					prepare: V.includes("bare") ? [0, 0] : [20, 8],
+					kept: KEPT,
+					stepped(now) {
+						setAway(!now.following);
+						const { earlier, onEarlier, deferEarlier } = latest.current.props;
+						if (earlier && !deferEarlier && now.at - now.view - now.start < EARLIER_WITHIN * now.view) onEarlier();
+						if (now.speed !== 0 || latest.current.elements.size - drawn.size <= KEPT_ROWS) return;
+						// At rest: what was away longest goes, a few at a time.
+						const left = new Map(latest.current.elements);
+						let gone = 0;
+						for (const key of latest.current.elements.keys()) {
+							if (gone === 20) break;
+							if (drawn.has(key)) continue;
+							left.delete(key);
+							gone++;
+						}
+						show(left);
+					},
+				},
+			);
+			list.current = made;
+			shown.list = made;
+			// Rows a selection spans stay, and the one the focus is in.
+			const pin = () => {
+				const selection = document.getSelection();
+				const keys = new Set<string>();
+				const rowOf = (node: Node | null) =>
+					(node instanceof Element ? node : (node?.parentElement ?? null))?.closest<HTMLElement>("[data-row-key]") ?? null;
+				const from = selection?.isCollapsed === false ? rowOf(selection.anchorNode) : null;
+				const to = selection?.isCollapsed === false ? rowOf(selection.focusNode) : null;
+				if (from !== null && to !== null && made.rows.contains(from) && made.rows.contains(to)) {
+					const back = (from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+					const last = back ? from : to;
+					for (let at: Element | null = back ? to : from; at !== null; at = at === last ? null : at.nextElementSibling)
+						keys.add((at as HTMLElement).dataset.rowKey!);
+				}
+				const focused = rowOf(document.activeElement);
+				if (focused !== null && made.rows.contains(focused)) keys.add(focused.dataset.rowKey!);
+				pins = keys;
+			};
+			document.addEventListener("selectionchange", pin);
+			scroller.addEventListener("focusin", pin);
+			scroller.addEventListener("focusout", pin);
+			for (const box of made.boxes) box.classList.add(column.host!);
+			made.rows.dataset.selectable = "";
+			const stopNear = near.attach(scroller);
+			latest.current.props.scrollerRef?.(scroller);
+			return () => {
+				document.removeEventListener("selectionchange", pin);
+				scroller.removeEventListener("focusin", pin);
+				scroller.removeEventListener("focusout", pin);
+				stopNear();
+				made.stop();
+				latest.current.elements = new Map();
+				list.current = undefined;
+				if (shown.list === made) shown.list = undefined;
+				latest.current.props.scrollerRef?.(null);
+			};
+		},
+		[near, wheel],
+	);
+
+	// The list's turn comes right after React's commit, still before the frame paints: it draws by `flushSync`.
+	useLayoutEffect(() => {
+		const keys = rows.map((row) => row.key);
+		queueMicrotask(() => list.current?.setRows(keys));
+	}, [rows]);
+
+	const drawnRows: ReactNode[] = [];
+	for (const [key, element] of elements) {
+		const row = byKey.get(key);
+		if (row !== undefined) drawnRows.push(<Row key={key} element={element} renderRow={renderRow} row={row} />);
+	}
+	return (
+		<div className={app.list}>
+			<div className={styles.scroller} data-transcript-scroller="" data-follows-end="" ref={attach} tabIndex={-1} />
+			<NearContext value={near.nearness}>{drawnRows}</NearContext>
+			<div className={app.fade} aria-hidden="true" />
+			<div className={app.actions}>
+				<span className={app.toEnd} data-shown={away ? "" : undefined} data-transcript-to-end="">
+					<IconButton
+						aria-label={props.toEndLabel}
+						density="default"
+						hierarchy="secondary"
+						onClick={() => list.current?.put("end")}
+						onPointerDown={(event) => event.preventDefault()}
+						tabIndex={away ? 0 : -1}
+					>
+						<ArrowDownwardIcon />
+					</IconButton>
+				</span>
+			</div>
+		</div>
+	);
+}
+
+/** One row in its element: drawn again only as what it shows changes. */
+const Row = memo(function Row<R extends AnyRow>(props: {
+	readonly row: R;
+	readonly element: HTMLElement;
+	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
+}) {
+	return createPortal(props.renderRow(props.row, undefined), props.element);
+}) as <R extends AnyRow>(props: {
+	readonly row: R;
+	readonly element: HTMLElement;
+	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
+}) => ReactNode;
