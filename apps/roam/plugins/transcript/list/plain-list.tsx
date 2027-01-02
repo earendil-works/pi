@@ -87,7 +87,7 @@ const EARLIER_WITHIN = ANCHORS ? 3 : 10;
  */
 const DRAWN_AHEAD = 18;
 const LET_GO_PAST = 26;
-const FAST = 5;
+const FAST = 1.5;
 /** Rows drawn a step, one step every other frame: at rest, and while the reader scrolls slowly. */
 const REST_ROWS = 6;
 const SLOW_ROWS = 2;
@@ -480,7 +480,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	 * In Safari, away from the end: draws a step of rows where the stock above (`top` pixels) or below the reader is short,
 	 * lets go of rows far past it, and asks for the next step a frame later; nothing during a fast flick. None of it moves
 	 * the reader: above them nothing does on a scroller that stands on its end, and what comes below is held (`hold`). Rows
-	 * below go only at rest, as they leave room in their place.
+	 * below leave room in their place, far from the reader, given back as they come down to it.
 	 */
 	const slide = useCallback(
 		(top: number, view: number) => {
@@ -516,8 +516,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (selected(content.current, s) === undefined) {
 				const at = (pixels: number) => rowAtHeight(rowAt, s.start, s.to, pixels);
 				if (top > LET_GO_PAST * view) from = Math.max(from, at(box.top - (DRAWN_AHEAD + 1) * view * scale));
-				if (below > LET_GO_PAST * view && !gestured())
-					to = Math.min(to, at(box.bottom + (DRAWN_AHEAD + 1) * view * scale) + 1);
+				if (below > LET_GO_PAST * view) to = Math.min(to, at(box.bottom + (DRAWN_AHEAD + 1) * view * scale) + 1);
 			}
 			if (from === s.from && to === s.to) return;
 			s.cut = from <= 1 ? undefined : anchors[from];
