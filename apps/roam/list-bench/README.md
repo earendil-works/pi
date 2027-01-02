@@ -57,6 +57,10 @@ painted), `missing()` (px of the view
 where no row is, `none`, or one that only keeps its room, `asleep`: `data-spare` or `data-asleep` on its wrapper), `rows`,
 `firstKey`, `lastKey`, `elements`, `layers`, `state` (`waiting`, `idle`), `area`, `marks`, `now()` (all in one), `server` (`start()`, `stop()`, `longer(n)`, `speed`).
 
+`painting()` answers whether WebKit has to paint the scroller itself: `why`, and per layer that holds rows the elements it would count (it stops at 200), its rows
+and how many have no layer. It reads WebKit's rule off the page's styles and measures nothing. The bar shows PAINTS in red then, its title says
+why, and a mark notes each change; while filming or recording it looks only once.
+
 Marks (a run or an answer starts or ends, an older page asked for and here, paths turned into chips, each button, "it jumped", "it went black") are
 always kept and sent. `record=light` adds each frame's time and scroll position, `full` also, in the same line, the content's and the scroller's height, the px of code in view without colour, without a row, asleep; then wheel and touch events, every write of the
 position with its stack, rows drawn and let go of, blocks exchanged. Both cost frames, so they are off by default.

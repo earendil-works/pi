@@ -37,6 +37,20 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* The scroller, or a layer with rows in it, would paint for itself in WebKit; why is its title and a mark. */
+#paints {
+	flex: none;
+	padding: 2px 7px;
+	border-radius: 6px;
+	background: #c62828;
+	color: #fff;
+	font-size: 12px;
+}
+
+#paints[hidden] {
+	display: none;
+}
+
 #says {
 	overflow: hidden;
 	white-space: nowrap;

@@ -1,0 +1,5 @@
+/* A single painted row leaves the scroll box tiled, even if it is far off screen. */
+html[data-list="air"] [data-transcript-scroller] > [data-selectable],
+html[data-list="air"] [data-transcript-scroller] [data-row-key] {
+	will-change: transform;
+}
