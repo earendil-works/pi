@@ -292,7 +292,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		both: false,
 		lastStart: 0,
 		lastEnd: 0,
-		/** The reader's first visible rows, for the fallback. */
+		/** The reader's first visible rows: what the fallback puts back, and every browser's list as its pane is moved. */
 		kept: [] as readonly KeptRow[],
 		/** The scroll position at the last scroll event or write: a gesture whose list still moves goes on. */
 		lastTop: 0,
@@ -396,10 +396,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		sawHeights(element, s);
 	}, []);
 
-	/** The fallback reads the reader's first visible rows (at rest: what a correction puts back). */
+	/** Reads the reader's first visible rows (what a correction puts back). */
 	const readKept = useCallback(() => {
 		const s = state.current;
-		if (!s.fallback || s.hidden || scroller.current === null || content.current === null) return;
+		if (s.hidden || scroller.current === null || content.current === null) return;
 		s.kept = s.owner.kind === "place" ? visibleRows(scroller.current, content.current) : [];
 	}, []);
 
@@ -930,7 +930,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// A pane opened or closed beside it: the page moves the list's element, which takes its position to 0, and the
 			// rows are as wide as the pane now. No scroll of the reader's: their row goes back before anything counts from it.
 			const width = element.clientWidth;
-			if (s.fallback && s.width !== 0 && width !== s.width && s.owner.kind === "place" && !gestured()) {
+			if (s.width !== 0 && width !== s.width && s.owner.kind === "place" && !gestured()) {
 				const back = keptAt(element, s.kept, names);
 				if (back !== undefined) write(back);
 			}
