@@ -61,7 +61,9 @@ describe("the page's fonts and tokens", () => {
 			const tokens = await get(`${at}tokens.css`);
 			assert.equal(tokens.status, 200, at);
 			assert.equal(tokens.headers.get("content-type"), "text/css; charset=utf-8");
-			assert.match(await tokens.text(), /--semantic-color-background-canvas:/);
+			const css = await tokens.text();
+			assert.match(css, /--semantic-color-background-canvas:/);
+			assert.doesNotMatch(css, /oklch\(/, "its colours as rgb() (`rgb-tokens.test.ts`)");
 		}
 	});
 

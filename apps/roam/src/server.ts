@@ -151,6 +151,7 @@ import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-source
 import { pluginStateReport } from "./plugin-state-report.ts";
 import { fileSwitchesOf, requiredOfRows, switchOf } from "./plugin-switches.ts";
 import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
+import { rgbTokens } from "./rgb-tokens.ts";
 import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
@@ -1411,7 +1412,8 @@ export type PageAsset = {
  * The page's stable files, read once at the start: Elanor's Niphra fonts at `/fonts/elanor/` (Sans, Serif and Mono:
  * their stylesheets, files and licenses; each family splits its files by script with `unicode-range`, so a page loads
  * only those its text uses; the package's DepartureMono is not Pi Roam's and stays out), each unchanged so their
- * relative URLs hold, and the `pi` brand's tokens at `/tokens.css`, from the installed packages: stable URLs every page
+ * relative URLs hold, and the `pi` brand's tokens at `/tokens.css`, their colours as `rgb()` (`rgb-tokens.ts`), from the
+ * installed packages: stable URLs every page
  * links, the owner link's too, kept a day (they change only with an update of Pi Roam); then the installable app's
  * files (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret. The fonts and the
  * tokens are served under the invite address (`INVITE_PATH`) as well, for the link pages there: a relay may let
@@ -1420,8 +1422,18 @@ export type PageAsset = {
 export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 	const require = createRequire(import.meta.url);
 	const assets = new Map<string, PageAsset>(await installableFiles());
-	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") => {
-		const asset: PageAsset = { mime, bytes: await readFile(file), cacheControl: A_DAY, disposition: "inline" };
+	const serve = async (
+		path: string,
+		file: string,
+		mime = MIME_TYPES[extname(file)] ?? "application/octet-stream",
+		served = (bytes: Buffer) => bytes,
+	) => {
+		const asset: PageAsset = {
+			mime,
+			bytes: served(await readFile(file)),
+			cacheControl: A_DAY,
+			disposition: "inline",
+		};
 		assets.set(path, asset);
 		assets.set(`${INVITE_PATH}${path.slice(1)}`, asset);
 	};
@@ -1433,7 +1445,9 @@ export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 		}
 	}
 	for (const file of files) await serve(`/fonts/elanor/${file}`, join(elanor, file));
-	await serve("/tokens.css", require.resolve("@earendil-works/design-tokens/pi.css"), MIME_TYPES[".css"]);
+	await serve("/tokens.css", require.resolve("@earendil-works/design-tokens/pi.css"), MIME_TYPES[".css"], (bytes) =>
+		Buffer.from(rgbTokens(bytes.toString("utf8"))),
+	);
 	return assets;
 }
 
