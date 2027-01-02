@@ -264,6 +264,10 @@ describe("a group's band", { skip: BROWSER_SKIP }, () => {
 			await splitOff(page);
 			await page.browser.click("[data-items] [data-pane-tab='p2'] [role='tab']");
 			await page.browser.wait(`document.querySelector("[data-items]").dataset.focused === "p2"`);
+			// Focus changes at once, the colour of the two active tabs over a transition.
+			await page.browser.wait(
+				`[...document.querySelectorAll("[data-items] [data-pane-tab][data-active]")].every((tab) => tab.getAnimations().length === 0)`,
+			);
 			const look = `["p1", "p2"].map((pane) => { const tab = document.querySelector("[data-items] [data-pane-tab='" + pane + "']"); return [tab.closest("[data-pane-tabs]").hasAttribute("data-focused"), getComputedStyle(tab).color, getComputedStyle(tab.closest("[data-pane-group]")).boxShadow]; })`;
 			const [p1, p2] = await page.browser.evaluate<readonly (readonly [boolean, string, string])[]>(look);
 			assert.equal(p1![0], false, "p1's band: not the focus's");
