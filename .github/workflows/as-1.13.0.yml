@@ -1,0 +1,197 @@
+# Throwaway, on the branch contracts-as-1.13-c alone: what build-binaries.yml checks of a release, run as v1.13.0. No secret, no
+# environment, no OIDC token, no write permission; both publishes are dry runs. Made from build-binaries.yml by a script.
+name: As 1.13.0 (throwaway)
+on:
+  push:
+    branches:
+    - contracts-as-1.13-c
+permissions: {}
+jobs:
+  release-commit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    env:
+      SOURCE_REF: ${{ github.sha }}
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ env.SOURCE_REF }}
+        persist-credentials: false
+    - name: The release's commit
+      id: sha
+      run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+  build:
+    runs-on: ubuntu-latest
+    needs: release-commit
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: v1.13.0
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ needs.release-commit.outputs.sha }}
+        persist-credentials: false
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+      with:
+        bun-version: 1.4.4
+    - name: Setup Node.js
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: '22'
+        registry-url: https://registry.npmjs.org
+    - name: Hydrate release model data
+      run: npm run hydrate:model-data
+    - name: Create source archive
+      run: "set -euo pipefail\n\nVERSION=\"${RELEASE_TAG#v}\"\nmkdir -p release-assets\n./scripts/create-source-archive.sh \\\n  --version \"${VERSION}\" \\\n  --ref HEAD \\\n  --out \"release-assets/pi-${VERSION}-source.tar.gz\"\n"
+    - name: Build binaries from source archive
+      run: "set -euo pipefail\n\nVERSION=\"${RELEASE_TAG#v}\"\nbuild_root=\"$(mktemp -d)\"\ntrap 'rm -rf \"${build_root}\"' EXIT\ntar -xzf \"release-assets/pi-${VERSION}-source.tar.gz\" -C \"${build_root}\"\n\"${build_root}/pi-${VERSION}/scripts/build-binaries.sh\" \\\n  --offline-model-data \\\n  --out \"${GITHUB_WORKSPACE}/packages/coding-agent/binaries\"\n"
+    - name: Prepare GitHub release payload
+      run: "set -euo pipefail\n\nmkdir -p release-assets\n\nVERSION=\"${RELEASE_TAG}\"\nVERSION=\"${VERSION#v}\"  # Remove 'v' prefix\nnode scripts/release-notes.mjs extract --version \"${VERSION}\" --tag \"${RELEASE_TAG}\" --out release-assets/RELEASE_NOTES.md\nnode scripts/generate-coding-agent-install-lock.mjs --check\ncp packages/coding-agent/install-lock/package.json release-assets/pi-coding-agent-install-package.json\ncp packages/coding-agent/install-lock/package-lock.json release-assets/pi-coding-agent-install-package-lock.json\n\ncd packages/coding-agent/binaries\n\nbinary_assets=(\n  pi-darwin-arm64.tar.gz\n  pi-darwin-x64.tar.gz\n  pi-linux-x64.tar.gz\n  pi-linux-arm64.tar.gz\n  pi-windows-x64.zip\n  pi-windows-arm64.zip\n)\n\nfor asset in \"${binary_assets[@]}\"; do\n  test -f \"${asset}\"\ndone\n\ncp \"${binary_assets[@]}\" \"${GITHUB_WORKSPACE}/release-assets/\"\n\ncd \"${GITHUB_WORKSPACE}/release-assets\"\nsource_asset=\"pi-${VERSION}-source.tar.gz\"\nrelease_assets=(\n  \"\
+        ${source_asset}\"\n  pi-darwin-arm64.tar.gz\n  pi-darwin-x64.tar.gz\n  pi-linux-x64.tar.gz\n  pi-linux-arm64.tar.gz\n  pi-windows-x64.zip\n  pi-windows-arm64.zip\n  pi-coding-agent-install-package.json\n  pi-coding-agent-install-package-lock.json\n)\nsha256sum \"${release_assets[@]}\" > SHA256SUMS\n"
+    - name: Upload GitHub release payload
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: release-assets-${{ env.RELEASE_TAG }}
+        path: release-assets/*
+        if-no-files-found: error
+        retention-days: 14
+  smoke-test-binaries:
+    runs-on: ${{ matrix.runner }}
+    needs:
+    - release-commit
+    - build
+    strategy:
+      fail-fast: false
+      matrix:
+        runner:
+        - ubuntu-latest
+        - macos-latest
+        - windows-latest
+    permissions:
+      actions: read
+    env:
+      RELEASE_TAG: v1.13.0
+    steps:
+    - name: Checkout smoke tests
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ needs.release-commit.outputs.sha }}
+        persist-credentials: false
+    - name: Download binary archives
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: release-assets-${{ env.RELEASE_TAG }}
+        path: release-assets
+    - name: Extract current-platform binary
+      id: binary
+      shell: bash
+      run: "set -euo pipefail\n\nruntime_platform=\"$(node -p '`${process.platform}-${process.arch}`')\"\ncase \"${runtime_platform}\" in\n  darwin-arm64|darwin-x64|linux-arm64|linux-x64)\n    platform=\"${runtime_platform}\"\n    archive=\"release-assets/pi-${platform}.tar.gz\"\n    root=\"extracted/pi\"\n    binary=\"${root}/pi\"\n    ;;\n  win32-arm64)\n    platform=\"windows-arm64\"\n    archive=\"release-assets/pi-${platform}.zip\"\n    root=\"extracted\"\n    binary=\"${root}/pi.exe\"\n    ;;\n  win32-x64)\n    platform=\"windows-x64\"\n    archive=\"release-assets/pi-${platform}.zip\"\n    root=\"extracted\"\n    binary=\"${root}/pi.exe\"\n    ;;\n  *)\n    echo \"::error::Unsupported runner platform ${runtime_platform}\"\n    exit 1\n    ;;\nesac\n\nmkdir -p extracted\nif [[ \"${archive}\" == *.zip ]]; then\n  export ARCHIVE_PATH=\"$(cygpath -w \"${archive}\")\"\n  export DESTINATION_PATH=\"$(cygpath -w extracted)\"\n  powershell.exe -NoProfile -NonInteractive -Command \\\n    'Expand-Archive\
+        \ -LiteralPath $env:ARCHIVE_PATH -DestinationPath $env:DESTINATION_PATH -Force'\nelse\n  tar -xf \"${archive}\" -C extracted\nfi\necho \"root=${root}\" >> \"${GITHUB_OUTPUT}\"\necho \"binary=${binary}\" >> \"${GITHUB_OUTPUT}\"\n"
+    - name: Smoke-test binary
+      shell: bash
+      run: '"${{ steps.binary.outputs.binary }}" --help
+
+        "${{ steps.binary.outputs.binary }}" --version
+
+        node scripts/smoke-test-codemode-binary.mjs "${{ steps.binary.outputs.binary }}"
+
+        '
+  env-daemons:
+    needs: release-commit
+    uses: ./.github/workflows/env-daemons.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ needs.release-commit.outputs.sha }}
+  pi-roam-release:
+    needs:
+    - release-commit
+    - env-daemons
+    uses: ./.github/workflows/pi-roam-release.yml
+    with:
+      sha: ${{ needs.release-commit.outputs.sha }}
+      keep-tarball: true
+      daemons-built: true
+    permissions:
+      contents: read
+  publish-npm-checks:
+    runs-on: ubuntu-latest
+    needs:
+    - release-commit
+    - env-daemons
+    permissions:
+      contents: read
+    env:
+      RELEASE_TAG: v1.13.0
+    steps:
+    - name: Checkout
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ needs.release-commit.outputs.sha }}
+        persist-credentials: false
+    - name: Setup Node.js
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: '22'
+        registry-url: https://registry.npmjs.org
+        cache: npm
+    - name: Install dependencies
+      run: npm ci --ignore-scripts
+    - name: Download pi-env daemons
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        pattern: pi-env-*
+        path: packages/env/bin
+    - name: Check pi-env daemons
+      run: "set -euo pipefail\nfor name in linux-x64 linux-arm64 android-arm64 android-x64 darwin-arm64 darwin-x64; do\n  test -s \"packages/env/bin/pi-env-${name}/pi-env\"\ndone\nfor name in windows-x64 windows-arm64; do\n  test -s \"packages/env/bin/pi-env-${name}/pi-env.exe\"\ndone\nchmod +x packages/env/bin/*/pi-env*\nls -lR packages/env/bin\n"
+    - name: Build
+      run: npm run build
+    - name: Check
+      run: npm run check
+    - name: Smoke-test packed npm consumer
+      run: npm run check:package-install
+    - name: Upgrade npm for trusted publishing
+      run: 'npm install -g npm@11.16.0 --ignore-scripts
+
+        npm --version
+
+        '
+    - name: Validate npm tarball publication with provenance
+      run: node scripts/publish.mjs --dry-run
+  publish-pi-roam-checks:
+    runs-on: ubuntu-latest
+    needs:
+    - pi-roam-release
+    permissions:
+      contents: read
+    steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 26.15.1
+        registry-url: https://registry.npmjs.org
+    - name: Download Pi Roam's tarball
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: pi-roam.tgz
+        path: ${{ runner.temp }}/in
+        skip-decompress: true
+    - name: Check the tarball is the one packed
+      env:
+        SHA256: ${{ needs.pi-roam-release.outputs.sha256 }}
+      run: echo "$SHA256  $RUNNER_TEMP/in/pi-roam.tgz" | sha256sum --check --strict
+    - name: Upgrade npm for trusted publishing
+      run: 'npm install -g npm@11.16.0 --ignore-scripts
+
+        npm --version
+
+        '
+    - name: Validate Pi Roam publication, dry run
+      run: npm publish "$RUNNER_TEMP/in/pi-roam.tgz" --provenance --access public --dry-run
