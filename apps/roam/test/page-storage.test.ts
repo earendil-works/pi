@@ -78,6 +78,7 @@ async function page(
 		"@earendil-works/elanor-react": { CSPProvider: "CSPProvider" },
 		"@earendil-works/elanor-markdown/react": { MarkdownEnginesProvider: "MarkdownEnginesProvider" },
 		"./engines.ts": { pageEngines: () => ({}) },
+		"./prose-rules.ts": { unscopeProse: () => 0 },
 		"../api/v1/web/code-colors.ts": { CodeTokenizerContext: "CodeTokenizerContext" },
 		"./page-facet.ts": { pageFacet: () => ({}) },
 		"./page-plugins.ts": { pagePluginReports: () => ({ failed: () => {}, started: () => {} }) },
