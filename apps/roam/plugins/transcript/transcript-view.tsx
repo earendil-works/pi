@@ -62,6 +62,7 @@ import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
+import { watchRowEffects } from "./row-effects.ts";
 import { StartEdge } from "./rows/edge-row.tsx";
 import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
@@ -406,9 +407,6 @@ function Conversation(
 	const tail = useTail(model.live, keys, last, standalone, detail);
 	useArrivals(model, session, committed, cards);
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
-	// The answer's foot comes with its last letter, often after the run ends. Standing on its end before
-	// then, the list would move a reader further up by the height of the foot.
-	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
 	// Whether the streaming answer has words: a boolean, so a token renders nothing here.
 	const answering = useSyncExternalStore(useSliceSubscribe(model.live, "answer"), () => {
 		const answer = model.live.get("answer");
@@ -448,6 +446,7 @@ function Conversation(
 	// The viewer's focus on close when its picture's row left the list: the transcript's scroller.
 	const scroller = useRef<HTMLElement | null>(null);
 	const finalFocus = useCallback(() => scroller.current, []);
+	const stopEffects = useRef<(() => void) | undefined>(undefined);
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
@@ -529,12 +528,14 @@ function Conversation(
 										reveal={reveal}
 										deferEarlier={deferEarlier}
 										earlier={committed[0]?.kind === "edge" && committed[0].more}
-										growing={busy || writing}
+										growing={busy}
 										onEarlier={onEarlier}
 										toEndLabel={t("toEnd")}
 										scrollerRef={(element) => {
 											scroller.current = element;
 											shown.root(element);
+											stopEffects.current?.();
+											stopEffects.current = element === null ? undefined : watchRowEffects(element);
 										}}
 									/>
 								</section>

@@ -351,38 +351,6 @@ describe("the transcript", () => {
 		assert.match(time?.textContent ?? "", /^\d{2}:\d{2}$/);
 	});
 
-	// WebKit: standing on its end again at the run's end, the list moved up by the foot's height when it
-	// appeared a few frames later, once the last letter showed.
-	it("waits for the last letter and the answer's foot before standing on its end again", async (t) => {
-		const w = await world();
-		const supports = CSS.supports.bind(CSS);
-		t.mock.method(CSS, "supports", (key: string, value?: string) =>
-			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
-		);
-		await w.write.say({ text: "What moved?", from: w.reader }, context);
-		w.show();
-		const list = await present("[data-transcript-scroller][data-reversed]");
-		const startedAt = ids.epochMs(Date.now());
-		await w.write.stream({ text: "The theme", startedAt, deltas: 1, commit: false }, context);
-		await present("[data-transcript-answer] [data-revealing]");
-		assert.equal(list.hasAttribute("data-reversed"), false, "still on its top while streaming");
-		const foot = "[data-transcript-answer-foot]";
-		const turned: boolean[] = [];
-		const watch = new MutationObserver(() => {
-			if (list.hasAttribute("data-reversed")) turned.push(list.querySelector(foot) !== null);
-		});
-		watch.observe(list, { attributeFilter: ["data-reversed"] });
-		try {
-			const text = "The theme moved to src/ui/, so I pointed the import there. ".repeat(12);
-			await w.write.stream({ text, startedAt, deltas: 1 }, context);
-			await present(foot);
-			await present("[data-transcript-scroller][data-reversed]");
-			assert.deepEqual(turned, [true], "one turn, the foot already drawn");
-		} finally {
-			watch.disconnect();
-		}
-	});
-
 	it("draws a plugin's answer foot where it replaces AnswerFoot: the row its own, from the data and the copy piece", async () => {
 		const w = await world({ foot: true });
 		await w.write.stream({ text: "Both builds pass now.", deltas: 1 }, context);

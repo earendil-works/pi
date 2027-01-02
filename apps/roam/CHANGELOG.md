@@ -371,7 +371,6 @@
 - A widget fills its pane; the bar with its version and errors is gone. Every version is still stored, and an address naming one shows it
 - Tool sets are named as such: Documentation tools (was Docs), Subagent tools (Subagents), Agent to agent tools (Agent to agent), Places and things tools (Places and things), Port forward tools (Port forwards). A Pi that exists keeps the names its things have
 - The switch "Agents pick their own tools" reads "Agents in here can change this"
-- The top of a conversation says "Loading earlier messages…" while earlier messages wait to appear
 - An install also says what came along and what the person should know of it: the agents' `pi__control__plugins__install` answers `with` and `notes`
 - Global's Settings list Sign in another device and Sign-ins under You, beside Profile and Preferences
 - A thing's ⋯ in a place's Settings has Share… (for who may share the thing), Settings and the items plugins add to things in the sidebar (`CodingRailActions`, a kind's own in `CodingRailRows`), which so show there too. Disable here stands beside Rename and Move…, no longer in red at the end: that is Delete's place alone
@@ -388,13 +387,6 @@
 ### Fixed
 
 - Fixed a plugin's own tests refusing it (`outside the plugin's root`) where Pi Roam is installed in the plugin's folder, as `npm install` does, and the plugin imports a built-in plugin's contract: `testServer` and `componentPage` build it
-- Fixed one cause of a conversation jumping when you catch it gliding with a finger on an iPhone and drag on, or scroll up with a trackpad while an answer is written in Safari or the Mac app: after a bounce at the top it loaded earlier messages in the middle of the scroll ([#13531](https://github.com/earendil-works/pi/issues/13531))
-- Fixed the buttons appearing under a finished answer moving what you read further up in Safari and the Mac app
-- Fixed losing your place as earlier messages load at a compaction, or at an activity line when two answers used the same tool call id
-- Fixed part of the pause in long conversations in Safari and the Mac app as an answer starts and ends
-- Fixed a conversation in Safari and the Mac app stopping short of its end while an answer is written: as a block of the answer was drawn anew, as file names in older answers turned into links just after you opened it, and right after you scrolled to its end with a trackpad ([#13888](https://github.com/earendil-works/pi/issues/13888))
-- Fixed a conversation no longer following its end once the mouse wheel turned the steps of an activity line ([#13888](https://github.com/earendil-works/pi/issues/13888))
-- Fixed scrolling up through many very short messages in Safari and the Mac app drawing them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
 - Fixed a session's system prompt, with its instructions and the files it holds, being sent to the browser of everyone who may read the session. Session Info still shows it to those with Configure
 - Fixed a renamed person still being called by their old name by agents, review comments and page errors until they signed in again

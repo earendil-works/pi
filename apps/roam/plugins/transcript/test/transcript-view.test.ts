@@ -149,12 +149,6 @@ async function showCounting(w: SessionWorld, session: SessionId): Promise<void> 
 	}
 }
 
-/**
- * Tells the page it is WebKit, by the font only it has (the list doesn't count on scroll anchoring there), with no row
- * skipped off screen, as there.
- */
-const AS_WEBKIT = `(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => value === "-apple-system-body" ? true : value === undefined ? supports(property) : supports(property, value); const sheet = new CSSStyleSheet(); sheet.replaceSync("[data-row-key] { content-visibility: visible !important; }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`;
-
 /** Evaluates `expression` in the page. */
 const read = <T>(w: SessionWorld, expression: string) => w.page.browser.evaluate<T>(expression);
 
@@ -1780,11 +1774,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					true,
 					"the old rows left",
 				);
-				assert.equal(
-					await read(w, `document.querySelector("[data-transcript-edge]").textContent`),
-					"Loading earlier messages…",
-					"not the start while rows wait to be drawn",
-				);
 				// Up to the start again: drawn a step at a time, then the start.
 				await loadAll(w.page.browser);
 				assert.equal((await scrolled(w.page.browser)).rows.length, all, "every row drawn again");
@@ -1982,12 +1971,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 				await w.show(long);
 				await frames(w.page.browser, 3);
-				const turns = `document.querySelector("[data-transcript-scroller]").dataset.turns !== undefined`;
-				assert.equal(
-					await read<boolean>(w, turns),
-					false,
-					"the browser's anchoring keeps the row: the list never turns",
-				);
 				await gateFrames(w.page, '"descending"');
 				for (let i = 0; i < 40; i++) {
 					const edge = await read<string>(
@@ -2025,36 +2008,33 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// WebKit has scroll anchoring from 27 on, but a finger caught on a glide sends no touch event and, once it moves,
-			// undoes the anchoring of the rows drawn above meanwhile: the reader was thrown up by their height, again and again,
-			// to the conversation's start (seen on iOS 27.2). Chromium's anchoring does no such thing, so what is checked is the
-			// rule: told it is WebKit, the list stands on its end with the anchoring off, and rows come above with no write (no row
-			// skipped off screen, as in WebKit).
-			it("in WebKit, stands on its end instead of the browser's anchoring: rows drawn above an unheard finger write no position", async () => {
-				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
+			// WebKit 27 has scroll anchoring, but keeps no row while a flick glides: rows drawn above threw the reader up by
+			// their height, still near the top, so the next ones followed at once, to the conversation's start within a second
+			// (seen on iOS and macOS). Chromium keeps the row, so what is checked is the rule: no row drawn above meanwhile.
+			it("where a glide keeps no row, draws rows above only once the reader's scroll rests, their row in place", async () => {
+				const webkit = await beforeLoad(
+					w.page.browser,
+					`(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => value === "-apple-system-body" ? true : value === undefined ? supports(property) : supports(property, value); })()`,
+				);
 				try {
-					const long = await w.session("WebKit");
+					const long = await w.session("Glide keeps no row");
 					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
 					await w.show(long);
 					await w.shows("[data-composer]");
 					const drawn = (await rested(w)).rows.length;
-					assert.deepEqual(
-						await read(
-							w,
-							`(() => { const s = document.querySelector("[data-transcript-scroller]"); return [s.dataset.reversed, getComputedStyle(s).overflowAnchor]; })()`,
-						),
-						["", "none"],
-						"standing on its end, the browser's anchoring off",
-					);
-					// The reader's move with no touch event before it, near the top of the drawn rows; then every write counted.
-					const before = await read<{ key: string; top: number }>(
+					// A finger down (its glide counts the same), the list near the top of its drawn rows.
+					await read(
 						w,
-						`(() => { const s = document.querySelector("[data-transcript-scroller]"); const box = s.getBoundingClientRect();
-							s.scrollTop = s.clientHeight - s.scrollHeight + 600;
-							const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop"); window.scrollWrites = 0;
-							Object.defineProperty(s, "scrollTop", { get: () => own.get.call(s), set: (to) => { window.scrollWrites++; own.set.call(s, to); }, configurable: true });
-							const row = [...s.querySelectorAll("[data-row-key]")].find((e) => e.dataset.rowKey !== "edge" && e.getBoundingClientRect().bottom > box.top);
-							return { key: row.dataset.rowKey, top: row.getBoundingClientRect().top - box.top }; })()`,
+						`(() => { const s = document.querySelector("[data-transcript-scroller]"); s.dispatchEvent(new Event("touchstart")); s.scrollTop = 600; return true; })()`,
+					);
+					await w.page.browser.wait(TO_END_SHOWN);
+					await frames(w.page.browser, 5);
+					const moving = await scrolled(w.page.browser);
+					assert.equal(moving.rows.length, drawn, "no row drawn above while the reader moves the list");
+					const before = moving.rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					await read(
+						w,
+						`document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("touchend"))`,
 					);
 					await w.page.browser.wait(
 						`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length > ${drawn}`,
@@ -2064,102 +2044,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						after !== undefined && Math.abs(after.top - before.top) <= 1,
 						`the reader's row kept its place as rows came above it (${before.top} px, then ${after?.top ?? "not drawn"})`,
 					);
-					assert.equal(await read<number>(w, "window.scrollWrites"), 0, "with no write");
 				} finally {
 					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
-				}
-			});
-
-			// iOS, traced: as a block of a growing answer is swapped for another, WebKit clamps the position up by two lines in
-			// the same commit, the heights before and after the same. Read as the reader leaving, the list stopped following
-			// with nobody touching it (#13888). Made here: Chromium doesn't.
-			it("in WebKit, keeps following a growing answer the browser moved up by a little, and lets a find in page leave it", async () => {
-				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
-				try {
-					const long = await w.session("Clamped");
-					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-					await w.show(long);
-					await w.shows("[data-composer]");
-					await rested(w);
-					await w.writer(long, (probe) => probe.busy({ on: true }, context));
-					await w.page.browser.wait(
-						`document.querySelector("[data-transcript-scroller]").dataset.reversed === undefined`,
-					);
-					// Let this short conversation finish drawing above the end: the moves below are
-					// deliberately not the result of a recent change in height.
-					await w.shows("[data-transcript-edge='start']");
-					// Past the time in which a move counts as the last layout's (`SETTLE_MS`: a lower bound).
-					const moved = (by: string) =>
-						read(
-							w,
-							`new Promise((resolve) => setTimeout(() => { const s = document.querySelector("[data-transcript-scroller]"); s.scrollTop -= ${by}; resolve(true); }, 300))`,
-						);
-					await rested(w);
-					await moved("48");
-					const followed = await rested(w);
-					assert.equal(followed.atEnd, true, "at the end again");
-					assert.equal(await read<boolean>(w, TO_END_SHOWN), false, "no to-end button");
-					await moved("s.clientHeight");
-					await w.page.browser.wait(TO_END_SHOWN);
-					assert.equal((await rested(w)).atEnd, false, "a move by a view leaves the end");
-				} finally {
-					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
-				}
-			});
-
-			// A finger that lands on a glide is unheard on iOS: what is heard is the flick before it, then scrolls, then nothing
-			// until `scrollend`, once it lifts. Rows drawn and the scroller turned meanwhile were undone by its next move.
-			it("in WebKit, draws nothing under a finger that holds a glide while an answer grows, until the scroll ended", async () => {
-				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
-				// The browser's own ends held back: the case tells the list when.
-				const ends = await beforeLoad(
-					w.page.browser,
-					`window.addEventListener("scrollend", (event) => { if (event.isTrusted) event.stopImmediatePropagation(); }, true)`,
-				);
-				try {
-					const long = await w.session("Held glide");
-					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
-					await w.show(long);
-					await w.shows("[data-composer]");
-					await rested(w);
-					await w.writer(long, (probe) => probe.busy({ on: true }, context));
-					await w.page.browser.wait(
-						`document.querySelector("[data-transcript-scroller]").dataset.reversed === undefined`,
-					);
-					await rested(w);
-					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
-					// Count in the same turn as the touch: a step at rest can draw until then.
-					const drawn = await read<number>(
-						w,
-						`(() => { const s = document.querySelector("[data-transcript-scroller]");
-							const before = ${rows};
-							const touch = (type, y) => s.dispatchEvent(Object.assign(new Event(type), { touches: y === undefined ? [] : [{ clientY: y }] }));
-							touch("touchstart", 100); touch("touchmove", 200); s.scrollTop = 1200; touch("touchend"); return before; })()`,
-					);
-					await w.page.browser.wait(TO_END_SHOWN);
-					// Longer than a wheel's or an older Safari's scroll takes to settle (a lower bound).
-					await read(w, "new Promise((resolve) => setTimeout(() => resolve(true), 600))");
-					const held = await scrolled(w.page.browser);
-					assert.equal(held.rows.length, drawn, "no row drawn while a finger may hold the glide");
-					const before = held.rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
-					await read(
-						w,
-						`document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("scrollend"))`,
-					);
-					// Well before the last resort of 5 s: the page's own clock.
-					const came = await read<boolean>(
-						w,
-						`new Promise((resolve) => { const from = performance.now(); const look = () => { if (${rows} > ${drawn}) resolve(true); else if (performance.now() - from > 3000) resolve(false); else requestAnimationFrame(look); }; look(); })`,
-					);
-					assert.equal(came, true, "rows came once the scroll ended");
-					const after = (await rested(w)).rows.find((row) => row.key === before.key);
-					assert.ok(
-						after !== undefined && Math.abs(after.top - before.top) <= 1,
-						`the reader's row kept its place (${before.top} px, then ${after?.top ?? "not drawn"})`,
-					);
-				} finally {
-					for (const identifier of [webkit, ends])
-						await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
 				}
 			});
 
@@ -2178,9 +2064,6 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await rested(w);
 					const reversed = `document.querySelector("[data-transcript-scroller]").dataset.reversed !== undefined`;
 					assert.equal(await read<boolean>(w, reversed), true, "standing on its end");
-					// A flex container on both sides: a changed `display` has WebKit build every row anew.
-					const layout = `(() => { const s = document.querySelector("[data-transcript-scroller]"); const { display, flexDirection } = getComputedStyle(s); return [s.dataset.turns !== undefined, display, flexDirection]; })()`;
-					assert.deepEqual(await read(w, layout), [true, "flex", "column-reverse"], "on its end");
 					await gateFrames(w.page, '"descending"');
 					await toTheLoadedStart(w);
 					await read(
@@ -2219,24 +2102,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						turned !== undefined && Math.abs(turned.top - before.top) <= 1,
 						`the first visible row kept its place as it turned for the run (${before.top} px, then ${turned?.top ?? "not drawn"})`,
 					);
-					assert.deepEqual(await read(w, layout), [true, "flex", "column"], "on its top");
 					await w.writer(long, (probe) => probe.busy({ on: false }, context));
 					await w.page.browser.wait(reversed);
 					const back = (await rested(w)).rows.find((row) => row.key === before.key);
 					assert.ok(
 						back !== undefined && Math.abs(back.top - before.top) <= 1,
 						`the first visible row kept its place as it turned back (${before.top} px, then ${back?.top ?? "not drawn"})`,
-					);
-					// A run after a message starts with a row of its own (its working line): the layout it turns after moved the
-					// reader already.
-					await w.writer(long, (probe) => probe.say({ text: "Once more, please.", from: w.reader }, context));
-					await rested(w);
-					await w.writer(long, (probe) => probe.busy({ on: true }, context));
-					await w.page.browser.wait(`!(${reversed})`);
-					const arrived = (await rested(w)).rows.find((row) => row.key === before.key);
-					assert.ok(
-						arrived !== undefined && Math.abs(arrived.top - before.top) <= 1,
-						`the first visible row kept its place as a row arrived with the run (${before.top} px, then ${arrived?.top ?? "not drawn"})`,
 					);
 				} finally {
 					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: style });

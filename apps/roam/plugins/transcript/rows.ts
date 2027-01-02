@@ -191,27 +191,18 @@ export function messageEntry(row: AnyRow): EntryId | undefined {
 }
 
 /**
- * A row's scroll anchor: committed messages and compactions by their entry, a run's row by its last step and the
- * entry it came from. Two answers can use the same tool call id; one answer can have steps in two rows.
- * A run or compaction right below the edge takes another render key once an earlier page arrives, and the one
- * before it can take its key (`afterKey`): the cut of the list must stay at the same row.
+ * A row's scroll anchor, which names that row only: committed messages by their entry (also when their streaming/render
+ * key changes), a run's row by its last step (its key follows the row before it, so the run right below the window's
+ * edge takes another key once an earlier page arrives, and the run before it takes its key: `afterKey`).
  */
 export function scrollAnchor(row: AnyRow): string {
-	if (row.kind === "activity") {
-		const last = row.steps.at(-1)!;
-		// With only the result loaded, use the name the call will still answer to once its page arrives.
-		if (last.kind === "call" && last.call.kind === "result") return `run:${last.call.toolCall}`;
-		return `activity:${entryOf(last).id}:${last.kind}:${stepId(last)}`;
-	}
-	if (row.kind === "marker" && row.marks === "compacted") return `entry:${row.entry.id}`;
+	if (row.kind === "activity") return `run:${stepId(row.steps.at(-1)!)}`;
 	const entry = messageEntry(row);
 	return entry === undefined ? row.key : `entry:${entry}`;
 }
 
-/** The old name of a run saved on Back (only where unambiguous), or a live answer's or compaction's once committed. */
+/** An unambiguous streaming anchor still points to this answer after it commits. */
 export function scrollAnchorAlias(row: AnyRow): string | undefined {
-	if (row.kind === "activity") return `run:${stepId(row.steps.at(-1)!)}`;
-	if (row.kind === "marker" && row.marks === "compacted") return row.key;
 	return row.kind === "answer" && row.key === row.streamingKey ? row.streamingKey : undefined;
 }
 

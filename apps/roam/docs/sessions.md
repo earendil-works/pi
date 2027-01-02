@@ -467,45 +467,26 @@ Every row drawn is plain DOM, laid out by the browser; no row is placed by hand,
 laid out whole as it is drawn; from the next frame on (`data-seen`) it is skipped while off screen
 (`content-visibility: auto`) at the height the browser remembered from that layout (`contain-intrinsic-block-size: auto
 0px`), and the browser's scroll anchoring keeps the reader's row where rows come above it. A selection, find in page and
-copy see every row drawn: a selection dragged past the list's edge keeps every row it spans. The list sets an absolute
-scroll position only to follow the end, keep a row, glide to the end, reveal a message or restore on Back, never under
-the reader's gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going). What is drawn: a conversation opens with its
-newest 30 rows (`KEEP_ROWS`), however many its model holds; within three viewports of the top (ten in Safari) the list draws 10 more
-rows above (`STEP_ROWS`: one row can be screens high, and each step moves the scroll bar; after eight steps with no scroll between them each is twice the one before, short of React's limit of nested commits), from the model, and once every
+copy see every row drawn: a selection dragged past the list's edge keeps every row it spans. The list writes the scroll
+position only to follow the end, for the to-end glide, a revealed message and Back, never under the reader's gesture (a
+finger or the mouse down, a fling's, wheel's or key's scroll still going). What is drawn: a conversation opens with its
+newest 30 rows (`KEEP_ROWS`), however many its model holds; within three viewports of the top the list draws 10 more
+rows above (`STEP_ROWS`: one row can be screens high, and each step moves the scroll bar), from the model, and once every
 row it holds is drawn asks for an earlier page, which is drawn 10 rows at a time too. Back at the end and at rest, a
 conversation drawn past 100 rows (`TRIM_PAST`) goes back to its newest 30, never cutting a row a selection holds (the
-rows' data stays in the model). In Safari during a run, a long wheel gesture can keep the list from drawing above
-the reader for seconds. After a quarter of a second of quiet, it draws ahead up to 30 viewports, two rows per frame
-(`STOCK_VIEWS`, `STOCK_STEP`), checking for new input before each step. While following the end it stocks at most
-150 rows and trims back to 150 past 220. This extra work skips addressed visits. The top edge says earlier messages
-are loading while rows above wait to be drawn. A gap loads once it is within a viewport of the viewport (`list/near.ts`). The first
+rows' data stays in the model). A gap loads once it is within a viewport of the viewport (`list/near.ts`). The first
 row (the edge) is never the row kept (`overflow-anchor: none` on it, and on a run's or compaction's row right after it
 or after a gap, whose key follows the row before it, so it is drawn anew as a page arrives there): it stays first as an earlier page arrives below it, and a reader kept by it would be
 carried page by page to the conversation's start. Chromium keeps no row at the scroller's first pixel, so there nothing
 is asked for: the list steps a pixel down first, once no finger is down. The next earlier page is asked for once fewer
-than 30 rows are left above the drawn ones, so a fast flick finds it there. In Safari the list doesn't count on scroll
-anchoring: before 27 it has none, and from 27 on it keeps no row while a flick glides, and a finger caught on a glide, of
-which the page hears nothing, puts back the position from before it, which threw the reader up by every step drawn above.
-Safari also drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
-from where it was): there no row is skipped, the browser's anchoring is off on the scroller, and it
+than 30 rows are left above the drawn ones, so a fast flick finds it there. Safari before 27 has no scroll anchoring,
+and drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
+from where it was): there no row is skipped (nor in Safari 27, which has no `overflow-clip-margin`), and the scroller
 stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
 position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
 earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on and until the last letter of its text shows and the answer's foot is drawn (`growing`), so the answer
-growing below the reader moves nothing. Rows above wait for rest, except when an upward wheel keeps asking at the
-loaded top for 700 ms. There, once the rubber band is over and the scroll is still at zero, the list draws up to 30 rows
-and scrolls by how far the reader's row moved (`scrollBy`, so WebKit sends its scrolling thread the difference, not
-an old absolute position). A finger never takes this step. A text that starts to appear outside a run doesn't turn the
-list (`written-in.tsx`).
-A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
-rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
-bounced back (`list/gesture.ts`). The list turns at rest, a flex container on both sides (`data-turns`: a changed
-`display` has WebKit build every row anew). The steps due at rest are committed together with one write to
-put the reader back, before the next wheel event can intervene (`list/keep-row.ts`). Further steps drawn ahead
-keep measuring from the same row so that rounding each write doesn't add up to a drift. A compaction's scroll anchor
-follows its entry, not its render key. A run's names its last step and the entry it came from: two answers can
-use the same tool call id. An earlier page changing the render key leaves the list cut at the same row.
-Back draws from 10 rows above the row the chrome asks for to the end,
+run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. It
+turns at rest, with one write, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):
