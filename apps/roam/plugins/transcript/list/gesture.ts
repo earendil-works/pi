@@ -54,8 +54,8 @@ export class ScrollGesture {
 	#wheelDown = false;
 	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
 	#finger = false;
-	/** The list scrolled since that press, and the browser hasn't said that it ended. */
-	#scrolling = false;
+	/** The first scroll since the press, then the end told by the browser. */
+	#scroll: "none" | "moving" | "ended" = "none";
 	#tail: Tail | undefined;
 	readonly #settled: () => void;
 	readonly #moving: () => boolean;
@@ -88,6 +88,11 @@ export class ScrollGesture {
 		return this.#tail !== undefined && this.#wheelDown;
 	}
 
+	/** The browser ended a finger's glide, but the list still waits to write. */
+	get confirmingEnd(): boolean {
+		return this.#tail !== undefined && this.#finger && this.#scroll === "ended";
+	}
+
 	/** A finger or the mouse went down on the list. */
 	press(): void {
 		this.#close();
@@ -95,7 +100,7 @@ export class ScrollGesture {
 		this.#down = true;
 		this.#movedDown = false;
 		this.#finger = false;
-		this.#scrolling = false;
+		this.#scroll = "none";
 	}
 
 	/** The finger down moved: its lift may start a fling, also before the first scroll event. */
@@ -124,7 +129,7 @@ export class ScrollGesture {
 
 	/** A scroll event: momentum keeps an open tail open; one without input before it (the list's own write) opens none. */
 	scrolled(): void {
-		this.#scrolling = true;
+		this.#scroll = "moving";
 		if (this.#down) this.#movedDown = true;
 		if (this.#tail !== undefined) this.#open();
 	}
@@ -136,8 +141,8 @@ export class ScrollGesture {
 
 	/** The browser's `scrollend`: a finger's scroll is over, its glide run out, an unheard finger that held it lifted. */
 	ended(): void {
-		if (!this.#scrolling) return;
-		this.#scrolling = false;
+		if (this.#scroll !== "moving") return;
+		this.#scroll = this.#down ? "none" : "ended";
 		// With a finger down it is the end of the scroll before, or of a pause in this one.
 		if (this.#down || !this.#finger || this.#tail === undefined) return;
 		this.#close();
@@ -155,7 +160,7 @@ export class ScrollGesture {
 	#open(quietSince?: number): void {
 		this.#close();
 		const now = this.#clock.now();
-		const wait = this.#tellsEnd && this.#finger && this.#scrolling ? NO_END_MS : SETTLE_MS;
+		const wait = this.#tellsEnd && this.#finger && this.#scroll === "moving" ? NO_END_MS : SETTLE_MS;
 		const due = now + wait;
 		this.#tail = { kind: "timer", timer: setTimeout(() => this.#confirm(2, due, quietSince ?? now), wait) };
 	}

@@ -956,7 +956,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const element = scroller.current;
 		const s = state.current;
 		if (element === null) return;
-		s.gesture?.scrolled();
+		// During the two frames after a finger's scrollend, a block swap can still slip
+		// the list up. It is not a new flick: neither wait for another end nor leave this one.
+		const afterEnd = s.owner.kind === "end" && s.gesture?.confirmingEnd;
+		if (!afterEnd) s.gesture?.scrolled();
 		s.steps = 0;
 		if (element.scrollTop > 0) s.edgeAt = 0;
 		const ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
@@ -999,7 +1002,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// pixel or so as the end comes up, but not a layout's move: the end is pinned back.
 		// In WebKit a block swap can move the position up before the last downward wheel settles.
 		// Its tail holds the pin back, but it didn't ask to leave the end. Pin once it settles.
-		const moved = !ours && laidOut && (!reader || (s.fallback && latest.current.growing && s.gesture?.wheelingDown));
+		const moved =
+			!ours && laidOut && (!reader || afterEnd || (s.fallback && latest.current.growing && s.gesture?.wheelingDown));
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);

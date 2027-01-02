@@ -530,7 +530,7 @@ describe("the transcript's list", () => {
 
 	// WebKit, traced: on opening, 45 inline paths became chips together and the position slipped up 360 px.
 	// At the end of a wheel turned down, a block swap slipped 48 px. Both left the heights unchanged.
-	it("keeps following a growing answer when WebKit slips up on opening or during a downward wheel", async (t) => {
+	it("keeps following a growing answer when WebKit slips up on opening, during a downward wheel or after a flick", async (t) => {
 		const page = await componentPage({ builtIns: [] });
 		const supports = CSS.supports.bind(CSS);
 		t.mock.method(CSS, "supports", (key: string, value?: string) =>
@@ -611,6 +611,35 @@ describe("the transcript's list", () => {
 		move(-48);
 		await waitFor(() => assert.ok(away(), "the key left the end"), { timeout: 5000 });
 		assert.equal(fromEnd(), 48, "where the reader put it");
+
+		// A flick down reaches the end, then WebKit slips by one line in the two frames
+		// between scrollend and permission to write. No finger asked for that move.
+		const touch = (type: string, clientY: number) =>
+			scroller.dispatchEvent(
+				new TouchEvent(type, { touches: [new Touch({ identifier: 1, target: scroller, clientY })] }),
+			);
+		const flick = () => {
+			touch("touchstart", 240);
+			touch("touchmove", 120);
+			move(fromEnd());
+			scroller.dispatchEvent(new Event("touchend"));
+			scroller.dispatchEvent(new Event("scrollend"));
+		};
+		flick();
+		move(-24);
+		assert.equal(fromEnd(), 24, "no write in the first frame after the lift");
+		await waitFor(() => assert.equal(fromEnd(), 0, "followed through the slip after scrollend"), { timeout: 5000 });
+
+		// A new finger in those same frames still takes the list away.
+		move(-360);
+		flick();
+		touch("touchstart", 120);
+		touch("touchmove", 240);
+		move(-24);
+		scroller.dispatchEvent(new Event("touchend"));
+		scroller.dispatchEvent(new Event("scrollend"));
+		await waitFor(() => assert.ok(away(), "the finger left the end"), { timeout: 5000 });
+		assert.equal(fromEnd(), 24);
 	});
 
 	// WebKit lays out the session view once with the list's viewport taller while the dock's row comes in under it, and

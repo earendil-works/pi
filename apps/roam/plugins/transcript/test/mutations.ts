@@ -1008,7 +1008,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a finger that holds a glide unheard holds the writes until scrollend (WebKit)",
 		file: `${T}/list/gesture.ts`,
-		find: "this.#tellsEnd && this.#finger && this.#scrolling ? NO_END_MS : SETTLE_MS",
+		find: 'this.#tellsEnd && this.#finger && this.#scroll === "moving" ? NO_END_MS : SETTLE_MS',
 		replace: "SETTLE_MS",
 		tests: [`${T}/test/gesture.test.ts`],
 		fails: "held still, the finger may be down",
