@@ -74,9 +74,18 @@ describe("an answer's code", () => {
 	it("colors only the near lines of a long block", async () => {
 		const { list, blocks } = await opened(answer(1, 900));
 		const pieces = [...blocks[0]!.querySelectorAll("[data-code-piece]")];
-		assert.equal(pieces.length, Math.ceil(900 / 16));
+		assert.equal(pieces.length, Math.ceil(900 / 32));
 		assert.equal(pieces[0]!.childElementCount, 0, "its first lines are plain");
 		assert.ok(pieces.at(-1)!.childElementCount > 0, "its last ones colored");
+		const code = blocks[0]!.querySelector<HTMLElement>("code")!;
+		const line = Number.parseFloat(getComputedStyle(code).lineHeight);
+		assert.ok(Math.abs(code.offsetHeight / 900 - line) < 0.1, `${code.offsetHeight} px: no line between the pieces`);
+		document.getSelection()!.setBaseAndExtent(pieces[0]!.firstChild!, 0, pieces[3]!.firstChild!, 5);
+		assert.equal(
+			document.getSelection()!.toString(),
+			code.textContent.slice(0, code.textContent.indexOf("const a96") + 5),
+		);
+		document.getSelection()!.removeAllRanges();
 		list.scrollTop = 0;
 		await frame();
 		assert.ok(pieces[0]!.childElementCount > 0, "the first lines as they show");
