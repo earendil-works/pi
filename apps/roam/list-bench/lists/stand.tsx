@@ -34,6 +34,8 @@ const WHOLE = matchMedia("(any-pointer: coarse)").matches ? 1200 : 1900;
 
 /** Rows kept ready outside the page on each side of the drawn ones, and the most drawn there in a frame, in milliseconds. */
 const READY = 50;
+/** Empty places for groups made at a time. */
+const PLACES = 40;
 const READY_MS = 5;
 /** The chat's older pages are asked for with this many rows left above, and until they are here the room for them is this high. */
 const STOCK = 200;
@@ -72,6 +74,15 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	const above = around.appendChild(document.createElement("div"));
 	const box = around.appendChild(document.createElement("div"));
 	box.className = LOOK.column;
+	/**
+	 * Places for groups, empty until one comes: WebKit styles everything after an element (even a comment) put in or taken out
+	 * among its siblings anew, and nothing but the group itself in a place of its own. So places are only added at the
+	 * end, where nothing follows, or above while nobody scrolls.
+	 */
+	const places: HTMLElement[] = [];
+	/** The places in use: `head` up to `tail`. */
+	let head = 0;
+	let tail = 0;
 	/** Where rows are measured: as wide as in their place, no part of any height. */
 	const aside = around.appendChild(document.createElement("div"));
 	aside.className = LOOK.column;
@@ -125,6 +136,36 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		above.style.height = `${Math.max(0, top)}px`;
 		box.style.marginBlockEnd = `${below}px`;
 	};
+
+	const morePlaces = (way: 1 | -1) => {
+		const more = Array.from({ length: PLACES }, () => document.createElement("div"));
+		if (way === 1) {
+			box.append(...more);
+			places.push(...more);
+			return;
+		}
+		box.prepend(...more);
+		places.unshift(...more);
+		head += PLACES;
+		tail += PLACES;
+	};
+
+	/** `one` into the page, before (`way` -1) or after all that are there. */
+	function put(one: Group, way: 1 | -1): void {
+		if (way === -1) {
+			if (head === 0) morePlaces(-1);
+			places[--head]!.append(one.element);
+		} else {
+			if (tail === places.length) morePlaces(1);
+			places[tail++]!.append(one.element);
+		}
+	}
+
+	/** Places left empty at either end are free again. */
+	function free(): void {
+		while (head < tail && places[head]!.childElementCount === 0) head++;
+		while (tail > head && places[tail - 1]!.childElementCount === 0) tail--;
+	}
 
 	/** The groups made, in the page or ready outside it, by each of their rows. */
 	const groups = new Map<string, Group>();
@@ -291,7 +332,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		while (from > a) {
 			const one = group(from - 1, -1);
-			box.prepend(one.element);
+			put(one, -1);
 			const now = performance.now();
 			for (const key of one.keys) fresh.set(key, now);
 			top -= one.height;
@@ -300,7 +341,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		while (to < b) {
 			const one = group(to, 1);
-			box.append(one.element);
+			put(one, 1);
 			for (const key of one.keys) fresh.delete(key);
 			below -= one.height;
 			to += one.keys.length;
@@ -318,6 +359,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		const one = groups.get(keys[n]!)!;
 		one.element.remove();
 		for (const key of one.keys) sizes.unobserve(held.get(key)!.element);
+		free();
 		return n + one.keys.length;
 	}
 
@@ -491,6 +533,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		} else {
 			const line = anchor(before);
 			for (const one of new Set(groups.values())) disband(one);
+			free();
 			const n = line === undefined ? keys.length : at.get(line.key)!;
 			from = n;
 			to = n;
@@ -558,6 +601,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		if (pressed) return;
 		moving = false;
 		speed = 0;
+		if (head < PLACES / 2) morePlaces(-1);
 		settle();
 		join();
 		update();
@@ -659,6 +703,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 	top = spare() + sum(0, keys.length);
 	room();
+	morePlaces(-1);
 	update();
 	settle();
 	return {
