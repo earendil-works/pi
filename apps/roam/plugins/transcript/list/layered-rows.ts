@@ -36,13 +36,13 @@ export function useLayerClass(): string | undefined {
 }
 
 /**
- * For a part of a row too long to be one picture: its layer, and its words alone while it is `far` from the reader and
+ * For a part of a row too long to be one picture: its layer, or one for each block in it, and its words alone while it is `far` from the reader and
  * may go (`what` it shows; another ends it). The element at `root` stays, with the class and the text given here.
  */
 export function useFarAway(
 	root: RefObject<HTMLElement | null>,
 	what: object,
-	{ layered, far }: { readonly layered: boolean; readonly far: boolean },
+	{ layered, far }: { readonly layered: "whole" | "blocks" | undefined; readonly far: boolean },
 ): { readonly className: string; readonly text: string | undefined } {
 	const layers = use(LayeredRowsContext);
 	const [spare, draw] = useState<Spare>();
@@ -54,7 +54,8 @@ export function useFarAway(
 		[layers, mayGo, root, what],
 	);
 	if (kept !== undefined) return { className: styles.spare!, text: kept.text };
-	return { className: layered && layers !== undefined ? styles.layer! : "", text: undefined };
+	if (layered === undefined || layers === undefined) return { className: "", text: undefined };
+	return { className: layered === "whole" ? styles.layer! : styles.layers!, text: undefined };
 }
 
 /** A WebKit list's measured rows and their paint groups. */
