@@ -92,7 +92,7 @@ export class ScrollGesture {
 
 	/**
 	 * Whether a key's smooth scroll holds back rows above. WebKit counts its target from the content's top.
-	 * Home wants that top, however far up it goes; other keys must not go farther as rows come in.
+	 * Home and Command-Up want the top, however far up it goes; other keys must not go farther as rows come in.
 	 */
 	get keyed(): boolean {
 		return this.#tail !== undefined && this.#key;
@@ -140,10 +140,10 @@ export class ScrollGesture {
 	}
 
 	/** A key starts its own move, even during a wheel's tail. */
-	key(key: string): void {
+	key({ key, metaKey }: KeyboardEvent): void {
 		if (this.#down) return;
 		this.#wheelDown = false;
-		this.#key = key !== "Home";
+		this.#key = key !== "Home" && !(metaKey && key === "ArrowUp");
 		this.#finger = false;
 		this.#open();
 	}
@@ -302,7 +302,7 @@ export function listenToReader(
 			"keydown",
 			(event) => {
 				if (!event.defaultPrevented) {
-					gesture.key((event as KeyboardEvent).key);
+					gesture.key(event as KeyboardEvent);
 					on.started("key");
 				}
 			},
