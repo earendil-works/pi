@@ -90,11 +90,12 @@ describe("the groups out of reach", () => {
 		document.getSelection()!.addRange(range);
 		await waitFor(() => {
 			rest(reach);
-			assert.equal(emptied().length, 11);
+			assert.equal(emptied().length, 16);
 		});
+		// 400 rows down to 240 all the same: the farthest it doesn't hold.
 		assert.deepEqual(
 			emptied(),
-			Array.from({ length: 11 }, (_, i) => 24 + i),
+			Array.from({ length: 16 }, (_, i) => 19 + i),
 		);
 	});
 });
