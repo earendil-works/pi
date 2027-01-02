@@ -126,5 +126,26 @@ describe("history above a growing answer", () => {
 		assert.ok(away(), "still short of the old end");
 		move(143);
 		await waitFor(() => assert.ok(!away(), "the truncated old end landed"), { timeout: 3000 });
+
+		// WebKit rounds a positive end to the next whole pixel. Home can go
+		// before the browser settles there, and End before Home settles.
+		await waitFor(() => assert.equal(scroller.dataset.capped, undefined), { timeout: 5000 });
+		const key = (key: string) => scroller.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+		wheel(-300);
+		move(-300);
+		flushSync(() => page.render(list(1244.890625)));
+		assert.equal(Number(scroller.dataset.scrollEnd), 19.984375);
+		key("End");
+		move(20);
+		key("Home");
+		move(-2705);
+		flushSync(() => page.render(list(1284.859375)));
+		assert.equal(Number(scroller.dataset.scrollEnd), 59.953125);
+		assert.ok(away(), "Home left the rounded end");
+		key("End");
+		flushSync(() => page.render(list(1344.8125)));
+		move(-256);
+		move(60);
+		await waitFor(() => assert.ok(!away(), "the next End reached its old target"), { timeout: 3000 });
 	});
 });
