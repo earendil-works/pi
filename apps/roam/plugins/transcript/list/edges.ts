@@ -1,7 +1,7 @@
 // The scroll positions of the list's two edges (`plain-list.tsx`). Where the list doesn't count on scroll anchoring
 // (Safari) the scroller stands on its end (`data-reversed`: `flex-direction: column-reverse`), so rows coming or
 // changing above the reader move nothing on screen with no write; its scroll position is then 0 at the end and
-// negative above it. During a run that began mid-flick the column keeps its height until rest (`data-capped`):
+// negative above it. The column keeps its height as the run grows below a reader (`data-capped`):
 // its scrollable overflow is the distance from that old end to the new one. Elsewhere 0 is the top.
 
 /** Whether `element` stands on its end (`data-reversed`). */

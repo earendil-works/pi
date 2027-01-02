@@ -990,12 +990,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "still at the end",
 	},
 	{
-		rule: "turning for a run puts back what the run's first layout moved",
+		rule: "a run's first layout doesn't push a reader already moving",
 		file: `${T}/list/plain-list.tsx`,
-		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, write]);",
-		replace: "\t\treadKept();\n\t}, [gestured, keepRow, write]);",
-		tests: PAGE,
-		fails: "kept its place as a row arrived with the run",
+		find: "box.getBoundingClientRect().height * scale + moved",
+		replace: "box.getBoundingClientRect().height * scale",
+		tests: [`${T}/test/plain-list.test.tsx`],
+		fails: "the first line didn't push",
 	},
 	{
 		rule: "a finger that moved is no tap: a quick flick's glide holds the writes",

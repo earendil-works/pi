@@ -21,11 +21,9 @@
 //
 // In Safari the list doesn't count on scroll anchoring (`anchors`): before 27 it has none, and from 27 on a finger undoes
 // it. So nothing keeps the reader's row on its own there, and Safari drops a write while its scroll moves (iOS stops the
-// fling, macOS draws it for a frame and goes on from where it was). So the scroller stands on the side that doesn't change (`edges.ts`): on its end while nothing grows there
-// (`flex-direction: column-reverse`: rows coming or changing above the reader, an earlier page, rows drawn again, a
-// message folding, move nothing, with no write, also during a flick), on its top while a run goes on (an answer growing
-// below the reader moves nothing; rows above are drawn only at rest then). It turns at rest. What still moves the
-// reader is put back at rest by a small fallback (`keep-row.ts`), with one write.
+// fling, macOS draws it for a frame and goes on from where it was). The scroller stands on its end (`edges.ts`),
+// so rows coming above the reader move nothing even during a flick. While the reader is away a run grows beyond that
+// end (`sizeColumn`) without moving the column. What still moves the reader is put back at rest (`keep-row.ts`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
@@ -107,7 +105,7 @@ export type PlainListProps<R extends { readonly key: string }> = {
 	readonly earlier: boolean;
 	/**
 	 * Whether rows at the end may grow (a run is going on: an answer streaming, a call's output). In Safari
-	 * the scroller stands on its top meanwhile, so the growth below the reader moves nothing (`edges.ts`).
+	 * they grow beyond the column meanwhile, so the growth below the reader moves nothing (`edges.ts`).
 	 */
 	readonly growing: boolean;
 	/** Earlier entries are wanted: the reader is near the loaded start, or there is less than a viewport above. */
@@ -206,6 +204,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		fallback: false,
 		/** The reader's first visible rows as read at rest, for the fallback. */
 		kept: [] as readonly KeptRow[],
+		/** A wheel can reach the list after it moved but before its scroll event: use the row's own sample. */
+		keptScroll: 0,
 		/** The scroll position at the last scroll event or write: a gesture whose list still moves goes on. */
 		lastTop: 0,
 		/**
@@ -291,6 +291,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		if (!s.fallback || s.hidden || scroller.current === null || content.current === null) return;
 		s.kept = s.owner.kind === "place" ? visibleRows(scroller.current, content.current) : [];
+		s.keptScroll = scroller.current.scrollTop;
 	}, []);
 
 	/**
@@ -516,22 +517,21 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [own]);
 
 	/**
-	 * In Safari the scroller stands on its end, or on its top while rows at the end may grow (see the file's head). It
-	 * turns only at rest, keeping what the reader sees.
+	 * While the reader is away, let a run overflow the column rather than move it. Its size, and the
+	 * scroll position, don't change per delta. Only a change above needs a new size (by the shift of
+	 * a kept row, less the reader's own scroll). In WebKit the growth is reachable past zero.
 	 */
-	const turn = useCallback(() => {
+	const sizeColumn = useCallback(() => {
 		const element = scroller.current;
 		const s = state.current;
 		const box = content.current;
-		// The to-end glide counts on the side it started from.
 		if (element === null || box === null || !s.fallback || s.hidden || s.owner.kind === "glide") return;
-		const onEnd = !latest.current.growing;
 		const capped = element.dataset.capped !== undefined;
-		if (gestured()) {
-			// A run can start during a flick. Until we can turn, let its growth overflow the column instead
-			// of making it taller and pushing the reader. Rows arriving above still extend it by their full
-			// height: move the column's top back by just what moved the reader's row, less their own scroll.
-			if (!reversed(element) || (onEnd && !capped) || s.owner.kind !== "place") return;
+		// In Chromium without anchoring, growth beyond zero is unreachable. Let it in at rest once
+		// the reader gets there, with the old bottom still in view.
+		const reached = capped && !gestured() && element.scrollTop >= -AT_END && element.scrollHeight < box.scrollHeight;
+		if (s.owner.kind === "place" && !reached) {
+			if (!latest.current.growing && !capped) return;
 			const row = s.kept.find(
 				(each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor,
 			);
@@ -540,27 +540,17 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (rect.width === 0) return;
 			const scale = element.offsetWidth / rect.width;
 			const moved =
-				(row.element.getBoundingClientRect().top - rect.top - row.top) * scale + element.scrollTop - s.lastTop;
+				(row.element.getBoundingClientRect().top - rect.top - row.top) * scale + element.scrollTop - s.keptScroll;
 			if (!capped || Math.abs(moved) >= 0.5)
 				box.style.blockSize = `${box.getBoundingClientRect().height * scale + moved}px`;
 			if (!capped) element.dataset.capped = "";
 			return;
 		}
-		if (reversed(element) === onEnd && !capped) return;
-		const fromTop = element.scrollTop - startTop(element);
-		if (capped) {
-			box.style.blockSize = "";
-			delete element.dataset.capped;
-		}
-		if (reversed(element) !== onEnd) {
-			if (onEnd) element.dataset.reversed = "";
-			else delete element.dataset.reversed;
-			write(fromTop + startTop(element));
-		}
-		// What already moved the reader in the layout it turns after (a row arriving as the run starts, an answer growing
-		// while a glide held the turn back) is put back too.
+		if (!capped || gestured()) return;
+		box.style.blockSize = "";
+		delete element.dataset.capped;
 		keepRow();
-	}, [gestured, keepRow, write]);
+	}, [gestured, keepRow]);
 
 	/**
 	 * Moves the position by whoever owns it, after a layout or the chrome's mark changed (`fromChrome`: its restore starts
@@ -589,7 +579,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Hidden (no height: a phone's pane not shown): nothing moves until it shows again.
 			if (s.hidden || element.clientHeight === 0) return;
-			turn();
+			sizeColumn();
 			const placed = visit?.isPlaced();
 			const ready = reveal?.key !== undefined && !placed;
 			const restoring = element.dataset.restoring;
@@ -618,7 +608,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			keepRow(check);
 			seek();
 		},
-		[check, keepRow, turn, own, pin, seek, steer],
+		[check, keepRow, sizeColumn, own, pin, seek, steer],
 	);
 
 	/**
@@ -665,13 +655,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const settled = useCallback(() => {
 		const s = state.current;
 		s.steps = 0;
-		turn();
+		sizeColumn();
 		if (s.owner.kind === "end") pin();
 		// Commit a prepend and its correction together. Otherwise the next wheel can start between asking React
 		// for the rows and drawing them, when it is too late to write their height back.
 		if (s.fallback && scroller.current !== null && !reversed(scroller.current)) flushSync(() => check());
 		else check();
-	}, [check, pin, turn]);
+	}, [check, pin, sizeColumn]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -735,11 +725,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// One of the two keeps the reader's row, never both.
 			if (s.fallback) {
 				element.style.overflowAnchor = "none";
-				// It turns from one end to the other, a flex container on both (`plain-list.module.css`).
 				element.dataset.turns = "";
+				element.dataset.reversed = "";
 			}
-			// It starts on its end unless rows at the end grow already (`turn`).
-			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
 			const gesture = new ScrollGesture(
 				settled,
@@ -771,7 +759,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				up: () => {
 					if (s.owner.kind === "end" && element.scrollHeight - element.clientHeight > AT_END) {
 						own(PLACE);
-						if (reversed(element)) readKept();
+						if (reversed(element)) {
+							readKept();
+							sizeColumn();
+						}
 					}
 				},
 				lifted: () => {
@@ -798,7 +789,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes, near, readKept],
+		[observer, settled, own, afterLayout, readerTakes, near, readKept, sizeColumn],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
@@ -851,7 +842,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		else if (reader && s.owner.kind === "place" && atEnd) own(END);
 		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
 		// before this event came (a long message folding under Show more) is what it still has to put back.
-		if (!ours) readKept();
+		if (!ours) {
+			readKept();
+			if (s.fallback && s.owner.kind === "place" && latest.current.growing && element.dataset.capped === undefined)
+				sizeColumn();
+		}
 		if (reader && element.dataset.restoring === undefined && s.owner.kind !== "glide") s.readerScrolled = true;
 		check();
 	};
@@ -869,7 +864,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (visit !== undefined && !visit.isPlaced()) visit.placed();
 		const glide = glideToEnd(element, write, () => {
 			own(END);
-			turn();
+			sizeColumn();
 			pin();
 			check();
 			const stay =

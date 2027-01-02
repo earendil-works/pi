@@ -274,8 +274,8 @@ describe("the transcript's list", () => {
 		assert.equal(y(), before - 600);
 		scroller.dispatchEvent(new Event("touchend"));
 		scroller.dispatchEvent(new Event("scrollend"));
-		await waitFor(() => assert.equal(scroller.dataset.reversed, undefined));
-		assert.equal(y(), before - 600, "same place after turning");
+		await waitFor(() => assert.ok(scroller.scrollTop < -300, "the new bottom is reachable in Chromium"));
+		assert.equal(y(), before - 600, "same place after the release");
 	});
 
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
