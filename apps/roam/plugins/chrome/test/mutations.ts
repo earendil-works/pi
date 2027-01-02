@@ -849,6 +849,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "goes on waiting",
 	},
 	{
+		rule: "Back to a list standing on its end: held while the page draws on, until its scroll was told",
+		file: `${C}/scrollers.ts`,
+		find: "\t\t\telse if (putBack(element, each.kept))\n",
+		replace: "\t\t\telse if (false)\n",
+		tests: [`${C}/test/scroll-wanted.test.tsx`],
+		fails: "-80 for 0",
+	},
+	{
+		rule: "Back to a list: one somebody scrolled before the next frame stays where they did",
+		file: `${C}/scrollers.ts`,
+		find: "if (isScrolled || each.frames === SETTLE_FRAMES)",
+		replace: "if (each.frames === SETTLE_FRAMES)",
+		tests: [`${C}/test/scroll-wanted.test.tsx`],
+		fails: "leaves a list somebody scrolled",
+	},
+	{
 		rule: "Back to a list: asked for the first row seen, also with a later one drawn",
 		file: `${C}/scrollers.ts`,
 		find: "const isShort = !final || position[0] < element.scrollTop;",
