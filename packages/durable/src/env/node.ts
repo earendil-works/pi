@@ -732,6 +732,14 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			program = first;
 			args = rest;
 		}
+		const stdinInput = options?.stdin;
+		if (stdinInput !== undefined && stdinCommand !== undefined) {
+			// The shell reads the command from stdin itself (legacy WSL bash, `bash -s`): there is no stdin left for the
+			// caller's input, and dropping either silently would run something other than what was asked.
+			return err(
+				new ExecutionError("spawn_error", "stdin is unavailable when the shell reads the command from stdin"),
+			);
+		}
 		try {
 			await access(cwd, constants.F_OK);
 		} catch (error) {
@@ -866,7 +874,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 						envCommand === undefined ? options?.env : { ...options?.env, [SHELL_COMMAND_ENV_VAR]: envCommand },
 						options?.inheritEnv,
 					),
-					stdio: [stdinCommand === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+					stdio: [stdinCommand === undefined && stdinInput === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 					windowsHide: true,
 				});
 				// The process runs once spawn() returns: its run time and the deadline count from here, not from after the
@@ -876,6 +884,9 @@ export class NodeExecutionEnv implements ExecutionEnv {
 				if (stdinCommand !== undefined) {
 					child.stdin?.on("error", () => {});
 					child.stdin?.end(stdinCommand);
+				} else if (stdinInput !== undefined) {
+					child.stdin?.on("error", () => {});
+					child.stdin?.end(stdinInput);
 				}
 			} catch (error) {
 				const cause = toError(error);

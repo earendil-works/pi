@@ -435,6 +435,26 @@ export function createEnvConformance(options: EnvConformanceOptions): readonly E
 			assert.strictEqual(errorCode(await env.exec([], undefined, context)), "spawn_error");
 		}),
 
+		createCase("exec writes stdin to the command and closes it", async (env) => {
+			let stdout = "";
+			const fed = await env.exec(
+				[...shell, "cat"],
+				{
+					stdin: "one\ntwo\n",
+					onOutput: (text, _context, info) => {
+						if (info.stream === "stdout") stdout += text;
+					},
+				},
+				context,
+			);
+			assert.strictEqual(getOrThrow(fed).exitCode, 0);
+			assert.strictEqual(stdout, "one\ntwo\n");
+			// Without stdin the command reads nothing and sees the end at once - the behaviour before the option existed.
+			const { result, stdout: empty } = await execCollect(env, [...shell, "cat"]);
+			assert.strictEqual(getOrThrow(result).exitCode, 0);
+			assert.strictEqual(empty, "");
+		}),
+
 		createCase("windowed exec keeps the exact tail and counts what it skips", async (env) => {
 			const lines = 2000;
 			const window = { maxBytes: 200, maxLines: 5, minIntervalMs: 0, bytesPerSecond: 1_000_000_000 };

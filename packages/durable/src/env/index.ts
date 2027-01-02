@@ -397,6 +397,12 @@ export interface ShellExecOptions {
 	 * as `info.skipped`. Without it, every chunk is delivered.
 	 */
 	window?: ShellOutputWindow;
+	/**
+	 * Written to the command's standard input, then closed. Without it the command's stdin is closed at once and reads
+	 * nothing. A shell that carries the command itself on stdin (a legacy WSL bash, `bash -s`) has no stdin left for
+	 * this, and `stdin` with it is an error rather than a guess.
+	 */
+	stdin?: string;
 }
 
 /**
