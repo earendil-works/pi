@@ -32,6 +32,7 @@ export function bars(server: FakeServer): void {
 		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
 		`rows ${PARAMS.rows}`,
 		...(["fades", "touch"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		PARAMS.siblings === "new" ? "" : "old sibling rule",
 		PARAMS.layers === "off" ? "" : "row layers",
 		PARAMS.answerRows === "one" ? "" : "a row per block",
 		COMMIT,

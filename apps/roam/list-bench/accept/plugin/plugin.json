@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-bench-chat",
+	"version": "0.0.0",
+	"title": "Bench chat",
+	"description": "Writes the list bench's chat into a session, for the acceptance run."
+}
