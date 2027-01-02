@@ -33,7 +33,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `delay` | 30 | ms from the first rows until inline paths turn into chips |
 | `older` | 100 | ms an older page takes |
 | `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
-| `code` | `spans`, `plain` | every coloured word of code an element of its own, as in the app, or no colouring at all |
+| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, a6bb4ab6c6); `plain`: never coloured |
 | `ids` | `unique`, `repeat` | tool call ids that come back |
 | `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
@@ -51,7 +51,8 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 ## What it says
 
 `window.bench`: `atEnd()` (px from the last row's lower edge to the area's, never by `scrollTop`), `following`, `firstVisible()`, `topOf(key)`, `track()` (follows what the
-reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `missing()` (px of the view
+reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `eachFrame(look)` (calls `look` after each frame, as it was
+painted), `missing()` (px of the view
 where no row is, `none`, or one that only keeps its room, `asleep`: `data-spare` or `data-asleep` on its wrapper), `rows`,
 `firstKey`, `lastKey`, `elements`, `layers`, `state` (`waiting`, `idle`), `area`, `marks`, `now()` (all in one), `server` (`start()`, `stop()`, `longer(n)`, `speed`).
 

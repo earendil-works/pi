@@ -1,5 +1,6 @@
 // `window.bench`: what any list says when asked, measured the same way for all of them, from its rows' elements.
 
+import { eachFrame } from "./each-frame.ts";
 import { PARAMS } from "./params.ts";
 import { COMMIT, MARKS, mark, RUN } from "./record.ts";
 import { GIVEN, PLUG, SERVER } from "./start.ts";
@@ -213,6 +214,7 @@ export const BENCH = {
 	track,
 	uncoloured,
 	missing,
+	eachFrame,
 	/** The rows the page holds for the list, drawn or not. */
 	get loaded() {
 		return GIVEN.rows.length;

@@ -2,6 +2,7 @@
 // `?record` asks for it: `light` writes down each frame's time and the scroll position, `full` also what the hands and
 // the list do. The marks (an answer starts, an older page is asked for, "it jumped") are kept in every mode.
 
+import { eachFrame } from "./each-frame.ts";
 import { PARAMS } from "./params.ts";
 
 declare const BENCH_COMMIT: string;
@@ -55,7 +56,7 @@ export function record(
 	if (PARAMS.record === "off") return;
 	const full = PARAMS.record === "full";
 	let batch: number[][] = [];
-	const frame = (at: number) => {
+	eachFrame((at) => {
 		const element = scroller();
 		const top = element?.scrollTop ?? 0;
 		batch.push(full && element !== null ? [at, top, element.scrollHeight, element.clientHeight, ...view()] : [at, top]);
@@ -63,9 +64,7 @@ export function record(
 			note("frames", batch.map((each) => each.map((value) => Math.round(value * 10) / 10)));
 			batch = [];
 		}
-		requestAnimationFrame(frame);
-	};
-	requestAnimationFrame(frame);
+	});
 	if (full) recordHands(scroller);
 	if (full) recordWrites(scroller);
 	if (full) recordRows(rowsBox);

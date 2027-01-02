@@ -14,6 +14,8 @@
 	const own = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
 	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : own;
 	document.documentElement.dataset.tokens = tokens;
+	const code = %SPANS%.includes(asked.get("list") ?? "1.12") ? "spans" : "ahead";
+	document.documentElement.dataset.code = ["spans", "ahead", "plain"].includes(asked.get("code")) ? asked.get("code") : code;
 	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css">`);
 }</script>
 <link rel="stylesheet" href="%CSS%">

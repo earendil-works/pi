@@ -57,8 +57,8 @@ function watchRow() {
 		way = 0;
 	};
 	watch.settle = settle;
-	const read = () => {
-		if (watch.stop) return;
+	const end = bench.eachFrame(() => {
+		if (watch.stop) return end();
 		watch.frames += 1;
 		const by = moved();
 		if (by === undefined) watch.gone += 1;
@@ -74,9 +74,7 @@ function watchRow() {
 		const { none, asleep } = bench.missing();
 		if (none + asleep > 2) watch.empty += 1;
 		watch.emptiest = Math.max(watch.emptiest, none + asleep);
-		requestAnimationFrame(read);
-	};
-	requestAnimationFrame(read);
+	});
 }
 
 const CASES = {
