@@ -339,6 +339,26 @@ describe("the page's own stylesheets and fonts (Pi Roam only)", () => {
 		);
 	});
 
+	it("the tokens' newest version replaces the one before, and answers offline for any", async () => {
+		// Their address says what is in them (`?v=`): a page after an update asks for another.
+		sw.answer("/tokens.css", file(":root { --ink: blue }", "text/css"));
+		await sw.fetch(subresource("/tokens.css?v=1", "style")).done;
+		sw.answer("/tokens.css", file(":root { --ink: green }", "text/css"));
+		await sw.fetch(subresource("/tokens.css?v=2", "style")).done;
+		const kept = await (await sw.caches.open("pi-roam-app-shell")).keys("/tokens.css", { ignoreSearch: true });
+		assert.deepEqual(
+			kept.map(({ url }) => new URL(url).search),
+			["?v=2"],
+			"one version kept",
+		);
+		sw.fail("/tokens.css");
+		assert.equal(
+			await (await sw.fetch(subresource("/tokens.css?v=3", "style")).answer!).text(),
+			":root { --ink: green }",
+			"offline, the last version rather than none",
+		);
+	});
+
 	it("a failed write of the copy changes no answer", async () => {
 		sw.answer("/tokens.css", file(":root { --ink: blue }", "text/css"));
 		await sw.fetch(subresource("/tokens.css", "style")).done;
