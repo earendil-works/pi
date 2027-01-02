@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { waitFor } from "@testing-library/dom";
 import { transcriptPage } from "./transcript-page.tsx";
 
@@ -24,7 +24,7 @@ describe("the transcript's edge fades", () => {
 		);
 		assert.ok(box.getAnimations().length > 0, "Elanor's own scroll timelines");
 		assert.ok(
-			document.querySelector("[data-transcript-fades], [data-transcript-fade]") === null,
+			document.querySelector("[data-transcript-fades], [data-transcript-fade], [data-row-layer]") === null,
 			"neither the mark nor a fade of the transcript's own",
 		);
 	});
@@ -79,7 +79,9 @@ describe("the transcript's edge fades", () => {
 			const ticker = list.querySelector("[data-transcript-activity][data-turnable]")!;
 			assert.equal(getComputedStyle(copy).touchAction, viewport.phone ? "manipulation" : "auto", "tap on Copy");
 			assert.equal(getComputedStyle(ticker).touchAction, viewport.phone ? "pan-x pinch-zoom" : "auto", "turn steps");
-			if (!viewport.phone) {
+			if (viewport.phone) {
+				assert.ok(list.querySelector("[data-row-layer]") === null, "no layers on a touch device");
+			} else {
 				const targets = [...list.querySelectorAll("*")].filter((el) => getComputedStyle(el).touchAction !== "auto");
 				assert.deepEqual(
 					targets.map((el) => el.className),
@@ -88,9 +90,14 @@ describe("the transcript's edge fades", () => {
 				);
 			}
 
-			// Leave these wide scrollers behind, then return to them.
+			// Leave these wide scrollers behind. The reader still moving, a change of
+			// which blocks fade waits, even if the blocks have crossed the observer's edge.
+			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -5000 }));
 			list.scrollTop -= list.clientHeight * 4;
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "no switches while moving");
+			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await waitFor(() => {
 				assert.ok(answer.getBoundingClientRect().top > list.getBoundingClientRect().bottom + list.clientHeight);
 				assert.equal(wide.getAnimations().length + table.getAnimations().length, 0, "both fades stopped");
@@ -101,4 +108,69 @@ describe("the transcript's edge fades", () => {
 			});
 		});
 	}
+});
+
+describe("the transcript's row layers", () => {
+	it("in WebKit paints short settled rows near the reader separately on a desktop", async (t) => {
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const { show, page, reader, probe } = await transcriptPage(
+			{ name: "Layers", viewport: DESKTOP },
+			async () => ({}),
+		);
+		const writer = await probe();
+		await writer.seed({ from: reader, count: 72 }, context);
+		await writer.say({ from: reader, text: "What moved?" }, context);
+		const answer = { text: "The view.", startedAt: ids.epochMs(777), deltas: 1 };
+		await writer.stream({ ...answer, commit: false }, context);
+		show();
+		await page.loaded();
+		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const live = '[data-row-key="a:777"]';
+		await waitFor(() => assert.ok(list.querySelector(live) !== null, "answer here"), { timeout: 5000 });
+		const last = list.querySelector<HTMLElement>(live)!;
+		const question = last.previousElementSibling!;
+		const layer = (row: Element) => getComputedStyle(row).willChange === "transform";
+		await waitFor(() => assert.ok(layer(question), "the question has its own layer"), { timeout: 5000 });
+		assert.ok(last.querySelector('[data-transcript-answer="note"]') !== null, "answer being written");
+		assert.ok(!layer(last), "not while streaming");
+
+		// Same row wrapper, committed. Opening a long fold in it and closing it again needs no scroll.
+		await writer.stream(answer, context);
+		await waitFor(() => assert.ok(layer(last), "committed"), { timeout: 5000 });
+		assert.equal(getComputedStyle(last).overflow, "clip");
+		last.style.minHeight = "1400px";
+		await waitFor(() => assert.ok(!layer(last), "too tall to paint whole"), { timeout: 5000 });
+		last.style.removeProperty("min-height");
+		await waitFor(() => assert.ok(layer(last), "small again"), { timeout: 5000 });
+
+		const top = list.getBoundingClientRect().top;
+		const earlier = [...list.querySelectorAll<HTMLElement>("[data-row-key]")]
+			.reverse()
+			.find(
+				(row) =>
+					row.getBoundingClientRect().bottom < top - 5 * list.clientHeight &&
+					row.querySelector("[data-transcript-answer]"),
+			)!;
+		assert.ok(!layer(earlier), "not in distant history");
+		list.dispatchEvent(new WheelEvent("wheel", { deltaY: -5000 }));
+		earlier.scrollIntoView({ block: "center" });
+		await waitFor(
+			() => {
+				assert.ok(layer(earlier), "now visible");
+				assert.ok(!layer(last), "no longer nearby");
+			},
+			{ timeout: 5000 },
+		);
+		last.scrollIntoView({ block: "end" });
+		await waitFor(
+			() => {
+				assert.ok(layer(last), "returned");
+				assert.ok(!layer(earlier), "left behind");
+			},
+			{ timeout: 5000 },
+		);
+	});
 });

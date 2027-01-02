@@ -30,10 +30,20 @@
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
-import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	type RefCallback,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
-import { watchRowEffects } from "../row-effects.ts";
+import { rowLayers, watchRowEffects } from "../row-effects.ts";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
@@ -106,6 +116,8 @@ export type PlainListProps<R extends { readonly key: string }> = {
 	readonly rows: readonly R[];
 	/** Draws a row (memoized by the row: an unchanged row is the same object). */
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
+	/** Whether this row is settled enough to paint separately (never the live answer). */
+	readonly settled?: (row: R) => boolean;
 	/** The row's identity for scroll restoration, separate from a live row's render key. */
 	readonly anchorOf: (row: R) => string;
 	/** A previous anchor that still names the row, such as a streaming answer's key after commit. */
@@ -191,6 +203,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const [staying, setStaying] = useState(false);
 	// Defined from the first render: a gap drawn before the scroller is attached waits to be near too.
 	const [near] = useState(() => (typeof IntersectionObserver === "undefined" ? undefined : listNearness()));
+	const [layers] = useState(rowLayers);
 	const shown = away || staying;
 	// Opened at its end (not a visit's message), however many rows its model holds (shown again after its reader went up
 	// to its start): its newest rows only, as a first visit.
@@ -199,6 +212,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	);
 	const state = useRef({
 		owner: END as Owner,
+		effects: undefined as ReturnType<typeof watchRowEffects>,
 		gesture: undefined as ScrollGesture | undefined,
 		stay: 0 as ReturnType<typeof setTimeout> | 0,
 		/**
@@ -671,6 +685,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			keepRow(check);
 			seek();
+			s.effects?.settled();
 		},
 		[check, keepRow, turn, own, pin, seek, steer],
 	);
@@ -705,6 +720,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (element !== null) state.current.fresh.push(element);
 	}, []);
 
+	const mountedSettled = useCallback(
+		(element: HTMLDivElement) => {
+			mounted(element);
+			return layers?.mount(element);
+		},
+		[mounted, layers],
+	);
+
 	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or a step): the end followed,
 	// rows drawn or let go of, the chrome answered. Not after every commit: each reads the layout, which forces one. A
 	// row growing and the viewport's size come by the observer, the reader's scroll by its event.
@@ -726,6 +749,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// for the rows and drawing them, when it is too late to write their height back.
 		if (s.fallback && scroller.current !== null && !reversed(scroller.current)) flushSync(() => check());
 		else check();
+		s.effects?.settled();
 	}, [check, pin, turn]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
@@ -801,15 +825,20 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// It starts on its end unless rows at the end grow already (`turn`).
 			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
-			const stopEffects = watchRowEffects(element, () => {
-				// Opening mid-answer, the paths in many old answers turn into chips together. WebKit
-				// clamps to the shorter list in between and can lose more than half a view. Count only
-				// the position seen at that swap: the same move later can be Find bringing up a hit.
-				if (s.owner.kind === "end" && latest.current.growing && !s.hidden) {
-					const top = element.scrollTop;
-					if (top < s.lastTop) s.swappedTop = top;
-				}
-			});
+			s.effects = watchRowEffects(
+				element,
+				() => {
+					// Opening mid-answer, the paths in many old answers turn into chips together. WebKit
+					// clamps to the shorter list in between and can lose more than half a view. Count only
+					// the position seen at that swap: the same move later can be Find bringing up a hit.
+					if (s.owner.kind === "end" && latest.current.growing && !s.hidden) {
+						const top = element.scrollTop;
+						if (top < s.lastTop) s.swappedTop = top;
+					}
+				},
+				() => s.gesture?.active === true || s.owner.kind === "glide",
+			);
+			const stopLayers = layers?.attach(element);
 			const gesture = new ScrollGesture(
 				settled,
 				// WebKit can stand still past the top while the rubber band holds it there.
@@ -885,7 +914,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			return () => {
 				marks.disconnect();
 				stopNear?.();
-				stopEffects?.();
+				s.effects?.stop();
+				s.effects = undefined;
+				stopLayers?.();
 				unlisten();
 				gesture.dispose();
 				s.gesture = undefined;
@@ -899,7 +930,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes, near, earlierWanted, drawFrom, readKept],
+		[observer, settled, own, afterLayout, readerTakes, near, layers, earlierWanted, drawFrom, readKept],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
@@ -981,6 +1012,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			turn();
 			pin();
 			check();
+			s.effects?.settled();
 			const stay =
 				tokenMs(element, "--semantic-transition-movement-press-duration") +
 				tokenMs(element, "--semantic-transition-movement-release-duration");
@@ -1010,7 +1042,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				alias={at === aliasAt ? wantedAlias : undefined}
 				visit={reveal?.visit}
 				renderRow={props.renderRow}
-				mounted={mounted}
+				mounted={layers !== undefined && props.settled?.(row) ? mountedSettled : mounted}
 			/>,
 		);
 	}
@@ -1064,7 +1096,7 @@ type ListRowProps<R extends { readonly key: string }> = {
 	readonly alias: string | undefined;
 	readonly visit: Visit | undefined;
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
-	readonly mounted: (element: HTMLDivElement | null) => void;
+	readonly mounted: RefCallback<HTMLDivElement>;
 };
 
 /** One row's wrapper: its keys for the page and the chrome. Drawn again only when what it shows changes. */

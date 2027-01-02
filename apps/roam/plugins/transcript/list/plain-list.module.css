@@ -102,6 +102,12 @@
 	}
 }
 
+/* Safari counts paint outside the box toward its layer size limit (row-effects.ts). */
+.row[data-row-layer] {
+	will-change: transform;
+	overflow: clip;
+}
+
 /*
  * The top edge is never the row the browser keeps in place: it stays first as an earlier page arrives below it, and a
  * reader kept by it would stay at the top of each new page, which asks for the next one.
