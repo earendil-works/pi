@@ -78,14 +78,15 @@ describe("a mention's chip", () => {
 		);
 	});
 
-	// Safari keeps a layer for every box here that is positioned, clips or has an icon that clips: an answer full of paths
-	// had over forty, all walked at each scroll.
-	it("draws a sent chip as one box, its icon and its words, nothing the browser gives a layer", async () => {
-		const { page, session, reader, show, card } = await opened();
+	// WebKit gives every box here a layer that is positioned, clips or has an icon that clips: an answer full of paths had
+	// over forty. A person's message keeps the type's own chip: published plugins look into it (`published-plugins.test.tsx`).
+	it("in an answer is one box, its icon and its words, nothing the browser gives a layer", async () => {
+		const { page, session, reader, show, card, probe } = await opened();
 		const writes = await written(page, session);
 		await writes.input({ author: reader, ...sent([card]) }, context);
+		await (await probe()).stream({ text: "`@Card` is done.", deltas: 1 }, context);
 		show();
-		const chip = await present("[data-transcript-user] [data-mention-open]");
+		const chip = await present('[data-transcript-answer="final"] [data-mention-open]');
 		assert.equal(chip.querySelectorAll("*").length, 3, "an icon, its path, the words");
 		assert.equal(chip.textContent, "Card");
 		for (const box of [chip, ...chip.children]) {

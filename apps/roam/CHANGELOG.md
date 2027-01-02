@@ -361,7 +361,7 @@
 - Added a warning to `pi-roam plugin check` for page code that reads `location.pathname`, `location.href` or `document.URL`
 - Added room for a plugin's own installed app beside Pi's on an Android phone: a page with a manifest under `/x/<plugin>/` gets its own icon, name and window. Chrome refused it while Pi's app was installed. See [I want my plugin to be an app on a phone, beside Pi](docs/recipes.md#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi)
 - Added this changelog to the docs the agents read, as `pi:changelog`, a section per version: ask an agent to update a plugin to a newer Pi Roam and it finds there what broke and what to change
-- A mention type can give `useSentChip` (`MentionTypePage`, `/v1/web/mentions`): an icon, a label and a tooltip, from which the transcript draws a sent chip itself, with half the elements. Without it, its `chip` is drawn as before
+- A mention type can give `useSentChip` (`MentionTypePage`, `/v1/web/mentions`): an icon, a label and a tooltip, from which the transcript draws its chip in an answer itself, with half the elements. Without it, and everywhere else, its `chip` is drawn as before
 
 ### Changed
 

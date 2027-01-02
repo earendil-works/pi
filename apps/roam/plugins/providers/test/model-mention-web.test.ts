@@ -226,8 +226,7 @@ describe("model mentions on a page", { skip: BROWSER_SKIP }, () => {
 				const sent = (type: string) => `[data-transcript-user] [data-mention-type=${JSON.stringify(type)}]`;
 				await w.world.shows(sent(ModelMention.name));
 				await w.world.shows(sent(ThinkingMention.name));
-				// The one that opens its provider is named by its label (`aria-label`), the other by its words.
-				assert.equal(await browser.text(sent(ModelMention.name)), "faux-1");
+				assert.equal(await browser.text(sent(ModelMention.name)), "@faux-1");
 				assert.equal(await browser.text(sent(ThinkingMention.name)), "@thinking high");
 			});
 		});
