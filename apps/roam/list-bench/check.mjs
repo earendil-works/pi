@@ -1,6 +1,6 @@
 // The checks without fingers, for every list, in WebKit 27.2 and Chromium on this machine: how far the reader's row moves that
 // the wheel doesn't explain, whether the list follows its end and lets go of it, rows, elements, writes. Behaviour only: nothing here says how
-// fast or how black a list is. `node check.mjs [--lists a,b] [--engines webkit,chromium] [--query "chat=1000&…"] [--only opens,rest,up,idle,edge,back,code] [--phone] [--jobs 4]`
+// fast or how black a list is. `node check.mjs [--lists a,b] [--engines webkit,chromium] [--query "chat=1000&…"] [--only opens,rest,up,idle,edge,back,code,down450,down2500] [--phone] [--jobs 4]`
 
 import { parseArgs } from "node:util";
 import { browser } from "./browsers.mjs";
@@ -95,7 +95,11 @@ function watchRow() {
 	});
 }
 
+/** Cases by name; `onto` is declared below. */
 const CASES = {
+	/** Hard down onto an answer growing three times, then seventeen times as fast as most do. */
+	down450: onto(450),
+	down2500: onto(2500),
 	/** Opened in mid-answer: still at the end after 8 s, its chips late. */
 	opens: {
 		query: "chat=600&delay=100",
@@ -198,6 +202,30 @@ const CASES = {
 	},
 };
 
+/**
+ * Up a little and hard down again onto an answer that grows at `rate` characters a second, fourteen times (Scroll jumps' script): the end runs
+ * away under the hand, and the list has to take the landing for one on its end and follow on.
+ */
+function onto(rate) {
+	return {
+		query: `chat=1000&answer=endless&mid=0.1&mix=ordinary&rate=${rate}`,
+		run: async (page) => {
+			await page.waitForTimeout(800);
+			await page.mouse.move(20, 400);
+			const off = [];
+			for (let round = 0; round < 14; round++) {
+				await wheel(page, -500, 8, 16);
+				await page.waitForTimeout(300);
+				await wheel(page, 600, 14, 16);
+				await page.waitForTimeout(1200);
+				const [end, following] = await page.evaluate(() => [Math.round(window.bench.atEnd()), window.bench.following]);
+				if (!following || Math.abs(end) >= 40) off.push(end);
+			}
+			return { ok: off.length === 0, says: `follows after ${14 - off.length} of 14 flicks down${off.length > 0 ? `; px short of the end: ${off.join(", ")}` : ""}` };
+		},
+	};
+}
+
 async function wheel(page, by, times, every) {
 	for (let n = 0; n < times; n++) {
 		await page.mouse.wheel(0, by);
@@ -261,7 +289,7 @@ async function work() {
 			const passed = said.ok && faults.length === 0;
 			const only = !passed && faults.length === 0 && onlyHere === engine && !said.says.startsWith("broke");
 			if (only) said.says += "; THIS WEBKIT ONLY, not so in real Safari";
-			lines.push(`${passed ? "ok  " : only ? "note" : "FAIL"} ${engine.padEnd(8)} ${list.padEnd(7)} ${name.padEnd(5)} ${said.says}${faults.length > 0 ? ` ERRORS ${faults.join(" | ")}` : ""}`);
+			lines.push(`${passed ? "ok  " : only ? "note" : "FAIL"} ${engine.padEnd(8)} ${list.padEnd(7)} ${name.padEnd(8)} ${said.says}${faults.length > 0 ? ` ERRORS ${faults.join(" | ")}` : ""}`);
 		}
 		console.log(lines.join("\n"));
 	}
