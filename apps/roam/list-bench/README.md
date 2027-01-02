@@ -42,6 +42,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, 7142f5fb77); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
 | `prose` | `plain`; `scope` with `rows=today` | `plain`: Prose's spacing rules without their `@scope`, as light-rows' page rewrites them at its start; `scope`: as Elanor writes them |
 | `siblings` | `new`, `old` | `old`: with the rule for a going run's icons that had WebKit style every row below one drawn or taken away anew (before 2b1f4bfa1b) |
+| `letgo` | `throw`, `rest` | when raft, sail and sail-held let far rows go: while scrolling too, 4.5 views kept at rest; or at rest only, 10.5 views kept, as the app at fb3a63bc62 |
 | `answerRows` | `one`, `blocks`, `inside`, `parts` | an answer is one row; one per Markdown block (key `a:<time>#n`); or one row's element, as in the app, whose blocks inside it the list draws, layers and lets sleep (`data-block-key`; raft, sail, hush and sail-held); `parts`: the same for long answers alone, in parts of some blocks each, as light-rows' `answer-parts.ts` cuts them for the app |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
@@ -96,3 +97,8 @@ is no landing. The pointer lies beside the column in every case but those about 
 list stood, and the words written with the pencil button.
 
 `node look.mjs <webkit|chromium> "<query>" [picture.png] [width] [height] [seconds]` opens one address on slayer.
+
+### The app with the bench's chat
+
+`node accept/open-app.mjs <built checkout> [port] ["chat=1000&answer=64000&mid=0.5"]` serves the app itself with the same entries as the bench has under the same words, and the
+same answer going on: `/go` makes a session with it and opens it, signed in. A film of it beside the bench's list compares the lists and pages, not two chats.

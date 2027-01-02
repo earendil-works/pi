@@ -2,6 +2,7 @@
 // No estimates or scroll writes. Keep each group on its own layer. Selection and focus keep the real row.
 
 import { flushSync } from "react-dom";
+import { PARAMS } from "../params.ts";
 import type { KeptRow } from "../../plugins/transcript/list/keep-row.ts";
 import styles from "../../plugins/transcript/list/plain-list.module.css";
 
@@ -14,6 +15,8 @@ const AHEAD = 5.25;
 const BATCH = 8;
 const RETIRE = 12;
 const WAIT = 240;
+/** `?letgo=rest`, as the app does it at fb3a63bc62: nothing goes while the reader scrolls, and at rest this many views stay, or come back, each way. */
+const STOCK = PARAMS.letgo === "rest" ? 10 : undefined;
 
 export class RowsAtRest {
 	readonly #slots = new WeakMap<HTMLElement, Slot>();
@@ -104,6 +107,7 @@ export class RowsAtRest {
 	readonly #rest = () => {
 		this.#timer = undefined;
 		this.#release("rest");
+		if (STOCK !== undefined && !this.#held?.()) this.#wake(false, true);
 		if (!this.#held?.()) {
 			for (const element of this.#woken) this.#unframe(element);
 		}
@@ -118,7 +122,7 @@ export class RowsAtRest {
 		const rows = rowElements(box);
 		const last = new Set([rows[rows.length - 1], rows[rows.length - 2], rows[rows.length - 3]]);
 		const view = root.getBoundingClientRect();
-		const margin = view.height * (phase === "throw" ? AHEAD + 0.5 : REACH + 0.5);
+		const margin = view.height * (phase === "throw" ? AHEAD + 0.5 : (STOCK ?? REACH) + 0.5);
 		const behind = phase === "throw" ? view.height * 2.25 : margin;
 		const selection = selected();
 		const retire: { slot: Slot; element: HTMLElement; spare: Spare }[] = [];
@@ -186,17 +190,17 @@ export class RowsAtRest {
 			this.#lastMove = now;
 		}
 		this.#wake(false);
-		if (this.#awake.size > 24) this.#release("throw");
+		if (STOCK === undefined && this.#awake.size > 24) this.#release("throw");
 	};
 
-	#wake(resize: boolean) {
-		this.#frame = 0;
+	#wake(resize: boolean, rest = false) {
+		if (!rest) this.#frame = 0;
 		const root = this.#root;
 		if (this.#asleep === 0 || root === undefined || !root.clientHeight) return;
 		const rows = rowElements(root.firstElementChild!);
 		const view = root.getBoundingClientRect();
-		const throwing = this.#travel > 350 && performance.now() - this.#lastMove < 150;
-		const margin = resize ? Number.POSITIVE_INFINITY : view.height * (throwing ? AHEAD : REACH);
+		const throwing = !rest && this.#travel > 350 && performance.now() - this.#lastMove < 150;
+		const margin = resize ? Number.POSITIVE_INFINITY : view.height * (rest ? STOCK! : throwing ? AHEAD : REACH);
 		const behind = throwing && !resize ? view.height * 1.5 : margin;
 		let lo = 0;
 		let hi = rows.length;
@@ -222,7 +226,8 @@ export class RowsAtRest {
 			for (let i = 0; i < near.length; i++) {
 				const { element, gap } = near[i]!;
 				if (!resize && i >= BATCH && gap > view.height * 2.5) {
-					this.#frame = requestAnimationFrame(this.#fill);
+					if (rest) this.#timer ??= setTimeout(this.#rest, 16);
+					else this.#frame = requestAnimationFrame(this.#fill);
 					break;
 				}
 				this.#woken.add(element);

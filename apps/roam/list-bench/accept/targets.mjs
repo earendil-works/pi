@@ -92,6 +92,11 @@ export function appTarget(where) {
 	return {
 		name: `the app at ${hash}`,
 		kind: "app",
+		/** Where the started app is and how to be signed in there; a chat in it, by `CHAT`'s words. */
+		get ready() {
+			return ready;
+		},
+		chat: (asked) => post("/chat", { ...CHAT, repeat: false, ...asked }),
 		async start() {
 			if (folder === undefined) checkoutOf(hash, checkout);
 			const into = join(checkout, "apps/roam/list-bench-accept");
