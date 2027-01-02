@@ -9,7 +9,7 @@ answers come from the page itself. Made on 2 January 2027; nothing of it ships.
     node build.mjs            # into out/: static files (--dev: React's development build, readable names)
     PORT=4950 node serve.mjs  # plain http, no-store, writes reports/<run>.jsonl
 
-`/` lists every list with ready-made chats; `/bench.html?list=…&…` is the bench.
+`/` lists every list with ready-made chats (`/?only=swell,1.12`: just these, for someone who is to try a few); `/bench.html?list=…&…` is the bench.
 
 ## A list
 
@@ -33,7 +33,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `delay` | 30 | ms from the first rows until inline paths turn into chips |
 | `older` | 100 | ms an older page takes |
 | `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
-| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, a6bb4ab6c6); `plain`: never coloured |
+| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, 97dd07f54c); `plain`: never coloured |
 | `ids` | `unique`, `repeat` | tool call ids that come back |
 | `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
@@ -62,6 +62,10 @@ position with its stack, rows drawn and let go of, blocks exchanged. Both cost f
 
 `node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
 fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `idle` in this WebKit goes by
-its animated wheel, which a Mac's trackpad doesn't have: a jump there is a question for keys and a mouse on a Mac, not an answer.
+its animated wheel and carries lists on that stand on their end: it says "note", not "FAIL", as real Safari doesn't (trackpad and notched wheel on a
+Mac, flicks in the iPhone simulator 26.5; Page Up not tried).
+
+`node reports.mjs [--since 2027-01-02T09:00]` prints what hands pressed and wrote: each "it jumped" and "it went black" with the list, the moment and where the
+list stood, and the words written with the pencil button.
 
 `node look.mjs <webkit|chromium> "<query>" [picture.png] [width] [height] [seconds]` opens one address on slayer.

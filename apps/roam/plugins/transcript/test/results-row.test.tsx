@@ -248,7 +248,7 @@ describe("PathChip", () => {
 			return open;
 		});
 		assert.deepEqual(read.checks, [], "drawing asks nothing");
-		assert.equal(chips[0]!.querySelector(`[data-mention-type="${Probed.name}"]`)?.textContent, "@notes.md");
+		assert.equal(chips[0]!.textContent, "notes.md");
 		await page.user.click(chips[0]!);
 		await waitFor(() => assert.deepEqual(opens, [[ids.thing("t-notes")]], "opened at the side, as an answer's chip"));
 		await page.user.click(chips[1]!);

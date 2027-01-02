@@ -12,7 +12,7 @@ import type { CallRef } from "../rows.ts";
 import { useOpenSteps } from "../steps-sheet.tsx";
 import { useRunShown } from "../steps-shown.ts";
 import { useCallSlots, useCallStatus, useTranscript } from "../transcript-context.ts";
-import styles from "./rows.module.css";
+import { useLineAtRest } from "./line-at-rest.ts";
 
 /** `call`'s line. */
 export function StepRow({ call }: { readonly call: CallRef }) {
@@ -50,11 +50,12 @@ export function CallLine({
 	const word = useFailureWord(call.status, failure);
 	// The steps view names the run by the step pressed; it finds the run holding it.
 	const open = useRunShown(session, conversation, step);
+	const line = useLineAtRest(running, open);
 	const press = openSteps === undefined ? undefined : () => openSteps({ conversation, run: step, step });
 	return (
 		<Ticker.Root active={running} live={false}>
 			<Ticker.Line
-				className={styles.line}
+				{...line}
 				data-transcript-step-row={call.name}
 				data-status={call.status}
 				render={

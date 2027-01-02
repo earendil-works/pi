@@ -382,12 +382,12 @@ until the call is over, `goingIndex`; target-api §18, "Tool cards").
 The streaming answer's row comes with its first words that show: a code fence's opening line or a table's header row,
 which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block in the block still
 being written stays plain to avoid running the highlighter on each delta. A closed fence takes its colors as the
-block settles, in the same frame. Code that shows is always colored, also in a hard flick, and code more than four or five
-views away is plain text (`code-ahead.ts`): every colored word is an element, and with tens of thousands of them whatever
+block settles, in the same frame. Code that shows is always colored, also in a hard flick, and code more than ten to
+thirteen views away is plain text (`code-ahead.ts`): every colored word is an element, and with tens of thousands of them whatever
 makes the browser style the page anew stops it for over a second. React draws the code in pieces of 32 lines
 (`answer-code.tsx`); their colors are found in the background as the code is drawn, kept as ready HTML with few spans,
-and put in and taken out past React, the nearest first, in a few ms of each frame, but all a frame can show before it
-paints. No size changes, and a piece a selection ends in stays as it is. An answer of only thinking
+and put in and taken out past React, the nearest first, a few hundred words in a frame, but all a frame can show before
+it paints. Ten views, as Safari scrolls on over what is painted while the page is busy. No size changes, and a piece a selection ends in stays as it is. An answer of only thinking
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
 A `pi.reset` entry with a note marks “Context handed off”, one without it “New context” (`rows/marker-row.tsx`).

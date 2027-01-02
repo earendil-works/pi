@@ -5,8 +5,8 @@
  * its container) would cut it to 75% of itself, `@…`. So the wrapper takes the bound, against the message, and the
  * chip fills it. It is inline content: Prose's flow spacing (a margin above every element after another in a list
  * item, inline elements but buttons spared) would push a second chip of a tight list's item below the line. The
- * generic chip's `@` is there for screen readers and the browser's own copy (`mention-copy.ts`), not to see; what a
- * type's own chip is, for screen readers alone. Elanor's tokens only.
+ * generic chip's `@` is there for screen readers, not to see; what a type's own chip is, for screen readers alone.
+ * Elanor's tokens only.
  */
 
 .open,
@@ -33,6 +33,53 @@
 .open > *,
 .drag > * {
 	max-inline-size: 100%;
+}
+
+/*
+ * A sent chip the transcript draws itself (`SentWords`), to Elanor's compact soft Chip: one box, its icon and its words
+ * the only elements. Nothing here makes the browser give it a layer, which each scroll would walk: nothing positioned,
+ * the icon without its clip (it fits its view box), a clip only on words long enough to be cut.
+ */
+.sent {
+	position: static;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	box-sizing: border-box;
+	margin-block: calc((1lh - var(--semantic-dimension-size-inline-element)) / 2);
+	border-radius: var(--semantic-dimension-radius-full);
+	padding-inline: var(--semantic-dimension-space-padding-medium);
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow: inset 0 0 0 var(--semantic-dimension-border-width-default) var(--semantic-color-border-edge);
+	color: var(--semantic-color-text-primary);
+	white-space: nowrap;
+}
+
+.sent > svg {
+	flex: none;
+	inline-size: var(--semantic-dimension-size-x-small);
+	block-size: var(--semantic-dimension-size-x-small);
+	overflow: visible;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.words {
+	min-inline-size: 0;
+	margin-inline-end: calc(var(--semantic-dimension-space-padding-xx-small) * -1);
+	padding-inline-end: var(--semantic-dimension-space-padding-xx-small);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+@supports (text-box: trim-both cap alphabetic) {
+	.words {
+		padding-block: calc(1lh / 2 - 1cap / 2);
+		text-box: trim-both cap alphabetic;
+	}
+}
+
+.long {
+	overflow: clip visible;
+	text-overflow: ellipsis;
 }
 
 .tooltip {

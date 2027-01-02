@@ -5,9 +5,9 @@
 
 import { type MarkdownCodeBlockProps, useMarkdownBlockOpen } from "@earendil-works/elanor-markdown/react";
 import { CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
-import { useCodeTokenizer } from "@earendil-works/pi-roam/v1/web";
-import { useLayoutEffect, useMemo, useRef } from "react";
-import { colorAhead, PIECE_LINES } from "./code-ahead.ts";
+import { use, useLayoutEffect, useMemo, useRef } from "react";
+import styles from "./answer-code.module.css";
+import { CodeTokenizerContext, colorAhead, PIECE_LINES } from "./code-ahead.ts";
 
 /**
  * Elanor's `CodeBlock`, colored ahead of the reader. One still being written stays plain: coloring whole lines of it
@@ -15,7 +15,7 @@ import { colorAhead, PIECE_LINES } from "./code-ahead.ts";
  */
 export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 	const growing = useMarkdownBlockOpen();
-	const tokenizer = useCodeTokenizer();
+	const tokenizer = use(CodeTokenizerContext);
 	const root = useRef<HTMLDivElement>(null);
 	const pieces = useMemo(() => piecesOf(code), [code]);
 	// A layout effect: a block that settles in view is colored in the frame that settles it.
@@ -27,11 +27,17 @@ export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 		[growing, pieces, language, tokenizer],
 	);
 	return (
-		<CodeSnippet actions={<CopyButton value={code} />} data-reveal="with-next" fade ref={root}>
+		<CodeSnippet
+			actions={<CopyButton value={code} />}
+			className={styles.block}
+			data-reveal="with-next"
+			fade
+			ref={root}
+		>
 			{pieces.map((text, index) => (
 				// Its text is React's, its colors aren't: React writes a changed text over whatever is in there.
 				// biome-ignore lint/suspicious/noArrayIndexKey: lines never move.
-				<span data-code-piece="" key={index}>
+				<span className={styles.piece} data-code-piece="" key={index}>
 					{text}
 				</span>
 			))}

@@ -119,11 +119,8 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		if (!reach.layers) return;
 		const whole = height <= WHOLE;
 		frame.style.willChange = whole ? "transform" : "";
-		for (const piece of element.querySelectorAll<HTMLElement>("[data-code-piece]")) {
-			// A block: an inline element gets no layer. Its lines' last break ends it, so it is as high as before.
-			piece.style.display = whole ? "" : "block";
+		for (const piece of element.querySelectorAll<HTMLElement>("[data-code-piece]"))
 			piece.style.willChange = whole ? "" : "transform";
-		}
 	}
 
 	function row(n: number): Row {

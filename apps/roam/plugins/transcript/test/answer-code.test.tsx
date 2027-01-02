@@ -40,13 +40,13 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 describe("an answer's code", () => {
 	it("is colored in every frame that shows it, and plain far away, its size the same", async () => {
-		const { list, blocks } = await opened(answer(60, 12));
+		const { list, blocks } = await opened(answer(90, 12));
 		assert.equal(colored(blocks[0]!), 0, "the first block, far above, is plain");
 		const text = blocks.map((block) => block.textContent);
 		const heights = blocks.map((block) => block.offsetHeight);
 		const height = list.scrollHeight;
 		const views = list.scrollHeight / list.clientHeight;
-		assert.ok(views > 12, `${views} views of code`);
+		assert.ok(views > 16, `${views} views of code`);
 		// Up and down again: in steps a flick makes, and in one jump to the other end.
 		const end = list.scrollTop;
 		const places: number[] = [];
@@ -77,6 +77,15 @@ describe("an answer's code", () => {
 		assert.equal(pieces.length, Math.ceil(900 / 32));
 		assert.equal(pieces[0]!.childElementCount, 0, "its first lines are plain");
 		assert.ok(pieces.at(-1)!.childElementCount > 0, "its last ones colored");
+		const code = blocks[0]!.querySelector<HTMLElement>("code")!;
+		const line = Number.parseFloat(getComputedStyle(code).lineHeight);
+		assert.ok(Math.abs(code.offsetHeight / 900 - line) < 0.1, `${code.offsetHeight} px: no line between the pieces`);
+		document.getSelection()!.setBaseAndExtent(pieces[0]!.firstChild!, 0, pieces[3]!.firstChild!, 5);
+		assert.equal(
+			document.getSelection()!.toString(),
+			code.textContent.slice(0, code.textContent.indexOf("const a96") + 5),
+		);
+		document.getSelection()!.removeAllRanges();
 		list.scrollTop = 0;
 		await frame();
 		assert.ok(pieces[0]!.childElementCount > 0, "the first lines as they show");
@@ -84,7 +93,7 @@ describe("an answer's code", () => {
 	});
 
 	it("keeps the words a selection ends in, until it moves", async () => {
-		const { list, blocks } = await opened(answer(60, 12));
+		const { list, blocks } = await opened(answer(90, 12));
 		const word = blocks.at(-1)!.querySelector("[data-code-piece] > span")!.firstChild!;
 		const selection = document.getSelection()!;
 		selection.setBaseAndExtent(word, 1, word, 4);
