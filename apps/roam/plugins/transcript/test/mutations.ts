@@ -982,6 +982,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "kept its place as an answer grew below",
 	},
 	{
+		rule: "in Safari rows far from the reader are let go of, on both sides",
+		file: `${T}/list/plain-list.tsx`,
+		find: "const LET_GO_PAST = 14;",
+		replace: "const LET_GO_PAST = 14_000;",
+		tests: PAGE,
+		fails: "never more than the rows around the reader",
+	},
+	{
 		rule: "a wheel a row took for itself doesn't scroll the list",
 		file: `${T}/list/gesture.ts`,
 		find: "if (event.defaultPrevented) return;",

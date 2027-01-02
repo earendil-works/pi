@@ -27,7 +27,9 @@ export function startTop(element: HTMLElement): number {
 	if (!reversed(element)) return 0;
 	// By the content itself: the scroll height counts what hangs past the end in WebKit alone.
 	const content = (element.firstElementChild as HTMLElement).offsetHeight;
-	return Math.min(0, element.clientHeight - content + held(element));
+	const top = element.clientHeight - content + held(element);
+	// Past 0 where more hangs past the end than the rows drawn above it leave room for.
+	return held(element) > 0 ? top : Math.min(0, top);
 }
 
 /** How far `element`'s scroll position is from its end. */

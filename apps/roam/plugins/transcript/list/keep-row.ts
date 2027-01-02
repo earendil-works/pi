@@ -35,7 +35,8 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 	const kept: KeptRow[] = [];
 	for (let at = low; at < rows.length && kept.length < KEPT; at++) {
 		const element = rows[at] as HTMLElement;
-		if (element.dataset.rowKey === "edge") continue;
+		// The edge, and what stands in for rows let go of.
+		if (element.dataset.rowKey === "edge" || element.dataset.rowKey === undefined) continue;
 		const top = element.getBoundingClientRect().top;
 		kept.push({
 			element,
@@ -75,7 +76,7 @@ export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: re
  * only what is read from the screen is. By the scroller's width, which no row changes, so that two readings compare; its
  * layout width is rounded, so nearly 1 is 1.
  */
-function scaleOf(scroller: HTMLElement): number {
+export function scaleOf(scroller: HTMLElement): number {
 	const scale = scroller.getBoundingClientRect().width / scroller.offsetWidth;
 	return Math.abs(scale - 1) < 0.01 || !Number.isFinite(scale) || scale <= 0 ? 1 : scale;
 }

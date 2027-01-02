@@ -2259,7 +2259,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.show(long);
 					await w.shows("[data-composer]");
 					await rested(w);
-					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
+					const newest = `[...document.querySelectorAll("[data-transcript-scroller] [data-row-key]")].at(-1).dataset.rowKey`;
 					await wheel(w.page.browser, -900);
 					await w.page.browser.wait(TO_END_SHOWN);
 					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
@@ -2273,9 +2273,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					const finger = (type: string) =>
 						read(w, `document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("${type}"))`);
 					await finger("touchstart");
-					const drawn = await read<number>(w, rows);
+					const line = await read<string>(w, newest);
 					await w.writer(long, (probe) => probe.busy({ on: false }, context));
-					await w.page.browser.wait(`${rows} < ${drawn}`);
+					await w.page.browser.wait(`${newest} !== ${JSON.stringify(line)}`);
 					await frames(w.page.browser, 3);
 					await still("as the run's line left below");
 					await w.page.browser.size({ ...look.viewport, height: look.viewport.height - 250 });
@@ -2333,6 +2333,52 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					assert.equal((await rested(w)).atEnd, true, "at the end");
 					const most = await read<number>(w, "window.mostRoom");
 					assert.ok(most <= 2, `no room shown below the last row on the way (${most} px)`);
+				} finally {
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
+			// Every row drawn makes each frame dearer, and WebKit paints late then: a hard flick showed blank (#13531's list kept
+			// every row passed). Rows are drawn around the reader only, wherever they are.
+			it("in WebKit, draws only the rows around the reader: far up, coming down again, and back at the end while an answer grows", async () => {
+				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
+				try {
+					const long = await w.session("Around the reader");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
+					const at = `document.querySelector("[data-transcript-scroller]").scrollTop`;
+					await w.writer(long, (probe) => probe.stream({ text: LONG, deltas: 4, commit: false }, context));
+					let most = 0;
+					const turn = async (by: number) => {
+						await wheel(w.page.browser, by);
+						await frames(w.page.browser, 6);
+						most = Math.max(most, await read<number>(w, rows));
+					};
+					for (let turns = 0; turns < 120 && (await read<number>(w, at)) > -40_000; turns++) await turn(-900);
+					const up = await read<number>(w, at);
+					assert.ok(up <= -40_000, `far up (${up} px)`);
+					await rested(w);
+					// Once still, the rows around the reader are drawn and the others gone; their row stays.
+					await w.page.browser.wait(`${rows} < 90`);
+					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					await frames(w.page.browser, 20);
+					const still = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						still !== undefined && Math.abs(still.top - before.top) <= 1,
+						`the reader's row kept its place (${before.top} px, then ${still?.top ?? "not drawn"})`,
+					);
+					for (let turns = 0; turns < 10; turns++) await turn(900);
+					assert.ok(most < 110, `never more than the rows around the reader (${most})`);
+					await read(w, `document.querySelector("[data-transcript-to-end] button").click()`);
+					await w.page.browser.wait(`!(${TO_END_SHOWN})`);
+					await w.writer(long, (probe) =>
+						probe.stream({ text: `${LONG}\n\n${LONG}`, deltas: 4, commit: true }, context),
+					);
+					assert.equal((await rested(w)).atEnd, true, "at the end, the answer followed");
+					assert.ok((await read<number>(w, rows)) <= 40, "only the newest rows there");
 				} finally {
 					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
 				}
