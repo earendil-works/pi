@@ -1,8 +1,9 @@
 // Let Elanor fade the edges of wide code, tables and formulas only while the reader can see them.
 // Each fade runs six scroll animations even when there is no overflow. In Safari a word added to
-// the last answer then costs work for every block the reader has passed.
+// the last answer then costs work for every block the reader has passed. The same goes for the
+// regions WebKit tracks for every button and ticker with a touch-action, even without a touchscreen.
 
-/** Watch the conversation's scrolling blocks until its scroller leaves. */
+/** Watch the conversation's scrolling blocks and touch targets until its scroller leaves. */
 export function watchRowEffects(root: HTMLElement): () => void {
 	// Both the viewport and what fills it can change width (a pane resized, a line still being written).
 	// Take all the measurements before changing a style.
@@ -21,10 +22,14 @@ export function watchRowEffects(root: HTMLElement): () => void {
 		box.removeAttribute("data-transcript-fade");
 	}
 
+	const touch = matchMedia("(any-pointer: coarse)");
+	let coarse = touch.matches;
 	const near = new IntersectionObserver(
 		(entries) => {
 			for (const { target, isIntersecting } of entries) {
-				if (!isIntersecting) leave(target);
+				if (target.hasAttribute("data-row-key")) {
+					target.toggleAttribute("data-transcript-touch", isIntersecting && coarse);
+				} else if (!isIntersecting) leave(target);
 				else if (root.contains(target)) {
 					sizes.observe(target);
 					if (target.firstElementChild !== null) sizes.observe(target.firstElementChild);
@@ -34,15 +39,26 @@ export function watchRowEffects(root: HTMLElement): () => void {
 		{ root, rootMargin: "100% 0px" },
 	);
 
-	// Elanor owns these elements. A new page, an open fold or a formula finishing can add one.
+	// A new page, an open fold or a formula finishing can add rows or Elanor scrollers.
 	// Only inspect the pieces that changed, never search the transcript again for a streamed word.
-	function watch(box: Element): void {
-		if (box.closest("[data-transcript-markdown]") !== null) near.observe(box);
+	function watch(element: Element): void {
+		if (element.hasAttribute("data-row-key")) {
+			if (coarse) near.observe(element);
+		} else if (element.closest("[data-transcript-markdown]") !== null) near.observe(element);
 	}
 
-	function forget(box: Element): void {
-		near.unobserve(box);
-		leave(box);
+	function forget(element: Element): void {
+		near.unobserve(element);
+		if (element.hasAttribute("data-row-key")) element.removeAttribute("data-transcript-touch");
+		else leave(element);
+	}
+
+	function pointerChanged(): void {
+		coarse = touch.matches;
+		for (const row of root.querySelectorAll("[data-row-key]")) {
+			if (coarse) near.observe(row);
+			else forget(row);
+		}
 	}
 
 	const changes = new MutationObserver((records) => {
@@ -52,8 +68,10 @@ export function watchRowEffects(root: HTMLElement): () => void {
 		}
 	});
 	blocks(root, watch);
+	touch.addEventListener("change", pointerChanged);
 	changes.observe(root, { subtree: true, childList: true });
 	return () => {
+		touch.removeEventListener("change", pointerChanged);
 		changes.disconnect();
 		near.disconnect();
 		sizes.disconnect();
@@ -62,6 +80,7 @@ export function watchRowEffects(root: HTMLElement): () => void {
 
 function blocks(node: Node, visit: (box: Element) => void): void {
 	if (!(node instanceof Element)) return;
-	if (node.hasAttribute("data-fade")) visit(node);
-	for (const box of node.querySelectorAll("[data-fade]")) visit(box);
+	const selector = "[data-fade], [data-row-key]";
+	if (node.matches(selector)) visit(node);
+	for (const box of node.querySelectorAll(selector)) visit(box);
 }

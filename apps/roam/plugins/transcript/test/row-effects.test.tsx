@@ -1,4 +1,4 @@
-// Count the animations in a long transcript in Chromium. A code block's six scroll
+// Count the animations and touch targets in a long transcript in Chromium. A code block's six scroll
 // timelines used to outlive its trip through the viewport, even if its code never overflowed.
 
 // roam-test: plugins test/plugins/transcript-probe
@@ -10,7 +10,7 @@ import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { waitFor } from "@testing-library/dom";
 import { transcriptPage } from "./transcript-page.tsx";
 
-describe("the transcript's edge fades", () => {
+describe("the transcript's edge fades and touch targets", () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`keeps only the ones near the reader on a ${viewport.phone ? "phone" : "desktop"}`, async () => {
 			const { show, page, reader, probe } = await transcriptPage({ name: "Long chat", viewport }, async () => ({}));
@@ -52,16 +52,30 @@ describe("the transcript's edge fades", () => {
 			code[0]!.style.removeProperty("min-width");
 			await waitFor(() => assert.equal(short.getAnimations().length, 0, "fits again"));
 
+			const touch = (element: Element) => getComputedStyle(element).touchAction;
+			const distant = far.flatMap((row) => [...row.querySelectorAll("*")]);
+			assert.ok(distant.filter((element) => element.matches("button")).length > 10, "older buttons");
+			assert.equal(distant.filter((element) => touch(element) !== "auto").length, 0, "no distant touch regions");
+			const copy = answer.querySelector("[data-code-snippet] button")!;
+			assert.equal(touch(copy), viewport.phone ? "manipulation" : "auto", "tap on Copy");
+
 			// Leave these wide scrollers behind, then return to them.
 			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -5000 }));
 			list.scrollTop -= list.clientHeight * 4;
 			await waitFor(() => {
 				assert.ok(answer.getBoundingClientRect().top > list.getBoundingClientRect().bottom + list.clientHeight);
 				assert.equal(wide.getAnimations().length + table.getAnimations().length, 0, "both fades stopped");
+				assert.equal(touch(copy), "auto", "no touch region left by Copy");
 			});
+			const ticker = list.querySelector("[data-transcript-activity][data-turnable]")!;
+			ticker.scrollIntoView({ block: "center" });
+			await waitFor(() =>
+				assert.equal(touch(ticker), viewport.phone ? "pan-x pinch-zoom" : "auto", "turn the steps"),
+			);
 			list.scrollTop = list.scrollHeight;
 			await waitFor(() => {
 				assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "both fades back");
+				assert.equal(touch(copy), viewport.phone ? "manipulation" : "auto", "tap on Copy again");
 			});
 		});
 	}
