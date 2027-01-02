@@ -1,5 +1,6 @@
-// Prose's spacing without its `@scope` (`src/web/prose-rules.ts`), in Chromium: on blocks nested at random the same
-// margin above every one as by Elanor's own rules, a Prose inside another's list items, quotations and UI parts too.
+// Prose's spacing without its `@scope` (`src/web/prose-rules.ts`), in Chromium, which rewrites nothing by itself: on
+// blocks nested at random the same margin above every one as by Elanor's own rules, a Prose inside another's list items,
+// quotations and UI parts too.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -57,7 +58,7 @@ function pathOf(element: Element): string {
 }
 
 describe("Prose's spacing without a scope", () => {
-	it("gives every block the margin Elanor's rules give it", async () => {
+	it("gives every block the margin Elanor's rules give it, and is WebKit's alone", async (t) => {
 		const page = await componentPage({ builtIns: [] });
 		page.render(<Prose data-case="">Text</Prose>);
 		// The tests' stylesheet comes from another origin, whose rules no page may read: the same text as a sheet of ours.
@@ -93,6 +94,11 @@ describe("Prose's spacing without a scope", () => {
 		const margins = () => elements.map((element) => getComputedStyle(element).marginBlockStart);
 		const before = margins();
 		assert.ok(elements.length > 5000 && new Set(before).size > 5, `${elements.length} blocks`);
+		assert.equal(unscopeProse([sheet]), 0, "Chromium is faster with Elanor's own");
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
 		assert.equal(unscopeProse([sheet]), 11, "Elanor's rules, read as expected");
 		const after = margins();
 		const differ = elements.flatMap((element, at) =>
