@@ -95,7 +95,7 @@ const { metafile } = await build({
 	logLevel: "warning",
 });
 /** The lists as their files say them: as released or as tried first, the controls last. */
-const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest"];
+const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef"];
 const CONTROLS = ["stays", "all", "page", "bare"];
 const place = ({ name }) => (ORDER.includes(name) ? ORDER.indexOf(name) : CONTROLS.includes(name) ? 200 + CONTROLS.indexOf(name) : 100);
 const lists = readdirSync(join(HERE, "lists"))
