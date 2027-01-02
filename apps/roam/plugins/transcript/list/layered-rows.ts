@@ -1,7 +1,7 @@
 // WebKit paints short groups whole, but a flick can run past the tiles it paints of a long layer.
 // Let a group that grows too tall give its rows their own layers, keeping the same parents and order.
 // Far from the reader, keep just a settled row's measured box and searchable text. Restore its contents
-// before it shows. No estimates or scroll writes. Selection, focus and open controls keep the real row.
+// before it shows. No estimates, and no scroll writes but after Find. Selection, focus and open controls keep the real row.
 
 import { createContext, type RefObject, use, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
@@ -62,6 +62,8 @@ export class LayeredRows {
 	// rest; a remounted chip may change its height even after the commit.
 	readonly #woken = new Set<HTMLElement>();
 	#asleep = 0;
+	/** Those with something Tab stops at, as they were let go of. */
+	readonly #controls = new WeakSet<HTMLElement>();
 	#selecting = false;
 	readonly sheets = new RowSheets();
 	#top = 0;
@@ -89,19 +91,26 @@ export class LayeredRows {
 		this.#top = root.scrollTop;
 		this.#held = held;
 		const stopPopups = watchRowPopups(root);
-		let width = root.clientWidth;
+		const page = document.documentElement;
+		const sizes = () => `${root.clientWidth} ${getComputedStyle(page).fontSize}`;
+		let measured = sizes();
+		// Whether no height measured before holds any more. Hidden, it waits for the size it shows at.
+		const anew = () => {
+			if (!root.clientHeight || measured === sizes()) return false;
+			measured = sizes();
+			this.#later();
+			if (this.#frame !== 0) cancelAnimationFrame(this.#frame);
+			this.#wake("resize");
+			for (const element of this.#woken) this.#unframe(element);
+			return true;
+		};
 		const resize = new ResizeObserver(() => {
-			if (!root.clientHeight) return;
-			const current = root.clientWidth;
-			if (width !== current) {
-				width = current;
-				this.#later();
-				if (this.#frame !== 0) cancelAnimationFrame(this.#frame);
-				this.#wake("resize");
-				for (const element of this.#woken) this.#unframe(element);
-			} else this.#check();
+			if (!anew() && root.clientHeight) this.#check();
 		});
 		resize.observe(root);
+		// The text size (`plugins/chrome/text-size.tsx`) need not change the list's width.
+		const sized = new MutationObserver(anew);
+		sized.observe(page, { attributes: true, attributeFilter: ["style"] });
 		root.addEventListener("scroll", this.#check, { passive: true });
 		window.addEventListener("keydown", this.#key);
 		document.addEventListener("selectionchange", this.#selection);
@@ -112,6 +121,7 @@ export class LayeredRows {
 			document.removeEventListener("selectionchange", this.#selection);
 			stopPopups();
 			resize.disconnect();
+			sized.disconnect();
 			clearTimeout(this.#timer);
 			cancelAnimationFrame(this.#frame);
 			this.#frame = 0;
@@ -121,15 +131,27 @@ export class LayeredRows {
 		};
 	}
 
-	// Native Tab can enter the list from outside, or jump over screens of prose
-	// to a button in a code block. It needs the controls in document order.
+	// Native Tab can enter the list from outside, or jump over screens of prose to a button in a code block. It needs the
+	// next control its way in the page: one row's or part's contents, as all of them together cost a stall with each press.
 	readonly #key = (event: KeyboardEvent) => {
 		// After the composer or terminal has had a chance to take Tab for itself.
-		if (!event.defaultPrevented && event.key === "Tab" && this.#asleep) {
+		if (event.defaultPrevented || event.key !== "Tab" || !this.#asleep || !this.#root) return;
+		const from = document.activeElement;
+		// Nothing has the focus: the browser goes on from the last press, which the page can't tell.
+		if (from === null || from === document.body) {
 			this.#later();
 			cancelAnimationFrame(this.#frame);
 			this.#wake("tab");
+			return;
 		}
+		const way = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+		const ahead = ([...this.#root.getElementsByClassName(styles.spare!)] as HTMLElement[]).filter(
+			(element) => this.#controls.has(element) && from.compareDocumentPosition(element) & way,
+		);
+		const next = ahead.at(event.shiftKey ? -1 : 0);
+		if (next === undefined) return;
+		this.#later();
+		this.#wake("tab", next);
 	};
 
 	readonly #selection = () => {
@@ -197,6 +219,8 @@ export class LayeredRows {
 			if ([...element.querySelectorAll("[data-fade]")].some((box) => box.scrollLeft !== 0)) continue;
 			if (holdsPluginPart(element)) continue;
 			const slot = this.#slots.get(element)!;
+			if (element.querySelector("a[href], button, [tabindex]") === null) this.#controls.delete(element);
+			else this.#controls.add(element);
 			retire.push({
 				slot,
 				element,
@@ -242,13 +266,14 @@ export class LayeredRows {
 		this.#wake("scroll");
 	};
 
-	#wake(reason: "resize" | "scroll" | "rest" | "selection" | "tab") {
+	/** `only`: that one alone, wherever it is. */
+	#wake(reason: "resize" | "scroll" | "rest" | "selection" | "tab", only?: HTMLElement) {
 		const all = reason !== "scroll" && reason !== "rest";
-		if (reason !== "selection" && reason !== "rest") this.#frame = 0;
+		if (reason !== "selection" && reason !== "rest" && !only) this.#frame = 0;
 		const root = this.#root;
 		if (this.#asleep === 0 || root === undefined || !root.clientHeight) return;
 		// Those let go of: rows, and parts of long ones. A live collection, in the page's order.
-		const spares = [...root.getElementsByClassName(styles.spare!)] as HTMLElement[];
+		const spares = only ? [only] : ([...root.getElementsByClassName(styles.spare!)] as HTMLElement[]);
 		const view = root.getBoundingClientRect();
 		const throwing = reason === "scroll" && this.#travel > 350 && performance.now() - this.#lastMove < 150;
 		const margin = view.height * (reason === "rest" ? STOCK : throwing ? AHEAD : REACH);
@@ -278,6 +303,11 @@ export class LayeredRows {
 		const registered = (element: HTMLElement) => this.#slots.has(element);
 		const anchor = endpoint(selection?.anchorNode, selection?.anchorOffset, registered);
 		const focus = endpoint(selection?.focusNode, selection?.focusOffset, registered);
+		const backward = selection?.direction === "backward";
+		// Plain words alone in a row are a hit that Find brought into view: a drag comes in from another row.
+		const found =
+			anchor !== undefined && anchor.row === focus?.row && registered(anchor.row!) ? anchor.row : undefined;
+		const shown = found && selection!.getRangeAt(0).getBoundingClientRect();
 		flushSync(() => {
 			for (let i = 0; i < near.length; i++) {
 				const { element, gap } = near[i]!;
@@ -294,9 +324,12 @@ export class LayeredRows {
 		});
 		// If Find or a drag reached an unloaded row, put the end back by character.
 		if (selection && anchor && focus && (anchor.changed() || focus.changed())) {
-			const [a, i] = anchor.read();
-			const [b, j] = focus.read();
+			const [a, i] = anchor.read(!backward);
+			const [b, j] = focus.read(backward);
 			selection.setBaseAndExtent(a, i, b, j);
+			// The words of a row let go of stand closer together than in the row itself. Find scrolled to where the hit stood.
+			if (shown && shown.bottom > view.top && shown.top < view.bottom)
+				root.scrollTop += Math.round(selection.getRangeAt(0).getBoundingClientRect().top - shown.top);
 		}
 	}
 }
@@ -309,14 +342,16 @@ function endpoint(
 	if (!node || offset === undefined) return;
 	const row = node.parentElement;
 	return {
+		row,
 		changed: () => !node.isConnected && row?.isConnected && registered(row),
-		read(): [Node, number] {
+		/** Between two texts, a selection starts with the next one and ends with the one before. */
+		read(starts: boolean): [Node, number] {
 			if (node.isConnected || !row) return [node, offset];
 			const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
 			let left = offset;
 			for (let text = walker.nextNode(); text; text = walker.nextNode()) {
 				const n = text.textContent!.length;
-				if (left <= n) return [text, left];
+				if (starts ? left < n : left <= n) return [text, left];
 				left -= n;
 			}
 			return [row, row.childNodes.length];

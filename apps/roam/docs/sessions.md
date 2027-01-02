@@ -562,7 +562,8 @@ no row with a part a plugin replaced (`AnswerFoot`, `RunLine`, `SenderLine`) or 
 holding the chip of a plugin's mention type or an element somebody else put there (`list/plugin-parts.ts`,
 `test/far-rows.test.tsx`). The list puts the elements back ahead of the
 reader and keeps them through the flick. At rest it keeps ten views ready on either side. A selection
-or a Tab that moves focus brings the elements back too. The list sets the height **before** the elements
+brings the elements back too, a hit of Find where Find put it; a Tab those of the next one its way that has a
+control; another width or text size all of them, to be measured anew. The list sets the height **before** the elements
 go and keeps it through their return until the scroll rests. Even one shorter layout can move the reader.
 
 Changes to the edge fades of wide code, tables and formulas wait for 350 ms of quiet after a scroll,

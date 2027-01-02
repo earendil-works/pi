@@ -216,7 +216,10 @@ describe("the transcript's row layers", () => {
 			button.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
 			assert.ok(spare(rows[20]!), "a consumed Tab left the rows alone");
 			list.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-			assert.ok(!rows.some(spare), "Tab can reach the controls in document order");
+			assert.ok(
+				spare(rows[20]!),
+				"no row after this one has a control to stop at (the one that has: `far-rows.test.tsx`)",
+			);
 			// Chromium's non-standard Find selects (the actual scroll is tested on WebKit).
 			selection.removeAllRanges();
 			const finder = window as typeof window & {
