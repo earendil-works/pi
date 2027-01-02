@@ -213,9 +213,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		from: 0,
 		/** The rows drawn in their groups, as the last commit has them (Safari). */
 		grouped: undefined as Grouped | undefined,
-		/** The frame request that draws the next group ahead (`ahead`), and the width the groups were laid out at. */
+		/** The frame request that draws the next group ahead (`ahead`). */
 		aheadFrame: 0,
-		width: 0,
 		/** What a row drawn ahead takes, in milliseconds: the last ones', with some of those before. */
 		rowMs: AHEAD_MS / GROUP_ROWS,
 		/** Whether the edge is drawn, and the first row drawn after it. */
@@ -303,7 +302,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.edge = edge;
 		s.first = index.anchors[start];
 		s.grouped = groups;
-		reach?.drawn();
 		// Pinned to the first row drawn: an earlier page arriving above it waits for the reader's steps up.
 		s.cut = s.first;
 	});
@@ -402,19 +400,19 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				const above = s.from > 1 ? element.scrollTop - startTop(element) : Number.POSITIVE_INFINITY;
 				const emptied = reach.emptiedWithin() ?? Number.POSITIVE_INFINITY;
 				if (Math.min(above, emptied) >= within) {
-					// Nothing to draw: at rest, what the reader left behind costs nothing from now on.
-					if (flicking ? reach.skipMost() : reach.tidy()) next();
+					// Nothing to draw: the groups farthest off let go of their rows.
+					if (flushSync(() => reach.tidy())) next();
 					return;
 				}
-				if (flicking) reach.skipMost();
-				if (emptied <= above) flushSync(() => reach.fillNearest());
-				else {
-					// Whole groups at rest: each is a layer, and few large ones cost less than many small.
-					const fit = flicking ? Math.max(2, Math.floor(AHEAD_MS / s.rowMs)) : GROUP_ROWS;
-					const rows = Math.min(s.from - 1, GROUP_ROWS, fit);
-					flushSync(() => drawFrom(s.from - rows));
-					s.rowMs = (s.rowMs + (performance.now() - from) / rows) / 2;
-				}
+				// Whole groups at rest: each is a layer, and few large ones cost less than many small.
+				const fit = flicking ? Math.max(2, Math.floor(AHEAD_MS / s.rowMs)) : GROUP_ROWS;
+				const rows = Math.min(GROUP_ROWS, fit, emptied <= above ? GROUP_ROWS : s.from - 1);
+				flushSync(() => {
+					reach.tidy();
+					if (emptied <= above) reach.fillNearest(rows);
+					else drawFrom(s.from - rows);
+				});
+				s.rowMs = (s.rowMs + (performance.now() - from) / rows) / 2;
 				next();
 			});
 		},
@@ -748,15 +746,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// Shown again: what waited while hidden (a reveal's steps, the chrome's row, rows to draw) goes on in the
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
-			if (s.width !== element.clientWidth) {
-				if (s.width !== 0) reach?.relaid();
-				s.width = element.clientWidth;
-			}
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 			sawHeights(element, s);
 		});
-	}, [reach, keepRow, pin]);
+	}, [keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -984,8 +978,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				group={group}
 				rows={rows}
 				anchors={index.anchors}
-				draws={reach?.draws(group.id) !== false}
-				settled={group.to <= settled}
+				kept={reach?.kept(group.id)}
+				settled={group.to <= settled && reach?.kept(group.id) === undefined}
 				alias={holds(aliasAt) ? { at: aliasAt!, key: wantedAlias! } : undefined}
 				visit={holds(revealAt) ? props.reveal : undefined}
 				renderRow={props.renderRow}
@@ -1060,8 +1054,9 @@ type RowGroupProps<R extends { readonly key: string }> = {
 	readonly group: Group;
 	readonly rows: readonly R[];
 	readonly anchors: readonly string[];
-	readonly draws: boolean;
-	/** None of its rows changes any more. */
+	/** The height it keeps without its rows (`reach.ts`); none: it draws them. */
+	readonly kept: number | undefined;
+	/** It has its rows, and none of them changes any more. */
 	readonly settled: boolean;
 	readonly alias: { readonly at: number; readonly key: string } | undefined;
 	readonly visit: Reveal | undefined;
@@ -1075,7 +1070,7 @@ const RowGroup = memo(
 	function RowGroup<R extends { readonly key: string }>(props: RowGroupProps<R>) {
 		const { group, rows, anchors, alias, visit } = props;
 		const own: ReactNode[] = [];
-		if (props.draws)
+		if (props.kept === undefined)
 			for (let at = group.from; at < group.to; at++)
 				own.push(
 					<ListRow
@@ -1093,7 +1088,7 @@ const RowGroup = memo(
 				ref={props.watch}
 				className={styles.group}
 				data-group={group.id}
-				data-emptied={props.draws ? undefined : ""}
+				style={props.kept === undefined ? undefined : { blockSize: props.kept }}
 				data-settled={props.settled ? "" : undefined}
 			>
 				{own}
@@ -1102,7 +1097,7 @@ const RowGroup = memo(
 	},
 	(before, after) => {
 		const size = after.group.to - after.group.from;
-		if (size !== before.group.to - before.group.from || before.draws !== after.draws) return false;
+		if (size !== before.group.to - before.group.from || before.kept !== after.kept) return false;
 		if (before.settled !== after.settled) return false;
 		if (before.alias !== undefined || after.alias !== undefined || before.visit !== after.visit) return false;
 		if (before.renderRow !== after.renderRow || before.mounted !== after.mounted) return false;

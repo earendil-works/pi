@@ -71,22 +71,8 @@
 	padding-block-end: var(--transcript-dock-overlap, 0px);
 }
 
-/* A group out of reach (`far.ts`) is skipped at the height the browser remembers (`auto`; the 0 is never used). */
-.group {
-	contain-intrinsic-block-size: auto 0px;
-}
-
-.group[data-far] {
-	content-visibility: auto;
-}
-
 .scroller[data-unbounced] {
 	overscroll-behavior: none;
-}
-
-/* Without its rows it is skipped also in view, where a flick outran them: laid out it would have no height. */
-.group[data-emptied] {
-	content-visibility: hidden;
 }
 
 /*
