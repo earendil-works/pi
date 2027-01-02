@@ -76,6 +76,11 @@ setReportSink((what, error) => ERRORS.reported(what, error));
 window.addEventListener("error", (event) => ERRORS.uncaught(event));
 window.addEventListener("unhandledrejection", (event) => ERRORS.rejection(event.reason));
 
+// WebKit keeps which touch events the document listens for in an inherited style, so the first listener of a kind put on
+// it, and the last one taken off, style the whole page anew. Base UI does both for each menu, tooltip and popover. With
+// one there from the start nothing changes.
+document.addEventListener("touchmove", () => {}, { passive: true });
+
 /**
  * The page's one React root (the entry's page template has the element): the page, or the signed-out view. Its
  * handlers give every render error to the collector, with its component stack, and log it as React does without them.

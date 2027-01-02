@@ -269,9 +269,9 @@
 		margin-inline-end: 0;
 	}
 
-	.item:not(:hover, :focus-within) .more:not([data-popup-open]),
+	.item.item:not(:where(.item:hover, .item:focus-within)) .more:not([data-popup-open]),
 	.actions:has(.more[data-popup-open]) time,
-	.item:is(:hover, :focus-within) .actions:has(.more) time {
+	:is(.item:hover, .item:focus-within) .actions:has(.more) time {
 		opacity: 0;
 		pointer-events: none;
 	}

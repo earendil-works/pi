@@ -137,7 +137,7 @@
 }
 
 .cursor[data-style="hollow"],
-.screen:not(:focus-within) .cursor {
+.screen.screen:not(:where(.screen:focus-within)) .cursor {
 	background: none;
 	outline: var(--semantic-dimension-border-width-default) solid var(--cursor, var(--term-fg));
 	outline-offset: calc(var(--semantic-dimension-border-width-default) * -1);

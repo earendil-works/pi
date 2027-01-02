@@ -64,7 +64,7 @@
 }
 
 @media (width >= 48rem) and (hover: hover) {
-	.line:not(:hover, :focus-within) .more:not([aria-expanded="true"]) {
+	.line.line:not(:where(.line:hover, .line:focus-within)) .more:not([aria-expanded="true"]) {
 		opacity: 0;
 	}
 }

@@ -269,12 +269,12 @@
 		grid-area: 1 / 1;
 	}
 
-	.tab:not(:hover, :focus-within):is(:not([data-active]), :has(.unseen)) .close {
+	.tab.tab:not(:where(.tab:hover, .tab:focus-within)):is(:not([data-active]), :has(.unseen)) .close {
 		opacity: 0;
 		pointer-events: none;
 	}
 
-	.tab:is(:hover, :focus-within) .trail:has(.close) > .unseen {
+	:is(.tab:hover, .tab:focus-within) .trail:has(.close) > .unseen {
 		opacity: 0;
 	}
 }

@@ -502,13 +502,13 @@
 	color: var(--rail-icon-muted);
 }
 
-.line:is(:focus-within, :has([data-active])) .sessionTime,
-.muted .line:is(:focus-within, :has([data-active])) :is(.link:not([data-active]), .meta),
+:is(.line:focus-within, .line:has([data-active])) .sessionTime,
+.muted :is(.line:focus-within, .line:has([data-active])) :is(.link:not([data-active]), .meta),
 .muted .foldLine:is(:focus-visible, :active) {
 	color: var(--semantic-color-text-secondary);
 }
 
-.muted .line:is(:focus-within, :has([data-active])) :is(.lead, .chevron, .more, .touch, .opensIn, .access),
+.muted :is(.line:focus-within, .line:has([data-active])) :is(.lead, .chevron, .more, .touch, .opensIn, .access),
 .muted .foldLine:is(:focus-visible, :active) :is(.lead, .chevron) {
 	color: var(--semantic-color-icon-secondary);
 }

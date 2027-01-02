@@ -205,7 +205,7 @@
  * read clear; still there to the keyboard (the focus shows them) and on a phone (a command's sheet).
  */
 @media (hover: hover) and (pointer: fine) {
-	.command:not(:hover, :focus-within) .reveal {
+	.command.command:not(:where(.command:hover, .command:focus-within)) .reveal {
 		opacity: 0;
 	}
 }
