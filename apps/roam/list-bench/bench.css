@@ -127,6 +127,13 @@
 	opacity: 0.7;
 }
 
+/* A phone: the tools on a line of their own, pushed sideways. */
+@media (max-width: 700px) {
+	.bench-tools {
+		flex: 1 0 100%;
+	}
+}
+
 #field {
 	width: 90px;
 	height: 34px;
