@@ -1036,19 +1036,22 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// If it held still and the answer grew beyond it, count from there.
 			const spring = s.spring;
 			const top = element.scrollTop;
-			if (spring?.kind === "past" && up > 0 && s.lastTop > spring.leaveAbove && !reversed(element)) {
+			if (spring?.kind === "past" && !reversed(element)) {
 				// A slow spring can pause with a few pixels still to go. Allow six
 				// there, not the two for rounding at the actual edge.
-				if (spring.held === s.lastTop && end >= s.lastTop)
+				if (up > 0 && spring.held === s.lastTop && end >= s.lastTop)
 					spring.leaveAbove = Math.max(spring.leaveAbove, s.lastTop - 6);
+				// A finger can catch the spring coming up or creeping back down.
 				// Count frames, not time: one long frame is no pause in a spring.
-				cancelAnimationFrame(s.springFrame);
-				let frames = 0;
-				s.springFrame = requestAnimationFrame(function still() {
-					if (s.spring !== spring || element.scrollTop !== top) return;
-					if (++frames < 3) s.springFrame = requestAnimationFrame(still);
-					else spring.held = top;
-				});
+				if (up !== 0 && top > spring.leaveAbove) {
+					cancelAnimationFrame(s.springFrame);
+					let frames = 0;
+					s.springFrame = requestAnimationFrame(function still() {
+						if (s.spring !== spring || element.scrollTop !== top) return;
+						if (++frames < 3) s.springFrame = requestAnimationFrame(still);
+						else spring.held = top;
+					});
+				}
 			}
 			// Only the finger goes farther up the list.
 			// Then the spring is over: that same finger may fling past the end again.

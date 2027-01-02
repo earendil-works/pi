@@ -624,6 +624,8 @@ describe("the transcript's list", () => {
 		"late scroll",
 		"spring alone",
 		"slow spring",
+		"short creep",
+		"long creep",
 		"rounding",
 		"returned",
 		"past again",
@@ -700,7 +702,9 @@ describe("the transcript's list", () => {
 				first === "later growth" ||
 				first === "late scroll" ||
 				first === "spring alone" ||
-				first === "slow spring"
+				first === "slow spring" ||
+				first === "short creep" ||
+				first === "long creep"
 			) {
 				// iOS 27.2: positions from frames, relative to the first end.
 				// No touch event after the lift, even when a finger caught the spring.
@@ -709,7 +713,42 @@ describe("the transcript's list", () => {
 					answer.style.height = `${1200 + growth}px`;
 					scroll(oldEnd + offset);
 				};
-				if (first !== "spring alone" && first !== "slow spring") {
+				if (first === "short creep" || first === "long creep") {
+					if (first === "short creep") {
+						// Edge 32614. From 32675 the spring crept down to 32676
+						// and held there from 384 to 602 ms. The finger pulled up 33.
+						for (const past of [13, 44, 63, 75]) move(past, 0);
+						for (const past of [91, 96, 98, 97, 95, 92, 89, 86, 82, 79, 76, 73, 70, 68, 65, 63]) move(past, 48);
+						for (const past of [61, 62]) move(past, 72);
+						for (let i = 0; i < 6; i++) await frame();
+						answer.style.height = "1296px";
+						for (const past of [61, 59, 57, 56, 54, 52, 51, 49, 47, 45, 44, 42, 41, 39, 37, 36]) move(past, 96);
+						for (const past of [35, 33, 32, 31, 30, 29]) move(past, 120);
+						answer.style.height = "1344px";
+					} else {
+						// Edge 37157. After twenty steps down, the last to 37255,
+						// it held from 569 to 772 ms. The finger pulled up 72.
+						for (const past of [30, 55, 70, 79]) move(past, 0);
+						for (const past of [83, 87, 88, 87, 84, 81]) move(past, 24);
+						for (const past of [77, 79, 80, 79]) move(past, 64);
+						for (const past of [78, 80, 81, 82, 84, 85, 86, 87, 88, 89, 90, 91]) move(past, 96);
+						for (const past of [92, 93, 94, 95, 96, 97, 98]) move(past, 156);
+						for (let i = 0; i < 6; i++) await frame();
+						answer.style.height = "1376px";
+						for (const past of [97, 95, 93, 91, 89, 87]) move(past, 176);
+						for (const past of [85, 83, 81, 79, 77, 75]) move(past, 196);
+						for (const past of [73, 71, 69, 67, 65, 63, 61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39])
+							move(past, 244);
+						for (const past of [38, 36, 34, 33, 31, 30, 29, 27, 26]) move(past, 268);
+						answer.style.height = "1492px";
+					}
+					scroller.dispatchEvent(new Event("scrollend"));
+					if (first === "short creep") answer.style.height = "1384px";
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					assert.deepEqual(writes, [], "no pull back after the spring crept down");
+					assert.equal(end() - top, first === "short creep" ? 155 : 266);
+					assert.ok(away());
+				} else if (first !== "spring alone" && first !== "slow spring") {
 					// Edge 39297. At 414 ms the position came to rest at 39327. At 434 ms
 					// the answer grew beyond it. At 670 ms the finger began to drag.
 					for (const past of [15, 44, 63, 75, 80, 82, 81, 78, 74, 69, 64, 58, 53, 47]) move(past, 0);
