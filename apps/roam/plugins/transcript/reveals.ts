@@ -17,7 +17,7 @@ export class Reveals {
 	/** The texts there as the transcript opened (`openedTexts`). */
 	readonly #there: ReadonlySet<string>;
 	readonly #reveals = new Map<string, Reveal>();
-	/** The texts being written on screen, by key. */
+	/** The texts that started in a run and are still being written on screen, by key. */
 	readonly #writing = new Set<string>();
 	readonly #listeners = new Set<() => void>();
 	/** The last committed row `arrived` saw. */
@@ -69,13 +69,13 @@ export class Reveals {
 		for (const listener of this.#listeners) listener();
 	}
 
-	/** Follows whether a text on screen is being written. */
+	/** Follows whether a run's text is still being written on screen. */
 	readonly subscribe = (listener: () => void): (() => void) => {
 		this.#listeners.add(listener);
 		return () => this.#listeners.delete(listener);
 	};
 
-	/** Whether a text on screen is still being written. */
+	/** Whether a run's text is still being written on screen. */
 	readonly anyWriting = (): boolean => this.#writing.size > 0;
 }
 
