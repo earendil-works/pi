@@ -27,7 +27,7 @@ import { thingsPageFacet } from "../src/things/page-registries.ts";
 import { type PageEngines, pageEngines } from "../src/web/engines.ts";
 import { pageFacet } from "../src/web/page-facet.ts";
 import { bars } from "./bars.ts";
-import { installBench, rowsBox, scroller } from "./bench.ts";
+import { BENCH, installBench, rowsBox, scroller } from "./bench.ts";
 import { PARAMS } from "./params.ts";
 import { record } from "./record.ts";
 import { LISTS, PLUG, SERVER } from "./start.ts";
@@ -47,7 +47,7 @@ const root = document.getElementById("root")!;
 if (PLUG === undefined) {
 	root.textContent = `No list "${PARAMS.list}". There are: ${Object.keys(LISTS).join(", ")}`;
 } else {
-	record(scroller, rowsBox);
+	record(scroller, rowsBox, BENCH.uncoloured);
 	installBench();
 	bars(SERVER);
 	void start();
