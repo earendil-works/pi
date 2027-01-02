@@ -387,7 +387,7 @@
 ### Fixed
 
 - Fixed a plugin's own tests refusing it (`outside the plugin's root`) where Pi Roam is installed in the plugin's folder, as `npm install` does, and the plugin imports a built-in plugin's contract: `testServer` and `componentPage` build it
-- Fixed a conversation on an iPhone jumping up, at worst to its start, when a finger caught it gliding and dragged on (iOS 27; before it, while an answer is written). In Safari, also before 27, the line that appears as the agent starts no longer moves what you read further up
+- Fixed a conversation in Safari and the Mac app jumping, at worst to its start, while you read further up: as older messages loaded, while an answer was written below, and when a finger caught a gliding conversation on an iPhone ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed a conversation in Safari and the Mac app stopping short of its end while an answer is written, with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Fixed a conversation no longer following its end once the mouse wheel turned the steps of an activity line ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Fixed scrolling up through many very short messages in Safari and the Mac app drawing them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))

@@ -974,12 +974,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "at the end again",
 	},
 	{
-		rule: "the browser's scrollend reaches the gesture (WebKit)",
+		rule: "in Safari what an answer adds below the reader hangs past the end, with no write",
 		file: `${T}/list/plain-list.tsx`,
-		find: "if (state.current.fallback) state.current.gesture?.ended();",
+		find: "setHeld(held(element) + grown);",
 		replace: "",
 		tests: PAGE,
-		fails: "rows came once the scroll ended",
+		fails: "kept its place as an answer grew below",
 	},
 	{
 		rule: "a wheel a row took for itself doesn't scroll the list",
@@ -988,14 +988,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/plain-list.test.tsx`],
 		fails: "still at the end",
-	},
-	{
-		rule: "turning for a run puts back what the run's first layout moved",
-		file: `${T}/list/plain-list.tsx`,
-		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, write]);",
-		replace: "\t\treadKept();\n\t}, [gestured, keepRow, write]);",
-		tests: PAGE,
-		fails: "kept its place as a row arrived with the run",
 	},
 	{
 		rule: "a finger that moved is no tap: a quick flick's glide holds the writes",

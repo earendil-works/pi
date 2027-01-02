@@ -115,6 +115,21 @@ describe("committed rows", () => {
 		assert.equal(expanded[1]?.kind === "step" && expanded[1].call.toolCall, "script");
 	});
 
+	it("keeps the cut at a compaction when its render key goes to the previous page's compaction", () => {
+		const older = entry("pi.compaction");
+		const between = user("Continue.");
+		const reader = entry("pi.compaction");
+		const rows = new RowCache<Row>();
+		const calls = new CallCache();
+		const before = committedRows([{ kind: "earlier" }, reader], rows, calls, NONE, NO_RESULTS, 2);
+		const after = committedRows([older, between, reader], rows, calls, NONE, NO_RESULTS, 2);
+		assert.equal(before[1]!.key, after[1]!.key, "both rendered right after the edge");
+		const cut = scrollAnchor(before[1]!);
+		assert.equal(scrollAnchor(after[3]!), cut, "the reader's marker, not the edge");
+		assert.notEqual(scrollAnchor(after[1]!), cut);
+		assert.equal(scrollAnchorAlias(before[1]!), before[1]!.key, "the running compaction's anchor");
+	});
+
 	it("keeps a committed answer's scroll anchor when an older answer has the same timestamp", () => {
 		const answer = (text: string) =>
 			entry("pi.assistant", {

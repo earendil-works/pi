@@ -482,13 +482,16 @@ is asked for: the list steps a pixel down first, once no finger is down. The nex
 than 30 rows are left above the drawn ones, so a fast flick finds it there. In Safari the list doesn't count on scroll
 anchoring: before 27 it has none, and from 27 on it keeps no row while a flick glides, and a finger caught on a glide, of
 which the page hears nothing, puts back the position from before it, which threw the reader up by every step drawn above.
-Safari also drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
-from where it was): there no row is skipped, the browser's anchoring is off on the scroller, and it
-stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
-position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
-earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide (`list/gesture.ts`). It
-turns at rest, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
+Nor does it count on writing the
+position: near the reader's touch Safari drops a write or shows the old position for a frame or two after it. There no row
+is skipped, the browser's anchoring is off on the scroller, and it always stands on its end (`list/edges.ts`:
+`flex-direction: column-reverse`, its scroll position 0 at the end and negative above), so rows coming or changing above the
+reader (an earlier page, rows drawn again, a message folding) move nothing. What comes below a reader away from the end (an
+answer growing, a row, a keyboard taking the viewport's lower part) hangs past that end by a negative margin on the rows
+box, `data-held` pixels: nothing moves, with no write, also under a finger or during a flick, and scrolling down goes on
+into it, to positions past 0 (WebKit; where a browser stops at 0 it comes into reach once the reader rests there). What
+gets shorter there leaves room instead (`data-held` below 0), given back as they come down. Back at the end and idle for
+three seconds, positions count from 0 again. Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):
