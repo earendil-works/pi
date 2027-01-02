@@ -1,12 +1,11 @@
 // The brand's tokens as the base serves them (`src/rgb-tokens.ts`): every colour of the package's file the same in
-// hex, and what has no such form left as written. The colours are compared with the terminal's colour maths, a
-// conversion of its own (`plugins/terminals/color-space.ts`).
+// hex, and what has no such form left as written. The package's own catalogue gives the hex for each primitive;
+// the stylesheet uses them both as is and with an alpha.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, it } from "node:test";
-import { oklchToRgb } from "../plugins/terminals/color-space.ts";
 import { rgbTokens } from "../src/rgb-tokens.ts";
 
 const PACKAGE = readFileSync(createRequire(import.meta.url).resolve("@earendil-works/design-tokens/pi.css"), "utf8");
@@ -17,12 +16,24 @@ describe("the brand's tokens in hex", () => {
 		assert.doesNotMatch(served, /oklch|oklab|lch\(|lab\(/, "no colour in a space of its own is left");
 		const written = [...PACKAGE.matchAll(/oklch\(([\d.]+)% ([\d.]+) ([\d.]+)(?: \/ [^)]+)?\)/g)];
 		assert.ok(written.length > 200, `the package's colours found (${written.length})`);
+		const catalogue: { tokens: { tier: string; type: string; css: string; value: { hex: string } }[] } =
+			createRequire(import.meta.url)("@earendil-works/design-tokens/pi.catalog.json");
+		const colours = new Map<string, string>();
+		for (const token of catalogue.tokens) {
+			if (token.tier === "primitive" && token.type === "color")
+				colours.set(token.css.replace(/ \/ [^)]+\)/, ")"), token.value.hex);
+		}
 		const expected = PACKAGE.replace(
-			/oklch\(([\d.]+)% ([\d.]+) ([\d.]+)( \/ [^)]+)?\)/g,
-			(_all, l: string, c: string, h: string, alpha = "") => {
-				const { r, g, b } = oklchToRgb({ l: Number(l) / 100, c: Number(c), h: Number(h) });
-				const a = alpha === "" ? [] : [Math.round(255 * Number(alpha.slice(3)))];
-				return `#${[r, g, b, ...a].map((each) => each.toString(16).padStart(2, "0")).join("")}`;
+			/oklch\(([\d.]+% [\d.]+ [\d.]+)(?: \/ ([\d.]+))?\)/g,
+			(_all, colour: string, alpha?: string) => {
+				const hex = colours.get(`oklch(${colour})`);
+				assert.ok(hex, `a primitive for ${colour}`);
+				return alpha === undefined
+					? hex
+					: hex +
+							Math.round(255 * Number(alpha))
+								.toString(16)
+								.padStart(2, "0");
 			},
 		);
 		assert.equal(served, expected);
