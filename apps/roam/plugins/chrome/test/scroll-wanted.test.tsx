@@ -76,26 +76,29 @@ describe("Back to a list that drew too few rows yet", () => {
 		}
 	});
 
-	it("goes on where a piece of a row swapped for another let the position slip", async () => {
-		const { list, scrollers, kept, seen, draw, top, at } = await listOf(7);
-		try {
-			scrollers.restore(kept);
-			const edge = list.scrollTop;
-			assert.ok(edge < 0, "as far up as it goes");
-			// What WebKit does inside one layout: shorter, clamped, as long as before.
-			const code = list.querySelector("code")!;
-			code.replaceWith(document.createElement("button"));
-			list.scrollTop = edge + 60;
-			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-			assert.equal(list.dataset.restoring, "", "nobody scrolled it");
-			assert.equal(list.scrollTop, edge, "as far up again");
-			draw(0);
-			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "reached"));
-			assert.ok(Math.abs(top(seen[0]!) - at) < 1, `${top(seen[0]!)} for ${at}`);
-		} finally {
-			scrollers.close();
-		}
-	});
+	for (const growing of [false, true])
+		it(`goes on where a piece of a row swapped for another let the position slip${growing ? ", an answer growing below" : ""}`, async () => {
+			const { list, scrollers, kept, seen, draw, top, at } = await listOf(7);
+			try {
+				// The list says where its end is now: below zero's, as an answer grows (`data-scroll-end`).
+				if (growing) Object.assign(list.dataset, { followsEnd: "", scrollEnd: "300" });
+				scrollers.restore(kept);
+				const edge = list.scrollTop;
+				assert.ok(edge < 0, "as far up as it goes");
+				// What WebKit does inside one layout: shorter, clamped, as long as before.
+				const code = list.querySelector("code")!;
+				code.replaceWith(document.createElement("button"));
+				list.scrollTop = edge + 60;
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				assert.equal(list.dataset.restoring, "", "nobody scrolled it");
+				assert.equal(list.scrollTop, edge, "as far up again");
+				draw(0);
+				await waitFor(() => assert.equal(list.dataset.restoring, undefined, "reached"));
+				assert.ok(Math.abs(top(seen[0]!) - at) < 1, `${top(seen[0]!)} for ${at}`);
+			} finally {
+				scrollers.close();
+			}
+		});
 
 	for (const [what, act] of [
 		["a view's scroll", (list: HTMLElement) => list.scrollBy(0, 60)],

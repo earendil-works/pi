@@ -14,7 +14,7 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { sameTarget } from "../../../things/target-key.ts";
-import { VIEW_ID_PATTERN } from "../index.ts";
+import { BACKGROUND_CONTEXT, reportError, VIEW_ID_PATTERN } from "../index.ts";
 import { pageAddress } from "../shared/app-prefix.ts";
 import type { GroupId, ModalRouteId, PersonId, ThingId, ViewId, WorkspaceId } from "../shared/ids.ts";
 import { isTextField } from "./key-dispatch.ts";
@@ -816,6 +816,13 @@ function subscribe(changed: () => void): () => void {
 	};
 }
 
+/** Tells every reader, each on its own: a throw is reported, and the readers after it still hear of the step. */
 function tellReaders(): void {
-	for (const changed of readers) changed();
+	for (const changed of readers) {
+		try {
+			changed();
+		} catch (error) {
+			reportError("pi-roam web: a reader of the page's address failed", error, BACKGROUND_CONTEXT);
+		}
+	}
 }
