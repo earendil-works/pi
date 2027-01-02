@@ -4,7 +4,6 @@
 // before it shows. No estimates or scroll writes. Selection, focus and open controls keep the real row.
 
 import { flushSync } from "react-dom";
-import { fromEnd } from "./edges.ts";
 import { rowElements } from "./keep-row.ts";
 
 export type Spare = { readonly row: object; readonly height: number; readonly text: string };
@@ -13,6 +12,7 @@ type Slot = { readonly row: object; readonly draw: (spare: Spare | undefined) =>
 
 // Distances in viewports. On a flick, a frame can move two views: wake those rows
 // together, then draw the ones further ahead in batches.
+const STOCK = 10;
 const REACH = 4;
 const AHEAD = 5.25;
 const BATCH = 8;
@@ -91,12 +91,12 @@ export class LayeredRows {
 		});
 		resize.observe(root);
 		root.addEventListener("scroll", this.#check, { passive: true });
-		document.addEventListener("keydown", this.#key, true);
+		window.addEventListener("keydown", this.#key);
 		document.addEventListener("selectionchange", this.#selection);
 		this.#later();
 		return () => {
 			root.removeEventListener("scroll", this.#check);
-			document.removeEventListener("keydown", this.#key, true);
+			window.removeEventListener("keydown", this.#key);
 			document.removeEventListener("selectionchange", this.#selection);
 			resize.disconnect();
 			clearTimeout(this.#timer);
@@ -111,7 +111,8 @@ export class LayeredRows {
 	// Native Tab can enter the list from outside, or jump over screens of prose
 	// to a button in a code block. It needs the controls in document order.
 	readonly #key = (event: KeyboardEvent) => {
-		if (event.key === "Tab" && this.#asleep) {
+		// After the composer or terminal has had a chance to take Tab for itself.
+		if (!event.defaultPrevented && event.key === "Tab" && this.#asleep) {
 			this.#later();
 			cancelAnimationFrame(this.#frame);
 			this.#wake("tab");
@@ -133,9 +134,9 @@ export class LayeredRows {
 		if (here && this.#asleep) this.#wake("selection");
 	};
 
-	#later() {
+	#later(wait = WAIT) {
 		if (this.#root === undefined || this.#timer !== undefined) return;
-		this.#timer = setTimeout(this.#rest, WAIT);
+		this.#timer = setTimeout(this.#rest, wait);
 	}
 
 	#unframe(element: HTMLElement) {
@@ -148,14 +149,16 @@ export class LayeredRows {
 		this.#timer = undefined;
 		if (!this.#root?.clientHeight) return;
 		if (this.#held?.()) return this.#later();
-		this.#release("rest");
+		// Rebuilding a row costs its style and layout again. Keep the whole
+		// throw until it ends, then leave ten views ready in both directions.
+		this.#release();
+		this.#wake("rest");
 		for (const element of this.#woken) this.#unframe(element);
 	};
 
-	#release(phase: "rest" | "throw") {
+	#release() {
 		const root = this.#root;
 		if (root === undefined || !root.clientHeight) return;
-		if (phase === "throw" && fromEnd(root) < root.clientHeight) return;
 		const box = root.firstElementChild!;
 		const rows = rowElements(box);
 		const first = rows[0];
@@ -166,8 +169,7 @@ export class LayeredRows {
 		// Don't measure through a transform while a pane animates in. In
 		// particular don't "correct" a fractional width to the integer offsetWidth.
 		if (!view.width || Math.round(view.width) !== root.offsetWidth) return;
-		const margin = view.height * (phase === "throw" ? AHEAD + 0.5 : REACH + 0.5);
-		const behind = phase === "throw" ? view.height * 2.25 : margin;
+		const margin = view.height * (STOCK + 0.5);
 		const selection = selected();
 		const retire: { slot: Slot; element: HTMLElement; spare: Spare }[] = [];
 		for (const element of this.#awake) {
@@ -175,12 +177,7 @@ export class LayeredRows {
 			if (element === first || element === last || element === previous || element === third) continue;
 			if (element.contains(document.activeElement) || selection?.intersectsNode(element)) continue;
 			const rect = element.getBoundingClientRect();
-			if (
-				rect.height === 0 ||
-				(rect.bottom >= view.top - (this.#way > 0 ? behind : margin) &&
-					rect.top <= view.bottom + (this.#way < 0 ? behind : margin))
-			)
-				continue;
+			if (rect.height === 0 || (rect.bottom >= view.top - margin && rect.top <= view.bottom + margin)) continue;
 			if (
 				element.querySelector(
 					'input, textarea, video, audio, [contenteditable], [aria-expanded="true"], details[open]',
@@ -195,7 +192,7 @@ export class LayeredRows {
 				element,
 				spare: { row: slot.row, height: rect.height, text: element.textContent },
 			});
-			if (retire.length >= (phase === "throw" ? BATCH : RETIRE)) break;
+			if (retire.length >= RETIRE) break;
 		}
 		if (retire.length === 0) return;
 		// WebKit can force layout between unmounting a child and styling its parent.
@@ -212,7 +209,7 @@ export class LayeredRows {
 				slot.draw(spare);
 			}
 		});
-		if (phase === "rest" && retire.length === RETIRE) this.#timer = setTimeout(this.#rest, 16);
+		if (retire.length === RETIRE) this.#later(16);
 	}
 
 	readonly #check = () => {
@@ -233,18 +230,17 @@ export class LayeredRows {
 			this.#lastMove = now;
 		}
 		this.#wake("scroll");
-		if (this.#awake.size > 24) this.#release("throw");
 	};
 
-	#wake(reason: "resize" | "scroll" | "selection" | "tab") {
-		const all = reason !== "scroll";
-		if (reason !== "selection") this.#frame = 0;
+	#wake(reason: "resize" | "scroll" | "rest" | "selection" | "tab") {
+		const all = reason !== "scroll" && reason !== "rest";
+		if (reason !== "selection" && reason !== "rest") this.#frame = 0;
 		const root = this.#root;
 		if (this.#asleep === 0 || root === undefined || !root.clientHeight) return;
 		const rows = rowElements(root.firstElementChild!);
 		const view = root.getBoundingClientRect();
-		const throwing = this.#travel > 350 && performance.now() - this.#lastMove < 150;
-		const margin = view.height * (throwing ? AHEAD : REACH);
+		const throwing = reason === "scroll" && this.#travel > 350 && performance.now() - this.#lastMove < 150;
+		const margin = view.height * (reason === "rest" ? STOCK : throwing ? AHEAD : REACH);
 		const behind = throwing ? view.height * 1.5 : margin;
 		let lo = 0;
 		let hi = rows.length;
@@ -276,7 +272,8 @@ export class LayeredRows {
 			for (let i = 0; i < near.length; i++) {
 				const { element, gap } = near[i]!;
 				if (!all && i >= BATCH && gap > view.height * 2.5) {
-					this.#frame = requestAnimationFrame(this.#fill);
+					if (reason === "rest") this.#later(16);
+					else this.#frame = requestAnimationFrame(this.#fill);
 					break;
 				}
 				this.#woken.add(element);

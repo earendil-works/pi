@@ -135,7 +135,7 @@ describe("the transcript's row layers", () => {
 					<PlainList
 						rows={Array.from({ length: 30 }, (_, i) => ({ key: i === 0 ? "edge" : String(i) }))}
 						renderRow={({ key }) => (
-							<div style={{ height: 144, userSelect: "text" }}>
+							<div style={{ height: 284, userSelect: "text" }}>
 								Message {key}
 								{key === "19" ? <button type="button">Focus</button> : null}
 							</div>
@@ -172,7 +172,7 @@ describe("the transcript's row layers", () => {
 			const height = list.scrollHeight;
 			const button = rows[19]!.querySelector("button")!;
 			button.focus({ preventScroll: true });
-			assert.equal(document.activeElement, button);
+			assert.ok(document.activeElement === button, "button focused before the scroll");
 			const selection = document.getSelection()!;
 			t.after(() => selection.removeAllRanges());
 			const start = rows[22]!.firstElementChild!;
@@ -181,16 +181,24 @@ describe("the transcript's row layers", () => {
 			const selected = selection.toString();
 			assert.ok(selected.includes("Message 22") && selected.includes("Message 25"), selected);
 			const held = rows.slice(22, 26).map((row) => [row.firstElementChild, row.parentElement, layer(row)]);
+			const kept = rows[20]!.firstElementChild;
+			assert.ok(kept !== null, "row seven views away still awake");
+			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 			far.scrollIntoView({ block: "start" });
 			await waitFor(() => assert.equal(far.firstElementChild?.textContent, "Message 2"), { timeout: 5000 });
+			assert.ok(kept === rows[20]!.firstElementChild, "what the throw passed stays laid out");
+			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await waitFor(() => assert.ok(spare(rows[20]!), "other rows let go behind the reader"), { timeout: 5000 });
+			await waitFor(() => assert.ok(!spare(rows[14]!), "eight views below the new place, ready again"), {
+				timeout: 5000,
+			});
 			assert.equal(list.scrollHeight, height, "no height change through either swap");
-			assert.equal(document.activeElement, button);
+			assert.ok(document.activeElement === button, "button still focused");
 			assert.equal(getComputedStyle(rows[19]!).overflow, "visible", "the focus ring is never clipped");
 			assert.equal(selection.toString(), selected);
 			for (const [i, row] of rows.slice(22, 26).entries()) {
-				assert.equal(row.firstElementChild, held[i]![0]);
-				assert.equal(row.parentElement, held[i]![1]);
+				assert.ok(row.firstElementChild === held[i]![0], "the selected contents stayed mounted");
+				assert.ok(row.parentElement === held[i]![1], "the selected row kept its layer");
 				assert.equal(layer(row), held[i]![2]);
 			}
 			assert.ok(!spare(rows[29]!), "never put away the live row");
@@ -200,6 +208,10 @@ describe("the transcript's row layers", () => {
 			});
 			selection.removeAllRanges();
 			await waitFor(() => assert.ok(spare(rows[20]!)), { timeout: 5000 });
+			// A terminal and the composer's suggestions consume Tab, without moving focus.
+			button.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+			button.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+			assert.ok(spare(rows[20]!), "a consumed Tab left the rows alone");
 			list.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
 			assert.ok(!rows.some(spare), "Tab can reach the controls in document order");
 		});
@@ -238,8 +250,8 @@ describe("the transcript's row layers", () => {
 		await waitFor(() => assert.match(last.dataset.scrollAnchor!, /^entry:/, "committed"), {
 			timeout: 5000,
 		});
-		assert.equal(list.querySelector(live), last);
-		assert.equal(last.parentElement, layer);
+		assert.ok(list.querySelector(live) === last, "the live row stayed mounted");
+		assert.ok(last.parentElement === layer, "the committed row kept its layer");
 		const snippet = last.querySelector<HTMLElement>("[data-code-snippet]")!;
 		const viewport = snippet.querySelector<HTMLElement>("[data-fade]")!;
 		const pre = viewport.querySelector("pre")!;

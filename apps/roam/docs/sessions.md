@@ -534,8 +534,9 @@ buttons' touch targets or focus rings. A `position: fixed` inside a layer counts
 A settled row the transcript marks safe to set aside (`mayRest`), far from the reader, keeps its measured
 height and searchable text but lets go of its elements. Not a tool card or gap, nor a row with focus,
 a selection, an open fold or a block scrolled sideways. The list puts the elements back ahead of the
-reader, or for a selection or Tab. It sets the height **before** the elements go and keeps it through
-their return until the scroll rests. Even one shorter layout can move the reader.
+reader and keeps them through the flick. At rest it keeps ten views ready on either side. A selection
+or a Tab that moves focus brings the elements back too. The list sets the height **before** the elements
+go and keeps it through their return until the scroll rests. Even one shorter layout can move the reader.
 
 Changes to the edge fades of wide code, tables and formulas wait for 350 ms of quiet after a scroll,
 then take effect one per frame (`row-effects.ts`). A long code block has a layer for each piece;
