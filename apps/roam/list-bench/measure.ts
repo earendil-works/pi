@@ -110,11 +110,13 @@ export function track(): () => number | undefined {
  * How many px of the code in view have no colour now, and how many of those are in the block being written, which the app colours
  * only once it is complete. By lines: a line of words without an element in it is uncoloured.
  */
-export function uncoloured(): { readonly px: number; readonly written: number } {
+export function uncoloured(): { readonly px: number; readonly written: number; readonly words: string | undefined } {
 	const view = area();
 	const all = rows();
 	let px = 0;
 	let written = 0;
+	// What stands there without colour, the first of it: a name alone or a bracket has none to have.
+	let words: string | undefined;
 	const inView = (element: Element) => {
 		const { top, bottom } = element.getBoundingClientRect();
 		return Math.max(0, Math.min(bottom, view.bottom) - Math.max(top, view.top));
@@ -129,12 +131,17 @@ export function uncoloured(): { readonly px: number; readonly written: number } 
 			if (code.childElementCount === 0) bare = code.textContent!.trim() === "" ? 0 : inView(code);
 			else
 				for (const line of code.children)
-					if (line.childElementCount === 0 && line.textContent!.trim() !== "") bare += inView(line);
+					if (line.childElementCount === 0 && line.textContent!.trim() !== "") {
+						const px = inView(line);
+						bare += px;
+						if (px > 0) words ??= `a piece of ${code.childElementCount}: ${line.textContent!.slice(0, 120)}`;
+					}
+			if (bare > 0) words ??= `no piece: ${code.textContent!.slice(0, 120)}`;
 			if (PAGE.writing() && at === all.length - 1 && n === blocks.length - 1 && endsIn(row, code)) written += bare;
 			else px += bare;
 		});
 	}
-	return { px: Math.round(px), written: Math.round(written) };
+	return { px: Math.round(px), written: Math.round(written), words };
 }
 
 /**

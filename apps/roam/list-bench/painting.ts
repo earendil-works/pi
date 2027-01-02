@@ -47,7 +47,7 @@ function look(layer: HTMLElement, outermost: boolean, inner: HTMLElement[]): Lev
 	let bare = 0;
 	let paints = decorated(getComputedStyle(layer));
 	const visit = (parent: Element): void => {
-		for (const child of parent.childNodes) {
+		for (const child of drawnIn(parent)) {
 			if (child instanceof Text) {
 				if (child.data.trim() === "" || paints !== undefined) continue;
 				counted += 1;
@@ -61,7 +61,7 @@ function look(layer: HTMLElement, outermost: boolean, inner: HTMLElement[]): Lev
 			if (counted > LOOKS) paints ??= `more than ${LOOKS} elements in one layer`;
 			if (row) rows += 1;
 			if (layered(style)) {
-				if (!row && child instanceof HTMLElement && child.querySelector("[data-row-key], [data-block-key]") !== null) inner.push(child);
+				if (!row && child instanceof HTMLElement && holdsRows(child)) inner.push(child);
 				continue;
 			}
 			if (row) {
@@ -77,6 +77,22 @@ function look(layer: HTMLElement, outermost: boolean, inner: HTMLElement[]): Lev
 	visit(layer);
 	const what = outermost ? "scroller" : layer.dataset.selectable !== undefined ? "column" : "group";
 	return { what, width: layer.offsetWidth, height: layer.offsetHeight, counted: Math.min(counted, LOOKS + 1), rows, bare, paints };
+}
+
+/** What is drawn in `parent`: its shadow's nodes where it has one, in a slot what is put there (the app's rows lie in their groups so). */
+function drawnIn(parent: Element): Iterable<Node> {
+	if (parent.shadowRoot !== null) return parent.shadowRoot.childNodes;
+	if (parent instanceof HTMLSlotElement) {
+		const put = parent.assignedNodes();
+		if (put.length > 0) return put;
+	}
+	return parent.childNodes;
+}
+
+function holdsRows(element: Element): boolean {
+	const of = "[data-row-key], [data-block-key]";
+	if (element.querySelector(of) !== null) return true;
+	return [...element.querySelectorAll("slot")].some((slot) => slot.assignedElements().some((each) => each.matches(of) || each.querySelector(of) !== null));
 }
 
 /** Whether an element of this style is a layer with a picture of its own in WebKit, as far as its style says. */

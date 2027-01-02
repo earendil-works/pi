@@ -22,6 +22,8 @@ export function watchRow() {
 		most: 0,
 		written: 0,
 		mostWritten: 0,
+		/** What stood there without colour, and for how many frames. */
+		plain: [],
 		empty: 0,
 		emptiest: 0,
 		/** Times older rows came in above. */
@@ -112,7 +114,17 @@ export function watchRow() {
 			}
 			watch.quiet = quiet;
 		}
-		const { px, written } = bench.uncoloured();
+		const { px, written, words } = bench.uncoloured();
+		if (words !== undefined && (px > 0 || written > 0)) {
+			const last = watch.plain.at(-1);
+			const what = `${written > 0 ? "being written" : "settled"}, ${words}`;
+			// The same piece a few letters on is the same.
+			if (last !== undefined && last.what.slice(0, 40) === what.slice(0, 40)) {
+				last.frames += 1;
+				last.px = Math.max(last.px, px + written);
+				last.what = what;
+			} else if (watch.plain.length < 60) watch.plain.push({ what, frames: 1, px: px + written, at: Math.round(performance.now()) });
+		}
 		if (px > 0) watch.bare += 1;
 		watch.most = Math.max(watch.most, px);
 		if (written > 0) watch.written += 1;

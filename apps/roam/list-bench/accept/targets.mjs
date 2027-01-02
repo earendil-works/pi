@@ -3,6 +3,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { browser } from "../browsers.mjs";
 
@@ -100,7 +101,7 @@ export function appTarget(where) {
 			for (const name of ["accept/app-server.ts", "chat.ts", "fake-server.ts"]) cpSync(join(HERE, name), join(into, name.split("/").at(-1)));
 			const temp = join(TEMP, `tmp-${hash}`);
 			mkdirSync(temp, { recursive: true });
-			port = 20_000 + Math.floor(Math.random() * 20_000);
+			port = await freePort();
 			process_ = spawn(process.execPath, ["--conditions=source", "--disable-warning=ExperimentalWarning", "list-bench-accept/app-server.ts"], {
 				cwd: join(checkout, "apps/roam"),
 				env: { ...process.env, TMPDIR: temp, PORT: String(port) },
@@ -144,6 +145,16 @@ export function appTarget(where) {
 			};
 		},
 	};
+}
+
+function freePort() {
+	return new Promise((done, failed) => {
+		const server = createServer().on("error", failed);
+		server.listen(0, "127.0.0.1", () => {
+			const { port } = server.address();
+			server.close(() => done(port));
+		});
+	});
 }
 
 /** A built checkout of `hash` at `folder`, made once. */
