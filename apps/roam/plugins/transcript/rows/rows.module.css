@@ -368,17 +368,25 @@
 	min-inline-size: var(--semantic-dimension-size-small);
 	min-block-size: var(--semantic-dimension-size-small);
 	margin: 0;
-	transition: opacity var(--semantic-transition-fade-content-duration)
+	transition: color var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function);
 }
 
-/* Elanor's 60%: dimmed, still read as live (its disabled 40%, which a disabled one keeps, reads as off). */
-:is(.answerActions, .messageActions) > :not(:disabled) {
-	opacity: var(--semantic-number-opacity-message-pending);
+/* Elanor's 60%: dimmed, still read as live (its disabled 40%, which a disabled one keeps, reads as off). By color, not
+ * by opacity, and without Elanor's fill and its place while nothing touches it: each would be a layer in Safari, and
+ * hundreds of answers have a foot. */
+:is(.answerActions, .messageActions) > :not(:disabled, :hover, :focus-visible, :active) {
+	position: static;
+	isolation: auto;
+	color: color-mix(
+		in srgb,
+		var(--semantic-color-icon-primary) calc(100% * var(--semantic-number-opacity-message-pending)),
+		transparent
+	);
 }
 
-:is(.answerActions, .messageActions) > :not(:disabled):is(:hover, :focus-visible, :active) {
-	opacity: 1;
+:is(.answerActions, .messageActions) > :not(:disabled, :hover, :focus-visible, :active)::before {
+	content: none;
 }
 
 .answerTime {
@@ -388,7 +396,7 @@
 }
 
 /*
- * On a touch screen each action is a finger's target through an unseen area around it (page.md, "Phone and desktop"):
+ * On a touch screen each action is a finger's target through its own padding (page.md, "Phone and desktop"):
  * 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above and below for
  * the targets' halves: the text above stays the text's to press, and a row clips what reaches past its end.
  */
@@ -403,19 +411,12 @@
 		margin-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
-	.answerActions > * {
-		position: relative;
-	}
-
-	.messageActions > * {
-		position: relative;
-	}
-
-	:is(.answerActions, .messageActions) > *::after {
-		content: "";
-		position: absolute;
-		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
-		inset-inline: calc(var(--action-gap) / -2);
+	:is(.answerActions, .messageActions) > * {
+		box-sizing: content-box;
+		margin: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / -2)
+			calc(var(--action-gap) / -2);
+		padding: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2)
+			calc(var(--action-gap) / 2);
 	}
 }
 
