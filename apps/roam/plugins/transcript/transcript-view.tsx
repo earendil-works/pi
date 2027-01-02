@@ -62,6 +62,7 @@ import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
+import { watchRowEffects } from "./row-effects.ts";
 import { StartEdge } from "./rows/edge-row.tsx";
 import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
@@ -448,6 +449,7 @@ function Conversation(
 	// The viewer's focus on close when its picture's row left the list: the transcript's scroller.
 	const scroller = useRef<HTMLElement | null>(null);
 	const finalFocus = useCallback(() => scroller.current, []);
+	const stopEffects = useRef<(() => void) | undefined>(undefined);
 	const shared = useMemo<TranscriptShared>(
 		() => ({
 			model,
@@ -535,6 +537,8 @@ function Conversation(
 										scrollerRef={(element) => {
 											scroller.current = element;
 											shown.root(element);
+											stopEffects.current?.();
+											stopEffects.current = element === null ? undefined : watchRowEffects(element);
 										}}
 									/>
 								</section>
