@@ -474,6 +474,8 @@ export const CASES = {
 			const tries = [];
 			await away(page, 2400);
 			for (let n = 0; n < 5; n++) {
+				// The pointer stood on the other chat's name.
+				await aside(page);
 				await wheel(page, n % 2 === 0 ? -700 : 500, 3);
 				await rest(page);
 				const before = await page.evaluate(() => window.bench.firstVisible());
