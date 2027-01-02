@@ -80,17 +80,21 @@ const AHEAD_ROWS = 3 * STEP_ROWS;
  */
 const EARLIER_WITHIN = ANCHORS ? 3 : 10;
 /**
- * In Safari the list draws only the rows around the reader (`slide`), one step a frame: rows being laid out hold back the
- * painting of what a flick brings into view, and every row drawn makes each frame dearer. Rows are drawn up to this many
- * views ahead on each side, and let go of past `LET_GO_PAST`.
+ * In Safari the list draws only the rows around the reader (`slide`): a stock of this many views on each side, let go of
+ * past `LET_GO_PAST`. None is drawn or let go of while they flick faster than `FAST` pixels a millisecond: a frame that
+ * lays rows out is too long for WebKit to paint what such a flick brings into view, which then shows empty. A flick
+ * longer than the stock stops at its edge, and the next rows come as it rests.
  */
-const DRAWN_AHEAD = 16;
-const LET_GO_PAST = 24;
-/** While the reader moves, only past this many: what they just left is what they may turn back to. */
-const LET_GO_MOVING = 36;
-/** A step there draws about this many views, and at least `STEP_LEAST` rows; more the fewer are left ahead. */
-const STEP_VIEWS = 1;
-const STEP_LEAST = 3;
+const DRAWN_AHEAD = 36;
+const LET_GO_PAST = 54;
+const FAST = 5;
+/** Rows drawn a step, one step every other frame: at rest, and while the reader scrolls slowly. */
+const REST_ROWS = 6;
+const SLOW_ROWS = 2;
+/** Rows drawn at once where a flick stands at the edge of the stock: nothing moves there, so a long frame shows nothing. */
+const EDGE_ROWS = 24;
+/** With fewer rows than this left above the drawn ones, the next earlier page is asked for. */
+const STOCK_ROWS = 120;
 /** The newest rows are always drawn: a text being written there goes on writing. */
 const TAIL_ROWS = 3;
 /**
@@ -218,13 +222,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		cut: opening,
 		/**
 		 * The last row drawn before the ones below that are let go of (`slide`), by its anchor; none: every row down to the
-		 * end. Their heights as they were last drawn, by anchor, stand in for them.
+		 * end. The content ends there: an edge, whose next rows hang past it as they come (`hold`).
 		 */
 		last: undefined as string | undefined,
-		heights: new Map<string, number>(),
-		/** As the last render drew it: the index after that row, and the first one drawn again after the gap. */
+		/** The index after that row, as the last render drew it. */
 		to: 0,
-		tail: 0,
+		/** How fast the reader scrolls, in pixels a millisecond, and when the last scroll event came. */
+		speed: 0,
+		scrolledAt: 0,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
 		/** Whether the edge is drawn, and the first row drawn after it. */
@@ -294,7 +299,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const edge = from <= 1 || rows[0]?.key === "edge";
 	const lastAt = s.last === undefined ? undefined : index.of(s.last);
 	const tail = Math.max(start, rows.length - TAIL_ROWS);
-	// The rows drawn end here; those from `tail` on are drawn again after what stands in for the ones between.
+	// The rows drawn end here; those from `tail` on are kept out of sight meanwhile.
 	const to = lastAt === undefined || lastAt + 1 >= tail ? rows.length : Math.max(start + 1, lastAt + 1);
 	useLayoutEffect(() => {
 		latest.current = props;
@@ -303,7 +308,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.start = start;
 		s.edge = edge;
 		s.to = to;
-		s.tail = to === rows.length ? to : tail;
 		if (to === rows.length) s.last = undefined;
 		s.first = index.anchors[start];
 		// Pinned to the first row drawn: an earlier page arriving above it waits for the reader's steps up.
@@ -437,7 +441,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const endCameUp = useCallback(() => {
 		const element = scroller.current;
 		if (element === null || state.current.owner.kind !== "place" || gestured()) return;
-		if (held(element) < 0 && fromEnd(element) <= AT_END) own(END);
+		const all = state.current.to >= indexRef.current.anchors.length;
+		if (all && held(element) < 0 && fromEnd(element) <= AT_END) own(END);
 	}, [gestured, own]);
 
 	/**
@@ -455,17 +460,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 
 	/** The drawn row at index `at` (its wrapper). */
 	const rowAt = useCallback((at: number) => {
-		const { edge, start, to, tail } = state.current;
-		// What stands in for the rows let go of below is a child of its own.
-		const below = at >= tail && tail > to ? to + 1 - tail : 0;
-		return content.current?.children[at === 0 ? 0 : (edge ? 1 : 0) + at - start + below] as HTMLElement | undefined;
+		const { edge, start, to } = state.current;
+		if (at >= to) return undefined;
+		return content.current?.children[at === 0 ? 0 : (edge ? 1 : 0) + at - start] as HTMLElement | undefined;
 	}, []);
 
 	/**
-	 * In Safari, away from the end: draws a step of rows where fewer than `DRAWN_AHEAD` views are drawn above or below the
-	 * reader (`top` pixels are drawn above, `view` is the viewport's height), lets go of those past `LET_GO_PAST` views
-	 * on either side, and asks for the next step a frame later. Nothing of it moves the reader: above them nothing does on
-	 * a scroller that stands on its end, and below them `hold` takes up what the heights kept for rows let go of are off.
+	 * In Safari, away from the end: draws a step of rows where the stock above (`top` pixels) or below the reader is short,
+	 * lets go of rows far past it, and asks for the next step a frame later; nothing during a fast flick. None of it moves
+	 * the reader: above them nothing does on a scroller that stands on its end, and what comes below is held (`hold`). Rows
+	 * below go only at rest, as they leave room in their place.
 	 */
 	const slide = useCallback(
 		(top: number, view: number) => {
@@ -474,45 +478,23 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (s.paced !== 0) return;
 			const { anchors } = indexRef.current;
 			const gap = s.to < anchors.length;
-			const bottom = element.getBoundingClientRect().bottom;
+			const box = element.getBoundingClientRect();
 			const scale = scaleOf(element);
 			const lastRow = rowAt(s.to - 1);
-			const below = lastRow === undefined ? 0 : (lastRow.getBoundingClientRect().bottom - bottom) / scale;
+			const below = lastRow === undefined ? 0 : (lastRow.getBoundingClientRect().bottom - box.bottom) / scale;
+			const edge = (top < 2 && s.from > 1) || (gap && below < 2);
+			if (!edge && gestured() && s.speed > FAST) return;
+			const step = edge ? EDGE_ROWS : gestured() ? SLOW_ROWS : REST_ROWS;
 			let from = s.from;
 			let to = s.to;
-			// So far below the rows drawn that none shows (the scroll bar dragged, a key to the end): the rows there, at once.
-			if (gap && below < -view / 2) {
-				let left = -below;
-				while (to < s.tail && left > 0) left -= s.heights.get(anchors[to++]!) ?? 0;
-				from = Math.max(from, to - KEEP_ROWS);
-				to = Math.min(anchors.length, to + KEEP_ROWS);
-			} else {
-				const drawn = Math.max(1, s.to - s.start);
-				const height = (top + view + Math.max(0, below)) / drawn;
-				// Few rows left ahead of a flick: a longer frame now, not an empty view then.
-				const step = (ahead: number) => {
-					const views = ahead < 4 * view ? 4 : ahead < 8 * view ? 2 : 1;
-					return Math.max(STEP_LEAST, Math.min(100, Math.ceil((views * STEP_VIEWS * view) / height)));
-				};
-				if (top < DRAWN_AHEAD * view && from > 1) from = Math.max(1, from - step(top));
-				if (gap && below < DRAWN_AHEAD * view) to += step(below);
-				// Never a row a selection holds.
-				const past = (gestured() ? LET_GO_MOVING : LET_GO_PAST) * view;
-				if (selected(content.current, s) === undefined) {
-					const at = (pixels: number) => rowAtHeight(rowAt, s.start, s.to, pixels);
-					if (top > past) from = Math.max(from, at(bottom - (1 + DRAWN_AHEAD + 1) * view * scale) - 1);
-					if (below > past) {
-						const end = at(bottom + (DRAWN_AHEAD + 1) * view * scale) + 1;
-						if (end < Math.min(s.to, anchors.length - TAIL_ROWS)) {
-							for (let each = end; each < s.to; each++) {
-								const row = rowAt(each);
-								if (row !== undefined)
-									s.heights.set(anchors[each]!, row.getBoundingClientRect().height / scale);
-							}
-							to = end;
-						}
-					}
-				}
+			if (top < DRAWN_AHEAD * view && from > 1) from = Math.max(1, from - step);
+			if (gap && below < DRAWN_AHEAD * view) to += step;
+			// Never a row a selection holds.
+			if (selected(content.current, s) === undefined) {
+				const at = (pixels: number) => rowAtHeight(rowAt, s.start, s.to, pixels);
+				if (top > LET_GO_PAST * view) from = Math.max(from, at(box.top - (DRAWN_AHEAD + 1) * view * scale));
+				if (below > LET_GO_PAST * view && !gestured())
+					to = Math.min(to, at(box.bottom + (DRAWN_AHEAD + 1) * view * scale) + 1);
 			}
 			if (from === s.from && to === s.to) return;
 			s.cut = from <= 1 ? undefined : anchors[from];
@@ -563,7 +545,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			if (s.fallback) {
 				slide(top, view);
-				if (top < EARLIER_WITHIN * view && s.from <= AHEAD_ROWS && latest.current.earlier) asks();
+				if (top < DRAWN_AHEAD * view && s.from <= STOCK_ROWS && latest.current.earlier) asks();
 				return;
 			}
 			if (top >= EARLIER_WITHIN * view) return;
@@ -585,7 +567,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const drawn = useCallback(
 		(at: number) => {
 			const s = state.current;
-			if (at === 0 ? s.edge : at >= s.start && (at < s.to || at >= s.tail)) return false;
+			if (at === 0 ? s.edge : at >= s.start && at < s.to) return false;
 			if (at >= s.to) {
 				s.last = undefined;
 				redraw((n) => n + 1);
@@ -791,6 +773,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const settled = useCallback(() => {
 		const s = state.current;
 		s.steps = 0;
+		s.speed = 0;
 		endCameUp();
 		if (s.owner.kind === "end") pin();
 		else reachOn();
@@ -882,13 +865,17 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// The first look: no change.
 			s.lastHeight = element.scrollHeight;
 			s.lastClient = element.clientHeight;
-			const atEnd = () => fromEnd(element) <= AT_END;
+			const atEnd = () => fromEnd(element) <= AT_END && s.to >= indexRef.current.anchors.length;
 			const unlisten = listenToReader(element, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
 				started: () => {
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
 				},
-				moved: readerTakes,
+				moved: () => {
+					readerTakes();
+					// At an edge of the stock no scroll event comes: the turn of the wheel asks.
+					if (s.fallback && s.owner.kind === "place") check(true);
+				},
 				// Away from the end at once, before a layout could pin the end back under their move.
 				up: () => {
 					if (s.owner.kind === "end" && element.scrollHeight - element.clientHeight > AT_END) own(PLACE);
@@ -917,7 +904,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes, near],
+		[observer, settled, own, afterLayout, readerTakes, near, check],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
@@ -959,11 +946,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			element.clientHeight !== s.lastClient ||
 			(s.fallback && latest.current.growing && up < element.clientHeight / 2) ||
 			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
+		const now = performance.now();
+		s.speed = Math.abs(up) / Math.max(8, now - s.scrolledAt);
+		s.scrolledAt = now;
 		s.lastTop = element.scrollTop;
 		sawHeights(element, s);
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
-		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
+		const atEnd =
+			(up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END) &&
+			s.to >= indexRef.current.anchors.length;
 		const reader = gestured() && !ours;
 		if (reader) readerTakes();
 		// A scroll back to where the list's last pin moved from undoes the pin (Safari's rubber band settling at the end
@@ -982,7 +974,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// before this event came (a long message folding under Show more) is what it still has to put back.
 		if (!ours) {
 			hold();
-			readKept();
+			// What got shorter below can have clamped the position before the room there was made: the row goes back.
+			if (moved && s.fallback) keepRow();
+			else readKept();
 			reachOn();
 		}
 		if (bouncedBack) s.gesture?.rested();
@@ -1027,17 +1021,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const wantedAlias = s.wantedAlias;
 	const aliasAt = wantedAlias === undefined ? undefined : index.of(wantedAlias);
 	const drawnRows: ReactNode[] = [];
+	const tailRows: ReactNode[] = [];
 	for (let at = edge ? 0 : start; at < rows.length; at = at === 0 ? start : at + 1) {
-		if (at === to) {
-			// What stands in for the rows let go of below, as high as they were.
-			let height = 0;
-			for (; at < tail; at++) height += s.heights.get(index.anchors[at]!) ?? 0;
-			drawnRows.push(<div key="below" aria-hidden="true" style={{ blockSize: height }} />);
-		}
+		const into = at < to ? drawnRows : tailRows;
+		if (at === to) at = tail;
 		const row = rows[at]!;
 		const anchor = index.anchors[at]!;
 		const reveal = props.reveal?.key === anchor ? props.reveal : undefined;
-		drawnRows.push(
+		into.push(
 			<ListRow
 				key={row.key}
 				row={row}
@@ -1068,6 +1059,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				<div ref={observeContent} className={`${styles.content} ${column.column}`} data-selectable="">
 					<NearContext value={near?.nearness}>
 						<RowsAbove value={start > 1}>{drawnRows}</RowsAbove>
+						{tailRows.length === 0 ? null : (
+							<div key="tail" className={styles.tail} aria-hidden="true" inert>
+								{tailRows}
+							</div>
+						)}
 					</NearContext>
 				</div>
 			</div>

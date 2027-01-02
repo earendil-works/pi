@@ -2128,9 +2128,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await rested(w);
 					assert.equal(await read<number>(w, "window.scrollWrites"), 0, "no position written");
 					// Chromium stops at what hangs past the end: it comes into reach as the scroll rests, for the next turn.
-					await wheel(w.page.browser, 100_000);
-					await w.page.browser.wait(`${hangs} === 0`);
-					await wheel(w.page.browser, 100_000);
+					for (let turns = 0; turns < 40 && (await read<boolean>(w, TO_END_SHOWN)); turns++) {
+						await wheel(w.page.browser, 100_000);
+						await frames(w.page.browser, 20);
+					}
 					await w.page.browser.wait(`!(${TO_END_SHOWN})`);
 					assert.equal((await rested(w)).atEnd, true, "at the answer's end");
 				} finally {
@@ -2311,6 +2312,8 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await wheel(w.page.browser, -6000);
 					await w.page.browser.wait(TO_END_SHOWN);
 					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					// Once the wheel's scroll has settled for the list too (a lower bound).
+					await read(w, "new Promise((resolve) => setTimeout(() => resolve(true), 400))");
 					const height = `document.querySelector("[data-transcript-scroller]").firstElementChild.offsetHeight`;
 					const was = await read<number>(w, height);
 					await w.writer(long, (probe) => probe.stream({ text: "Done.", deltas: 1, commit: true }, context));
@@ -2357,12 +2360,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						await frames(w.page.browser, 6);
 						most = Math.max(most, await read<number>(w, rows));
 					};
-					for (let turns = 0; turns < 120 && (await read<number>(w, at)) > -40_000; turns++) await turn(-900);
+					// A flick past the rows that stand ready stops at their edge; the next ones come as it rests.
+					for (let turns = 0; turns < 400 && (await read<number>(w, at)) > -40_000; turns++) await turn(-900);
 					const up = await read<number>(w, at);
 					assert.ok(up <= -40_000, `far up (${up} px)`);
 					await rested(w);
 					// Once still, the rows around the reader are drawn and the others gone; their row stays.
-					await w.page.browser.wait(`${rows} < 150`);
+					await w.page.browser.wait(`${rows} < 260`);
 					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
 					await frames(w.page.browser, 20);
 					const still = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
@@ -2371,7 +2375,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						`the reader's row kept its place (${before.top} px, then ${still?.top ?? "not drawn"})`,
 					);
 					for (let turns = 0; turns < 10; turns++) await turn(900);
-					assert.ok(most < 200, `never more than the rows around the reader (${most})`);
+					assert.ok(most < 300, `never more than the rows around the reader (${most})`);
 					await read(w, `document.querySelector("[data-transcript-to-end] button").click()`);
 					await w.page.browser.wait(`!(${TO_END_SHOWN})`);
 					await w.writer(long, (probe) =>

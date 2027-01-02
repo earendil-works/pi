@@ -105,6 +105,17 @@
 	overflow-anchor: none;
 }
 
+/* The newest rows while those before them are let go of: a text being written goes on, out of sight and of no height. */
+.tail {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	block-size: 0;
+	overflow: clip;
+	visibility: hidden;
+	contain: strict;
+}
+
 /* A requested streaming anchor lets the page put the committed row back by its measured top. */
 .rowWithAlias {
 	position: relative;
