@@ -96,16 +96,167 @@
  * may leave a row skipped once blank as it comes into view again (WebKit bug 321501): there no row is skipped.
  */
 @supports (overflow-anchor: auto) and (overflow-clip-margin: 1px) {
-	.row[data-seen] {
+	:where(.content:not([data-layered])) .row[data-seen] {
 		content-visibility: auto;
 		overflow-clip-margin: var(--semantic-dimension-space-padding-x-large);
 	}
 }
 
-/* Safari counts paint outside the box toward its layer size limit (row-effects.ts). */
-.row[data-row-layer] {
-	will-change: transform;
+/* WebKit: no paint on the scroller or its column, even when the answer is
+ * being written. Each group is one picture unless its rows need their own.
+ * Never clip a focus ring or a button's extended touch target. Opacity,
+ * unlike transform, leaves fixed parts relative to the window. Even that
+ * stacking context goes while a menu or dialog in a row is up. */
+.content[data-layered]:not([data-row-popup]),
+.content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
+.layer:not([data-row-popup]),
+.spare {
+	will-change: opacity;
+}
+
+/* Measured and still searchable. Waking restores its contents, not a new wrapper. */
+.spare {
 	overflow: clip;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: text;
+	-webkit-user-select: text;
+}
+
+/* Long code: WebKit can draw the rectangular background directly. A rounded
+ * clip or a mask on the viewport paints the whole tall block into tiles. */
+.content[data-layered] [data-code-piece]:not(:only-child),
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > span {
+	will-change: transform;
+}
+
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)),
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > div {
+	will-change: transform;
+	border-radius: 0;
+	mask: none;
+	animation: none;
+}
+
+/* Round just the corners with two strips, not a mask the height of the code.
+ * The shadow fills what's outside the arc with the canvas colour. Clip it
+ * to the strip itself, never the scroller or its buttons. */
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) {
+	--rim: var(--semantic-dimension-radius-small);
+	--outside: var(--semantic-color-background-canvas);
+}
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::before,
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: var(--rim);
+	z-index: 3;
+	pointer-events: none;
+	will-change: transform;
+	box-shadow: 0 0 0 var(--rim) var(--outside);
+	clip-path: inset(0);
+}
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::before {
+	top: 0;
+	border-radius: var(--rim) var(--rim) 0 0;
+}
+.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::after {
+	bottom: 0;
+	border-radius: 0 0 var(--rim) var(--rim);
+}
+
+/* Fade the text instead of masking the scroller. The two sticky gradients
+ * are narrow strips too: stretch them vertically so WebKit doesn't tile them.
+ * The nearest horizontal scroll drives their width as in Elanor. */
+@supports (animation-timeline: scroll(nearest inline)) {
+	@media (forced-colors: none) {
+		/* Sticky starts at the edge of the pre's content, inside its padding.
+		 * Start at the viewport edge instead or the first 8px of a sideways
+		 * scroll obscure the first letters. On hover devices Elanor leaves
+		 * extra space on the side with Copy, even though the code reads LTR. */
+		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) {
+			--rim-gap: var(--semantic-dimension-space-padding-x-large);
+			--rim-copy: var(--code-snippet-copy-clearance, var(--rim-gap));
+			--rim-left: var(--rim-gap);
+			--rim-right: var(--rim-copy);
+		}
+		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)):dir(rtl) {
+			--rim-left: var(--rim-copy);
+			--rim-right: var(--rim-gap);
+		}
+		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) pre {
+			display: grid;
+			grid-template: "code";
+		}
+		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) pre > code {
+			grid-area: code;
+		}
+		.content[data-layered]
+			[data-code-snippet]:has([data-code-piece]:not(:only-child))
+			[data-transcript-fade]
+			pre::before,
+		.content[data-layered]
+			[data-code-snippet]:has([data-code-piece]:not(:only-child))
+			[data-transcript-fade]
+			pre::after {
+			--fade: var(--semantic-dimension-size-scroll-area-fade);
+			content: "";
+			grid-area: code;
+			position: sticky;
+			z-index: 1;
+			width: var(--fade);
+			height: 12.5%;
+			align-self: start;
+			pointer-events: none;
+			will-change: transform;
+			animation-timing-function: linear;
+			animation-fill-mode: both;
+			animation-timeline: scroll(nearest inline);
+		}
+		.content[data-layered]
+			[data-code-snippet]:has([data-code-piece]:not(:only-child))
+			[data-transcript-fade]
+			pre::before {
+			left: 0;
+			margin-left: calc(-1 * var(--rim-left));
+			justify-self: start;
+			transform-origin: left top;
+			background: linear-gradient(to right, var(--semantic-color-background-fill-secondary), transparent);
+			animation-name: rim-left;
+			animation-range: 0 var(--fade);
+		}
+		.content[data-layered]
+			[data-code-snippet]:has([data-code-piece]:not(:only-child))
+			[data-transcript-fade]
+			pre::after {
+			right: 0;
+			margin-right: calc(-1 * var(--rim-right));
+			justify-self: end;
+			transform-origin: right top;
+			background: linear-gradient(to left, var(--semantic-color-background-fill-secondary), transparent);
+			animation-name: rim-right;
+			animation-range: calc(100% - var(--fade)) 100%;
+		}
+	}
+}
+
+@keyframes rim-left {
+	from {
+		transform: scale(0, 8);
+	}
+	to {
+		transform: scale(1, 8);
+	}
+}
+@keyframes rim-right {
+	from {
+		transform: scale(1, 8);
+	}
+	to {
+		transform: scale(0, 8);
+	}
 }
 
 /*

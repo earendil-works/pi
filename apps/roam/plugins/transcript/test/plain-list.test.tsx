@@ -185,7 +185,7 @@ describe("the transcript's list", () => {
 			tiny.disconnect();
 			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -0.1 }));
 		});
-		tiny.observe(box, { childList: true });
+		tiny.observe(box, { childList: true, subtree: true });
 		page.render(list(true));
 		try {
 			await stocked();
@@ -197,27 +197,28 @@ describe("the transcript's list", () => {
 			"no jump after the tiny wheel",
 		);
 
-		const before = box.childElementCount;
+		const drawn = () => box.querySelectorAll("[data-row-key]");
+		const before = drawn().length;
 		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -4000 }));
 		scroller.scrollTop = 12 * scroller.clientHeight;
 		scroller.dispatchEvent(new Event("scroll"));
-		const row = [...box.children].find(
+		const row = [...drawn()].find(
 			(item) => item.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top,
 		)!;
 		const top = row.getBoundingClientRect().top;
 		let last = before;
 		let largest = 0;
 		const sizes = new MutationObserver(() => {
-			largest = Math.max(largest, box.childElementCount - last);
-			last = box.childElementCount;
+			largest = Math.max(largest, drawn().length - last);
+			last = drawn().length;
 		});
-		sizes.observe(box, { childList: true });
+		sizes.observe(box, { childList: true, subtree: true });
 		try {
 			await stocked();
 		} finally {
 			sizes.disconnect();
 		}
-		assert.ok(box.childElementCount > before, "more rows drawn");
+		assert.ok(drawn().length > before, "more rows drawn");
 		assert.equal(largest, 2, "two at a time");
 		assert.ok(Math.abs(row.getBoundingClientRect().top - top) <= 1, "the reader did not drift");
 	});
@@ -423,6 +424,90 @@ describe("the transcript's list", () => {
 		scroller.dispatchEvent(new Event("scrollend"));
 		await waitFor(() => assert.equal(scroller.dataset.reversed, undefined));
 		assert.equal(y(), before - 600, "same place after turning");
+	});
+
+	// A key's smooth scroll in WebKit counts the place it goes to from the content's top: rows drawn above meanwhile made
+	// one press of the up arrow go 2,400 to 7,200 px in a chat just opened (WebKit 27.2 on Linux).
+	it("in WebKit draws no rows above while a key's smooth scroll runs", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, ...Array.from({ length: 200 }, (_, i) => ({ key: String(i) }))]}
+					renderRow={({ key }) => <div style={{ height: 100 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const drawn = () => scroller.querySelectorAll("[data-row-key]").length;
+		const before = drawn();
+		const frame = () => new Promise((done) => requestAnimationFrame(done));
+		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+		for (let n = 1; n <= 10; n++) {
+			scroller.scrollTop = -6 * n;
+			scroller.dispatchEvent(new Event("scroll"));
+			await frame();
+			assert.equal(drawn(), before, `${n} frames into the scroll`);
+		}
+		// Once it is over they come.
+		await waitFor(() => assert.ok(drawn() > before, "at rest"), { timeout: 3000 });
+	});
+
+	// Near the start of a chat something below folds: there is less below than the reader was from the end, the browser cuts
+	// the position off, and WebKit tells of that scroll before the observer hears of the new height.
+	it("in WebKit keeps the reader near the top as something below gets shorter", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, ...Array.from({ length: 8 }, (_, i) => ({ key: String(i) }))]}
+					renderRow={({ key }) => <div id={`row-${key}`} style={{ height: key === "7" ? 500 : 100 }} />}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const top = () => scroller.clientHeight - scroller.scrollHeight;
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
+		scroller.scrollTop = top() + 150;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((done) => setTimeout(done, 400));
+		const row = document.getElementById("row-2")!;
+		const before = row.getBoundingClientRect().top;
+		document.getElementById("row-7")!.style.height = "40px";
+		// The layout cuts the position off, and its scroll is heard first.
+		assert.ok(scroller.scrollHeight > 0);
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((done) => setTimeout(done, 400));
+		assert.ok(
+			Math.abs(row.getBoundingClientRect().top - before) < 2,
+			`moved ${row.getBoundingClientRect().top - before} px`,
+		);
 	});
 
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list

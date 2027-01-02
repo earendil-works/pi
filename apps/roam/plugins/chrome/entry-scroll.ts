@@ -23,8 +23,12 @@
 // address, as the frame draws them, so a traversal told by `popstate` alone (WebKit in a cross-origin frame, the Radius
 // shell's) is decided as one told by `currententrychange`; two visits of one page are two screens, each put back where
 // it was.
+//
+// An arrival waits until the frame drew the entry's page. WebKit draws the page after each listener of a Back, and this
+// hook's own can come before the route's: the page left, still drawn then, would take the position, and the page drawn
+// after it would get none.
 
-import { useScreenId } from "@earendil-works/pi-roam/v1/web";
+import { currentAddress, useScreenId } from "@earendil-works/pi-roam/v1/web";
 import { pageOf } from "@earendil-works/pi-roam/v1/web/kit";
 import { type RefObject, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EntryPositions, tabStorage } from "./entry-positions.ts";
@@ -33,6 +37,9 @@ import { Scrollers, scrollerRecord } from "./scrollers.ts";
 
 /** What the main area shows: the page loading, a view in it (a scroller), or a whole-page view (no scroller). */
 export type MainShows = "loading" | "main" | "page";
+
+/** What the frame drew: the page's part of the address (`pageOf`) and the screen (`useScreenId`), as it rendered. */
+export type FramePage = { readonly address: string; readonly screen: string };
 
 /** Where the frame last drew: the entry's id, its screen (`useScreenId`) and its address in full. */
 type Drawn = { readonly entry: string; readonly screen: string; readonly url: string };
@@ -45,18 +52,21 @@ type Arrival =
 
 /**
  * Keeps `main`'s scroll position per history entry, and the scrollers' inside it (`scrollers.ts`), and puts them back
- * when the page arrives at an entry that has them, once the page is drawn (`shows`); gives the main area the focus at
- * an arrival with nothing focused. `leaving` gets the entry's leave for the main area's element to run as it goes (see
+ * when the page arrives at an entry that has them, once the page is drawn (`frame`, `shows`); gives the main area the
+ * focus at an arrival with nothing focused. `leaving` gets the entry's leave for the main area's element to run as it goes (see
  * the first layout effect).
  */
 export function useEntryScroll(
 	main: RefObject<HTMLElement | null>,
+	frame: FramePage,
 	shows: MainShows,
 	leaving: RefObject<(() => void) | undefined>,
 ): void {
 	const entry = useSyncExternalStore(subscribe, currentId);
 	const url = useSyncExternalStore(subscribe, currentUrl);
 	const screen = useScreenId();
+	// Whether the frame drew the page of the entry read here: it renders apart from this hook.
+	const caughtUp = frame.screen === screen && frame.address === pageOf(currentAddress());
 	// Where the frame drew last: an entry after it of the same screen and page, another modal route over it, is no
 	// arrival.
 	const drawn = useRef<Drawn | undefined>(undefined);
@@ -180,6 +190,7 @@ export function useEntryScroll(
 	// clamped so and not put back when its view draws again (the arrival is drawn already); no known action
 	// does it.
 	useLayoutEffect(() => {
+		if (!caughtUp) return;
 		const element = main.current!;
 		const last = drawn.current;
 		drawn.current = { entry, screen, url };
@@ -227,7 +238,7 @@ export function useEntryScroll(
 		decided.current = entry;
 		if (!document.hasFocus()) owed.current = true;
 		else if (!focusHeld(bodyHeld.current)) takeFocus(element);
-	}, [main, entry, screen, url, shows, positions, kept]);
+	}, [main, entry, screen, url, caughtUp, shows, positions, kept]);
 }
 
 /**

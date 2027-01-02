@@ -24,7 +24,6 @@ describe("a text's reveal", () => {
 		assert.equal(reveals.of("a:2").from, "start");
 		assert.equal(reveals.of("a:2"), reveals.of("a:2"), "kept");
 		assert.equal(reveals.kept("a:3"), undefined, "a committed answer never asked for has none");
-		assert.equal(reveals.whole.revealing, false, "the handle of a text shown whole");
 	});
 
 	it("the texts there as it opens: the streaming answer's words and thought, the last run's thoughts", () => {
@@ -42,7 +41,7 @@ describe("answers arriving at the end", () => {
 		reveals.arrived([EDGE, user("e:1"), answer(2)]);
 		assert.equal(reveals.kept(answerKey({ timestamp: 2 })), undefined, "the opening's rows show as they are");
 		reveals.arrived([EDGE, user("e:1"), answer(2), user("e:3"), answer(4)]);
-		assert.equal(reveals.kept(answerKey({ timestamp: 4 }))?.from, "start");
+		assert.equal(reveals.kept(answerKey({ timestamp: 4 }))?.revealing(), true);
 		assert.equal(reveals.kept(answerKey({ timestamp: 2 })), undefined);
 	});
 
@@ -58,10 +57,9 @@ describe("answers arriving at the end", () => {
 	it("keeps the reveal of an answer streamed before it was committed, and leaves one there at the opening alone", () => {
 		const reveals = new Reveals(new Set([answerKey({ timestamp: 3 })]));
 		reveals.arrived([EDGE, user("e:1")]);
-		const streamed = reveals.of(answerKey({ timestamp: 3 }));
+		const streamed = reveals.answer(answerKey({ timestamp: 3 }));
 		reveals.arrived([EDGE, user("e:1"), answer(3)]);
 		assert.equal(reveals.kept(answerKey({ timestamp: 3 })), streamed);
-		assert.equal(streamed.from, "now");
 	});
 });
 

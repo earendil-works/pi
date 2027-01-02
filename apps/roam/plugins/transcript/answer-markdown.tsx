@@ -1,9 +1,10 @@
 // Transcript Markdown resolves mentions and paths inside Elanor’s blocks, and draws GitHub's HTML (pictures as links).
 
-import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
+import type { MarkdownBlock as Block, UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
 	imageLinks,
 	Markdown,
+	MarkdownBlock,
 	type MarkdownComponents,
 	type MarkdownContentProps,
 	type MarkdownFileReferenceProps,
@@ -11,53 +12,167 @@ import {
 	type MarkdownInlineCodeProps,
 	type MarkdownLinkProps,
 	type MarkdownMentionProps,
+	MarkdownRoot,
 	markdownComponents,
 	useMarkdownBlockOpen,
+	useMarkdownBlocks,
 } from "@earendil-works/elanor-markdown/react";
-import { Heading, InlineCode } from "@earendil-works/elanor-react";
+import { Heading, InlineCode, Prose } from "@earendil-works/elanor-react";
 import { useLinkHref } from "@earendil-works/pi-roam/v1/web";
 import {
+	type ComponentProps,
 	type ComponentType,
 	cloneElement,
 	createContext,
 	Fragment,
+	type FunctionComponent,
 	isValidElement,
+	memo,
 	type ReactElement,
 	type ReactNode,
 	use,
 	useCallback,
+	useRef,
 	useSyncExternalStore,
 } from "react";
 import { type AnswerMentions, codeOf, KnownMentionsContext, runView } from "./answer-chips.tsx";
 import { AnswerCodeBlock } from "./answer-code.tsx";
 import styles from "./answer-markdown.module.css";
 import { NO_LABELS, runsOf } from "./answer-mentions.ts";
+import { partsOf, type Spaced } from "./answer-parts.ts";
+import { type AnswerReveal, useReveal } from "./answer-reveal.ts";
+import { useFarAway } from "./list/layered-rows.ts";
 import { ANSWER_TAGS } from "./rows.ts";
 
-/**
- * Draws an answer, GitHub's HTML among it; while streaming, only the block it grows in is treated as growing. One tree
- * while it is written and once it is done, so finishing keeps what the reader did (a scrolled code block, an open
- * `<details>`).
- */
-export function AnswerMarkdown({ text, writing = false }: { readonly text: string; readonly writing?: boolean }) {
-	const href = useLinkHref();
-	// A new transform draws every block again: only when the host's link base changes.
-	const urlTransform = useCallback<UrlTransform>((url, kind, address) => addressOf(url, kind, address, href), [href]);
+/** Draws text an agent wrote, GitHub's HTML among it. */
+export function AnswerMarkdown({ text }: { readonly text: string }) {
+	const urlTransform = useAddresses();
 	return (
 		<div className={styles.markdown} data-transcript-markdown="">
-			{/* While written, no text: every code span would draw again per delta for folders a press can wait for. */}
-			<AnswerText value={writing ? undefined : text}>
+			<AnswerText value={text}>
 				<Markdown
 					allowedTags={ANSWER_TAGS}
 					breaks
 					components={COMPONENTS}
 					text={text}
 					urlTransform={urlTransform}
-					writing={writing}
 				/>
 			</AnswerText>
 		</div>
 	);
+}
+
+/** A new transform draws every block again: only when the host's link base changes. */
+function useAddresses(): UrlTransform {
+	const href = useLinkHref();
+	return useCallback<UrlTransform>((url, kind, address) => addressOf(url, kind, address, href), [href]);
+}
+
+/** What `AnswerParts` takes. */
+type AnswerPartsProps = {
+	readonly text: string;
+	/** More of the text is on its way: the block it grows in shows its mentions as written. */
+	readonly writing: boolean;
+	/** Writes the text in; none: it shows as it is. */
+	readonly reveal: AnswerReveal | undefined;
+	/** From how many lines on a part is full (`partsOf`'s own measure). */
+	readonly full?: number;
+};
+
+/**
+ * Draws an answer as `AnswerMarkdown` does, a long one in parts (`answer-parts.ts`). One tree while it is written and
+ * once it is done, so finishing keeps what the reader did (a scrolled code block, an open `<details>`).
+ */
+export function AnswerParts(props: AnswerPartsProps) {
+	const urlTransform = useAddresses();
+	return (
+		// While written, no text: every code span would draw again per delta for folders a press can wait for.
+		<AnswerText value={props.writing ? undefined : props.text}>
+			<MarkdownRoot allowedTags={ANSWER_TAGS} breaks components={ANSWER_COMPONENTS} urlTransform={urlTransform}>
+				<Parts {...props} />
+			</MarkdownRoot>
+		</AnswerText>
+	);
+}
+
+/** An answer's one element, whatever its parts: Elanor's, without its prose, which each part is. */
+function AnswerRoot({ children, onCopy }: ComponentProps<MarkdownComponents["root"]>) {
+	return (
+		<div className={styles.markdown} data-transcript-markdown="" onCopy={onCopy}>
+			{children}
+		</div>
+	);
+}
+
+function Parts({ text, writing, reveal, full }: AnswerPartsProps) {
+	const { settled, open, growing } = useMarkdownBlocks(text, { writing });
+	const parts = partsOf([...settled, ...open], growing, full);
+	return parts.map(({ blocks, after }, at) => (
+		<Part
+			after={after}
+			blocks={blocks}
+			// What a further text may still change stays drawn.
+			far={parts.length > 1 && (!writing || at < parts.length - 1)}
+			growing={at === parts.length - 1 ? growing : undefined}
+			key={blocks[0]!.start}
+			reveal={reveal}
+			split={parts.length > 1}
+		/>
+	));
+}
+
+type PartProps = {
+	readonly blocks: readonly Block[];
+	readonly after: Spaced | undefined;
+	readonly growing: Block | undefined;
+	readonly reveal: AnswerReveal | undefined;
+	/** One of several. */
+	readonly split: boolean;
+	/** The list may let go of it far from the reader. */
+	readonly far: boolean;
+};
+
+/** A part of an answer: Elanor's prose around its blocks. */
+const Part = memo(
+	function Part({ blocks, after, growing, reveal, split, far }: PartProps) {
+		const root = useRef<HTMLDivElement>(null);
+		useReveal(reveal, blocks[0]!.start, root);
+		const away = useFarAway(root, blocks, { layered: split, far });
+		const className = [ELANOR_MARKDOWN, after === undefined ? "" : styles.further, away.className];
+		return (
+			<Prose
+				className={className.filter((name) => name !== "").join(" ")}
+				data-spare={away.text === undefined ? undefined : ""}
+				ref={root}
+			>
+				{away.text ?? (
+					<>
+						{after === undefined ? null : <Above block={after} />}
+						{blocks.map((block) => (
+							<MarkdownBlock block={block} key={block.start} open={block === growing} />
+						))}
+					</>
+				)}
+			</Prose>
+		);
+	},
+	(before, now) =>
+		before.after === now.after &&
+		before.growing === now.growing &&
+		before.reveal === now.reveal &&
+		before.split === now.split &&
+		before.far === now.far &&
+		before.blocks.length === now.blocks.length &&
+		before.blocks.every((block, at) => block === now.blocks[at]),
+);
+
+/**
+ * What stands above a part's first block for the rules that space blocks (Elanor's, a plugin's): the block before it, in
+ * the part above, by its element, never drawn.
+ */
+function Above({ block }: { readonly block: Spaced }) {
+	const Element = block === "separator" ? "div" : block;
+	return <Element hidden role={block === "separator" ? "separator" : undefined} />;
 }
 
 // The answer's text once written, for the folders it names near a relative path (`foldersNear`).
@@ -255,3 +370,12 @@ const COMPONENTS: Partial<MarkdownComponents> = {
 	mention: AnswerMention,
 	fileReference: AnswerFileReference,
 };
+
+const ANSWER_COMPONENTS: Partial<MarkdownComponents> = { ...COMPONENTS, root: AnswerRoot };
+
+/** The class Elanor's Markdown gives its prose (its lists' gutters, its headings' typeface), read off its own root. */
+const ELANOR_MARKDOWN = (
+	(markdownComponents.root as FunctionComponent<{ readonly children: null }>)({ children: null }) as ReactElement<{
+		readonly className: string;
+	}>
+).props.className;

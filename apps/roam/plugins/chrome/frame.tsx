@@ -15,6 +15,7 @@
 import { ButtonLink, EmptyState, Layout } from "@earendil-works/elanor-react";
 import {
 	Components,
+	currentAddress,
 	PageView,
 	useLinkHref,
 	useMessages,
@@ -22,11 +23,13 @@ import {
 	usePageCommands,
 	usePageView,
 	useRegistry,
+	useScreenId,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	CommandScopeProvider,
 	PageHolds,
 	type PageShown,
+	pageOf,
 	useDrawnPage,
 	useMainCommandScope,
 	useRoute,
@@ -36,7 +39,7 @@ import { ChromeChoice } from "./chrome-choice.ts";
 import { PageCommands } from "./commands.tsx";
 import { HostNeedsSeparateBar } from "./contract.web.ts";
 import { DesktopCorner, PhoneCorner } from "./corner-button.tsx";
-import { type MainShows, useEntryScroll } from "./entry-scroll.ts";
+import { type FramePage, type MainShows, useEntryScroll } from "./entry-scroll.ts";
 import styles from "./frame.module.css";
 import { HoldBoundary } from "./hold-boundary.tsx";
 import { messages } from "./messages.ts";
@@ -74,6 +77,7 @@ function Chrome() {
 	const narrow = useNarrowViewport();
 	const chip = usePluginsChip();
 	const route = useRoute();
+	const screen = useScreenId();
 	const components = useRegistry(Components);
 	const separateBar = useRegistry(HostNeedsSeparateBar);
 	const main = useRef<HTMLElement>(null);
@@ -157,7 +161,9 @@ function Chrome() {
 					</Layout.Main>
 					{whole && !bare ? narrow ? <PhoneCorner page={page} /> : <DesktopCorner page={page} /> : null}
 					<EntryScroll
+						address={pageOf(currentAddress())}
 						main={main}
+						screen={screen}
 						shows={next.kind === "loading" ? "loading" : whole ? "page" : "main"}
 						leaving={leaving}
 					/>
@@ -173,15 +179,17 @@ function Chrome() {
  * entries renders it alone. After the main area in the tree, so its effects find the main area there.
  */
 function EntryScroll({
+	address,
 	main,
+	screen,
 	shows,
 	leaving,
-}: {
+}: FramePage & {
 	readonly main: RefObject<HTMLElement | null>;
 	readonly shows: MainShows;
 	readonly leaving: RefObject<(() => void) | undefined>;
 }) {
-	useEntryScroll(main, shows, leaving);
+	useEntryScroll(main, { address, screen }, shows, leaving);
 	return null;
 }
 

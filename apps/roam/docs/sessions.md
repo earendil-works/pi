@@ -443,9 +443,9 @@ is a named region, never a live region (`role="log"` would have them read twice)
 **Written in, kept room, an answer in its place** (Max's [Text reveal](https://radius.earendil.com/artifact/01m8rftzv7f6y8d4qr0y7sg74s)
 and Ticker specs): text that arrives while the reader watches, the streaming answer, an answer committed whole at the
 end, the newest thought below a running line (plain words: `thoughtWords` takes Markdown's markers and blank lines
-out), is written in letter by letter by Elanor's `TextReveal` (`written-in.tsx`), which paints over what React
-rendered and never renders, so a token still renders only the component showing its text. Each text's handle is kept
-by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
+out), is written in letter by letter, painted over what React rendered with no render of its own, so a token still
+renders only the component showing its text: a thought by Elanor's `TextReveal` (`written-in.tsx`), an answer by
+`answer-reveal.ts`, which reads only the parts of it that still wait. Each text's handle is kept by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
 handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, text appears
 as it arrives and the foot appears without a fade once the answer is complete.
@@ -467,7 +467,9 @@ Elanor `IconButton` (secondary, "Scroll to the end"), always mounted so it fades
 scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it, in
 `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a press
 and a release once there. A press on the rows, or the button fading out while it has the focus, focuses the
-scroller, so the scrolling keys scroll it; it is no control and shows no outline.
+scroller, so the scrolling keys scroll it; it is no control and shows no outline. The browser takes End to
+the end it saw at the key press. Landing there follows the answer even if it has grown since. The to-end
+button stands outside the scroller: a vertical wheel turn over it goes to the list too (`list/gesture.ts`).
 Every row drawn is plain DOM, laid out by the browser; no row is placed by hand, and no height is estimated. A row is
 laid out whole as it is drawn; from the next frame on (`data-seen`) it is skipped while off screen
 (`content-visibility: auto`) at the height the browser remembered from that layout (`contain-intrinsic-block-size: auto
@@ -492,16 +494,23 @@ than 30 rows are left above the drawn ones, so a fast flick finds it there. In S
 anchoring: before 27 it has none, and from 27 on it keeps no row while a flick glides, and a finger caught on a glide, of
 which the page hears nothing, puts back the position from before it, which threw the reader up by every step drawn above.
 Safari also drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
-from where it was): there no row is skipped, the browser's anchoring is off on the scroller, and it
-stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
-position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
-earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on and until the last letter of its text shows and the answer's foot is drawn (`growing`), so the answer
-growing below the reader moves nothing. Rows above wait for rest, except when an upward wheel keeps asking at the
-loaded top for 700 ms. There, once the rubber band is over and the scroll is still at zero, the list draws up to 30 rows
-and scrolls by how far the reader's row moved (`scrollBy`, so WebKit sends its scrolling thread the difference, not
-an old absolute position). A finger never takes this step. A text that starts to appear outside a run doesn't turn the
-list (`written-in.tsx`).
+from where it was). The browser's anchoring is off on the scroller. Instead the list stands on its end
+(`flex-direction: column-reverse`, zero at the end, negative above; `list/edges.ts`). An earlier page or a
+message folding above the reader moves nothing, even mid-flick. During a run, until the last letter shows
+and the answer's foot is drawn (`growing`), a reader leaving the end holds that end. If new lines below
+move the reader's row up by 20 px, the list takes 20 px off the column's lower margin: the row stays
+put and the new lines are reachable at positive positions. It subtracts the reader's own scroll from
+the measurement. The column keeps its natural height: a newly drawn card above can still fold before
+the next frame. The list tells Back the new end in pixels (`data-scroll-end` on a list marked
+`data-follows-end`); zero alone needn't mean the reader wants to follow. The margin goes at rest at
+the end, or at rest after the run. There is no scroll write to draw history under a finger.
+
+Where the browser needs the fallback but cannot actually scroll past zero (`scrollsPastZero`), the list
+turns to stand on its top while a run goes on. Rows above wait for rest, except when an upward wheel
+keeps asking at the loaded top for 700 ms. There, once the rubber band is over and the scroll is still at
+zero, the list draws up to 30 rows and scrolls by how far the reader's row moved (`scrollBy`, so WebKit
+sends its scrolling thread the difference, not an old absolute position). A finger never takes this step.
+A text that starts to appear outside a run doesn't turn the list (`written-in.tsx`).
 A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
 rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
 bounced back (`list/gesture.ts`). The list turns at rest, a flex container on both sides (`data-turns`: a changed
@@ -520,18 +529,44 @@ a tool card drawn in a row has to keep in mind. The top edge is always drawn: wh
 says there is more (`list/rows-above.ts`), and its going would move a reader at the top, where no scroll position is
 left to keep them by.
 
-**Drawing inside a row.** In Safari on a Mac and in the Mac app, the list asks WebKit to paint nearby settled
-rows on separate layers, so a fast flick can show a whole row without waiting for the next piece of the scroller
-(`row-effects.ts`). A layer clips at the row's edge (`overflow: clip`) and a `position: fixed` inside it counts from
-the row, not the window (`will-change: transform`). A row can gain or lose its layer as the reader scrolls. Keep
-what a tool card or a message foot draws inside the row, including focus rings. For a popup, put the trigger in
-the row and the popup outside it with `Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md),
-"Commands and keys").
+**A long answer in parts** (`answer-parts.ts`): an answer stays one row with one `[data-transcript-markdown]` that holds
+its whole text, as published plugins count on it (`test/published-plugins.test.tsx`). From some 30 lines on, as wide as a
+phone's, its Markdown blocks stand in several elements there, each of some 800 px at most unless one block is taller. While
+it is written only the last one changes. The cut depends only on the blocks before it, so nothing is drawn anew once all of
+it is there. Elanor's Prose and plugins space the blocks by what stands beside each: a part begins with an empty element
+like the block above it, never drawn, so those rules hold from part to part.
 
-The list leaves the layers alone during a slow scroll or a selection across rows. A flick can add up to four
-ahead per frame; the list releases those left behind at rest. No such layers on a touch device or where the
-row has less than 4 px of padding on any side. In WebKit, also on a phone, changes to the edge fades of wide
-code, tables and formulas wait for 350 ms of quiet after a scroll, then take effect one per frame.
+**Drawing inside a row.** In Safari, on phones too, the list asks WebKit to paint short groups of rows as
+separate layers. It paints one of those whole as soon as the first pixel is needed. A long layer gets tiles
+instead, and a flick can outrun them. Even a single loose row can put the whole scroller back on tiles, so
+the column, its groups, the top edge and even rows being written all have a layer. WebKit stops looking
+for loose rows after 200 children, so the groups come in bundles (`list/row-groups.ts`). Rows stay
+direct children of the column, so a plugin can walk from one to the next. Only the paint groups are
+in its shadow root, with one slot per row (`list/row-sheets.ts`). An element a plugin adds to the
+column, like the starters in an empty chat, gets a slot too but doesn't count as a row. Assign a slot once, **before** it
+joins the shadow root: even a single assignment afterwards can make WebKit rebuild the column and
+reset its scroll position. A group that grows too tall gives its rows separate layers without moving
+them or changing layers under a selection. Nothing clips the
+buttons' touch targets or focus rings. The layers (`will-change: opacity`) let a plugin's fixed part
+count from the window. A layer can put that part behind a later row. For a dialog or menu opened
+inside the row, the layers above it go until it closes (`list/row-popups.ts`). For a popup of your
+own, put the trigger in the row and the popup outside it with
+`Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md), "Commands and keys").
+
+A settled row the transcript marks safe to set aside (`mayRest`), far from the reader, keeps its measured
+height and searchable text but lets go of its elements. A long answer's parts do so one by one, its own row never
+(`useFarAway`); each has a layer of its own, and so has its foot. Not a tool card or gap, nor a row with focus,
+a selection, an open fold or a block scrolled sideways. And nothing of a plugin's: no entry of a renderer or tool's card,
+no row with a part a plugin replaced (`AnswerFoot`, `RunLine`, `SenderLine`) or filled (`MessageFoot`), no row or part
+holding the chip of a plugin's mention type or an element somebody else put there (`list/plugin-parts.ts`,
+`test/far-rows.test.tsx`). The list puts the elements back ahead of the
+reader and keeps them through the flick. At rest it keeps ten views ready on either side. A selection
+or a Tab that moves focus brings the elements back too. The list sets the height **before** the elements
+go and keeps it through their return until the scroll rests. Even one shorter layout can move the reader.
+
+Changes to the edge fades of wide code, tables and formulas wait for 350 ms of quiet after a scroll,
+then take effect one per frame (`row-effects.ts`). A long code block has a layer for each piece;
+its corners and edge fades are narrow strips, not a mask the height of the whole block.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
