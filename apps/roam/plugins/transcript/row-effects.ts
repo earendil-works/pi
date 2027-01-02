@@ -129,6 +129,9 @@ function blocks(node: Node, visit: (box: Element) => void): void {
 	for (const box of node.querySelectorAll("[data-fade]")) visit(box);
 }
 
+/** What holds an answer's blocks: Elanor's Markdown in its text. */
+const BLOCKS = "[data-transcript-markdown] > *";
+
 /**
  * In Safari, ask for a layer per nearby settled row. It paints one of these whole as soon as its
  * first pixel is wanted. A large layer, like the scroller itself, gets tiles instead: on a fast
@@ -173,14 +176,99 @@ export function rowLayers() {
 		);
 	}
 
-	function mark(row: Element) {
-		marked.add(row);
-		row.setAttribute("data-row-layer", "");
+	// A block of an answer needs no clip, so nor room around it. What it paints past its box is a focus
+	// ring at most, far from WebKit's limit.
+	function small(block: Element, width: number, height: number) {
+		return height > 0 && height <= limit && width <= limit && block.isConnected;
 	}
 
-	function release(row: Element) {
-		if (marked.delete(row)) row.removeAttribute("data-row-layer");
+	const isRow = (element: Element) => element.hasAttribute("data-row-key");
+
+	function mark(element: Element) {
+		marked.add(element);
+		element.setAttribute(isRow(element) ? "data-row-layer" : "data-block-layer", "");
 	}
+
+	function release(element: Element) {
+		if (marked.delete(element)) element.removeAttribute(isRow(element) ? "data-row-layer" : "data-block-layer");
+	}
+
+	// Blocks are mostly a few lines high: four of them cost about what one row does.
+	const weight = (element: Element) => (isRow(element) ? 1 : 0.25);
+
+	/**
+	 * The rows whose blocks get the layers instead: an answer too tall for one of its own, and the one being
+	 * written, whose last blocks still change. Each with its blocks watched so far.
+	 */
+	const split = new Map<Element, Set<Element>>();
+	const live = new Set<Element>();
+
+	/** The blocks of `row`'s answer that nothing writes in any more, in order. */
+	function blocksOf(row: Element): Element[] {
+		const blocks: Element[] = [];
+		for (const text of row.querySelectorAll(BLOCKS)) {
+			const written = [...text.children];
+			// The one being written, and the one before it: Markdown can still take a line back into it.
+			blocks.push(...(live.has(row) ? written.slice(0, -2) : written));
+		}
+		return blocks;
+	}
+
+	/** Watches the blocks of a split `row` that came since. */
+	function watchBlocks(row: Element) {
+		const known = split.get(row)!;
+		for (const block of blocksOf(row)) {
+			if (known.has(block)) continue;
+			known.add(block);
+			rows.add(block);
+			near?.observe(block);
+		}
+	}
+
+	/**
+	 * A row going, or an answer just done: its row stays and is mounted as a settled one right after. Its blocks keep
+	 * their layers then: taking a hundred away at once stalls Safari.
+	 */
+	function leave(row: Element) {
+		queueMicrotask(() => {
+			if (rows.has(row) || live.has(row)) return;
+			join(row);
+			// Blocks a flick marked before the row was split.
+			for (const element of marked) if (row.contains(element)) release(element);
+		});
+	}
+
+	/** Whether a selection within `node` goes over more than one layer. */
+	function across(node: Node, content: Element | null) {
+		const element = node instanceof Element ? node : node.parentElement;
+		const row = element?.closest("[data-row-key]");
+		if (!row) return node.contains(content);
+		return split.has(row) && !element?.closest(`${BLOCKS} > *`);
+	}
+
+	function join(row: Element) {
+		for (const block of split.get(row) ?? []) forget(block);
+		split.delete(row);
+	}
+
+	function forget(element: Element) {
+		rows.delete(element);
+		near?.unobserve(element);
+		sizes.unobserve(element);
+		wanted.delete(element);
+		release(element);
+	}
+
+	// Markdown draws an answer's text anew into the same blocks and adds the next one at its end.
+	const written = new MutationObserver((records) => {
+		const grown = new Set<Element>();
+		for (const { target } of records) {
+			if (!(target as Element).matches(BLOCKS)) continue;
+			const row = (target as Element).closest("[data-row-key]");
+			if (row !== null && live.has(row)) grown.add(row);
+		}
+		for (const row of grown) watchBlocks(row);
+	});
 
 	function schedule() {
 		if (selecting || frame) return;
@@ -216,13 +304,15 @@ export function rowLayers() {
 		let left = batch;
 		for (const row of marked) {
 			if (wanted.has(row)) continue;
+			left -= weight(row);
 			release(row);
-			if (--left === 0) return schedule();
+			if (left <= 0) return schedule();
 		}
 		for (const row of wanted) {
 			if (marked.has(row)) continue;
+			left -= weight(row);
 			mark(row);
-			if (--left === 0) return schedule();
+			if (left <= 0) return schedule();
 		}
 		extra = 0;
 	}
@@ -234,32 +324,49 @@ export function rowLayers() {
 		// the rows the next step can reach, not those it will pass right over.
 		const skip = Math.min(2 * view.height, Math.abs(by) - view.height);
 		const add: Element[] = [];
-		let row: Element | null = up ? first.previousElementSibling : first;
+		let left = batch;
 		const area = budget();
-		while (row && add.length < batch && extra < area) {
-			const box = row.getBoundingClientRect();
+		for (const element of onTheWay(first, up)) {
+			if (left <= 0 || extra >= area) break;
+			const box = element.getBoundingClientRect();
 			const distance = up ? view.top - box.bottom : box.top - view.bottom;
 			if (distance > 3 * view.height) break;
+			if (distance < 0 || distance + box.height < skip || marked.has(element)) continue;
 			if (
-				distance >= 0 &&
-				distance + box.height >= skip &&
-				rows.has(row) &&
-				!marked.has(row) &&
-				fits(row, box.width, box.height)
-			) {
-				extra += box.width * box.height;
-				add.push(row);
-			}
-			row = up ? row.previousElementSibling : row.nextElementSibling;
+				isRow(element)
+					? !rows.has(element) || !fits(element, box.width, box.height)
+					: !small(element, box.width, box.height)
+			)
+				continue;
+			extra += box.width * box.height;
+			left -= weight(element);
+			add.push(element);
 		}
 		for (const next of add) mark(next);
 	}
 
+	/** The rows from `first` on in the direction of a flick, its own included, and for a split one its blocks. */
+	function* onTheWay(first: Element, up: boolean): Generator<Element> {
+		for (let row: Element | null = first; row; row = up ? row.previousElementSibling : row.nextElementSibling) {
+			if (!split.has(row) && row.getBoundingClientRect().height <= limit) yield row;
+			else yield* up ? blocksOf(row).reverse() : blocksOf(row);
+		}
+	}
+
 	const sizes = new ResizeObserver((entries) => {
 		for (const { target, borderBoxSize } of entries) {
+			// A block let go of with its row, earlier in these entries.
+			if (!rows.has(target)) continue;
 			const { blockSize, inlineSize } = borderBoxSize[0]!;
-			if (fits(target, inlineSize, blockSize)) wanted.add(target);
+			if (isRow(target) ? fits(target, inlineSize, blockSize) : small(target, inlineSize, blockSize))
+				wanted.add(target);
 			else wanted.delete(target);
+			if (!isRow(target)) continue;
+			if (blockSize <= limit) join(target);
+			else {
+				if (!split.has(target)) split.set(target, new Set());
+				watchBlocks(target);
+			}
 		}
 		schedule();
 	});
@@ -278,17 +385,27 @@ export function rowLayers() {
 			rows.add(row);
 			near?.observe(row);
 			return () => {
-				rows.delete(row);
-				near?.unobserve(row);
-				sizes.unobserve(row);
-				wanted.delete(row);
-				release(row);
+				forget(row);
+				leave(row);
+			};
+		},
+		/** A row being written: its blocks that are done, as they come. */
+		mountLive(row: Element) {
+			live.add(row);
+			if (!split.has(row)) split.set(row, new Set());
+			watchBlocks(row);
+			written.observe(row, { subtree: true, childList: true });
+			return () => {
+				live.delete(row);
+				leave(row);
+				written.disconnect();
+				for (const other of live) written.observe(other, { subtree: true, childList: true });
 			};
 		},
 		attach(root: Element, isMoving: () => boolean) {
 			moving = isMoving;
-			// Don't switch layers under a selection across rows. The rows
-			// share the scroller's one content box.
+			// Don't switch layers under a selection across rows, which share
+			// the scroller's one content box, or across a split row's blocks.
 			const content = root.firstElementChild;
 			const selectionChanged = () => {
 				const selection = document.getSelection();
@@ -296,7 +413,7 @@ export function rowLayers() {
 				const spans =
 					range !== undefined &&
 					!range.collapsed &&
-					range.commonAncestorContainer.contains(content) &&
+					across(range.commonAncestorContainer, content) &&
 					range.intersectsNode(root);
 				if (selecting === spans) return;
 				selecting = spans;
@@ -324,6 +441,7 @@ export function rowLayers() {
 				near = undefined;
 				current.disconnect();
 				sizes.disconnect();
+				written.disconnect();
 				document.removeEventListener("selectionchange", selectionChanged);
 				cancelAnimationFrame(frame);
 				clearTimeout(timer);

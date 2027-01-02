@@ -296,4 +296,63 @@ describe("the transcript's row layers", () => {
 			{ timeout: 5000 },
 		);
 	});
+
+	// One tall row has no layer of its own: a hard flick down onto a long answer being written showed it empty.
+	it("in WebKit gives the finished blocks of an answer being written, or too tall, a layer each", async (t) => {
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const { show, page, reader, probe } = await transcriptPage(
+			{ name: "Blocks", viewport: DESKTOP },
+			async () => ({}),
+		);
+		const writer = await probe();
+		await writer.say({ from: reader, text: "What moved?" }, context);
+		const paragraphs = (count: number) =>
+			Array.from(
+				{ length: count },
+				(_, i) => `Paragraph ${i}: the theme moved to src/ui/, two scripts imported it.`,
+			);
+		const answer = (count: number) => ({
+			text: paragraphs(count).join("\n\n"),
+			startedAt: ids.epochMs(777),
+			deltas: 1,
+		});
+		await writer.stream({ ...answer(6), commit: false }, context);
+		show();
+		await page.loaded();
+		const row = () => document.querySelector<HTMLElement>('[data-row-key="a:777"]')!;
+		const blocks = () => [...row().querySelectorAll("[data-transcript-markdown] > * > *")];
+		const layered = () => blocks().filter((block) => getComputedStyle(block).willChange === "transform").length;
+		await waitFor(() => assert.equal(blocks().length, 6), { timeout: 5000 });
+		await waitFor(() => assert.equal(layered(), 4, "all but the two still changing"), { timeout: 5000 });
+		await writer.stream({ ...answer(9), commit: false }, context);
+		await waitFor(() => assert.equal(blocks().length, 9), { timeout: 5000 });
+		await waitFor(() => assert.equal(layered(), 7, "the ones done since too"), { timeout: 5000 });
+		assert.ok(!row().hasAttribute("data-row-layer"), "the row itself has none");
+
+		// Selected from one paragraph into another: nothing switches under it.
+		const selection = document.getSelection()!;
+		selection.setBaseAndExtent(blocks()[1]!, 0, blocks()[3]!, 1);
+		await new Promise((done) => setTimeout(done, 50));
+		await writer.stream({ ...answer(12), commit: false }, context);
+		await waitFor(() => assert.equal(blocks().length, 12), { timeout: 5000 });
+		await new Promise((done) => setTimeout(done, 600));
+		assert.equal(layered(), 7, "held under a selection");
+		selection.removeAllRanges();
+		await waitFor(() => assert.equal(layered(), 10, "once it is gone"), { timeout: 5000 });
+
+		// Done and short enough: one layer for all of it.
+		await writer.stream(answer(12), context);
+		await waitFor(() => assert.ok(row().hasAttribute("data-row-layer"), "one for the row"), { timeout: 5000 });
+		assert.equal(layered(), 0, "none within it");
+		// Too tall: its blocks again, and back.
+		blocks()[0]!.setAttribute("style", "min-height: 1250px");
+		await waitFor(() => assert.ok(!row().hasAttribute("data-row-layer"), "too tall for one"), { timeout: 5000 });
+		await waitFor(() => assert.equal(layered(), 12, "a layer for each block"), { timeout: 5000 });
+		blocks()[0]!.removeAttribute("style");
+		await waitFor(() => assert.ok(row().hasAttribute("data-row-layer"), "one again"), { timeout: 5000 });
+		assert.equal(layered(), 0);
+	});
 });
