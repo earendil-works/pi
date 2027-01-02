@@ -1,0 +1,271 @@
+/* The bench's own look: the bars, and what the address switches in the rows. */
+
+#bench {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+
+#root {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	height: auto;
+}
+
+#top,
+#foot {
+	position: relative;
+	z-index: 10;
+	display: flex;
+	gap: 8px;
+	padding: 6px 10px;
+	background: var(--semantic-color-background-canvas);
+	font: 13px/1.3 system-ui, sans-serif;
+}
+
+#top {
+	align-items: center;
+	padding-top: calc(6px + env(safe-area-inset-top, 0px));
+	border-bottom: 1px solid #8884;
+}
+
+#elements {
+	flex: none;
+	font-size: 17px;
+	font-variant-numeric: tabular-nums;
+}
+
+#says {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+	opacity: 0.7;
+}
+
+#blink {
+	flex: none;
+	width: 24px;
+	height: 24px;
+	margin-inline-start: auto;
+	border: 1px solid #888;
+}
+
+#blink[hidden] {
+	display: none;
+}
+
+#foot {
+	flex-wrap: wrap;
+	padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+	border-top: 1px solid #8884;
+}
+
+#foot button,
+#foot a,
+#top select {
+	min-height: 32px;
+	padding: 4px 10px;
+	border: 1px solid #8888;
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-decoration: none;
+	touch-action: manipulation;
+}
+
+#foot button[aria-pressed="true"] {
+	background: #2a7f4a;
+	color: #fff;
+}
+
+#foot button:active {
+	background: #8886;
+}
+
+.bench-tools {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.bench-tools > * {
+	flex: none;
+	white-space: nowrap;
+}
+
+.bench-saw {
+	display: flex;
+	flex: 1;
+	gap: 6px;
+	min-width: 300px;
+}
+
+#foot .bench-saw button {
+	flex: 1;
+	min-height: 44px;
+	font-size: 16px;
+	font-weight: 600;
+}
+
+#jumped {
+	border-color: #c80 !important;
+}
+
+#black {
+	border-color: #c33 !important;
+}
+
+.bench-saw i {
+	font-style: normal;
+	opacity: 0.7;
+}
+
+#field {
+	width: 90px;
+	height: 34px;
+	padding: 5px 8px;
+	border: 1px solid #8888;
+	border-radius: 8px;
+	background: none;
+	color: inherit;
+	font: 16px/1.3 system-ui, sans-serif;
+	resize: none;
+}
+
+/* The page's own scrolling: nothing above the rows has a height, the bars stand over them. */
+html[data-scrolls="page"],
+html[data-scrolls="page"] body,
+html[data-scrolls="page"] #bench,
+html[data-scrolls="page"] #root {
+	display: block;
+	height: auto;
+	min-height: 0;
+	overscroll-behavior: auto;
+}
+
+html[data-scrolls="page"] #root {
+	isolation: auto;
+}
+
+html[data-scrolls="page"] #root > * {
+	display: block;
+}
+
+html[data-scrolls="page"] #top {
+	position: fixed;
+	inset: 0 0 auto;
+}
+
+html[data-scrolls="page"] #foot {
+	position: fixed;
+	inset: auto 0 0;
+}
+
+/* A colour no row has, where nothing is painted or no row is. */
+html[data-ground],
+html[data-ground] body {
+	background: var(--bench-ground);
+}
+
+html[data-ground] #root [data-transcript-scroller] {
+	background: var(--bench-ground);
+}
+
+html[data-ground] #root [data-row-key] {
+	background: var(--semantic-color-background-canvas);
+}
+
+.bench-number {
+	display: block;
+	font: 700 28px/32px ui-monospace, monospace;
+	opacity: 0.55;
+}
+
+/* Costs, one by one. */
+html[data-fades="off"] [data-row-key] [data-fade] {
+	animation: none !important;
+	mask: none !important;
+}
+
+html[data-touch="off"] [data-row-key],
+html[data-touch="off"] [data-row-key] * {
+	touch-action: auto !important;
+}
+
+html[data-layers="rows"] [data-row-key] {
+	overflow: clip;
+	will-change: transform;
+}
+
+html[data-bounce="contain"] #root [data-transcript-scroller] {
+	overscroll-behavior: contain;
+}
+
+html[data-bounce="none"],
+html[data-bounce="none"] #root [data-transcript-scroller] {
+	overscroll-behavior: none;
+}
+
+html[data-bounce="auto"] #root [data-transcript-scroller] {
+	overscroll-behavior: auto;
+}
+
+/* Light rows. */
+.bench-said {
+	width: fit-content;
+	max-width: 80%;
+	margin-inline-start: auto;
+	padding: 10px 14px;
+	border-radius: 16px;
+	background: color-mix(in srgb, currentcolor 7%, transparent);
+}
+
+.bench-light pre {
+	overflow-x: auto;
+	padding: 12px;
+	border-radius: 8px;
+	background: color-mix(in srgb, currentcolor 5%, transparent);
+	font: 13px/1.5 ui-monospace, monospace;
+}
+
+.bench-light table {
+	display: block;
+	overflow-x: auto;
+}
+
+.bench-steps {
+	margin: 0;
+	opacity: 0.6;
+}
+
+/* A block's room above it as Elanor's Prose leaves it, less what two rows leave between them. */
+.bench-block[data-gap] {
+	margin-block-start: calc(var(--bench-gap) - 2 * var(--semantic-dimension-space-gap-small));
+}
+
+.bench-block[data-gap="x-small"] {
+	--bench-gap: var(--semantic-dimension-space-flow-x-small);
+}
+
+.bench-block[data-gap="small"] {
+	--bench-gap: var(--semantic-dimension-space-flow-small);
+}
+
+.bench-block[data-gap="medium"] {
+	--bench-gap: var(--semantic-dimension-space-flow-medium);
+}
+
+.bench-block[data-gap="large"] {
+	--bench-gap: var(--semantic-dimension-space-flow-large);
+}
+
+.bench-block[data-gap="x-large"] {
+	--bench-gap: var(--semantic-dimension-space-flow-x-large);
+}

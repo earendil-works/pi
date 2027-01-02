@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en" data-commit="%COMMIT%" data-app="%APP%">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>list bench · %COMMIT%</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="fonts/niphra-sans.css">
+<link rel="stylesheet" href="fonts/niphra-serif.css">
+<link rel="stylesheet" href="fonts/niphra-mono.css">
+<script>{
+	const asked = new URLSearchParams(location.search);
+	const own = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
+	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : own;
+	document.documentElement.dataset.tokens = tokens;
+	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css">`);
+}</script>
+<link rel="stylesheet" href="%CSS%">
+</head>
+<body>
+<div id="bench">
+<header id="top"><select id="list" aria-label="List"></select><b id="elements"></b><span id="says"></span><span id="blink" hidden></span></header>
+<main id="root"></main>
+<footer id="foot">
+<div class="bench-tools">
+<button id="stream" type="button">chat</button><button id="hour" type="button">hour in 1 min</button><button id="longer" type="button">+100</button><button id="up" type="button">up 3000</button><button id="end" type="button">end</button><a href="./">lists</a><textarea id="field" rows="1" placeholder="keyboard"></textarea>
+</div>
+<div class="bench-saw"><button id="jumped" type="button">it jumped <i></i></button><button id="black" type="button">it went black <i></i></button></div>
+</footer>
+</div>
+<script type="module" src="%JS%"></script>
+</body>
+</html>

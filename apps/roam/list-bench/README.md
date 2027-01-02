@@ -1,0 +1,64 @@
+# List bench
+
+One page that draws the same chat with the app's own rows through any list, so that lists can be compared by hand in Safari on a
+Mac and on an iPhone before one goes into the app. No app around it, no server behind it: the chat, its older pages and its
+answers come from the page itself. Made on 2 January 2027; nothing of it ships.
+
+    export PATH=/home/badlogic/node-v26.15.1-linux-x64/bin:$PATH
+    cd apps/roam/list-bench
+    node build.mjs            # into out/: static files (--dev: React's development build, readable names)
+    PORT=4950 node serve.mjs  # plain http, no-store, writes reports/<run>.jsonl
+
+`/` lists every list with ready-made chats; `/bench.html?list=…&…` is the bench.
+
+## A list
+
+A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a React component with the props of the app's own list, or a
+`mount` function without React (`withoutReact`, `without-react.tsx`; example `lists/bare.tsx`). The build finds it. The bench measures by two attributes: `data-transcript-scroller` on what scrolls,
+`data-row-key` on each row's wrapper.
+
+## The address
+
+| Parameter | Values (default first) | What |
+|---|---|---|
+| `list` | `1.12`, … | the file in `lists/` |
+| `chat` | 1000 | entries as it opens (a message, an answer, a call's result: about half as many rows) |
+| `seed` | 1 | same seed and size, same chat |
+| `answer` | 8000, `endless` | characters of each answer written |
+| `rate` | 150 | characters a second, in values 100 ms apart, as Durable sends them |
+| `mid` | 0.3, `off` | how much of an answer is there as the page opens; `off`: none goes on |
+| `stream` | `on`, `off` | whether it chats on by itself |
+| `after` | 0 | minutes of chatting already gone by |
+| `speed` | 1 | how much faster than life |
+| `delay` | 30 | ms from the first rows until inline paths turn into chips |
+| `older` | 100 | ms an older page takes |
+| `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
+| `code` | `spans`, `plain` | every coloured word of code an element of its own, as in the app, or no colouring at all |
+| `ids` | `unique`, `repeat` | tool call ids that come back |
+| `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
+| `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
+| `fades` | `app`, `off` | Elanor's fades on wide code and tables |
+| `touch` | `app`, `off` | `touch-action` inside the rows |
+| `rows` | `app`, `light` | the app's rows, or static HTML |
+| `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
+| `layers` | `off`, `rows` | every row a clipped layer of its own |
+| `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
+| `tickers` | `off`, `on` | a run's line takes the wheel while the pointer rests on it |
+| `record` | `off`, `light`, `full` | see below |
+| `film` | `off`, `on` | `ground=pink`, `numbers=on`, `blink=on` together |
+| `run` | made up | the report's name |
+
+## What it says
+
+`window.bench`: `atEnd()` (px from the last row's lower edge to the area's, never by `scrollTop`), `following`, `firstVisible()`, `topOf(key)`, `track()` (follows what the
+reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `rows`,
+`firstKey`, `lastKey`, `elements`, `layers`, `state` (`waiting`, `idle`), `area`, `marks`, `now()` (all in one), `server` (`start()`, `stop()`, `longer(n)`, `speed`).
+
+Marks (a run or an answer starts or ends, an older page asked for and here, paths turned into chips, each button, "it jumped", "it went black") are
+always kept and sent. `record=light` adds each frame's time and scroll position, `full` also heights, the uncoloured px of code in view, wheel and touch events, every write of the
+position with its stack, rows drawn and let go of, blocks exchanged. Both cost frames, so they are off by default.
+
+`node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
+fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is.
+
+`node look.mjs <webkit|chromium> "<query>" [picture.png] [width] [height] [seconds]` opens one address on slayer.

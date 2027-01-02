@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Lists · %COMMIT%</title>
+<link rel="icon" href="data:,">
+<style>
+* { box-sizing: border-box; }
+body { max-width: 640px; margin: 0 auto; padding: 16px 16px calc(32px + env(safe-area-inset-bottom)); font: 17px/1.4 system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+h1 { margin: 4px 0 12px; font-size: 26px; }
+fieldset { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; border: 0; padding: 0; }
+legend { padding: 0 0 4px; font-size: 14px; opacity: 0.65; }
+label { position: relative; }
+label input { position: absolute; opacity: 0; }
+label span { display: block; padding: 9px 14px; border: 1px solid #8887; border-radius: 99px; }
+label input:checked + span { border-color: transparent; background: #2563eb; color: #fff; }
+label input:focus-visible + span { outline: 3px solid #93c5fd; }
+#lists { display: grid; gap: 10px; margin-top: 18px; }
+#lists a { display: block; padding: 14px 18px; border: 1px solid #8887; border-radius: 16px; color: inherit; text-decoration: none; }
+#lists a:active { background: #8883; }
+#lists b { display: block; font-size: 24px; }
+#lists small { display: block; font-size: 14px; opacity: 0.65; }
+footer { margin-top: 20px; font-size: 13px; opacity: 0.55; }
+</style>
+</head>
+<body>
+<h1>Which list?</h1>
+<form id="how"></form>
+<div id="lists"></div>
+<footer>Build %COMMIT%. Inside: “it jumped” and “it went black” note the moment you press them.</footer>
+<script>
+// What is asked for before the list: the first of each is where it starts; the choice is kept for the next list.
+const HOW = {
+	"The chat": [["long answer growing", "chat=1000&answer=64000&mid=0.5"], ["everyday", "chat=1000&mix=ordinary"], ["lots of code", "chat=1000&mix=code&answer=20000"], ["very long", "chat=5000"], ["short", "chat=100"]],
+	"Code": [["in colour", ""], ["plain", "code=plain"]],
+	"Start": [["at the end", ""], ["in the middle", "start=mid"]],
+	"Film": [["no", ""], ["yes", "film=on&record=light"]],
+};
+const lists = %LISTS%;
+const form = document.getElementById("how");
+let kept = {};
+try { kept = JSON.parse(localStorage.getItem("how") ?? "{}"); } catch {}
+for (const [name, choices] of Object.entries(HOW)) {
+	const set = form.appendChild(document.createElement("fieldset"));
+	set.appendChild(document.createElement("legend")).textContent = name;
+	choices.forEach(([text, query], n) => {
+		const label = set.appendChild(document.createElement("label"));
+		const input = Object.assign(label.appendChild(document.createElement("input")), { type: "radio", name, value: query });
+		input.checked = (kept[name] ?? 0) === n;
+		input.onchange = () => { kept[name] = n; try { localStorage.setItem("how", JSON.stringify(kept)); } catch {} draw(); };
+		label.appendChild(document.createElement("span")).textContent = text;
+	});
+}
+function draw() {
+	const how = [...new FormData(form).values()].filter(Boolean).join("&");
+	document.getElementById("lists").replaceChildren(...lists.map(({ name, about }) => {
+		const link = Object.assign(document.createElement("a"), { href: `bench.html?list=${encodeURIComponent(name)}&${how}` });
+		link.appendChild(document.createElement("b")).textContent = name;
+		link.appendChild(document.createElement("small")).textContent = about;
+		return link;
+	}));
+}
+draw();
+</script>
+</body>
+</html>

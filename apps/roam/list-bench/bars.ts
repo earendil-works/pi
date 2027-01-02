@@ -1,0 +1,100 @@
+// The bars above and below the list: which list this is, what the chat does, and what the hands saw. A press notes the
+// moment first and looks at the page after the frame.
+
+import { BENCH, scroller } from "./bench.ts";
+import type { FakeServer } from "./fake-server.ts";
+import { PARAMS } from "./params.ts";
+import { COMMIT, mark, send } from "./record.ts";
+import { LISTS } from "./start.ts";
+
+export function bars(server: FakeServer): void {
+	// How much of the window they take, for the list whose page scrolls under them.
+	const sizes = new ResizeObserver(() => {
+		for (const id of ["top", "foot"] as const)
+			document.documentElement.style.setProperty(`--bench-${id}`, `${document.getElementById(id)!.offsetHeight}px`);
+	});
+	sizes.observe(document.getElementById("top")!);
+	sizes.observe(document.getElementById("foot")!);
+	const pick = document.getElementById("list") as HTMLSelectElement;
+	for (const name of Object.keys(LISTS)) pick.add(new Option(name, name, false, name === PARAMS.list));
+	pick.onchange = () => {
+		const address = new URL(location.href);
+		address.searchParams.set("list", pick.value);
+		location.href = address.href;
+	};
+	document.getElementById("says")!.textContent = [
+		`${PARAMS.chat} entries`,
+		`answers ${PARAMS.answer}`,
+		PARAMS.mix === "mixed" ? "" : PARAMS.mix,
+		PARAMS.code === "spans" ? "" : `code ${PARAMS.code}`,
+		PARAMS.after > 0 ? `+${PARAMS.after} min` : "",
+		PARAMS.tokens,
+		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
+		...(["fades", "touch", "rows"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		PARAMS.layers === "off" ? "" : "row layers",
+		PARAMS.answerRows === "one" ? "" : "a row per block",
+		COMMIT,
+	]
+		.filter(Boolean)
+		.join(" · ");
+	const elements = document.getElementById("elements")!;
+	const count = () => {
+		elements.textContent = `${BENCH.elements.toLocaleString("en")} el · ${BENCH.rows} rows`;
+	};
+	// Counting walks the whole page: seldom, and never while it is filmed or recorded.
+	if (!PARAMS.blink && PARAMS.record === "off") setInterval(count, 3000);
+	setTimeout(count, 1500);
+	elements.onclick = count;
+	button("stream", (self) => {
+		if (server.on) server.stop();
+		else server.start();
+		self.setAttribute("aria-pressed", String(server.on));
+	}).setAttribute("aria-pressed", String(server.on));
+	button("hour", (self) => {
+		const fast = server.speed === PARAMS.speed;
+		server.speed = fast ? 60 : PARAMS.speed;
+		server.start();
+		document.getElementById("stream")!.setAttribute("aria-pressed", "true");
+		self.setAttribute("aria-pressed", String(fast));
+		// An hour in a minute, then life goes on at its own pace.
+		if (fast)
+			setTimeout(() => {
+				server.speed = PARAMS.speed;
+				self.setAttribute("aria-pressed", "false");
+			}, 60_000);
+	});
+	button("longer", () => server.longer(100));
+	button("up", () => scroller()?.scrollBy({ top: -3000 }));
+	button("end", () => {
+		const own = document.querySelector<HTMLElement>("[data-transcript-to-end] button");
+		if (own !== null) own.click();
+		else scroller()?.scrollTo({ top: 1e9 });
+	});
+	saw("jumped");
+	saw("black");
+}
+
+function button(id: string, press: (self: HTMLElement) => void): HTMLElement {
+	const element = document.getElementById(id)!;
+	element.addEventListener("click", () => {
+		mark(`button ${id}`);
+		press(element);
+	});
+	return element;
+}
+
+/** "It jumped", "it went black": the moment as the finger comes down, the state once nobody waits for a frame. */
+function saw(what: "jumped" | "black"): void {
+	const element = document.getElementById(what)!;
+	const count = element.querySelector("i")!;
+	let times = 0;
+	element.addEventListener("pointerdown", (event) => {
+		const at = event.timeStamp;
+		times += 1;
+		setTimeout(() => {
+			mark(`it ${what === "black" ? "went black" : "jumped"}`, { at, ...BENCH.now() });
+			count.textContent = String(times);
+			send();
+		}, 50);
+	});
+}
