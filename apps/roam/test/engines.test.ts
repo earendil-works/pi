@@ -83,7 +83,7 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 		["phone", PHONE, "light"],
 		["desktop", DESKTOP, "dark"],
 	] as const) {
-		it(`draw formulas, diagrams and code: KaTeX and Pele at first use, Shiki with the transcript's warm-up (${form}, ${colorScheme})`, async () => {
+		it(`draw formulas, diagrams and code: KaTeX and Pele at first use, Shiki as the page opens (${form}, ${colorScheme})`, async () => {
 			const { page, browser, answer } = await enginesWorld(viewport, colorScheme);
 			try {
 				let before: readonly string[] = [];
@@ -93,11 +93,11 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 					before = now;
 					return added;
 				};
-				// The transcript warms Shiki and its common grammars at an idle moment; KaTeX and Pele wait for their parts.
-				await browser.wait(`${FETCHED}.includes("typescript") && ${FETCHED}.includes("json")`);
+				// The page fetches Shiki and the common grammars as it opens; KaTeX and Pele wait for their parts.
+				await browser.wait(`["typescript", "json", "python", "yaml"].every((name) => ${FETCHED}.includes(name))`);
 				const plain = await fetched();
 				for (const library of ["core", "langs", "engine-javascript", "javascript", "typescript", "json"])
-					assert.ok(plain.includes(library), `${library} warmed: ${plain.join(", ")}`);
+					assert.ok(plain.includes(library), `${library} fetched: ${plain.join(", ")}`);
 				for (const library of ["katex", "lazy"]) assert.ok(!plain.includes(library), library);
 
 				await answer("A formula: $$\\frac{1}{3}$$", formulas(1));
@@ -111,10 +111,10 @@ describe("the page's Markdown engines", { skip: BROWSER_SKIP }, () => {
 				assert.ok(!pele.includes("core") && !pele.includes("langs"), pele.join(", "));
 
 				await answer("Code:\n\n```ts\nexport const a = 1;\n```\n", colored("export"));
-				assert.deepEqual(await fetched(), [], "TypeScript's code colored with what the warm-up loaded");
+				assert.deepEqual(await fetched(), [], "TypeScript's code colored with what was there");
 
-				await answer("More:\n\n```python\ndef a():\n    return 1\n```\n", colored("def"));
-				assert.ok((await fetched()).includes("python"));
+				await answer("More:\n\n```lua\nlocal a = 1\nreturn a\n```\n", colored("return"));
+				assert.ok((await fetched()).includes("lua"));
 
 				assert.deepEqual(await browser.evaluate("window.violations"), []);
 				assert.deepEqual(browser.errors, []);

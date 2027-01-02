@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { type CodeTokenizer, plainInView, type Tokenize } from "../code-ahead.ts";
+import { type CodeTokenizer, colorAhead, plainInView, type Tokenize } from "../code-ahead.ts";
 import { GrowingCode } from "../code-growing.ts";
 import { transcriptPage } from "./transcript-page.tsx";
 
@@ -248,7 +248,8 @@ describe("code being written", () => {
 		growing.write("a kea\nb <kiwi>\nc k");
 		assert.equal(element.textContent, "a kea\nb <kiwi>\nc k");
 		const piece = element.querySelector("[data-code-piece]")!;
-		assert.equal(piece.childElementCount, 0, "plain while it loads");
+		assert.equal(piece.childElementCount, 0, "no colors while it loads");
+		assert.equal(element.dataset.colors, "coming", "nor words that would change theirs");
 		arrive();
 		await waitFor(() =>
 			assert.deepEqual(
@@ -266,5 +267,21 @@ describe("code being written", () => {
 			[...piece.children].map((word) => word.textContent),
 			[" kea"],
 		);
+	});
+
+	it("shows its words plain where its grammar doesn't come", async () => {
+		const element = await drawn(4);
+		const { tokenizer } = words(false);
+		const growing = new GrowingCode(element, "x", tokenizer);
+		growing.write("a kea");
+		assert.equal(element.dataset.colors, "coming");
+		await waitFor(() => assert.equal(element.dataset.colors, undefined), { timeout: 4_000 });
+		assert.equal(element.textContent, "a kea");
+		growing.end();
+		// Code that is all there alike.
+		const stop = colorAhead(element, ["a kea"], "x", tokenizer);
+		assert.equal(element.dataset.colors, "coming");
+		stop();
+		assert.equal(element.dataset.colors, undefined);
 	});
 });

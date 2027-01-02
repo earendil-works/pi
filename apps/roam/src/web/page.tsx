@@ -97,6 +97,8 @@ const root = ReactDomClient.createRoot(document.getElementById("root")!, {
 
 // One provider shares the engine instances and their loaded libraries across plugins.
 const ENGINES = pageEngines();
+// Code that shows has its colors: the grammars come while the page asks for what it shows.
+ENGINES.fetchGrammars();
 
 /**
  * Renders `page` into the page's root. The page's CSP (`style-src 'self'`) blocks the inline `<style>` Base UI renders

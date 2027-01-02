@@ -1,5 +1,5 @@
-// Lazy page engines for formulas, diagrams and syntax highlighting; each grammar loads at its first code block. One
-// Shiki serves both faces of the page's code colors: Markdown's code blocks and the code colors of `useCodeColors`.
+// Lazy page engines for formulas, diagrams and syntax highlighting; a grammar not fetched as the page opens loads at its
+// first code. One Shiki serves both faces of the page's code colors: Markdown's code blocks and the code colors of `useCodeColors`.
 //
 // Loading a language rebuilds every loaded grammar that embeds it (Markdown's fences embed TypeScript), and a grammar
 // state of the old grammar names rules the new one numbers otherwise ("Not supported!"). So a state is kept with the
@@ -15,12 +15,27 @@ import type * as ShikiLanguages from "shiki/langs";
 import type { CodeTokenizer, Grammar, Tokenize } from "../api/v1/web/code-colors.ts";
 
 /** The page's engines: Markdown's, and the code colors sharing its Shiki. */
-export type PageEngines = { readonly markdown: MarkdownEngines; readonly code: CodeTokenizer };
+export type PageEngines = {
+	readonly markdown: MarkdownEngines;
+	readonly code: CodeTokenizer;
+	/** Brings Shiki and the grammars most code is in to the page for their first use: no work but the download. */
+	readonly fetchGrammars: () => void;
+};
 
 /** Creates the engines shared by the page's texts and code. */
 export function pageEngines(): PageEngines {
 	const shiki = shikiLoader();
-	return { markdown: markdownEngines(shiki), code: codeTokenizer(shiki) };
+	return {
+		markdown: markdownEngines(shiki),
+		code: codeTokenizer(shiki),
+		fetchGrammars: () => {
+			// A failure says nothing here: the first code that needs one loads it again and reports its own.
+			void shiki
+				.load()
+				.then(({ grammars }) => Promise.all(COMMON.map((language) => grammars[language]())))
+				.catch(() => {});
+		},
+	};
 }
 
 /** Shiki loaded, with its grammars by language. */
@@ -210,6 +225,21 @@ function codeTokenizer(shiki: ShikiLoader): CodeTokenizer {
 
 const LOADING: Grammar = { kind: "loading" };
 const PLAIN: Grammar = { kind: "plain" };
+
+/** The languages of most code an agent writes: 110 KB compressed together, kept by the browser after the first visit. */
+const COMMON: readonly BundledLanguage[] = [
+	"typescript",
+	"javascript",
+	"tsx",
+	"json",
+	"shellscript",
+	"python",
+	"css",
+	"html",
+	"markdown",
+	"diff",
+	"yaml",
+];
 
 /**
  * The grammars a page showing code warms, with a line of each that compiles its common rules (Shiki compiles a rule's
