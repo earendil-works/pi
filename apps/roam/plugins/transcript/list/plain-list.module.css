@@ -80,6 +80,11 @@
 	content-visibility: auto;
 }
 
+/* Without its rows it is skipped also in view, where a flick outran them: laid out it would have no height. */
+.group[data-emptied] {
+	content-visibility: hidden;
+}
+
 /*
  * A row is laid out whole as it is drawn; from the next frame on (`data-seen`, the list's) it is neither laid out nor
  * painted while off screen (`content-visibility: auto`), at the height the browser remembered from that first layout

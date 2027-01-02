@@ -33,13 +33,13 @@ import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo,
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
-import { farGroups } from "./far.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
 import { GROUP_ROWS, type Group, type Grouped, grouped } from "./groups.ts";
 import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
+import { Reach } from "./reach.ts";
 import { RowIndex } from "./row-index.ts";
 import { RowsAbove } from "./rows-above.ts";
 
@@ -187,7 +187,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const [near] = useState(() => (typeof IntersectionObserver === "undefined" ? undefined : listNearness()));
 	const shown = away || staying;
 	// The groups of rows out of reach, where rows lie in groups.
-	const [far] = useState(() => (ANCHORS || typeof IntersectionObserver === "undefined" ? undefined : farGroups()));
+	const [reach] = useState(() =>
+		ANCHORS || typeof IntersectionObserver === "undefined" ? undefined : new Reach(() => redraw((n) => n + 1)),
+	);
 	// Opened at its end (not a visit's message), however many rows its model holds (shown again after its reader went up
 	// to its start): its newest rows only, as a first visit.
 	const [opening] = useState(() =>
@@ -295,6 +297,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.edge = edge;
 		s.first = index.anchors[start];
 		s.grouped = groups;
+		reach?.drawn();
 		// Pinned to the first row drawn: an earlier page arriving above it waits for the reader's steps up.
 		s.cut = s.first;
 	});
@@ -375,16 +378,33 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		);
 	}, []);
 
-	/** Draws one more group above in the next frame, and through `check` the ones after it, a frame each (Safari). */
-	const ahead = useCallback(() => {
-		const s = state.current;
-		if (s.aheadFrame !== 0) return;
-		s.aheadFrame = requestAnimationFrame(() => {
-			s.aheadFrame = 0;
-			if (s.hidden || s.from <= 1 || s.owner.kind === "restore" || s.owner.kind === "reveal") return;
-			drawFrom(s.from - GROUP_ROWS);
-		});
-	}, [drawFrom]);
+	/**
+	 * In Safari, draws the nearest group wanted within reach in the next frame, and the ones after it a frame each: one
+	 * that let go of its rows (`reach.ts`), else the next above those drawn.
+	 */
+	const ahead = useCallback(
+		function next(): void {
+			const element = scroller.current;
+			const s = state.current;
+			if (reach === undefined || element === null || s.hidden || s.aheadFrame !== 0) return;
+			if (s.owner.kind === "restore" || s.owner.kind === "reveal") return;
+			const within = (gestured() ? AHEAD.flicking : AHEAD.resting) * element.clientHeight;
+			const above = s.from > 1 ? element.scrollTop - startTop(element) : Number.POSITIVE_INFINITY;
+			const emptied = reach.emptiedWithin() ?? Number.POSITIVE_INFINITY;
+			if (Math.min(above, emptied) >= within) return;
+			s.aheadFrame = requestAnimationFrame(() => {
+				s.aheadFrame = 0;
+				if (emptied <= above) reach.fillNearest();
+				else drawFrom(s.from - GROUP_ROWS);
+				// Once drawn: through the layout effect where rows came above, else here.
+				s.aheadFrame = requestAnimationFrame(() => {
+					s.aheadFrame = 0;
+					next();
+				});
+			});
+		},
+		[drawFrom, gestured, reach],
+	);
 
 	/**
 	 * Near the top, draws `STEP_ROWS` more rows above, or asks for earlier entries once every row is drawn (at the first
@@ -422,7 +442,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					);
 					if (to > s.from) drawFrom(to);
 				} else if (above && column.offsetHeight - hangHeight(column, element) < view) drawFrom(s.from - STEP_ROWS);
-				else if (top < views * view && above) ahead();
+				else ahead();
 				if (s.owner.kind === "end" ? room < view && !above : top < views * view && s.from <= AHEAD_ROWS)
 					if (latest.current.earlier || !above) asks();
 				return;
@@ -454,11 +474,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const drawn = useCallback(
 		(at: number) => {
 			const s = state.current;
+			const group = s.grouped?.of.get(latest.current.rows[at]!.key);
+			if (group !== undefined && reach?.fill(group.id) === true) return true;
 			if (at === 0 ? s.edge : at >= s.start) return false;
 			drawFrom(at - STEP_ROWS);
 			return true;
 		},
-		[drawFrom],
+		[drawFrom, reach],
 	);
 
 	/** The drawn row at index `at` (its wrapper). */
@@ -686,8 +708,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		stand();
 		if (s.owner.kind === "end") pin();
 		else keepRow();
+		reach?.letGo();
 		check();
-	}, [check, keepRow, pin, stand]);
+	}, [check, keepRow, pin, reach, stand]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -706,14 +729,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
 			if (s.width !== element.clientWidth) {
-				if (s.width !== 0) far?.again();
+				if (s.width !== 0) reach?.relaid();
 				s.width = element.clientWidth;
 			}
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 			sawHeights(element, s);
 		});
-	}, [far, keepRow, pin]);
+	}, [reach, keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -767,7 +790,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (s.fallback) element.style.overflowAnchor = "none";
 			if (s.fallback) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
-			const stopFar = far?.attach(element);
+			const stopReach = reach?.attach(element);
 			const gesture = new ScrollGesture(
 				atRest,
 				() => element.scrollTop !== s.lastTop,
@@ -808,7 +831,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			return () => {
 				marks.disconnect();
 				stopNear?.();
-				stopFar?.();
+				stopReach?.();
 				unlisten();
 				gesture.dispose();
 				s.gesture = undefined;
@@ -822,7 +845,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, atRest, own, afterLayout, readerTakes, near, far],
+		[observer, atRest, own, afterLayout, readerTakes, near, reach],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
@@ -934,9 +957,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		for (let at = edge ? 0 : start; at < rows.length; at = at === 0 ? start : at + 1) drawnRows.push(draw(at));
 	const drawGroup = (group: Group) => {
 		const own: ReactNode[] = [];
-		for (let at = group.from; at < group.to; at++) own.push(draw(at));
+		const draws = reach?.draws(group.id) !== false;
+		if (draws) for (let at = group.from; at < group.to; at++) own.push(draw(at));
 		return (
-			<div key={group.id} ref={far?.watch} className={styles.group} data-group="">
+			<div
+				key={group.id}
+				ref={reach?.watch}
+				className={styles.group}
+				data-group={group.id}
+				data-emptied={draws ? undefined : ""}
+			>
 				{own}
 			</div>
 		);

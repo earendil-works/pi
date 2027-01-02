@@ -1,0 +1,182 @@
+// What of the list's groups (`groups.ts`) costs anything, where it doesn't count on scroll anchoring (Safari). A group
+// out of the reader's reach is skipped whole by the browser (`content-visibility: auto`: no layout, paint or touch
+// regions of anything in it) at the height it remembers from laying it out, and comes back a few viewports before it
+// comes into view. So a word of an answer, a scroll and a row drawn cost the same at any length, and a height is neither
+// read nor guessed here. Past `MOST_ROWS`, a skipped group far off also lets go of its rows: its box stays, at that
+// remembered height, and its rows are drawn again long before the reader is back.
+
+/** A group within this many viewports of the view is laid out: a hard flick makes one in a frame or two. */
+const LAID_OUT = 3;
+
+/** An emptied group within this many viewports gets its rows back, one group a frame. */
+const FILLED = 14;
+
+/** With more rows than this drawn, groups past `FILLED` let go of theirs at rest, the farthest first, down to `FEWER`. */
+const MOST_ROWS = 600;
+const FEWER = 400;
+
+/** The groups of one list, watched from its first render on: those drawn before its scroller is attached wait for it. */
+export class Reach {
+	/** The groups, by id, that let go of their rows. */
+	readonly #emptied = new Set<number>();
+	readonly #groups = new Set<HTMLElement>();
+	/** The groups within `LAID_OUT`, and those within `FILLED`. */
+	readonly #near = new Set<HTMLElement>();
+	readonly #within = new Set<HTMLElement>();
+	readonly #changed: () => void;
+	#observers: readonly IntersectionObserver[] = [];
+	#root: HTMLElement | undefined;
+
+	/** `changed`: a group got or lost its rows, the list is to draw again. */
+	constructor(changed: () => void) {
+		this.#changed = changed;
+	}
+
+	/** Whether group `id` draws its rows. */
+	draws(id: number): boolean {
+		return !this.#emptied.has(id);
+	}
+
+	/** Watches `group` while it is in the page (a ref); the returned function stops. */
+	readonly watch = (group: HTMLElement | null): (() => void) | undefined => {
+		if (group === null) return undefined;
+		this.#groups.add(group);
+		for (const observer of this.#observers) observer.observe(group);
+		return () => {
+			this.#groups.delete(group);
+			this.#near.delete(group);
+			this.#within.delete(group);
+			this.#emptied.delete(idOf(group));
+			for (const observer of this.#observers) observer.unobserve(group);
+		};
+	};
+
+	/** Over `root`, the list's scroller, from now on; the returned function stops. */
+	attach(root: HTMLElement): () => void {
+		this.#root = root;
+		const over = (viewports: number, each: (group: HTMLElement, within: boolean) => void, after?: () => void) =>
+			new IntersectionObserver(
+				(entries) => {
+					// A pane not shown has no size: every group would be far.
+					if (root.clientHeight === 0) return;
+					for (const { target, isIntersecting } of entries) each(target as HTMLElement, isIntersecting);
+					after?.();
+				},
+				{ root, rootMargin: `${viewports * 100}% 0px` },
+			);
+		let back = false;
+		this.#observers = [
+			over(
+				LAID_OUT,
+				(group, within) => {
+					if (within) this.#near.add(group);
+					else this.#near.delete(group);
+					// The reader jumped here (the scroll bar, a key, a find in page): its rows at once. Laid out only once they
+					// are in (`drawn`): without them it would have no height.
+					if (within && this.#emptied.delete(idOf(group))) back = true;
+					else group.toggleAttribute("data-far", !within);
+				},
+				() => {
+					if (back) this.#changed();
+					back = false;
+				},
+			),
+			over(FILLED, (group, within) => {
+				if (within) this.#within.add(group);
+				else this.#within.delete(group);
+			}),
+		];
+		for (const group of this.#groups) for (const observer of this.#observers) observer.observe(group);
+		return () => {
+			for (const observer of this.#observers) observer.disconnect();
+			this.#observers = [];
+			this.#near.clear();
+			this.#within.clear();
+			this.#root = undefined;
+		};
+	}
+
+	/** After a commit: a group near the view that has its rows back is laid out from now on. */
+	drawn(): void {
+		for (const group of this.#near) if (group.childElementCount > 0) group.removeAttribute("data-far");
+	}
+
+	/** The distance of the nearest emptied group within `FILLED`, in pixels from the view; none: each draws its rows. */
+	emptiedWithin(): number | undefined {
+		return this.#nearestEmptied()?.away;
+	}
+
+	/** Gives the nearest emptied group within `FILLED` its rows back. */
+	fillNearest(): void {
+		const nearest = this.#nearestEmptied();
+		if (nearest === undefined) return;
+		this.#emptied.delete(idOf(nearest.group));
+		this.#changed();
+	}
+
+	/** Gives group `id` its rows back; whether it had let go of them. */
+	fill(id: number): boolean {
+		if (!this.#emptied.delete(id)) return false;
+		this.#changed();
+		return true;
+	}
+
+	/** At rest: with more than `MOST_ROWS` rows drawn, groups past `FILLED` let go of theirs, the farthest first. */
+	letGo(): void {
+		const drawn = (group: HTMLElement) => group.childElementCount;
+		let rows = 0;
+		for (const group of this.#groups) rows += drawn(group);
+		if (rows <= MOST_ROWS || this.#root === undefined) return;
+		const view = this.#root.getBoundingClientRect();
+		const selection = document.getSelection();
+		const far = [...this.#groups]
+			.filter((group) => !this.#within.has(group) && group.dataset.far !== undefined && drawn(group) > 0)
+			.filter((group) => selection?.isCollapsed !== false || !selection.containsNode(group, true))
+			.map((group) => ({ group, away: distance(group, view) }))
+			.sort((a, b) => b.away - a.away);
+		for (const { group } of far) {
+			if (rows <= FEWER) break;
+			rows -= drawn(group);
+			this.#emptied.add(idOf(group));
+		}
+		this.#changed();
+	}
+
+	/**
+	 * The list's width changed, and with it the heights of its groups: each is laid out again, then skipped anew. One
+	 * without its rows keeps its height until it has them back.
+	 */
+	relaid(): void {
+		for (const group of this.#groups) {
+			if (this.#emptied.has(idOf(group))) continue;
+			group.removeAttribute("data-far");
+			for (const observer of this.#observers) {
+				observer.unobserve(group);
+				observer.observe(group);
+			}
+		}
+	}
+
+	#nearestEmptied(): { readonly group: HTMLElement; readonly away: number } | undefined {
+		if (this.#emptied.size === 0 || this.#root === undefined) return undefined;
+		const view = this.#root.getBoundingClientRect();
+		let nearest: { readonly group: HTMLElement; readonly away: number } | undefined;
+		for (const group of this.#within) {
+			if (!this.#emptied.has(idOf(group))) continue;
+			const away = distance(group, view);
+			if (nearest === undefined || away < nearest.away) nearest = { group, away };
+		}
+		return nearest;
+	}
+}
+
+/** The id of `group` (`data-group`, `plain-list.tsx`). */
+function idOf(group: HTMLElement): number {
+	return Number(group.dataset.group);
+}
+
+/** How many pixels lie between `group` and the view. */
+function distance(group: HTMLElement, view: DOMRect): number {
+	const box = group.getBoundingClientRect();
+	return Math.max(0, view.top - box.bottom, box.top - view.bottom);
+}
