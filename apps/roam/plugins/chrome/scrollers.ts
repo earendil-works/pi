@@ -48,6 +48,21 @@ export function scrollerRecord(storage: EntryStorage | undefined): EntryRecord<r
 /** Within this many pixels of its content's end, a scroller is at its end (a transcript's own measure). */
 const AT_END = 4;
 
+/**
+ * A scroller put back at once: what it was put back by, where that put it, whether its scroll event came, and how many
+ * frames looked at it. The element held weakly: a background tab draws no frame, and it may not stay for one.
+ */
+type Placed = {
+	readonly slot: WeakRef<HTMLElement>;
+	readonly kept: KeptScroller;
+	readonly top: number;
+	told: boolean;
+	readonly frames: number;
+};
+
+/** The most frames a scroller put back keeps its mark for: one whose content never rests is its list's to hold. */
+const SETTLE_FRAMES = 10;
+
 /** The scrollers inside `main`: the ones the page scrolled, and the restore of an entry's. */
 export class Scrollers {
 	readonly #main: HTMLElement;
@@ -71,16 +86,14 @@ export class Scrollers {
 	/** The main area's changes, observed while a restore waits or a pending scroller has no element yet (`#watch`). */
 	readonly #changes = new MutationObserver((records) => this.#changed(records));
 	#watching = false;
-	/**
-	 * The elements whose restore mark comes off at the next frame (restores that reached their position at once), held
-	 * weakly, and that one frame, cancelled at `close`: a background tab draws no frame, and neither the elements nor
-	 * this code may stay for it.
-	 */
-	#unmark: { readonly frame: number; readonly elements: WeakRef<HTMLElement>[] } | undefined;
+	/** The scrollers put back at once whose mark still stands (`#settle`), and the one frame that looks at them next. */
+	#settling: { readonly frame: number; readonly placed: Placed[] } | undefined;
 	readonly #acted = () => this.#endSearch();
 	readonly #heard = (event: Event) => {
 		const target = event.target;
-		if (target !== this.#main && target instanceof HTMLElement) this.#note(target);
+		if (target === this.#main || !(target instanceof HTMLElement)) return;
+		this.#note(target);
+		for (const placed of this.#settling?.placed ?? []) if (placed.slot.deref() === target) placed.told = true;
 	};
 
 	constructor(main: HTMLElement) {
@@ -126,21 +139,22 @@ export class Scrollers {
 		this.#watch();
 	}
 
-	/** Ends the restores and the search of the entry arrived at (the page moved on). */
+	/** Ends the restores and the search of the entry arrived at (the page moved on); the marks still due come off now. */
 	stop(): void {
 		this.#endSearch();
 		for (const { restore } of [...this.#waiting.values()]) restore.stop();
 		this.#waiting.clear();
 		this.#watch();
+		if (this.#settling === undefined) return;
+		cancelAnimationFrame(this.#settling.frame);
+		for (const { slot } of this.#settling.placed) delete slot.deref()?.dataset.restoring;
+		this.#settling = undefined;
 	}
 
-	/** Stops listening, and every restore (the frame unmounts); the restore marks still due come off now. */
+	/** Stops listening, and every restore (the frame unmounts). */
 	close(): void {
 		this.stop();
 		this.#main.removeEventListener("scroll", this.#heard, { capture: true });
-		if (this.#unmark === undefined) return;
-		cancelAnimationFrame(this.#unmark.frame);
-		this.#unmarked();
 	}
 
 	/** Keeps `element` as scrolled, once; a new one first drops the slots of elements gone or out of the main area. */
@@ -202,7 +216,7 @@ export class Scrollers {
 			// the restore checked the layout at every change.
 			if (kept[3] && element.dataset.followsEnd !== undefined) {
 				element.dataset.restoring = "end";
-				this.#unmarkAtFrame(element);
+				this.#settle(element, kept, true);
 				return false;
 			}
 			const aim = aimOf(element, kept);
@@ -211,10 +225,15 @@ export class Scrollers {
 			// the restore's scroll from its own by the mark, and a restore to its end (`"end"`), which it follows anyway,
 			// from one to a place it must stay at (page.md, "Back keeps your own scrollers too").
 			element.dataset.restoring = kept[3] ? "end" : "";
+			const from = element.scrollTop;
 			const restored = restore(element, aim, () => {
 				this.#waiting.delete(element);
 				delete element.dataset.scrollWanted;
 				this.#watch();
+				// Reached by a write just now: as one that reached it at once.
+				if (!this.#main.contains(element) || !isReached(element, aim())) return;
+				element.dataset.restoring = kept[3] ? "end" : "";
+				this.#settle(element, kept, false);
 			});
 			if (restored.kind === "waiting") {
 				this.#waiting.set(element, { restore: restored, kept });
@@ -226,26 +245,44 @@ export class Scrollers {
 				const isShort = !final || position[0] < element.scrollTop;
 				if (first !== undefined && isShort && rowOf(element, first[0]) === null)
 					element.dataset.scrollWanted = first[0];
-			} else this.#unmarkAtFrame(element);
+			} else this.#settle(element, kept, element.scrollTop === from);
 			return false;
 		});
 	}
 
-	/** Takes `element`'s restore mark off at the next frame (`#unmark`). */
-	#unmarkAtFrame(element: HTMLElement): void {
-		this.#unmark ??= { frame: requestAnimationFrame(() => this.#unmarked()), elements: [] };
-		this.#unmark.elements.push(new WeakRef(element));
+	/**
+	 * Takes `element`'s restore mark off once the scroll that put it back was `told` (its event: the next frame's first
+	 * step) and it still stands there: until then a list keeps no row of its own, and what the page draws meanwhile (a
+	 * path's chip below, the composer's line) moves the reader in one that stands on its end. Put back again then.
+	 */
+	#settle(element: HTMLElement, kept: KeptScroller, told: boolean): void {
+		this.#settleNext([{ slot: new WeakRef(element), kept, top: element.scrollTop, told, frames: 0 }]);
 	}
 
-	/** Takes the restore marks due off, but where a restore of the element waits by now (it keeps its mark). */
-	#unmarked(): void {
-		// Set from the frame's request until here (its frame runs, or `close` cancels it and calls this).
-		const due = this.#unmark!.elements;
-		this.#unmark = undefined;
-		for (const slot of due) {
-			const element = slot.deref();
-			if (element !== undefined && !this.#waiting.has(element)) delete element.dataset.restoring;
+	/** Has `placed` looked at in the next frame, with the others due. */
+	#settleNext(placed: readonly Placed[]): void {
+		this.#settling ??= { frame: requestAnimationFrame(() => this.#settled()), placed: [] };
+		this.#settling.placed.push(...placed);
+	}
+
+	/** A frame's look at the scrollers put back: the mark off those that stand, and those somebody scrolled since. */
+	#settled(): void {
+		// Set from the frame's request until here (its frame runs, or `close` cancels it).
+		const { placed } = this.#settling!;
+		this.#settling = undefined;
+		const still: Placed[] = [];
+		for (const each of placed) {
+			const element = each.slot.deref();
+			// One that waits by now keeps its mark for that restore.
+			if (element === undefined || this.#waiting.has(element)) continue;
+			const isScrolled = Math.abs(element.scrollTop - each.top) >= 1;
+			if (isScrolled || each.frames === SETTLE_FRAMES) delete element.dataset.restoring;
+			else if (!each.told) still.push({ ...each, frames: each.frames + 1 });
+			else if (putBack(element, each.kept))
+				still.push({ ...each, top: element.scrollTop, told: false, frames: each.frames + 1 });
+			else delete element.dataset.restoring;
 		}
+		if (still.length > 0) this.#settleNext(still);
 	}
 
 	/** Stops looking for the pending scrollers' elements: they stay at their start. */
@@ -274,6 +311,21 @@ function atEnd(scroller: HTMLElement): boolean {
 	const style = getComputedStyle(scroller);
 	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;
 	return top > 0 && scroller.scrollHeight - scroller.clientHeight - top <= AT_END;
+}
+
+/** Whether `aim` is where `element` stands. */
+function isReached(element: HTMLElement, { position, final }: Aim): boolean {
+	return final && Math.abs(position[0] - element.scrollTop) < 1 && Math.abs(position[1] - element.scrollLeft) < 1;
+}
+
+/** Puts `element` back once more where its rows moved since; whether it did. */
+function putBack(element: HTMLElement, kept: KeptScroller): boolean {
+	if (kept[3] || element.clientHeight === 0) return false;
+	const aim = aimOf(element, kept)();
+	if (!aim.final || isReached(element, aim)) return false;
+	const from = element.scrollTop;
+	element.scrollTo({ top: aim.position[0], left: aim.position[1], behavior: "instant" });
+	return element.scrollTop !== from;
 }
 
 /** `element`'s place below `main` (`element` inside it). */

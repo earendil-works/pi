@@ -1,6 +1,7 @@
 // A list standing on its end that Back put as near its reader's place as its rows allow (`scrollers.ts`, `restore.ts`):
 // it is asked for the first row they saw, also where a later one is drawn already; and it is put there although the
-// position slipped meanwhile, as WebKit lets it where a piece of a line is swapped for another.
+// position slipped meanwhile, as WebKit lets it where a piece of a line is swapped for another. Once it is there, it stays
+// while the page draws on in that frame: rows below growing, the list getting shorter.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -57,6 +58,16 @@ async function listOf(from: number) {
 	draw(from);
 	list.scrollTop = 0;
 	return { list, scrollers, kept, seen, draw, top, at };
+}
+
+/** The last row, twice as high. */
+function grow(list: HTMLElement): void {
+	list.querySelector<HTMLElement>('[data-scroll-anchor="entry:9"]')!.style.height = `${2 * ROW}px`;
+}
+
+/** What stands below the list (a composer) comes in. */
+function shorten(list: HTMLElement): void {
+	list.style.height = `${VIEW - 40}px`;
 }
 
 describe("Back to a list that drew too few rows yet", () => {
@@ -133,6 +144,46 @@ describe("Back to a list that drew too few rows yet", () => {
 			draw(0);
 			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "reached"));
 			assert.ok(Math.abs(top(seen[0]!) - at) < 1, `${top(seen[0]!)} for ${at}`);
+		} finally {
+			scrollers.close();
+		}
+	});
+
+	for (const [what, act] of [
+		["a row below grows", (list: HTMLElement) => grow(list)],
+		["the list gets shorter", (list: HTMLElement) => shorten(list)],
+		[
+			"both, one after the other",
+			(list: HTMLElement) => {
+				shorten(list);
+				requestAnimationFrame(() => grow(list));
+			},
+		],
+	] as const)
+		it(`holds the row while the page still draws: ${what}`, async () => {
+			const { list, scrollers, kept, seen, top, at } = await listOf(0);
+			try {
+				scrollers.restore(kept);
+				assert.equal(list.dataset.restoring, "");
+				assert.ok(Math.abs(top(seen[0]!) - at) < 1, "there at once");
+				await Promise.resolve();
+				act(list);
+				assert.ok(Math.abs(top(seen[0]!) - at) > 30, "moved");
+				await waitFor(() => assert.equal(list.dataset.restoring, undefined, "done"));
+				assert.ok(Math.abs(top(seen[0]!) - at) < 1, `${top(seen[0]!)} for ${at}`);
+			} finally {
+				scrollers.close();
+			}
+		});
+
+	it("leaves a list somebody scrolled before the next frame where they did", async () => {
+		const { list, scrollers, kept } = await listOf(0);
+		try {
+			scrollers.restore(kept);
+			list.scrollBy(0, 60);
+			const there = list.scrollTop;
+			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "done"));
+			assert.equal(list.scrollTop, there);
 		} finally {
 			scrollers.close();
 		}
