@@ -227,9 +227,9 @@ with a contract of another plugin it imports:
 	"exports": { "./contract": "./contract.ts" },
 	"engines": { "node": ">=26.15.1" },
 	"dependencies": { "@acme/voice": "1.6.0" },
-	"peerDependencies": { "@earendil-works/pi-roam": "^1.12.0" },
+	"peerDependencies": { "@earendil-works/pi-roam": "^1.13.0" },
 	"devDependencies": {
-		"@earendil-works/pi-roam": "1.12.0",
+		"@earendil-works/pi-roam": "1.13.0",
 		"@biomejs/biome": "2.3.5",
 		"@testing-library/dom": "10.4.2",
 		"@types/node": "22.19.19",
