@@ -825,6 +825,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// It starts on its end unless rows at the end grow already (`turn`).
 			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
+			const moving = () => s.gesture?.active === true || s.owner.kind === "glide";
 			s.effects = watchRowEffects(
 				element,
 				() => {
@@ -836,9 +837,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 						if (top < s.lastTop) s.swappedTop = top;
 					}
 				},
-				() => s.gesture?.active === true || s.owner.kind === "glide",
+				moving,
 			);
-			const stopLayers = layers?.attach(element);
+			const stopLayers = layers?.attach(element, moving);
 			const gesture = new ScrollGesture(
 				settled,
 				// WebKit can stand still past the top while the rubber band holds it there.
@@ -992,6 +993,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 			readKept();
 		}
+		layers?.scrolled(element, s.kept[0]?.element, up);
 		if (reader && element.dataset.restoring === undefined && s.owner.kind !== "glide") s.readerScrolled = true;
 		check();
 	};
