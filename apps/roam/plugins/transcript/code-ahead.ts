@@ -93,6 +93,8 @@ export function aheadOf(element: HTMLElement, tokenizer: CodeTokenizer): CodeAhe
 	return ahead;
 }
 
+const rowOf = (element: Element): Element => element.closest("[data-row-key]") ?? element;
+
 /** How many px of code show without the colors they have in `scroller`, for a test or a measurement. */
 export function plainInView(scroller: HTMLElement): number {
 	return AHEADS.get(scroller)?.plainInView() ?? 0;
@@ -113,6 +115,8 @@ export type Known = {
 };
 
 type Block = {
+	/** The list's row it stands in; itself outside one. */
+	readonly row: Element;
 	readonly pieces: readonly HTMLElement[];
 	readonly known: Known;
 	/** The pieces that have their colors in the page. */
@@ -128,6 +132,11 @@ export class CodeAhead {
 	readonly #scroller: HTMLElement | null;
 	readonly #tokenizer: CodeTokenizer;
 	readonly #blocks = new Map<Element, Block>();
+	/**
+	 * The same by their rows, which the observer watches: it calls nothing in a row the browser skips near
+	 * (`content-visibility`), and the first frame that shows such a row is too late.
+	 */
+	readonly #rows = new Map<Element, Set<Block>>();
 	/** The blocks that may have a piece to color or to make plain again. */
 	readonly #active = new Set<Block>();
 	/** The codes whose colors aren't all found yet, the newest drawn last. */
@@ -159,12 +168,11 @@ export class CodeAhead {
 		this.#tokenizer = tokenizer;
 		this.#edge = new IntersectionObserver(
 			(entries) => {
-				for (const { target, isIntersecting } of entries) {
-					const block = this.#blocks.get(target);
-					if (block === undefined) continue;
-					block.near = isIntersecting;
-					this.#active.add(block);
-				}
+				for (const { target, isIntersecting } of entries)
+					for (const block of this.#rows.get(target) ?? []) {
+						block.near = isIntersecting;
+						this.#active.add(block);
+					}
 				if (this.#scroller !== null) this.#seen = this.#scroller.scrollTop;
 				this.#look();
 			},
@@ -175,6 +183,7 @@ export class CodeAhead {
 	add(element: HTMLElement, pieces: readonly string[], language: string, grown?: Known): () => void {
 		const drawn = [...element.querySelectorAll<HTMLElement>("[data-code-piece]")];
 		const block: Block = {
+			row: rowOf(element),
 			pieces: drawn,
 			known: this.#knownOf(pieces, language, grown),
 			// React leaves the pieces whose text didn't change as they are, and those of a code it saw written.
@@ -198,7 +207,7 @@ export class CodeAhead {
 	 * which go on growing (`grew` says so). Far from the reader they are plain, as any other.
 	 */
 	follow(element: HTMLElement, pieces: readonly HTMLElement[], known: Known): { grew(): void; stop(): void } {
-		const block: Block = { pieces, known, colored: new Set(), near: undefined };
+		const block: Block = { row: rowOf(element), pieces, known, colored: new Set(), near: undefined };
 		this.#keep(element, block);
 		return {
 			grew: () => {
@@ -217,7 +226,13 @@ export class CodeAhead {
 		}
 		this.#blocks.set(element, block);
 		this.#active.add(block);
-		this.#edge.observe(element);
+		const others = this.#rows.get(block.row);
+		if (others !== undefined) {
+			others.add(block);
+			return;
+		}
+		this.#rows.set(block.row, new Set([block]));
+		this.#edge.observe(block.row);
 	}
 
 	/** Has the words of `element` wait, unseen, for the grammar of its `language` where that is on its way. */
@@ -236,8 +251,13 @@ export class CodeAhead {
 
 	#drop(element: HTMLElement, block: Block): void {
 		this.shows(element);
-		this.#edge.unobserve(element);
 		this.#blocks.delete(element);
+		const others = this.#rows.get(block.row)!;
+		others.delete(block);
+		if (others.size === 0) {
+			this.#rows.delete(block.row);
+			this.#edge.unobserve(block.row);
+		}
 		this.#active.delete(block);
 		if (this.#blocks.size > 0) return;
 		const target = this.#scroller ?? document;

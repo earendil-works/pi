@@ -40,6 +40,17 @@ async function opened(text: string) {
 
 const colored = (block: HTMLElement): number => block.querySelectorAll("[data-code-piece] > span").length;
 
+/** Scrolls `list` to `top`: the next frame shows no plain code. */
+async function shownAt(list: HTMLElement, top: number): Promise<void> {
+	list.scrollTop = top;
+	await frame();
+	const { top: from, bottom: to } = list.getBoundingClientRect();
+	for (const piece of list.querySelectorAll("[data-code-piece]")) {
+		const { top, bottom } = piece.getBoundingClientRect();
+		if (bottom > from && top < to) assert.ok(piece.childElementCount > 0, `plain at ${list.scrollTop}`);
+	}
+}
+
 const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 describe("an answer's code", () => {
@@ -73,6 +84,21 @@ describe("an answer's code", () => {
 			"the same heights",
 		);
 		assert.equal(list.scrollHeight, height);
+	});
+
+	// Chromium's observer calls nothing near in a row it skips (`content-visibility`), until a frame shows it.
+	it("is colored in the first frame that shows its row, however hard the throw", async () => {
+		const { list, writer } = await opened(answer(1, 24));
+		for (let at = 0; at < 26; at++) await writer.stream({ text: answer(1, 24), deltas: 1 }, context);
+		const codes = () => [...list.querySelectorAll<HTMLElement>("[data-code-snippet]")];
+		await waitFor(() => assert.ok(codes().length >= 26 && colored(codes().at(-1)!) > 0));
+		const end = list.scrollTop;
+		assert.ok(end > 12 * list.clientHeight, `${end} px of rows`);
+		for (const step of [1, 2, 3, 4, 5]) {
+			const by = step * list.clientHeight;
+			for (let top = end; top > 0; top -= by) await shownAt(list, top);
+			for (let top = 0; top < end; top += by) await shownAt(list, top);
+		}
 	});
 
 	it("colors only the near lines of a long block", async () => {
