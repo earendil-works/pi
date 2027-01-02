@@ -47,7 +47,10 @@ const root = document.getElementById("root")!;
 if (PLUG === undefined) {
 	root.textContent = `No list "${PARAMS.list}". There are: ${Object.keys(LISTS).join(", ")}`;
 } else {
-	record(scroller, rowsBox, BENCH.uncoloured);
+	record(scroller, rowsBox, () => {
+		const { none, asleep } = BENCH.missing();
+		return [BENCH.uncoloured().px, none, asleep];
+	});
 	installBench();
 	bars(SERVER);
 	void start();

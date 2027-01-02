@@ -44,7 +44,7 @@ export function send(): void {
 export function record(
 	scroller: () => HTMLElement | null,
 	rowsBox: () => Element | null,
-	uncoloured: () => { readonly px: number; readonly written: number },
+	view: () => readonly number[],
 ): void {
 	mark("page", { address: location.href, commit: COMMIT, app: APP, agent: navigator.userAgent, width: innerWidth, height: innerHeight, scale: devicePixelRatio });
 	addEventListener("pagehide", send);
@@ -58,7 +58,7 @@ export function record(
 	const frame = (at: number) => {
 		const element = scroller();
 		const top = element?.scrollTop ?? 0;
-		batch.push(full && element !== null ? [at, top, element.scrollHeight, element.clientHeight, uncoloured().px] : [at, top]);
+		batch.push(full && element !== null ? [at, top, element.scrollHeight, element.clientHeight, ...view()] : [at, top]);
 		if (batch.length >= 60) {
 			note("frames", batch.map((each) => each.map((value) => Math.round(value * 10) / 10)));
 			batch = [];

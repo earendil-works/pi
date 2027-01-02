@@ -14,3 +14,6 @@ export const SERVER = new FakeServer(
 	mark,
 );
 SERVER.speed = PARAMS.speed;
+
+/** The rows the list was given last, for what the bench says of it. */
+export const GIVEN: { rows: readonly { readonly key: string }[] } = { rows: [] };

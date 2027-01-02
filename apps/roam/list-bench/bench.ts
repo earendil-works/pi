@@ -2,7 +2,7 @@
 
 import { PARAMS } from "./params.ts";
 import { COMMIT, MARKS, mark, RUN } from "./record.ts";
-import { PLUG, SERVER } from "./start.ts";
+import { GIVEN, PLUG, SERVER } from "./start.ts";
 
 /** The element that scrolls. */
 export function scroller(): HTMLElement | null {
@@ -128,6 +128,31 @@ function uncoloured(): { readonly px: number; readonly written: number } {
 	return { px: Math.round(px), written: Math.round(written) };
 }
 
+/**
+ * How many px of the view show no content now, as the page knows it (what is laid out but not painted it can't know): `none`, where no
+ * row is though the chat goes on there, and `asleep`, rows that only keep their room (`data-spare`, or `data-asleep` for any list).
+ */
+function missing(): { readonly none: number; readonly asleep: number } {
+	const view = area();
+	const all = rows();
+	let none = 0;
+	let asleep = 0;
+	// Down to where rows were seen; above the chat's upper edge and below its last row there is nothing to miss.
+	let seen = all[0]?.dataset.rowKey === "edge" ? Math.max(view.top, all[0].getBoundingClientRect().top) : view.top;
+	let last: HTMLElement | undefined;
+	for (let at = firstAt(all, view.top); at < all.length; at++) {
+		const row = all[at]!;
+		const { top, bottom } = row.getBoundingClientRect();
+		if (top >= view.bottom) break;
+		none += Math.max(0, top - seen);
+		if (row.dataset.spare !== undefined || row.dataset.asleep !== undefined) asleep += Math.min(bottom, view.bottom) - Math.max(top, view.top);
+		seen = Math.max(seen, bottom);
+		last = row;
+	}
+	if (last === undefined || last.dataset.rowKey !== GIVEN.rows.at(-1)?.key) none += Math.max(0, view.bottom - seen);
+	return { none: Math.round(none), asleep: Math.round(asleep) };
+}
+
 /** Whether `code` is the last thing in `row`'s Markdown. */
 function endsIn(row: HTMLElement, code: Element): boolean {
 	const text = row.querySelector("[data-transcript-markdown]")?.textContent?.trimEnd() ?? "";
@@ -187,6 +212,11 @@ export const BENCH = {
 	topOf,
 	track,
 	uncoloured,
+	missing,
+	/** The rows the page holds for the list, drawn or not. */
+	get loaded() {
+		return GIVEN.rows.length;
+	},
 	get following() {
 		return following();
 	},
