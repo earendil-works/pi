@@ -93,6 +93,8 @@ const STOCK_QUIET_MS = 250;
 const EDGE_WAIT_MS = 700;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
+/** A scroll event comes at most about this long after the move it tells of. */
+const LATE_MS = 100;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
 const STEER_FRAMES = 60;
 
@@ -229,6 +231,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		changedBy: 0,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
+		/** The end as the list last saw it, and where it was before each time it moved down within `LATE_MS` (`endBefore`). */
+		end: 0,
+		ends: [] as readonly { readonly top: number; readonly at: number }[],
+		/** The end the reader's scroll passed in the rubber band: coming back down to there is no move up of theirs. */
+		passed: undefined as number | undefined,
 		/** A position seen as inline code was replaced, for the scroll that follows. */
 		swappedTop: undefined as number | undefined,
 		/** The reader scrolled since the list last asked for an earlier page (an addressed visit pages only then). */
@@ -302,6 +309,26 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		element.scrollTop = top;
 		s.lastTop = element.scrollTop;
 		sawHeights(element, s);
+		s.ends = [];
+		s.end = endTop(element);
+		s.passed = undefined;
+	}, []);
+
+	/**
+	 * The end, or where it was a moment ago, before a growing answer moved it down: Safari scrolls on a thread of its own,
+	 * which stopped the reader there. Only of the answer's growth, not of a page of rows.
+	 */
+	const endBefore = useCallback(() => {
+		const element = scroller.current!;
+		const s = state.current;
+		const end = endTop(element);
+		const now = performance.now();
+		const late = s.ends.filter(({ at }) => now - at < LATE_MS);
+		const grew = latest.current.growing && end > s.end && end - s.end < element.clientHeight / 2;
+		s.ends = grew ? [...late, { top: s.end, at: now }] : late;
+		s.end = end;
+		if (!s.fallback || reversed(element)) return end;
+		return Math.min(end, ...s.ends.map(({ top }) => top));
 	}, []);
 
 	/** The fallback reads the reader's first visible rows (at rest: what a correction puts back). */
@@ -771,11 +798,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// Shown again: what waited while hidden (a reveal's steps, the chrome's row, rows to draw) goes on in the
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
+			endBefore();
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 			sawHeights(element, s);
 		});
-	}, [keepRow, pin]);
+	}, [endBefore, keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -894,6 +922,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
+					s.passed = undefined;
 				},
 				moved: readerTakes,
 				// Away from the end at once, before a layout could pin the end back under their move.
@@ -948,7 +977,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (s.fallback && !ours && s.owner.kind === "place") s.gesture?.unheard();
 		const up = s.lastTop - element.scrollTop;
 		// The rubber band past the end (Safari) settling back: not a move of the reader's away from it.
-		const bounced = s.lastTop > endTop(element);
+		const ended = endBefore();
+		if (!ours && up < 0 && element.scrollTop > ended) s.passed = Math.min(s.passed ?? ended, ended);
+		else if (s.passed !== undefined && element.scrollTop < s.passed - 1) s.passed = undefined;
+		const bounced = s.lastTop > endTop(element) || (s.passed !== undefined && up > 0);
 		// A layout moved the position, not a find in page or a row brought into view: the heights changed since the list
 		// last saw them, or the move is no larger than what they changed within `SETTLE_MS`, nor than a viewport. WebKit
 		// scrolls a nested scroller on a thread of its own, which puts back positions it worked out from the layout before
@@ -968,7 +1000,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		sawHeights(element, s);
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
-		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
+		// Down to where the end was a moment ago is at it.
+		const atEnd =
+			up > 0 && !bounced
+				? fromEnd(element) < 1
+				: fromEnd(element) <= AT_END || (up < 0 && element.scrollTop >= ended - AT_END);
 		const reader = gestured() && !ours;
 		if (reader) readerTakes();
 		// A scroll back to where the list's last pin moved from undoes the pin (Safari's rubber band settling at the end

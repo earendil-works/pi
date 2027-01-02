@@ -425,6 +425,77 @@ describe("the transcript's list", () => {
 		assert.equal(y(), before - 600, "same place after turning");
 	});
 
+	// Safari scrolls on a thread of its own: a hard flick down onto a growing answer stopped at the end as it was then, and
+	// by its scroll event the end was further down. The list read it as short of the end and didn't follow (iOS 27.2).
+	for (const bounces of [false, true])
+		it(`follows a growing answer again after a flick to its end${bounces ? " and the bounce past it" : ""}`, async (t) => {
+			const page = await componentPage({ builtIns: [] });
+			const supports = CSS.supports.bind(CSS);
+			t.mock.method(CSS, "supports", (key: string, value?: string) =>
+				value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+			);
+			page.render(
+				<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+					<PlainList<Row>
+						rows={[
+							{ key: "edge" },
+							...Array.from({ length: 30 }, (_, i) => ({ key: String(i) })),
+							{ key: "answer" },
+						]}
+						renderRow={({ key }) => <div id={key} style={{ height: 100 }} />}
+						anchorOf={(row) => row.key}
+						anchorAliasOf={() => undefined}
+						restoreAnchor={() => false}
+						deferEarlier={false}
+						earlier={false}
+						growing
+						onEarlier={() => {}}
+						toEndLabel="Scroll to the end"
+					/>
+				</div>,
+			);
+			await page.loaded();
+			const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+			const answer = document.getElementById("answer")!;
+			const end = () => scroller.scrollHeight - scroller.clientHeight;
+			const grow = (by: number) => {
+				answer.style.height = `${answer.offsetHeight + by}px`;
+			};
+			const scrollTo = (top: number) => {
+				scroller.scrollTop = top;
+				scroller.dispatchEvent(new Event("scroll"));
+			};
+			await waitFor(() => assert.ok(Math.abs(scroller.scrollTop - end()) < 2, "opens at its end"));
+			scroller.dispatchEvent(new Event("touchstart"));
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
+			scrollTo(end() - 900);
+			scrollTo(end() - 300);
+			const was = end();
+			grow(80);
+			if (bounces) {
+				scrollTo(was + 22);
+				grow(40);
+				scrollTo(was + 9);
+			}
+			scrollTo(was);
+			scroller.dispatchEvent(new Event("touchend"));
+			scroller.dispatchEvent(new Event("scrollend"));
+			await waitFor(() => assert.ok(Math.abs(scroller.scrollTop - end()) < 2, "at the end as it is now"));
+			grow(200);
+			await waitFor(() => assert.ok(Math.abs(scroller.scrollTop - end()) < 2, "and following it"));
+			// A stop well short of the end still is one, however the answer grew.
+			scroller.dispatchEvent(new Event("touchstart"));
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
+			scrollTo(end() - 900);
+			grow(80);
+			scrollTo(end() - 400);
+			const stood = answer.getBoundingClientRect().top;
+			scroller.dispatchEvent(new Event("touchend"));
+			scroller.dispatchEvent(new Event("scrollend"));
+			await new Promise((done) => setTimeout(done, 600));
+			assert.ok(Math.abs(answer.getBoundingClientRect().top - stood) < 2, "left alone");
+		});
+
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
 	// stopped following its end with nothing scrolled.
 	it("keeps following its end when a row takes the wheel for itself", async () => {
