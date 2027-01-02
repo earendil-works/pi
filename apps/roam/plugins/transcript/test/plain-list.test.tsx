@@ -371,6 +371,60 @@ describe("the transcript's list", () => {
 		assert.ok(Math.abs(resumedAt! - before) <= 0.5, "no accumulated rounding");
 	});
 
+	it("holds the reader when a run starts during a flick, even as history arrives above", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const list = (earlier: number, answer: number) => (
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[
+						{ key: "edge" },
+						...Array.from({ length: 20 + earlier }, (_, i) => ({ key: String(i - earlier) })),
+						...(answer === 0 ? [] : [{ key: "answer" }]),
+					]}
+					renderRow={({ key }) => <div style={{ height: key === "answer" ? answer : 100 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={answer > 0}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>
+		);
+		page.render(list(0, 0));
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const row = scroller.querySelector<HTMLElement>('[data-row-key="12"]')!;
+		const y = () => row.getBoundingClientRect().top;
+		scroller.dispatchEvent(new Event("touchstart"));
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -600 }));
+		scroller.scrollTop = -600;
+		scroller.dispatchEvent(new Event("scroll"));
+		const before = y();
+		assert.ok(before > 0 && before < 400);
+		page.render(list(0, 40));
+		await waitFor(() => assert.ok(scroller.querySelector('[data-row-key="answer"]')));
+		assert.equal(y(), before, "the first line didn't push");
+		page.render(list(5, 340));
+		await waitFor(() => assert.ok(scroller.querySelector('[data-row-key="-5"]')));
+		assert.equal(scroller.scrollTop, -600, "no write");
+		assert.equal(y(), before, "growth on both sides");
+		// Scroll down to the old end. There is more now, so the list must not start following it there.
+		scroller.scrollTop = 0;
+		scroller.dispatchEvent(new Event("scroll"));
+		assert.equal(y(), before - 600);
+		scroller.dispatchEvent(new Event("touchend"));
+		scroller.dispatchEvent(new Event("scrollend"));
+		await waitFor(() => assert.equal(scroller.dataset.reversed, undefined));
+		assert.equal(y(), before - 600, "same place after turning");
+	});
+
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
 	// stopped following its end with nothing scrolled.
 	it("keeps following its end when a row takes the wheel for itself", async () => {
