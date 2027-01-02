@@ -34,7 +34,17 @@
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
-import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useInsertionEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
 import { watchRowEffects } from "../row-effects.ts";
@@ -900,13 +910,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const observeContent = useCallback(
 		(element: HTMLDivElement) => {
 			content.current = element;
+			const stopSheets = layers?.sheets.attach(element);
 			observer?.observe(element, { box: "border-box" });
 			return () => {
+				stopSheets?.();
 				observer?.unobserve(element);
 				content.current = null;
 			};
 		},
-		[observer],
+		[observer, layers],
 	);
 
 	// The scroller: its observers, and the reader's own input (`listenToReader`).
@@ -1205,12 +1217,19 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const wantedAlias = s.wantedAlias;
 	const aliasAt = wantedAlias === undefined ? undefined : index.of(wantedAlias);
 	const before = useRef<Batches | undefined>(undefined);
-	const groups =
-		layers &&
-		groupRows(rows, start, (row) => props.settled?.(row) === false || props.ownLayer?.(row) === true, before.current);
-	useLayoutEffect(() => {
+	// React has put the rows in the column. Assign their slots before any row's layout effect
+	// reads them. On the first commit the column's ref picks this order up as it attaches.
+	useInsertionEffect(() => {
+		if (!layers) return;
+		const groups = groupRows(
+			rows,
+			start,
+			(row) => props.settled?.(row) === false || props.ownLayer?.(row) === true,
+			before.current,
+		);
 		before.current = groups;
-	});
+		layers.sheets.order(groups, start, edge && rows.length > 0);
+	}, [layers, rows, start, edge, props.settled, props.ownLayer]);
 	const drawRow = (at: number) => {
 		const row = rows[at]!;
 		const anchor = index.anchors[at]!;
@@ -1234,20 +1253,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	};
 	const drawnRows: ReactNode[] = [];
 	if (edge && rows.length) drawnRows.push(drawRow(0));
-	if (groups && layers) {
-		for (const bundle of groups.bundles)
-			drawnRows.push(
-				<div key={`bundle:${bundle.id}`} className={styles.bundle}>
-					{bundle.items.map((sheet) => (
-						<div key={sheet.id} className={styles.sheet} ref={layers.sheet}>
-							{sheet.items.map(drawRow)}
-						</div>
-					))}
-				</div>,
-			);
-	} else {
-		for (let at = start; at < rows.length; at++) drawnRows.push(drawRow(at));
-	}
+	for (let at = start; at < rows.length; at++) drawnRows.push(drawRow(at));
 
 	return (
 		<div className={`${styles.list} ${column.host}`}>

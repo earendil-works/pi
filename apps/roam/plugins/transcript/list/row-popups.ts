@@ -23,10 +23,14 @@ export function watchRowPopups(root: HTMLElement): () => void {
 			if (row !== held) {
 				release();
 				held = row;
-				for (let element: HTMLElement | null = row; element && element !== root; element = element.parentElement) {
-					element.dataset.rowPopup = "";
-					path.push(element);
+				// The paint groups stand in the column's shadow; the row itself is its direct child.
+				const sheet = row.assignedSlot?.parentElement;
+				if (sheet) {
+					path.push(sheet);
+					if (sheet.parentElement) path.push(sheet.parentElement);
 				}
+				path.push(row, row.parentElement!);
+				for (const element of path) element.dataset.rowPopup = "";
 			}
 			frame = requestAnimationFrame(() => check(row, 0));
 		} else if (left > 0) frame = requestAnimationFrame(() => check(row, left - 1));

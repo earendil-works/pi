@@ -7,11 +7,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import type { MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import { waitFor } from "@testing-library/dom";
 import { written } from "../../../test/coding-page.tsx";
+import { toolCard } from "../contract.web.ts";
 import { sent, transcriptPage } from "./transcript-page.tsx";
 
 const FILE = "pi.files.file";
@@ -53,6 +54,77 @@ async function opened() {
 const all = (selector: string, root: ParentNode = document) => [...root.querySelectorAll<HTMLElement>(selector)];
 
 describe("what published plugins look for in a conversation", () => {
+	it("ultimate and kurowire, in Safari: every row is a direct neighbour, all the way to the last", async (t) => {
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const world = await transcriptPage(
+			{
+				name: "Neighbours",
+				viewport: DESKTOP,
+				facets: [
+					{
+						name: "neighbours",
+						facet: defineFacet((_host, self) => {
+							toolCard(self, "neighbour", {
+								standalone: true,
+								item: () => <span data-neighbour="">Photo</span>,
+							});
+						}),
+					},
+				],
+			},
+			async () => ({}),
+		);
+		const writer = await world.probe();
+		await writer.seed({ from: world.reader, count: 48 }, context);
+		await writer.say({ from: world.reader, text: "Two neighbours" }, context);
+		await writer.call({ tool: "neighbour", what: "a picture", result: "blue" }, context);
+		await writer.failed({ error: "Please retry" }, context);
+		await writer.failed({ error: "Please retry" }, context);
+		await writer.stream({ text: ANSWER, deltas: 1 }, context);
+		world.show();
+		await world.page.loaded();
+		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		await waitFor(() => assert.ok(all("[data-row-key]", list).length > 14, "more than two groups"), {
+			timeout: 5000,
+		});
+		const rows = all("[data-row-key]", list);
+		const column = list.firstElementChild!;
+		// ultimate's callPlaceOf: the nearest message before the tool call.
+		const card = list.querySelector("[data-neighbour]")!;
+		const call = card.closest('[data-scroll-anchor^="c:"]')!;
+		let before = call.previousElementSibling;
+		while (before && !before.matches('[data-scroll-anchor^="entry:"]')) before = before.previousElementSibling;
+		assert.ok(before?.textContent?.includes("Two neighbours"), "the message before the tool");
+		// failures.tsx: tries are neighbours, a last answer and a run in the same column.
+		const failures = all('[data-row-key^="fail:"], [data-row-key^="rf:"]', list);
+		assert.equal(failures.length, 2);
+		assert.ok(
+			failures[1]!.previousElementSibling === failures[0] && failures[0]!.parentElement === column,
+			"consecutive failures",
+		);
+		// chat-stays: binary search over the column's direct children for the first visible row.
+		const view = list.getBoundingClientRect().top;
+		const first = rows.find((row) => row.getBoundingClientRect().bottom > view);
+		const children = column.children;
+		assert.equal(children.length, rows.length, "one column of rows");
+		let start = 0;
+		let end = children.length;
+		while (start < end) {
+			const at = Math.floor((start + end) / 2);
+			if (children[at]!.getBoundingClientRect().bottom > view) end = at;
+			else start = at + 1;
+		}
+		assert.ok(first && children[start] === first, "the first visible row");
+		assert.equal(all("[data-selectable] > [data-row-key] + [data-row-key]", list).length, rows.length - 1);
+		// kurowire looks for the last message by this selector, even across a paint group's edge.
+		const last = all("[data-row-key]:last-child, [data-kurowire-last]", list);
+		assert.equal(last.length, 1, "only the last row");
+		assert.ok(last[0] === rows.at(-1) && !!last[0]!.querySelector("[data-transcript-answer]"), "the answer");
+	});
+
 	it("inline-images (@apoapostolov 1.0.1, @codyde 0.1.1): the said text of a message's files, and the entry of their row", async () => {
 		await opened();
 		const chips = all(`[data-transcript-user] [data-mention-type="${FILE}"] [data-file-chip="said"]`);

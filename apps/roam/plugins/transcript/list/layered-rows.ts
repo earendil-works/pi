@@ -6,6 +6,7 @@
 import { flushSync } from "react-dom";
 import { rowElements } from "./keep-row.ts";
 import { watchRowPopups } from "./row-popups.ts";
+import { RowSheets } from "./row-sheets.ts";
 
 export type Spare = { readonly row: object; readonly height: number; readonly text: string };
 
@@ -29,35 +30,11 @@ export class LayeredRows {
 	readonly #woken = new Set<HTMLElement>();
 	#asleep = 0;
 	#selecting = false;
-	// A sheet is always a layer. If it gets too tall to paint in one go,
-	// give its rows their own layers instead, without reparenting them.
-	readonly #pending = new Map<Element, boolean>();
-	readonly #size = new ResizeObserver((entries) => {
-		const selection = selected();
-		// 2048 on the Mac; 1280 on iPhone, 1024 when short of memory.
-		const limit = this.#touch ? 980 : 1980;
-		for (const { target, contentRect } of entries) {
-			const split = target.childElementCount > 1 && contentRect.height > limit;
-			if (selection?.intersectsNode(target)) this.#pending.set(target, split);
-			else {
-				this.#pending.delete(target);
-				target.toggleAttribute("data-split", split);
-			}
-		}
-	});
-
-	readonly sheet = (element: HTMLDivElement) => {
-		this.#size.observe(element);
-		return () => {
-			this.#pending.delete(element);
-			this.#size.unobserve(element);
-		};
-	};
+	readonly sheets = new RowSheets();
 	#top = 0;
 	#way = 0;
 	#lastMove = 0;
 	#travel = 0;
-	readonly #touch = matchMedia("(any-pointer: coarse)").matches;
 	#root: HTMLElement | undefined;
 	#held: (() => boolean) | undefined;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,11 +101,7 @@ export class LayeredRows {
 
 	readonly #selection = () => {
 		const selection = selected();
-		for (const [sheet, split] of this.#pending) {
-			if (selection?.intersectsNode(sheet)) continue;
-			this.#pending.delete(sheet);
-			sheet.toggleAttribute("data-split", split);
-		}
+		this.sheets.selection(selection);
 		// Select all must copy the real rows (including full paths and line
 		// breaks), not the plain words left in their place for Find.
 		const here = selection && this.#root && selection.intersectsNode(this.#root);

@@ -4,14 +4,9 @@
 // rest: iOS undoes a position written under a finger or a fling and stops the fling, and macOS draws it for a frame
 // and goes on from where it was.
 
-import styles from "./plain-list.module.css";
-
-/** Flat rows, or the same live collection in document order across WebKit's paint groups. */
+/** The list's row wrappers (divs, including the edge) in document order in every browser. */
 export function rowElements(box: Element): HTMLCollectionOf<HTMLElement> {
-	// The list's row wrappers are divs, including its edge.
-	return (
-		box.hasAttribute("data-layered") ? box.getElementsByClassName(styles.row) : box.children
-	) as HTMLCollectionOf<HTMLElement>;
+	return box.children as HTMLCollectionOf<HTMLElement>;
 }
 
 /**
