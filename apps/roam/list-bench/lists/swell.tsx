@@ -1228,7 +1228,7 @@ function Swell<R extends { readonly key: string }>(props: ListProps<R>) {
 }
 
 export default {
-	about: "Follow-settle + measured far rows and text, full rows and layers 5.25 views ahead of a flick, also on a phone; long code paints in 16-line pieces. Try answerRows=blocks.",
+	about: "Follow-settle + measured far rows and text, full rows and layers 5.25 views ahead of a flick, also on a phone; long code paints in pieces. Try answerRows=blocks.",
 	List: Swell,
 	layers: () => document.querySelectorAll("[data-row-layer]").length,
 } satisfies ListPlug;
