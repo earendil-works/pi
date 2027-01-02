@@ -3,11 +3,11 @@
 
 import type { ListPlug } from "../plug.ts";
 import { mountedList, withoutReact } from "../without-react.tsx";
-import { stand } from "./stand.tsx";
+import { stand, WHOLE } from "./stand.tsx";
 
 export default {
 	about: "stand, its rows in groups, each a layer painted whole before it comes into view; the scroller paints nothing",
-	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: true })),
+	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: true, group: WHOLE })),
 	following: () => mountedList()?.following?.() ?? false,
 	layers: () => document.querySelectorAll('[data-transcript-scroller] [style*="will-change"]').length,
 } satisfies ListPlug;

@@ -29,10 +29,15 @@ export type Reach = {
 	 * and those come 256 px ahead at any speed and stay in memory for seconds after.
 	 */
 	readonly layers: boolean;
+	/**
+	 * How high rows are put together, at most `WHOLE`: where the browser scrolls, much is painted ahead by one touch; where the page does,
+	 * a group is drawn in one frame, and a high one makes that frame late.
+	 */
+	readonly group: number;
 };
 
 /** Up to this height WebKit paints a layer whole (2,048 layout px on a Mac, 1,280 on an iPhone), with room for what hangs over. */
-const WHOLE = matchMedia("(any-pointer: coarse)").matches ? 1200 : 1900;
+export const WHOLE = matchMedia("(any-pointer: coarse)").matches ? 1200 : 1900;
 
 /** Rows kept ready outside the page on each side of the drawn ones, and the most drawn there in a frame, in milliseconds. */
 const READY = 50;
@@ -44,8 +49,6 @@ const UNKNOWN = 200_000;
 const QUIET_MS = 160;
 /** A row may still fold itself for this long after it came in. */
 const FOLDS_MS = 500;
-/** Empty slots above the drawn rows. */
-const SLOTS = 40;
 /** Wheel events no further apart are one move. */
 const GESTURE_MS = 200;
 /** Coming down to an end counts for this long after the answer grew past it. */
@@ -148,9 +151,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		let height = 0;
 		for (let m = n; m >= 0 && m < keys.length && !groups.has(keys[m]!); m += way) {
 			if (members.length > 0 && alone(m)) break;
-			if (!heights.has(keys[m]!)) measure(m, way, WHOLE - height);
+			if (!heights.has(keys[m]!)) measure(m, way, reach.group - height);
 			const more = heights.get(keys[m]!)!;
-			if (members.length > 0 && height + more > WHOLE) break;
+			if (members.length > 0 && height + more > reach.group) break;
 			members.push(keys[m]!);
 			height += more;
 			row(m);
@@ -174,9 +177,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 	/** Takes `one` apart; its rows stay ready. */
 	function disband(one: Group): void {
-		const slot = one.element.parentElement;
 		one.element.remove();
-		if (slot !== null && slot.nextElementSibling === null) slot.remove();
 		for (const key of one.keys) {
 			groups.delete(key);
 			const row = held.get(key);
@@ -223,7 +224,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			const end = n + one.keys.length;
 			const next = end < to - 3 ? groups.get(keys[end]!) : undefined;
 			if (next === undefined) return;
-			if (n === 0 || end + next.keys.length > to - 3 || one.height + next.height > WHOLE) {
+			if (n === 0 || end + next.keys.length > to - 3 || one.height + next.height > reach.group) {
 				n = end;
 				continue;
 			}
@@ -297,7 +298,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		while (from > a) {
 			const one = group(from - 1, -1);
-			above(one);
+			box.prepend(one.element);
 			const now = performance.now();
 			for (const key of one.keys) fresh.set(key, now);
 			top -= one.height;
@@ -306,54 +307,13 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		while (to < b) {
 			const one = group(to, 1);
-			under(one);
+			box.append(one.element);
 			for (const key of one.keys) fresh.delete(key);
 			below -= one.height;
 			to += one.keys.length;
 			watch(one);
 		}
 		room();
-	}
-
-	/**
-	 * `one` above all that is drawn, in an empty slot standing ready there. Put in as a sister of the groups it would have WebKit
-	 * style every element of those after it anew (57 ms for 7,000 elements on slayer, for an empty `div` too); alone in its slot, none.
-	 */
-	function above(one: Group): void {
-		const first = from < to ? groups.get(keys[from]!)!.element.parentElement : null;
-		let slot = first === null ? box.lastElementChild : first.previousElementSibling;
-		if (slot === null) {
-			slots(SLOTS);
-			slot = first === null ? box.lastElementChild! : first.previousElementSibling!;
-		}
-		slot.append(one.element);
-	}
-
-	/** `one` below all that is drawn: nothing comes after it. */
-	function under(one: Group): void {
-		if (from === to) box.replaceChildren();
-		const slot = document.createElement("div");
-		slot.append(one.element);
-		box.append(slot);
-	}
-
-	/** `count` empty slots more above everything. */
-	function slots(count: number): void {
-		const more = document.createDocumentFragment();
-		for (let n = 0; n < count; n++) more.append(document.createElement("div"));
-		box.prepend(more);
-	}
-
-	/** At rest: slots again where few are left above, and none too many: WebKit looks through 200 of them, no more, for what paints. */
-	function slotted(): void {
-		const first = from < to ? groups.get(keys[from]!)!.element.parentElement : null;
-		if (first === null) return;
-		const free = Array.prototype.indexOf.call(box.children, first) as number;
-		if (free < SLOTS / 4) slots(SLOTS - free);
-		else for (let n = free; n > 2 * SLOTS; n--) box.firstElementChild!.remove();
-		// Those left between the groups where small ones became one.
-		const between = [...box.children].slice(free).filter((slot) => slot.childElementCount === 0);
-		if (between.length > SLOTS / 2) for (const slot of between) slot.remove();
 	}
 
 	function watch(one: Group): void {
@@ -363,9 +323,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	/** The group that begins with row `n` out of the page, where it stands ready; the row after it. */
 	function out(n: number): number {
 		const one = groups.get(keys[n]!)!;
-		const slot = one.element.parentElement!;
 		one.element.remove();
-		if (slot.nextElementSibling === null) slot.remove();
 		for (const key of one.keys) sizes.unobserve(held.get(key)!.element);
 		return n + one.keys.length;
 	}
@@ -612,7 +570,6 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		speed = 0;
 		settle();
 		join();
-		slotted();
 		update();
 	}
 
@@ -750,6 +707,6 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 export default {
 	about: "Stands on its end, few rows, free room for the rest, the next ones ready outside the page; writes no position in motion",
-	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: false })),
+	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: false, group: WHOLE })),
 	following: () => mountedList()?.following?.() ?? false,
 } satisfies ListPlug;
