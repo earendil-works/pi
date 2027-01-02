@@ -5,13 +5,20 @@
 // read nor guessed here. Past `MOST_ROWS`, a skipped group far off also lets go of its rows: its box stays, at that
 // remembered height, and its rows are drawn again long before the reader is back.
 
-/** A group within this many viewports of the view is laid out: a hard flick makes one in a frame or two. */
-const LAID_OUT = 3;
+/** A group within this many viewports of the view is laid out: more than a flick draws ahead (`plain-list.tsx`, `AHEAD`). */
+const LAID_OUT = 6;
+
+/**
+ * Groups skipped, or emptied, a frame at rest. As a group is skipped WebKit styles everything in it anew, so under a
+ * flick those left behind wait, up to `MOST_LEFT` of them: each costs something in every frame until then.
+ */
+const TIDIED_A_FRAME = 4;
+const MOST_LEFT = 20;
 
 /** An emptied group within this many viewports gets its rows back, one group a frame. */
 const FILLED = 14;
 
-/** With more rows than this drawn, groups past `FILLED` let go of theirs at rest, the farthest first, down to `FEWER`. */
+/** With more rows than this drawn, the farthest groups past `FILLED` let go of theirs at rest, down to `FEWER`. */
 const MOST_ROWS = 600;
 const FEWER = 400;
 
@@ -23,6 +30,9 @@ export class Reach {
 	/** The groups within `LAID_OUT`, and those within `FILLED`. */
 	readonly #near = new Set<HTMLElement>();
 	readonly #within = new Set<HTMLElement>();
+	/** The groups out of `LAID_OUT` still to be skipped. */
+	readonly #leaving = new Set<HTMLElement>();
+	#emptying = false;
 	readonly #changed: () => void;
 	#observers: readonly IntersectionObserver[] = [];
 	#root: HTMLElement | undefined;
@@ -46,6 +56,7 @@ export class Reach {
 			this.#groups.delete(group);
 			this.#near.delete(group);
 			this.#within.delete(group);
+			this.#leaving.delete(group);
 			this.#emptied.delete(idOf(group));
 			for (const observer of this.#observers) observer.unobserve(group);
 		};
@@ -57,8 +68,8 @@ export class Reach {
 		const over = (viewports: number, each: (group: HTMLElement, within: boolean) => void, after?: () => void) =>
 			new IntersectionObserver(
 				(entries) => {
-					// A pane not shown has no size: every group would be far.
-					if (root.clientHeight === 0) return;
+					// A pane not shown has no size: every group would be far. (By the entry: reading the root lays out again.)
+					if (entries[0]?.rootBounds?.height === 0) return;
 					for (const { target, isIntersecting } of entries) each(target as HTMLElement, isIntersecting);
 					after?.();
 				},
@@ -69,12 +80,17 @@ export class Reach {
 			over(
 				LAID_OUT,
 				(group, within) => {
-					if (within) this.#near.add(group);
-					else this.#near.delete(group);
+					if (!within) {
+						this.#near.delete(group);
+						if (group.dataset.far === undefined) this.#leaving.add(group);
+						return;
+					}
+					this.#near.add(group);
+					this.#leaving.delete(group);
 					// The reader jumped here (the scroll bar, a key, a find in page): its rows at once. Laid out only once they
 					// are in (`drawn`): without them it would have no height.
-					if (within && this.#emptied.delete(idOf(group))) back = true;
-					else group.toggleAttribute("data-far", !within);
+					if (this.#emptied.delete(idOf(group))) back = true;
+					else group.removeAttribute("data-far");
 				},
 				() => {
 					if (back) this.#changed();
@@ -92,6 +108,7 @@ export class Reach {
 			this.#observers = [];
 			this.#near.clear();
 			this.#within.clear();
+			this.#leaving.clear();
 			this.#root = undefined;
 		};
 	}
@@ -99,6 +116,20 @@ export class Reach {
 	/** After a commit: a group near the view that has its rows back is laid out from now on. */
 	drawn(): void {
 		for (const group of this.#near) if (group.childElementCount > 0) group.removeAttribute("data-far");
+	}
+
+	/** Under a flick: skips the groups out of reach past `MOST_LEFT`, two at a time; whether any. */
+	skipMost(): boolean {
+		const most = [...this.#leaving].slice(0, Math.max(0, Math.min(2, this.#leaving.size - MOST_LEFT)));
+		for (const group of most) this.#skip(group);
+		return most.length > 0;
+	}
+
+	/** At rest, a few groups at a time: skips those out of reach, then has the farthest let go; whether it did any. */
+	tidy(): boolean {
+		const leaving = [...this.#leaving].slice(0, TIDIED_A_FRAME);
+		for (const group of leaving) this.#skip(group);
+		return leaving.length > 0 || this.#letGo();
 	}
 
 	/** The distance of the nearest emptied group within `FILLED`, in pixels from the view; none: each draws its rows. */
@@ -121,27 +152,6 @@ export class Reach {
 		return true;
 	}
 
-	/** At rest: with more than `MOST_ROWS` rows drawn, groups past `FILLED` let go of theirs, the farthest first. */
-	letGo(): void {
-		const drawn = (group: HTMLElement) => group.childElementCount;
-		let rows = 0;
-		for (const group of this.#groups) rows += drawn(group);
-		if (rows <= MOST_ROWS || this.#root === undefined) return;
-		const view = this.#root.getBoundingClientRect();
-		const selection = document.getSelection();
-		const far = [...this.#groups]
-			.filter((group) => !this.#within.has(group) && group.dataset.far !== undefined && drawn(group) > 0)
-			.filter((group) => selection?.isCollapsed !== false || !selection.containsNode(group, true))
-			.map((group) => ({ group, away: distance(group, view) }))
-			.sort((a, b) => b.away - a.away);
-		for (const { group } of far) {
-			if (rows <= FEWER) break;
-			rows -= drawn(group);
-			this.#emptied.add(idOf(group));
-		}
-		this.#changed();
-	}
-
 	/**
 	 * The list's width changed, and with it the heights of its groups: each is laid out again, then skipped anew. One
 	 * without its rows keeps its height until it has them back.
@@ -155,6 +165,31 @@ export class Reach {
 				observer.observe(group);
 			}
 		}
+	}
+
+	#skip(group: HTMLElement): void {
+		this.#leaving.delete(group);
+		group.dataset.far = "";
+	}
+
+	/** With more than `MOST_ROWS` rows drawn, empties the farthest groups past `FILLED`, down to `FEWER`; whether any. */
+	#letGo(): boolean {
+		if (this.#root === undefined) return false;
+		let rows = 0;
+		for (const group of this.#groups) rows += group.childElementCount;
+		this.#emptying = rows > (this.#emptying ? FEWER : MOST_ROWS);
+		if (!this.#emptying) return false;
+		const view = this.#root.getBoundingClientRect();
+		const selection = document.getSelection();
+		const far = [...this.#groups]
+			.filter((group) => !this.#within.has(group) && group.dataset.far !== undefined && group.childElementCount > 0)
+			.filter((group) => selection?.isCollapsed !== false || !selection.containsNode(group, true))
+			.map((group) => ({ group, away: distance(group, view) }))
+			.sort((a, b) => b.away - a.away)
+			.slice(0, TIDIED_A_FRAME);
+		for (const { group } of far) this.#emptied.add(idOf(group));
+		if (far.length > 0) this.#changed();
+		return far.length > 0;
 	}
 
 	#nearestEmptied(): { readonly group: HTMLElement; readonly away: number } | undefined {

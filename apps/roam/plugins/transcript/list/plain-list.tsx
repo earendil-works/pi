@@ -86,6 +86,8 @@ const EARLIER_WITHIN = 3;
  * frame, and a flick needs each frame for its own rows).
  */
 const AHEAD = { resting: 14, flicking: 5 } as const;
+/** Milliseconds of a frame that drawing ahead may take: as many rows as fit by what the last ones took, at least two. */
+const AHEAD_MS = 12;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
@@ -212,6 +214,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		/** The frame request that draws the next group ahead (`ahead`), and the width the groups were laid out at. */
 		aheadFrame: 0,
 		width: 0,
+		/** What a row drawn ahead takes, in milliseconds: the last ones', with some of those before. */
+		rowMs: AHEAD_MS / GROUP_ROWS,
 		/** Whether the edge is drawn, and the first row drawn after it. */
 		edge: true,
 		start: 1,
@@ -379,28 +383,35 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, []);
 
 	/**
-	 * In Safari, draws the nearest group wanted within reach in the next frame, and the ones after it a frame each: one
-	 * that let go of its rows (`reach.ts`), else the next above those drawn.
+	 * In Safari, a frame at a time while there is something to do: draws the nearest rows wanted within reach, those of a
+	 * group that let go of them (`reach.ts`) or the next above the ones drawn, and has the groups left behind cost
+	 * nothing. Each frame reads the layout first, as the last one left it, and changes it once.
 	 */
 	const ahead = useCallback(
 		function next(): void {
-			const element = scroller.current;
 			const s = state.current;
-			if (reach === undefined || element === null || s.hidden || s.aheadFrame !== 0) return;
-			if (s.owner.kind === "restore" || s.owner.kind === "reveal") return;
-			const within = (gestured() ? AHEAD.flicking : AHEAD.resting) * element.clientHeight;
-			const above = s.from > 1 ? element.scrollTop - startTop(element) : Number.POSITIVE_INFINITY;
-			const emptied = reach.emptiedWithin() ?? Number.POSITIVE_INFINITY;
-			if (Math.min(above, emptied) >= within) return;
-			s.aheadFrame = requestAnimationFrame(() => {
+			if (reach === undefined || s.aheadFrame !== 0) return;
+			s.aheadFrame = requestAnimationFrame((from) => {
 				s.aheadFrame = 0;
-				if (emptied <= above) reach.fillNearest();
-				else drawFrom(s.from - GROUP_ROWS);
-				// Once drawn: through the layout effect where rows came above, else here.
-				s.aheadFrame = requestAnimationFrame(() => {
-					s.aheadFrame = 0;
-					next();
-				});
+				const element = scroller.current;
+				if (element === null || s.hidden || s.owner.kind === "restore" || s.owner.kind === "reveal") return;
+				const flicking = gestured();
+				const within = (flicking ? AHEAD.flicking : AHEAD.resting) * element.clientHeight;
+				const above = s.from > 1 ? element.scrollTop - startTop(element) : Number.POSITIVE_INFINITY;
+				const emptied = reach.emptiedWithin() ?? Number.POSITIVE_INFINITY;
+				if (Math.min(above, emptied) >= within) {
+					// Nothing to draw: at rest, what the reader left behind costs nothing from now on.
+					if (flicking ? reach.skipMost() : reach.tidy()) next();
+					return;
+				}
+				if (flicking) reach.skipMost();
+				if (emptied <= above) flushSync(() => reach.fillNearest());
+				else {
+					const rows = Math.min(s.from - 1, GROUP_ROWS, Math.max(2, Math.floor(AHEAD_MS / s.rowMs)));
+					flushSync(() => drawFrom(s.from - rows));
+					s.rowMs = (s.rowMs + (performance.now() - from) / rows) / 2;
+				}
+				next();
 			});
 		},
 		[drawFrom, gestured, reach],
@@ -713,9 +724,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		stand();
 		if (s.owner.kind === "end") pin();
 		else keepRow();
-		reach?.letGo();
 		check();
-	}, [check, keepRow, pin, reach, stand]);
+		ahead();
+	}, [ahead, check, keepRow, pin, stand]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -942,16 +953,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const wantedAlias = s.wantedAlias;
 	const aliasAt = wantedAlias === undefined ? undefined : index.of(wantedAlias);
 	const draw = (at: number) => {
-		const row = rows[at]!;
 		const anchor = index.anchors[at]!;
-		const reveal = props.reveal?.key === anchor ? props.reveal : undefined;
 		return (
 			<ListRow
-				key={row.key}
-				row={row}
+				key={rows[at]!.key}
+				row={rows[at]!}
 				anchor={anchor}
 				alias={at === aliasAt ? wantedAlias : undefined}
-				visit={reveal?.visit}
+				visit={props.reveal?.key === anchor ? props.reveal.visit : undefined}
 				renderRow={props.renderRow}
 				mounted={mounted}
 			/>
@@ -961,19 +970,21 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	if (groups === undefined)
 		for (let at = edge ? 0 : start; at < rows.length; at = at === 0 ? start : at + 1) drawnRows.push(draw(at));
 	const drawGroup = (group: Group) => {
-		const own: ReactNode[] = [];
-		const draws = reach?.draws(group.id) !== false;
-		if (draws) for (let at = group.from; at < group.to; at++) own.push(draw(at));
+		const revealAt = props.reveal?.key === undefined ? undefined : index.of(props.reveal.key);
+		const holds = (at: number | undefined) => at !== undefined && at >= group.from && at < group.to;
 		return (
-			<div
+			<RowGroup
 				key={group.id}
-				ref={reach?.watch}
-				className={styles.group}
-				data-group={group.id}
-				data-emptied={draws ? undefined : ""}
-			>
-				{own}
-			</div>
+				group={group}
+				rows={rows}
+				anchors={index.anchors}
+				draws={reach?.draws(group.id) !== false}
+				alias={holds(aliasAt) ? { at: aliasAt!, key: wantedAlias! } : undefined}
+				visit={holds(revealAt) ? props.reveal : undefined}
+				renderRow={props.renderRow}
+				mounted={mounted}
+				watch={reach?.watch}
+			/>
 		);
 	};
 
@@ -1036,6 +1047,62 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		</div>
 	);
 }
+
+/** What `RowGroup` takes: its group of `rows`, with what a row of it is asked by or revealed for. */
+type RowGroupProps<R extends { readonly key: string }> = {
+	readonly group: Group;
+	readonly rows: readonly R[];
+	readonly anchors: readonly string[];
+	readonly draws: boolean;
+	readonly alias: { readonly at: number; readonly key: string } | undefined;
+	readonly visit: Reveal | undefined;
+	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
+	readonly mounted: (element: HTMLDivElement | null) => void;
+	readonly watch: Reach["watch"] | undefined;
+};
+
+/** A group's box with its rows, or without them (`reach.ts`). Drawn again only when one of its own rows changes. */
+const RowGroup = memo(
+	function RowGroup<R extends { readonly key: string }>(props: RowGroupProps<R>) {
+		const { group, rows, anchors, alias, visit } = props;
+		const own: ReactNode[] = [];
+		if (props.draws)
+			for (let at = group.from; at < group.to; at++)
+				own.push(
+					<ListRow
+						key={rows[at]!.key}
+						row={rows[at]!}
+						anchor={anchors[at]!}
+						alias={alias?.at === at ? alias.key : undefined}
+						visit={visit?.key === anchors[at] ? visit?.visit : undefined}
+						renderRow={props.renderRow}
+						mounted={props.mounted}
+					/>,
+				);
+		return (
+			<div
+				ref={props.watch}
+				className={styles.group}
+				data-group={group.id}
+				data-emptied={props.draws ? undefined : ""}
+			>
+				{own}
+			</div>
+		);
+	},
+	(before, after) => {
+		const size = after.group.to - after.group.from;
+		if (size !== before.group.to - before.group.from || before.draws !== after.draws) return false;
+		if (before.alias !== undefined || after.alias !== undefined || before.visit !== after.visit) return false;
+		if (before.renderRow !== after.renderRow || before.mounted !== after.mounted) return false;
+		if (before.rows === after.rows && before.group.from === after.group.from) return true;
+		for (let at = 0; at < size; at++) {
+			const [was, is] = [before.group.from + at, after.group.from + at];
+			if (before.rows[was] !== after.rows[is] || before.anchors[was] !== after.anchors[is]) return false;
+		}
+		return true;
+	},
+) as <R extends { readonly key: string }>(props: RowGroupProps<R>) => ReactNode;
 
 /** What `ListRow` takes. */
 type ListRowProps<R extends { readonly key: string }> = {
