@@ -21,6 +21,9 @@ function connect(): { connection: Connection; cwd: string } {
 	return { connection, cwd };
 }
 
+/** How long `waitFor` waits: under each test's own limit, so that what fails says what came instead. */
+const WAIT_MS = 15_000;
+
 /** Collects output and waits for text to appear in it. */
 function collector(): {
 	onData: (bytes: Uint8Array) => void;
@@ -43,7 +46,22 @@ function collector(): {
 		waitFor: (text) =>
 			bytes().toString("latin1").includes(text)
 				? Promise.resolve()
-				: new Promise((resolve) => waiting.push({ text, resolve })),
+				: new Promise((resolve, reject) => {
+						const late = setTimeout(
+							() =>
+								reject(
+									new Error(`no ${JSON.stringify(text)} in ${JSON.stringify(bytes().toString("latin1"))}`),
+								),
+							WAIT_MS,
+						);
+						waiting.push({
+							text,
+							resolve: () => {
+								clearTimeout(late);
+								resolve();
+							},
+						});
+					}),
 	};
 }
 
@@ -64,6 +82,8 @@ describe("openTerminal", () => {
 				onData: output.onData,
 			});
 			expect(terminal.pid).toBeGreaterThan(0);
+			// Typed at the shell's prompt: what comes before may be dropped as the shell sets up its terminal.
+			await output.waitFor("$ ");
 			terminal.write("test -t 0 && echo IS-A-TTY; stty size; echo $TERM\n");
 			await output.waitFor("IS-A-TTY");
 			await output.waitFor("24 80");
