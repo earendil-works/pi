@@ -530,7 +530,18 @@ describe("the transcript's list", () => {
 
 	// Safari on iOS: first 22, then 176 px past the end, back to that old end while
 	// the answer grew. The browser need not report the old end on the way down.
-	for (const first of ["scroll", "growth", "capped", "interrupted"] as const) {
+	for (const first of [
+		"scroll",
+		"growth",
+		"capped",
+		"interrupted",
+		"wheel",
+		"touch",
+		"unheard",
+		"rounding",
+		"returned",
+		"shrunk",
+	] as const) {
 		it(`follows a growing answer through the rubber band past the old end (${first} first)`, async (t) => {
 			const page = await componentPage({ builtIns: [] });
 			const supports = CSS.supports.bind(CSS);
@@ -602,6 +613,57 @@ describe("the transcript's list", () => {
 			if (!capped) assert.equal(end(), oldEnd + 24);
 			if (first === "growth") scroll(top);
 			else {
+				if (first === "wheel" || first === "touch") {
+					// The turn is heard before the scrolling thread's last step down.
+					scroll(oldEnd + 128);
+					if (first === "wheel") scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -120 }));
+					else {
+						touch("touchstart", 120);
+						touch("touchmove", 240);
+					}
+					scroll(oldEnd + 176);
+					scroll(oldEnd + 90);
+					if (first === "touch") scroller.dispatchEvent(new Event("touchend"));
+					scroll(oldEnd + 10);
+					scroll(oldEnd);
+					scroller.dispatchEvent(new Event("scrollend"));
+					await waitFor(() => assert.ok(away() || writes.length > 0), { timeout: 5000 });
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					assert.deepEqual(writes, [], "the late step did not take back the turn");
+					assert.ok(away(), "still off the end");
+					scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 140 }));
+					scroll(end());
+					await waitFor(() => assert.ok(!away(), "a fresh downward wheel rejoins"), { timeout: 5000 });
+					return;
+				}
+				if (first === "returned" || first === "shrunk") {
+					scroll(oldEnd + 176);
+					scroll(oldEnd + 90);
+					if (first === "returned") {
+						// One finger catches the spring, goes up, and comes back down to the end before it lifts.
+						touch("touchstart", 120);
+						touch("touchmove", 240);
+						scroll(oldEnd - 60);
+						touch("touchmove", 100);
+						scroll(end());
+						scroller.dispatchEvent(new Event("touchend"));
+					} else {
+						// The answer gets shorter than it was at the flick: the spring rests above the end it ran past.
+						answer.style.height = "1180px";
+						await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+						scroll(oldEnd + 30);
+						scroll(end());
+					}
+					scroller.dispatchEvent(new Event("scrollend"));
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					const rested = end();
+					answer.style.height = "1300px";
+					await waitFor(() => assert.ok(end() > rested && end() - top === 0, "followed from the end"), {
+						timeout: 5000,
+					});
+					assert.ok(!away(), "no to-end button");
+					return;
+				}
 				scroll(oldEnd + 176);
 				for (const past of [128, 88, 52, 33, 18]) {
 					answer.style.height = `${answer.offsetHeight + 24}px`;
@@ -622,6 +684,20 @@ describe("the transcript's list", () => {
 			scroll(oldEnd + 12);
 			scroll(oldEnd + 4);
 			scroll(oldEnd);
+			if (first === "rounding") scroll(oldEnd - 2);
+			if (first === "unheard") {
+				// iOS reported no touch events when a finger caught the fling. It held
+				// the old end, dragged 82 px above it and rested 251 px short of the new one.
+				answer.style.height = "1369px";
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				for (const by of [1, 3, 10, 40, 82]) scroll(oldEnd - by);
+				assert.equal(end() - top, 251);
+				scroller.dispatchEvent(new Event("scrollend"));
+				await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+				assert.deepEqual(writes, [], "scrollend left the unheard finger's position alone");
+				assert.ok(away(), "still off the end");
+				return;
+			}
 			assert.deepEqual(writes, [], "no write in the spring");
 			scroller.dispatchEvent(new Event("scrollend"));
 			await waitFor(
