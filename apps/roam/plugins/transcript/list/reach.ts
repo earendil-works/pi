@@ -5,8 +5,13 @@
 // read nor guessed here. Past `MOST_ROWS`, a skipped group far off also lets go of its rows: its box stays, at that
 // remembered height, and its rows are drawn again long before the reader is back.
 
-/** A group within this many viewports of the view is laid out: a hard flick makes one in a frame or two. */
-const LAID_OUT = 3;
+import { keepPainted, type Painted } from "./painted.ts";
+
+/** A group within this many viewports of the view is kept painted (`painted.ts`): about 150 ms of the hardest flick. */
+const PAINTED = 5;
+
+/** A group within this many viewports is laid out. */
+const LAID_OUT = PAINTED + 1;
 
 /** An emptied group within this many viewports gets its rows back, one group a frame. */
 const FILLED = 14;
@@ -23,6 +28,8 @@ export class Reach {
 	/** The groups within `LAID_OUT`, and those within `FILLED`. */
 	readonly #near = new Set<HTMLElement>();
 	readonly #within = new Set<HTMLElement>();
+	/** The groups within `PAINTED`, each with its picture kept once its rows are settled. */
+	readonly #painted = new Map<HTMLElement, Painted | undefined>();
 	readonly #changed: () => void;
 	#observers: readonly IntersectionObserver[] = [];
 	#root: HTMLElement | undefined;
@@ -45,6 +52,8 @@ export class Reach {
 		return () => {
 			this.#groups.delete(group);
 			this.#near.delete(group);
+			this.#painted.get(group)?.stop();
+			this.#painted.delete(group);
 			this.#within.delete(group);
 			this.#emptied.delete(idOf(group));
 			for (const observer of this.#observers) observer.unobserve(group);
@@ -81,6 +90,15 @@ export class Reach {
 					back = false;
 				},
 			),
+			over(PAINTED, (group, within) => {
+				if (within) {
+					this.#painted.set(group, undefined);
+					this.#paint(group);
+				} else {
+					this.#painted.get(group)?.stop();
+					this.#painted.delete(group);
+				}
+			}),
 			over(FILLED, (group, within) => {
 				if (within) this.#within.add(group);
 				else this.#within.delete(group);
@@ -91,6 +109,8 @@ export class Reach {
 			for (const observer of this.#observers) observer.disconnect();
 			this.#observers = [];
 			this.#near.clear();
+			for (const painted of this.#painted.values()) painted?.stop();
+			this.#painted.clear();
 			this.#within.clear();
 			this.#root = undefined;
 		};
@@ -99,6 +119,18 @@ export class Reach {
 	/** After a commit: a group near the view that has its rows back is laid out from now on. */
 	drawn(): void {
 		for (const group of this.#near) if (group.childElementCount > 0) group.removeAttribute("data-far");
+		for (const group of this.#painted.keys()) this.#paint(group);
+	}
+
+	/** Keeps `group`'s picture, once it has its rows and none of them changes any more: each change paints it anew. */
+	#paint(group: HTMLElement): void {
+		if (
+			this.#painted.get(group) !== undefined ||
+			group.dataset.settled === undefined ||
+			group.childElementCount === 0
+		)
+			return;
+		this.#painted.set(group, keepPainted(group));
 	}
 
 	/** The distance of the nearest emptied group within `FILLED`, in pixels from the view; none: each draws its rows. */

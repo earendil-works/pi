@@ -971,6 +971,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				className={styles.group}
 				data-group={group.id}
 				data-emptied={draws ? undefined : ""}
+				data-settled={group.to <= settled ? "" : undefined}
 			>
 				{own}
 			</div>

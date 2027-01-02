@@ -80,6 +80,11 @@
 	content-visibility: auto;
 }
 
+/* A row, or a block of a high one, that is painted whole and far ahead (`painted.ts`). */
+.group [data-layer] {
+	will-change: transform;
+}
+
 /* Without its rows it is skipped also in view, where a flick outran them: laid out it would have no height. */
 .group[data-emptied] {
 	content-visibility: hidden;
