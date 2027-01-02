@@ -6,7 +6,7 @@
 .chip {
 	--chip-fill: var(--semantic-color-background-canvas);
 	--chip-edge: conic-gradient(
-		from 200deg,
+		from 200deg in oklab,
 		var(--semantic-color-logo-symbol-2),
 		var(--semantic-color-logo-symbol-3),
 		var(--semantic-color-logo-symbol-4),

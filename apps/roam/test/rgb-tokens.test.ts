@@ -3,9 +3,11 @@
 // the stylesheet uses them both as is and with an alpha.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { rgbTokens } from "../src/rgb-tokens.ts";
 
 const PACKAGE = readFileSync(createRequire(import.meta.url).resolve("@earendil-works/design-tokens/pi.css"), "utf8");
@@ -54,3 +56,68 @@ describe("the brand's tokens in hex", () => {
 			assert.equal(rgbTokens(css), css);
 	});
 });
+
+// Between two hex colours a browser mixes in sRGB unless told otherwise, and a grey in hex has no hue to mix with: both
+// look different from the same in the `oklch()` the package writes (up to 13 and 31 of 255 a channel, measured).
+describe("the page's stylesheets, with the tokens in hex", () => {
+	const app = fileURLToPath(new URL("..", import.meta.url));
+	const sheets = globSync(["src/**/*.css", "plugins/**/*.css"], { cwd: app });
+
+	it("name the space of a gradient between two tokens, and give a token's hue where oklch() mixes two", () => {
+		assert.ok(sheets.length > 100, `${sheets.length} stylesheets`);
+		const offences = sheets.flatMap((file) =>
+			unnamed(readFileSync(join(app, file), "utf8")).map((found) => `${file}: ${found}`),
+		);
+		assert.deepEqual(
+			offences,
+			[],
+			"write `in oklab` into the gradient, `oklch(from <token> l c <hue>)` into the mix",
+		);
+	});
+
+	it("finds each kind, and passes what mixes no two tokens", () => {
+		const a = "var(--semantic-color-text-link)";
+		const b = "var(--semantic-color-border-secondary)";
+		for (const css of [
+			`linear-gradient(100deg, ${a}, ${b} 35%)`,
+			`conic-gradient(from 1deg, ${a}, ${b})`,
+			`color-mix(in oklch, ${a} 55%, ${b})`,
+		])
+			assert.equal(unnamed(css).length, 1, css);
+		for (const css of [
+			`linear-gradient(100deg in oklab, ${a}, ${b} 35%)`,
+			`linear-gradient(${a}, ${a})`,
+			`linear-gradient(transparent, ${a})`,
+			`linear-gradient(color-mix(in oklab, ${a} 5%, transparent), color-mix(in oklab, ${b} 5%, transparent))`,
+			`color-mix(in oklch, ${a} 5%, transparent)`,
+			`color-mix(in oklab, ${a}, ${b})`,
+			`color-mix(in oklch, ${a}, oklch(from ${b} l 0 0))`,
+		])
+			assert.deepEqual(unnamed(css), [], css);
+	});
+});
+
+/** The gradients of `css` between two colour tokens without a named space, and its `oklch` mixes of two tokens as they are. */
+function unnamed(css: string): string[] {
+	const plain = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+	return [...plain.matchAll(/(?:linear|radial|conic)-gradient\(|color-mix\( ?in oklch/g)].flatMap((match) => {
+		const call = plain.slice(match.index, closing(plain, plain.indexOf("(", match.index)) + 1);
+		const gradient = !call.startsWith("color-mix");
+		if (gradient && /^[^(]*\([^(,]* in ok/.test(call)) return [];
+		// What a mix or a relative colour inside it makes has a space of its own.
+		const bare = call
+			.slice(call.indexOf("(") + 1)
+			.replace(/(?:color-mix|oklch)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, "");
+		return new Set(bare.match(/--semantic-color-[\w-]+/g)).size > 1 ? [call] : [];
+	});
+}
+
+/** Where the parenthesis opened at `open` closes in `text`. */
+function closing(text: string, open: number): number {
+	let depth = 0;
+	for (let at = open; at < text.length; at++) {
+		if (text[at] === "(") depth += 1;
+		else if (text[at] === ")" && --depth === 0) return at;
+	}
+	return text.length;
+}
