@@ -185,7 +185,7 @@ describe("the transcript's list", () => {
 			tiny.disconnect();
 			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -0.1 }));
 		});
-		tiny.observe(box, { childList: true });
+		tiny.observe(box, { childList: true, subtree: true });
 		page.render(list(true));
 		try {
 			await stocked();
@@ -197,27 +197,28 @@ describe("the transcript's list", () => {
 			"no jump after the tiny wheel",
 		);
 
-		const before = box.childElementCount;
+		const drawn = () => box.querySelectorAll("[data-row-key]");
+		const before = drawn().length;
 		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -4000 }));
 		scroller.scrollTop = 12 * scroller.clientHeight;
 		scroller.dispatchEvent(new Event("scroll"));
-		const row = [...box.children].find(
+		const row = [...drawn()].find(
 			(item) => item.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top,
 		)!;
 		const top = row.getBoundingClientRect().top;
 		let last = before;
 		let largest = 0;
 		const sizes = new MutationObserver(() => {
-			largest = Math.max(largest, box.childElementCount - last);
-			last = box.childElementCount;
+			largest = Math.max(largest, drawn().length - last);
+			last = drawn().length;
 		});
-		sizes.observe(box, { childList: true });
+		sizes.observe(box, { childList: true, subtree: true });
 		try {
 			await stocked();
 		} finally {
 			sizes.disconnect();
 		}
-		assert.ok(box.childElementCount > before, "more rows drawn");
+		assert.ok(drawn().length > before, "more rows drawn");
 		assert.equal(largest, 2, "two at a time");
 		assert.ok(Math.abs(row.getBoundingClientRect().top - top) <= 1, "the reader did not drift");
 	});
@@ -517,6 +518,87 @@ describe("the transcript's list", () => {
 		await new Promise((resolve) => requestAnimationFrame(resolve));
 		land(0);
 		await waitFor(() => assert.equal(gap(), 0, "still followed with the resize first"), { timeout: 5000 });
+		// Mac Safari, notched wheel: during a 134 ms frame the answer grew
+		// before even the position of the final step reached the page.
+		const grow = (by: number) =>
+			new Promise<void>((resolve) => {
+				// The list's observer was made first. Wait until it has read the
+				// new height with the scroll position still short of the end.
+				const observer = new ResizeObserver(() => {
+					observer.disconnect();
+					resolve();
+				});
+				observer.observe(answer);
+				answer.style.height = `${answer.offsetHeight + by}px`;
+			});
+		for (const steps of [[20, 72, 120], [20]]) {
+			await leave(300);
+			const end = scroller.scrollTop + gap();
+			wheel(750);
+			for (const by of steps) await grow(by);
+			assert.equal(scroller.scrollTop, end - 300);
+			// A second scroll event at the same position can arrive before the last step.
+			// It has not used up the old ends.
+			scroller.dispatchEvent(new Event("scroll"));
+			scroller.scrollTop = end;
+			scroller.dispatchEvent(new Event("scroll"));
+			assert.equal(gap(), steps.length === 1 ? 20 : 212, "no write under the wheel");
+			await waitFor(() => assert.equal(gap(), 0, "followed the old end after growth"), { timeout: 5000 });
+		}
+
+		// WebKit at 450 characters/s: 16989 at the last growth before
+		// landing, 17050, 17063, then exactly the old end 17065.
+		await leave(300);
+		const last = scroller.scrollTop + gap();
+		wheel(600);
+		scroller.scrollTop = last - 76;
+		scroller.dispatchEvent(new Event("scroll"));
+		await grow(40);
+		for (const short of [15, 2, 0]) {
+			scroller.scrollTop = last - short;
+			scroller.dispatchEvent(new Event("scroll"));
+		}
+		assert.equal(gap(), 40, "no write under the wheel");
+		await waitFor(() => assert.equal(gap(), 0, "followed from the last step of the old wheel"), { timeout: 5000 });
+
+		// Even a step that lands on an old end doesn't count if another
+		// wheel step was needed to get there after the answer grew.
+		await leave(300);
+		const older = scroller.scrollTop + gap();
+		wheel(180);
+		await grow(179);
+		scroller.scrollTop = older - 120;
+		scroller.dispatchEvent(new Event("scroll"));
+		wheel(120);
+		scroller.scrollTop = older;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 150));
+		assert.equal(gap(), 179, "a fresh step stopped short of the end after growth");
+		assert.ok(away(), "stale edge consumed by a fresh wheel");
+		wheel(300);
+		scroller.scrollTop += gap();
+		await waitFor(() => assert.ok(!away()), { timeout: 5000 });
+
+		await leave(300);
+		const end = scroller.scrollTop + gap();
+		wheel(750);
+		await grow(20);
+		await grow(72);
+		scroller.scrollTop = end + 8;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(gap(), 84);
+		assert.ok(away(), "between two old ends is not an arrival");
+		// Once the first scroll came, even the second old end is no longer an arrival.
+		wheel(12);
+		scroller.scrollTop = end + 20;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.ok(away(), "old ends were consumed by the first scroll");
+		wheel(gap());
+		scroller.scrollTop += gap();
+		await waitFor(() => assert.ok(!away()), { timeout: 5000 });
+
 		await leave(2);
 		wheel(-300);
 		scroller.scrollTop -= 300;
@@ -538,8 +620,18 @@ describe("the transcript's list", () => {
 		"wheel",
 		"touch",
 		"unheard",
+		"small pull",
+		"later growth",
+		"late scroll",
+		"spring alone",
+		"slow spring",
+		"short creep",
+		"long creep",
 		"rounding",
 		"returned",
+		"past again",
+		"growth past again",
+		"short again",
 		"shrunk",
 	] as const) {
 		it(`follows a growing answer through the rubber band past the old end (${first} first)`, async (t) => {
@@ -606,6 +698,103 @@ describe("the transcript's list", () => {
 				page.render(list(true));
 				await waitFor(() => assert.ok(scroller.hasAttribute("data-capped")), { timeout: 5000 });
 			}
+			if (
+				first === "small pull" ||
+				first === "later growth" ||
+				first === "late scroll" ||
+				first === "spring alone" ||
+				first === "slow spring" ||
+				first === "short creep" ||
+				first === "long creep"
+			) {
+				// iOS 27.2: positions from frames, relative to the first end.
+				// No touch event after the lift, even when a finger caught the spring.
+				const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+				const move = (offset: number, growth: number) => {
+					answer.style.height = `${1200 + growth}px`;
+					scroll(oldEnd + offset);
+				};
+				if (first === "short creep" || first === "long creep") {
+					if (first === "short creep") {
+						// Edge 32614. From 32675 the spring crept down to 32676
+						// and held there from 384 to 602 ms. The finger pulled up 33.
+						for (const past of [13, 44, 63, 75]) move(past, 0);
+						for (const past of [91, 96, 98, 97, 95, 92, 89, 86, 82, 79, 76, 73, 70, 68, 65, 63]) move(past, 48);
+						for (const past of [61, 62]) move(past, 72);
+						for (let i = 0; i < 6; i++) await frame();
+						answer.style.height = "1296px";
+						for (const past of [61, 59, 57, 56, 54, 52, 51, 49, 47, 45, 44, 42, 41, 39, 37, 36]) move(past, 96);
+						for (const past of [35, 33, 32, 31, 30, 29]) move(past, 120);
+						answer.style.height = "1344px";
+					} else {
+						// Edge 37157. After twenty steps down, the last to 37255,
+						// it held from 569 to 772 ms. The finger pulled up 72.
+						for (const past of [30, 55, 70, 79]) move(past, 0);
+						for (const past of [83, 87, 88, 87, 84, 81]) move(past, 24);
+						for (const past of [77, 79, 80, 79]) move(past, 64);
+						for (const past of [78, 80, 81, 82, 84, 85, 86, 87, 88, 89, 90, 91]) move(past, 96);
+						for (const past of [92, 93, 94, 95, 96, 97, 98]) move(past, 156);
+						for (let i = 0; i < 6; i++) await frame();
+						answer.style.height = "1376px";
+						for (const past of [97, 95, 93, 91, 89, 87]) move(past, 176);
+						for (const past of [85, 83, 81, 79, 77, 75]) move(past, 196);
+						for (const past of [73, 71, 69, 67, 65, 63, 61, 59, 57, 55, 53, 51, 49, 47, 45, 43, 41, 39])
+							move(past, 244);
+						for (const past of [38, 36, 34, 33, 31, 30, 29, 27, 26]) move(past, 268);
+						answer.style.height = "1492px";
+					}
+					scroller.dispatchEvent(new Event("scrollend"));
+					if (first === "short creep") answer.style.height = "1384px";
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					assert.deepEqual(writes, [], "no pull back after the spring crept down");
+					assert.equal(end() - top, first === "short creep" ? 155 : 266);
+					assert.ok(away());
+				} else if (first !== "spring alone" && first !== "slow spring") {
+					// Edge 39297. At 414 ms the position came to rest at 39327. At 434 ms
+					// the answer grew beyond it. At 670 ms the finger began to drag.
+					for (const past of [15, 44, 63, 75, 80, 82, 81, 78, 74, 69, 64, 58, 53, 47]) move(past, 0);
+					for (const past of [42, 40, 39, 38, 37, 35, 34, 33, 32, 31, 30]) move(past, 24);
+					// Or the answer grows later, while the finger still holds the spring.
+					if (first === "later growth") for (let i = 0; i < 5; i++) await frame();
+					answer.style.height = "1248px";
+					for (let i = 0; i < 6; i++) await frame();
+					// A busy page can hear only the last position.
+					if (first === "late scroll") move(-1, 96);
+					else {
+						for (const past of [28, 26, 24, 22]) move(past, 48);
+						for (const past of [20, 19, 17, 15, 13, 11, 10, 8, 6, 5, 4, 2]) move(past, 72);
+						for (const past of [1, 0, -1]) move(past, 96);
+					}
+					answer.style.height = "1336px";
+					scroller.dispatchEvent(new Event("scrollend"));
+					answer.style.height = "1368px";
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					assert.deepEqual(writes, [], "no pull back to the growing end");
+					assert.equal(end() - top, 169, "held one pixel above the first end");
+					assert.ok(away());
+				} else {
+					// Edge 32078. At 315 ms the spring turned at 32136 and
+					// crept toward the new end until scrollend at 1047 ms.
+					move(16, 0);
+					for (const past of [41, 60, 72, 79, 83, 84, 83, 80, 73, 69, 65]) move(past, 24);
+					move(61, 48);
+					// The same spring with three still frames at 32139, and
+					// the answer growing past it just before the last 3 px.
+					if (first === "slow spring") for (let i = 0; i < 4; i++) await frame();
+					for (const past of [60, 59]) move(past, first === "slow spring" ? 88 : 48);
+					move(58, 88);
+					for (let i = 0; i < 6; i++) await frame();
+					for (const past of [59, 60, 61, 62, 63, 64]) move(past, 88);
+					for (const past of [65, 66, 67, 68, 69]) move(past, 120);
+					for (const past of [70, 71]) move(past, 180);
+					for (const past of [72, 73, 74]) move(past, 200);
+					assert.deepEqual(writes, [], "no write in the spring");
+					scroller.dispatchEvent(new Event("scrollend"));
+					await waitFor(() => assert.equal(end() - top, 0, "followed from the spring alone"), { timeout: 5000 });
+					assert.ok(!away());
+				}
+				return;
+			}
 			top = oldEnd + 22;
 			if (first !== "growth") scroll(top);
 			answer.style.height = "1224px";
@@ -634,6 +823,40 @@ describe("the transcript's list", () => {
 					scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 140 }));
 					scroll(end());
 					await waitFor(() => assert.ok(!away(), "a fresh downward wheel rejoins"), { timeout: 5000 });
+					return;
+				}
+				if (first === "past again" || first === "growth past again" || first === "short again") {
+					// iOS: back past the end by 20 to 183 px in the same gesture.
+					// The second spring must follow its own edge while the answer grows.
+					scroll(oldEnd + 176);
+					touch("touchstart", 120);
+					touch("touchmove", 240);
+					scroll(oldEnd - 180);
+					touch("touchmove", 80);
+					const next = end();
+					if (first === "past again") {
+						scroll(next);
+						scroll(next + 183);
+					}
+					scroller.dispatchEvent(new Event("touchend"));
+					if (first === "short again") {
+						scroll(next - 3);
+						scroller.dispatchEvent(new Event("scrollend"));
+						await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+						assert.equal(end() - top, 3, "stopping short did not rejoin");
+						assert.ok(away());
+						return;
+					}
+					if (first === "growth past again") top = next + 20;
+					answer.style.height = "1320px";
+					await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+					if (first === "growth past again") scroll(top);
+					scroll(next + 7);
+					scroll(next);
+					assert.deepEqual(writes, [], "no write in either spring");
+					scroller.dispatchEvent(new Event("scrollend"));
+					await waitFor(() => assert.equal(end() - top, 0, "followed from the second arrival"), { timeout: 5000 });
+					assert.ok(!away());
 					return;
 				}
 				if (first === "returned" || first === "shrunk") {

@@ -520,18 +520,27 @@ a tool card drawn in a row has to keep in mind. The top edge is always drawn: wh
 says there is more (`list/rows-above.ts`), and its going would move a reader at the top, where no scroll position is
 left to keep them by.
 
-**Drawing inside a row.** In Safari on a Mac and in the Mac app, the list asks WebKit to paint nearby settled
-rows on separate layers, so a fast flick can show a whole row without waiting for the next piece of the scroller
-(`row-effects.ts`). A layer clips at the row's edge (`overflow: clip`) and a `position: fixed` inside it counts from
-the row, not the window (`will-change: transform`). A row can gain or lose its layer as the reader scrolls. Keep
-what a tool card or a message foot draws inside the row, including focus rings. For a popup, put the trigger in
-the row and the popup outside it with `Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md),
-"Commands and keys").
+**Drawing inside a row.** In Safari, on phones too, the list asks WebKit to paint short groups of rows as
+separate layers. It paints one of those whole as soon as the first pixel is needed. A long layer gets tiles
+instead, and a flick can outrun them. Even a single loose row can put the whole scroller back on tiles, so
+the column, its groups, the top edge and even rows being written all have a layer. WebKit stops looking
+for loose rows after 200 children, so the groups come in bundles. The same row keeps its parents as
+history arrives. If a group grows too tall its rows get separate layers, without moving them in the DOM
+or changing layers under a selection (`list/row-groups.ts`, `list/layered-rows.ts`). Nothing clips the
+buttons' touch targets or focus rings. A `position: fixed` inside a layer counts from it, not the window
+(`will-change: transform`). For a popup, put the trigger in the row and the popup outside it with
+`Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md), "Commands and keys").
 
-The list leaves the layers alone during a slow scroll or a selection across rows. A flick can add up to four
-ahead per frame; the list releases those left behind at rest. No such layers on a touch device or where the
-row has less than 4 px of padding on any side. In WebKit, also on a phone, changes to the edge fades of wide
-code, tables and formulas wait for 350 ms of quiet after a scroll, then take effect one per frame.
+A settled row the transcript marks safe to set aside (`mayRest`), far from the reader, keeps its measured
+height and searchable text but lets go of its elements. Not a tool card or gap, nor a row with focus,
+a selection, an open fold or a block scrolled sideways. The list puts the elements back ahead of the
+reader and keeps them through the flick. At rest it keeps ten views ready on either side. A selection
+or a Tab that moves focus brings the elements back too. The list sets the height **before** the elements
+go and keeps it through their return until the scroll rests. Even one shorter layout can move the reader.
+
+Changes to the edge fades of wide code, tables and formulas wait for 350 ms of quiet after a scroll,
+then take effect one per frame (`row-effects.ts`). A long code block has a layer for each piece;
+its corners and edge fades are narrow strips, not a mask the height of the whole block.
 
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
