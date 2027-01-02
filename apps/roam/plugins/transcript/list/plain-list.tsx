@@ -166,7 +166,7 @@ function puttingBack(element: HTMLElement): boolean {
 type SeenHeights = {
 	fallback: boolean;
 	gesture: ScrollGesture | undefined;
-	spring: { edge: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
+	spring: { edge: number; held?: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
 	lastTop: number;
 	lastHeight: number;
 	lastClient: number;
@@ -271,6 +271,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		/** A flick past the end springs back to the old end. A finger can catch it,
 		 * turn up (one late step down can still come), then leave it above that edge. */
 		spring: undefined as SeenHeights["spring"],
+		springFrame: 0,
 		/** A pending scroll to the end as it was before the rows grew. */
 		reachedTop: undefined as number | undefined,
 		wheelEnds: [] as number[],
@@ -840,6 +841,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			cancelAnimationFrame(s.revealFrame);
 			cancelAnimationFrame(s.seenFrame);
 			s.seenFrame = 0;
+			cancelAnimationFrame(s.springFrame);
 			cancelAnimationFrame(s.stockFrame);
 			s.stockFrame = 0;
 			clearTimeout(s.stockTimer);
@@ -1031,8 +1033,23 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// In the reversed column held during a flick, that edge was zero.
 		if (s.fallback && reader && !afterEnd) {
 			pastEnd(s, element.scrollTop, reversed(element) ? 0 : end);
-			// iOS need not tell us a finger caught the fling. A spring returns
-			// to the old edge; only the finger goes farther up the list.
+			// As the answer grows the spring can come to rest *below* that first
+			// edge. A finger catching it there sends no touch event on iOS.
+			// If it held still and the answer grew beyond it, count from there.
+			const spring = s.spring;
+			const top = element.scrollTop;
+			if (spring?.kind === "past" && up > 0 && s.lastTop > spring.edge && !reversed(element)) {
+				if (spring.held === s.lastTop && end >= s.lastTop) spring.edge = s.lastTop;
+				// Count frames, not time: one long frame is no pause in a spring.
+				cancelAnimationFrame(s.springFrame);
+				let frames = 0;
+				s.springFrame = requestAnimationFrame(function still() {
+					if (s.spring !== spring || element.scrollTop !== top) return;
+					if (++frames < 3) s.springFrame = requestAnimationFrame(still);
+					else spring.held = top;
+				});
+			}
+			// Only the finger goes farther up the list.
 			// Then the spring is over: that same finger may fling past the end again.
 			if (s.spring && element.scrollTop < s.spring.edge - 2) {
 				s.spring.kind = "left";

@@ -586,6 +586,10 @@ describe("the transcript's list", () => {
 		"wheel",
 		"touch",
 		"unheard",
+		"small pull",
+		"later growth",
+		"late scroll",
+		"spring alone",
 		"rounding",
 		"returned",
 		"past again",
@@ -656,6 +660,61 @@ describe("the transcript's list", () => {
 			if (capped) {
 				page.render(list(true));
 				await waitFor(() => assert.ok(scroller.hasAttribute("data-capped")), { timeout: 5000 });
+			}
+			if (
+				first === "small pull" ||
+				first === "later growth" ||
+				first === "late scroll" ||
+				first === "spring alone"
+			) {
+				// iOS 27.2: positions from frames, relative to the first end.
+				// No touch event after the lift, even when a finger caught the spring.
+				const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+				const move = (offset: number, growth: number) => {
+					answer.style.height = `${1200 + growth}px`;
+					scroll(oldEnd + offset);
+				};
+				if (first !== "spring alone") {
+					// Edge 39297. At 414 ms the position came to rest at 39327. At 434 ms
+					// the answer grew beyond it. At 670 ms the finger began to drag.
+					for (const past of [15, 44, 63, 75, 80, 82, 81, 78, 74, 69, 64, 58, 53, 47]) move(past, 0);
+					for (const past of [42, 40, 39, 38, 37, 35, 34, 33, 32, 31, 30]) move(past, 24);
+					// Or the answer grows later, while the finger still holds the spring.
+					if (first === "later growth") for (let i = 0; i < 5; i++) await frame();
+					answer.style.height = "1248px";
+					for (let i = 0; i < 6; i++) await frame();
+					// A busy page can hear only the last position.
+					if (first === "late scroll") move(-1, 96);
+					else {
+						for (const past of [28, 26, 24, 22]) move(past, 48);
+						for (const past of [20, 19, 17, 15, 13, 11, 10, 8, 6, 5, 4, 2]) move(past, 72);
+						for (const past of [1, 0, -1]) move(past, 96);
+					}
+					answer.style.height = "1336px";
+					scroller.dispatchEvent(new Event("scrollend"));
+					answer.style.height = "1368px";
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					assert.deepEqual(writes, [], "no pull back to the growing end");
+					assert.equal(end() - top, 169, "held one pixel above the first end");
+					assert.ok(away());
+				} else {
+					// Edge 32078. At 315 ms the spring turned at 32136 and
+					// crept toward the new end until scrollend at 1047 ms.
+					move(16, 0);
+					for (const past of [41, 60, 72, 79, 83, 84, 83, 80, 73, 69, 65]) move(past, 24);
+					for (const past of [61, 60, 59]) move(past, 48);
+					move(58, 88);
+					for (let i = 0; i < 6; i++) await frame();
+					for (const past of [59, 60, 61, 62, 63, 64]) move(past, 88);
+					for (const past of [65, 66, 67, 68, 69]) move(past, 120);
+					for (const past of [70, 71]) move(past, 180);
+					for (const past of [72, 73, 74]) move(past, 200);
+					assert.deepEqual(writes, [], "no write in the spring");
+					scroller.dispatchEvent(new Event("scrollend"));
+					await waitFor(() => assert.equal(end() - top, 0, "followed from the spring alone"), { timeout: 5000 });
+					assert.ok(!away());
+				}
+				return;
 			}
 			top = oldEnd + 22;
 			if (first !== "growth") scroll(top);
