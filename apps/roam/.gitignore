@@ -1,0 +1,2 @@
+# The bench is tracked on this branch, whatever another worktree excludes for itself in the shared `info/exclude`.
+!list-bench/

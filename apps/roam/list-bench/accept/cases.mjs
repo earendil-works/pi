@@ -318,16 +318,16 @@ export const CASES = {
 		row: "1.5",
 		only: "app",
 		chat: LONG,
-		run: async ({ page, other }) => {
+		run: async ({ page }) => {
 			const tries = [];
 			await away(page, 2400);
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, n % 2 === 0 ? -700 : 500, 3);
 				await rest(page);
 				const before = await page.evaluate(() => window.bench.firstVisible());
-				await page.evaluate((path) => window.navigation.navigate(path).finished.catch(() => {}), other);
+				await page.locator("a", { hasText: "Another chat" }).first().click();
 				await page.waitForTimeout(1500);
-				await page.evaluate(() => window.navigation.back().finished.catch(() => {}));
+				await page.goBack();
 				await page.waitForTimeout(1800);
 				const top = await page.evaluate((key) => window.bench.topOf(key), before.key);
 				tries.push(stays(top === undefined ? undefined : Math.round((top - before.top) * 10) / 10));
@@ -390,7 +390,7 @@ export const CASES = {
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, -900, 4 + 6 * n);
 				await page.waitForTimeout(700);
-				const field = page.locator("textarea, [contenteditable=true], [role=textbox]").last();
+				const field = page.locator('[role="textbox"][contenteditable="true"]').last();
 				await field.click();
 				await page.keyboard.type(`Message ${n} of the acceptance run`);
 				await page.keyboard.press("Enter");
@@ -782,7 +782,8 @@ export const CASES = {
 					const row = now?.closest("[data-row-key]");
 					const inOrder = window.last === undefined || !window.last.isConnected || (window.last.compareDocumentPosition(now) & 4) !== 0;
 					const { top, bottom } = now?.getBoundingClientRect() ?? {};
-					const seen = bottom > window.bench.area.top && top < window.bench.area.bottom;
+					const box = now?.closest("[data-transcript-scroller]")?.getBoundingClientRect();
+					const seen = box !== undefined && bottom > box.top && top < box.bottom;
 					window.last = now;
 					return row ? { inOrder, seen, what: now.getAttribute("aria-label") ?? now.textContent.slice(0, 30) } : undefined;
 				});
@@ -799,7 +800,7 @@ export const CASES = {
 		says: "told only",
 		chat: { ...LONG, rate: 450, answer: 64_000 },
 		run: async ({ page }) => {
-			const field = page.locator("textarea, [contenteditable=true], [role=textbox]").last();
+			const field = page.locator('[role="textbox"][contenteditable="true"]').last();
 			await field.click();
 			await page.evaluate(() => {
 				window.keys = [];
