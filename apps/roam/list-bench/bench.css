@@ -189,8 +189,15 @@ html[data-ground] body {
 	background: var(--bench-ground);
 }
 
-html[data-ground] #root [data-transcript-scroller] {
+/* Behind the scroller, never on it: a background of its own has WebKit paint tiles for the whole scroller, which it
+ * otherwise spares a list whose rows all have layers, and the film would show another list than the one without it. */
+html[data-ground] #root {
 	background: var(--bench-ground);
+}
+
+html[data-ground] #root [data-transcript-scroller],
+html[data-ground] #root [data-transcript-scroller] > :not([data-row-key]) {
+	background: none;
 }
 
 html[data-ground] #root [data-row-key] {
