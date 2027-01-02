@@ -137,7 +137,17 @@ describe("the transcript's row layers", () => {
 						renderRow={({ key }) => (
 							<div style={{ height: 284, userSelect: "text" }}>
 								Message {key}
-								{key === "19" ? <button type="button">Focus</button> : null}
+								{key === "19" || key === "26" ? <button type="button">Focus</button> : null}
+								{key === "20" ? (
+									<button type="button" disabled>
+										Off
+									</button>
+								) : null}
+								{key === "21" ? (
+									<button type="button" tabIndex={-1}>
+										Passed over
+									</button>
+								) : null}
 							</div>
 						)}
 						anchorOf={(row) => row.key}
@@ -210,15 +220,16 @@ describe("the transcript's row layers", () => {
 				timeout: 5000,
 			});
 			selection.removeAllRanges();
-			await waitFor(() => assert.ok(spare(rows[20]!)), { timeout: 5000 });
+			await waitFor(() => assert.ok(spare(rows[20]!) && spare(rows[26]!)), { timeout: 5000 });
 			// A terminal and the composer's suggestions consume Tab, without moving focus.
 			button.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
 			button.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-			assert.ok(spare(rows[20]!), "a consumed Tab left the rows alone");
+			assert.ok(spare(rows[20]!) && spare(rows[26]!), "a consumed Tab left the rows alone");
 			list.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-			assert.ok(
-				spare(rows[20]!),
-				"no row after this one has a control to stop at (the one that has: `far-rows.test.tsx`)",
+			assert.deepEqual(
+				[20, 21, 26].map((at) => spare(rows[at]!)),
+				[true, true, false],
+				"only the row where the next Tab stops",
 			);
 			// Chromium's non-standard Find selects (the actual scroll is tested on WebKit).
 			selection.removeAllRanges();

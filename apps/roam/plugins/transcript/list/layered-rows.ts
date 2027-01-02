@@ -24,6 +24,9 @@ const BATCH = 8;
 const RETIRE = 12;
 const WAIT = 240;
 
+/** What Tab stops at in a row that may be let go of. */
+const STOPS = ':is(a[href], button:enabled, summary, [tabindex]):not([tabindex="-1"])';
+
 /** Those of the WebKit list around; none in a list without. */
 export const LayeredRowsContext = createContext<LayeredRows | undefined>(undefined);
 
@@ -219,7 +222,7 @@ export class LayeredRows {
 			if ([...element.querySelectorAll("[data-fade]")].some((box) => box.scrollLeft !== 0)) continue;
 			if (holdsPluginPart(element)) continue;
 			const slot = this.#slots.get(element)!;
-			if (element.querySelector("a[href], button, [tabindex]") === null) this.#controls.delete(element);
+			if (element.querySelector(STOPS) === null) this.#controls.delete(element);
 			else this.#controls.add(element);
 			retire.push({
 				slot,
