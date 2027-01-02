@@ -8,6 +8,11 @@
 	display: block;
 }
 
+/* Its grammar is on its way, for a moment: no words yet rather than words that get their colors later. */
+.block[data-colors="coming"] code {
+	color: transparent;
+}
+
 /*
  * The copy button while nothing touches it: without the fill and the places Elanor gives it and its edge, each a layer
  * in Safari. The same look: the fill is clear then, and the edge shows with the block hovered or focused.

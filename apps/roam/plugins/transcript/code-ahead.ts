@@ -57,6 +57,12 @@ const TASK_MS = 6;
 /** How much code stays known once no row draws it, in characters. */
 const KEPT = 2_000_000;
 
+/**
+ * How long code whose grammar is still on its way shows no words, in ms: then it shows them plain. Only the first code of
+ * a language on a page waits at all.
+ */
+const COMING_MS = 1500;
+
 /** How far the scroll gets before a piece that waits has its turn, in ms: it may go on that long without the page. */
 const LATE_MS = 200;
 
@@ -130,6 +136,11 @@ export class CodeAhead {
 	readonly #kept = new Map<string, Known>();
 	#size = 0;
 	readonly #loading = new Set<string>();
+	/** The blocks whose words wait for their grammar, until when at most. */
+	readonly #coming = new Map<
+		HTMLElement,
+		{ readonly language: string; readonly timer: ReturnType<typeof setTimeout> }
+	>();
 	readonly #edge: IntersectionObserver;
 	#top = 0;
 	#at = 0;
@@ -171,6 +182,7 @@ export class CodeAhead {
 			near: undefined,
 		};
 		this.#keep(element, block);
+		this.awaits(element, language);
 		// Once all of this commit is drawn and placed, still before the frame paints.
 		if (!this.#came)
 			queueMicrotask(() => {
@@ -208,7 +220,22 @@ export class CodeAhead {
 		this.#edge.observe(element);
 	}
 
+	/** Has the words of `element` wait, unseen, for the grammar of its `language` where that is on its way. */
+	awaits(element: HTMLElement, language: string): void {
+		if (this.#coming.has(element) || this.#tokenizer.grammar(language).kind !== "loading") return;
+		element.dataset.colors = "coming";
+		this.#coming.set(element, { language, timer: setTimeout(() => this.shows(element), COMING_MS) });
+	}
+
+	/** Shows the words of `element`, in the colors they have by now. */
+	shows(element: HTMLElement): void {
+		clearTimeout(this.#coming.get(element)?.timer);
+		this.#coming.delete(element);
+		delete element.dataset.colors;
+	}
+
 	#drop(element: HTMLElement, block: Block): void {
+		this.shows(element);
 		this.#edge.unobserve(element);
 		this.#blocks.delete(element);
 		this.#active.delete(block);
@@ -361,6 +388,9 @@ export class CodeAhead {
 			words += piece.childElementCount;
 			block.colored.add(index);
 		}
+		// All that shows got its colors above, where there are any.
+		for (const [element, { language }] of this.#coming)
+			if (this.#blocks.has(element) && this.#tokenizer.grammar(language).kind !== "loading") this.shows(element);
 		if (what === "soon") return;
 		for (const { block, index } of behind) {
 			if (words > FRAME_WORDS) {
@@ -441,6 +471,7 @@ export class CodeAhead {
 				window.reportError(error);
 				this.#loading.delete(language);
 				for (const known of this.#unknown) if (known.language === language) this.#giveUp(known);
+				for (const [element, { language: its }] of this.#coming) if (its === language) this.shows(element);
 			},
 		);
 	}

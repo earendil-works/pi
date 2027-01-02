@@ -383,7 +383,7 @@ The streaming answer's row comes with its first words that show: a code fence's 
 which the Markdown holds back while it is written, adds no empty row (`tailRows`). A code block still being
 written has its colors line by line (`code-growing.ts`): each finished line is colored once, going on from where the grammar
 stood, the line being written with each word (one over 400 letters as it ends), so a word costs its line however long the
-code is, and what stands there stays as the block settles. Only while its grammar loads is code plain. Code that shows is
+code is, and what stands there stays as the block settles. While its grammar is on its way, a moment at the first code of a rare language, its words wait unseen. Code that shows is
 always colored, also in a hard flick, and code more than ten to thirteen views away is plain text (`code-ahead.ts`): every
 colored word is an element, and tens of thousands of them are dear whenever the browser styles the page anew.
 React draws the code in pieces of 32 lines

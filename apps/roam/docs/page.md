@@ -38,8 +38,9 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   Plugins have no `import()`: they get such code from the base, through a host package or a registry.
 - Markdown: Elanor's `Markdown` (a host package) draws formulas, diagrams and code with the page's engines, which the
   base makes once (`src/web/engines.ts`) and gives every text through `MarkdownEnginesProvider` (`page.tsx`): KaTeX,
-  Pele and Shiki in Elanor's code theme, each a lazy chunk fetched at the first formula, diagram or code block (Shiki
-  then each language's grammar at its first block; a diagram's source stays plain). A part whose library failed to load
+  Pele and Shiki in Elanor's code theme, each a lazy chunk: KaTeX and Pele fetched at the first formula or diagram, Shiki
+  and the grammars of the commonest languages as the page opens, any other grammar at its first block (a diagram's source
+  stays plain). A part whose library failed to load
   shows its source (a formula its TeX, code without colors, a diagram its source), and Elanor reports the error; the
   next use attempts the load again (`test/engines.test.ts` blocks each library's request in Chromium and checks that
   the next use imports it anew).
@@ -58,7 +59,8 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
 - **No plain frame:** code whose grammar is loaded colors its first block before the browser paints it. A view that
   shows code calls `useWarmCodeColors()` as it mounts (the transcript does): at an idle moment it loads Shiki and
   JavaScript's, TypeScript's and JSON's grammars, once per page (556 KB, 97 KB gzipped, measured), so a step opened
-  later colors on its first paint; code on a page not warmed yet paints plain first (measured: about 0.2 s).
+  later colors on its first paint; code on a page not warmed yet paints plain first (measured: about 0.2 s). An answer's
+  code never does: where its grammar is still on its way, its words wait unseen, 1.5 s at most (`code-ahead.ts`).
 
   ```tsx
   <pre className={styles.text}>

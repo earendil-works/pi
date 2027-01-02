@@ -40,6 +40,7 @@ export class GrowingCode {
 	#followed: ReturnType<CodeAhead["follow"]> | undefined;
 	/** What stands there in no colors: its grammar was still to come. */
 	#plain = false;
+	#loading = false;
 	#ended = true;
 
 	constructor(element: HTMLElement, language: string, tokenizer: CodeTokenizer) {
@@ -54,6 +55,7 @@ export class GrowingCode {
 		this.#code = code;
 		const grammar = this.#tokenizer.grammar(this.#language);
 		if (grammar.kind === "loading") this.#load();
+		else this.#ahead.shows(this.#element);
 		// Another code than what stands there goes on to (a fence cut off at its end, its language written on).
 		if (this.#ended || !code.startsWith(this.#done) || (this.#plain && grammar.kind === "ready")) this.#restart();
 		this.#plain = grammar.kind === "loading";
@@ -86,6 +88,7 @@ export class GrowingCode {
 		this.#ended = true;
 		this.#followed?.stop();
 		this.#followed = undefined;
+		this.#ahead.shows(this.#element);
 		return this.#known;
 	}
 
@@ -143,12 +146,22 @@ export class GrowingCode {
 	}
 
 	#load(): void {
+		if (this.#loading) return;
+		this.#loading = true;
+		this.#ahead.awaits(this.#element, this.#language);
 		this.#tokenizer.load(this.#language).then(
 			({ kind }) => {
-				if (kind === "ready" && !this.#ended && this.#plain) this.write(this.#code);
+				this.#loading = false;
+				if (this.#ended) return;
+				if (kind === "ready" && this.#plain) this.write(this.#code);
+				else this.#ahead.shows(this.#element);
 			},
-			// The error itself, as Elanor reports its engines' failures.
-			(error: unknown) => window.reportError(error),
+			(error: unknown) => {
+				// The error itself, as Elanor reports its engines' failures.
+				window.reportError(error);
+				this.#loading = false;
+				this.#ahead.shows(this.#element);
+			},
 		);
 	}
 }
