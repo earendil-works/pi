@@ -61,7 +61,8 @@ export function keptAt(scroller: HTMLElement, kept: readonly KeptRow[]): number 
  */
 export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: readonly KeptRow[]): number {
 	const row = still(kept);
-	if (row === undefined) return 0;
+	// Scaled to nothing (a plugin's host closing), nothing can be read: what came meanwhile counts once it shows again.
+	if (row === undefined || scroller.getBoundingClientRect().width === 0) return 0;
 	const grown =
 		(rowsBox.getBoundingClientRect().bottom - row.element.getBoundingClientRect().top) / scaleOf(scroller) -
 		scroller.clientHeight -
@@ -76,7 +77,7 @@ export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: re
  */
 function scaleOf(scroller: HTMLElement): number {
 	const scale = scroller.getBoundingClientRect().width / scroller.offsetWidth;
-	return Math.abs(scale - 1) < 0.01 || !Number.isFinite(scale) ? 1 : scale;
+	return Math.abs(scale - 1) < 0.01 || !Number.isFinite(scale) || scale <= 0 ? 1 : scale;
 }
 
 /** The first of `kept` still drawn, its element the same row's. */

@@ -88,4 +88,16 @@ describe("the fallback keeping the reader's row", () => {
 			scroller.style.height = "400px";
 		}
 	});
+
+	it("reads nothing while the list is scaled to nothing, and counts what came meanwhile once it shows", async () => {
+		_page = await componentPage({ builtIns: [], as: "owner" });
+		const { scroller, rowsBox, add } = laidOut([40, 100, 100, 100, 100]);
+		scroller.scrollTop = 150;
+		const kept = visibleRows(scroller, rowsBox);
+		scroller.style.transform = "scale(0)";
+		add("below", 400);
+		assert.equal(grownBelow(scroller, rowsBox, kept), 0);
+		scroller.style.transform = "";
+		assert.equal(grownBelow(scroller, rowsBox, kept), 400);
+	});
 });
