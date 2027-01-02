@@ -1780,6 +1780,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					true,
 					"the old rows left",
 				);
+				assert.equal(
+					await read(w, `document.querySelector("[data-transcript-edge]").textContent`),
+					"Loading earlier messages…",
+					"not the start while rows wait to be drawn",
+				);
 				// Up to the start again: drawn a step at a time, then the start.
 				await loadAll(w.page.browser);
 				assert.equal((await scrolled(w.page.browser)).rows.length, all, "every row drawn again");
@@ -2080,6 +2085,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.page.browser.wait(
 						`document.querySelector("[data-transcript-scroller]").dataset.reversed === undefined`,
 					);
+					// Let this short conversation finish drawing above the end: the moves below are
+					// deliberately not the result of a recent change in height.
+					await w.shows("[data-transcript-edge='start']");
 					// Past the time in which a move counts as the last layout's (`SETTLE_MS`: a lower bound).
 					const moved = (by: string) =>
 						read(
@@ -2120,12 +2128,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					);
 					await rested(w);
 					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
-					const drawn = await read<number>(w, rows);
-					await read(
+					// Count in the same turn as the touch: a step at rest can draw until then.
+					const drawn = await read<number>(
 						w,
 						`(() => { const s = document.querySelector("[data-transcript-scroller]");
+							const before = ${rows};
 							const touch = (type, y) => s.dispatchEvent(Object.assign(new Event(type), { touches: y === undefined ? [] : [{ clientY: y }] }));
-							touch("touchstart", 100); touch("touchmove", 200); s.scrollTop = 1200; touch("touchend"); return true; })()`,
+							touch("touchstart", 100); touch("touchmove", 200); s.scrollTop = 1200; touch("touchend"); return before; })()`,
 					);
 					await w.page.browser.wait(TO_END_SHOWN);
 					// Longer than a wheel's or an older Safari's scroll takes to settle (a lower bound).

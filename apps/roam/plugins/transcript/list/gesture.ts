@@ -1,9 +1,10 @@
 // The reader's input on the list (`listenToReader`) and whether the reader moves the list right now:
 // a finger or the mouse is down on it, or the
-// scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list writes no
-// scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
+// scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list sets no
+// absolute scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
 // undoes it (its scrolling thread goes on from the position it had: the rows jump by the write and back), and a write
-// cancels a wheel's smooth scroll. Writes wait (`plain-list.tsx`) until the scroll settles.
+// cancels a wheel's smooth scroll. Absolute writes wait until the scroll settles. A wheel still asking at the loaded
+// top can get a relative step (`wheelAtTop` in `plain-list.tsx`). A touch never can, even after one of two fingers lifts.
 //
 // A tail stays open while scroll or wheel events come. A trackpad can send wheel steps without scrolling another
 // pixel against the top, even after the rubber band came back: only the quiet after the last one counts. The slow end
@@ -185,7 +186,7 @@ export type ReaderInput = {
 	/** A wheel turn or a finger's move: the reader moves the list. */
 	readonly moved: () => void;
 	/** The reader moves the list up, away from its end: heard before the scroll it makes. */
-	readonly up: () => void;
+	readonly up: (source: "wheel" | "touch") => void;
 	/** A finger or the mouse lifted. */
 	readonly lifted: () => void;
 };
@@ -222,7 +223,7 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 				gesture.wheel();
 				on.started();
 				on.moved();
-				if ((event as WheelEvent).deltaY < 0) on.up();
+				if ((event as WheelEvent).deltaY < 0) on.up("wheel");
 			},
 		],
 		[
@@ -262,7 +263,7 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 				const y = fingerY(event);
 				if (y === undefined) return;
 				if (Math.abs(y - touchY) > 4) gesture.dragged();
-				if (y > touchY + 4) on.up();
+				if (y > touchY + 4) on.up("touch");
 			},
 		],
 		["touchend", lifted],

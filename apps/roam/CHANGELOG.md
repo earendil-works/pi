@@ -238,6 +238,7 @@
 
 - Reduced jumps when catching a gliding conversation with a finger on an iPhone and dragging on, or scrolling up with a trackpad while an answer is written in Safari or the Mac app. The list could load earlier messages in the middle of a scroll after a bounce at the top ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed the buttons appearing under a finished answer moving what you read further up in Safari and the Mac app
+- Shortened the wait for earlier messages when scrolling up while an answer is written in Safari and the Mac app. The top of the list says when earlier messages are on their way
 - Fixed losing your place as earlier messages load at a compaction, or at an activity line when two answers used the same tool call id
 - Reduced the pause in long conversations in Safari and the Mac app as an answer starts and ends
 - In Safari and the Mac app, a conversation keeps following an answer as it is written: it could stop short of the end with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
