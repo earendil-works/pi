@@ -32,14 +32,15 @@ export function watchRowPopups(root: HTMLElement): () => void {
 				held = popup;
 				// The part of a long answer it is in, or that answer's foot, has a layer of its own.
 				const part = popup.closest<HTMLElement>(`.${styles.layer}`);
-				if (part !== null) {
-					part.dataset.rowPopup = "";
-					path.push(part);
+				if (part !== null) path.push(part);
+				// The paint groups stand in the column's shadow; the row itself is its direct child.
+				const sheet = row.assignedSlot?.parentElement;
+				if (sheet) {
+					path.push(sheet);
+					if (sheet.parentElement) path.push(sheet.parentElement);
 				}
-				for (let element: HTMLElement | null = row; element && element !== root; element = element.parentElement) {
-					element.dataset.rowPopup = "";
-					path.push(element);
-				}
+				path.push(row, row.parentElement!);
+				for (const element of path) element.dataset.rowPopup = "";
 			}
 			frame = requestAnimationFrame(() => check(row, 0));
 		} else if (left > 0) frame = requestAnimationFrame(() => check(row, left - 1));

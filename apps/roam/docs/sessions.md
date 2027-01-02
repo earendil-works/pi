@@ -540,9 +540,13 @@ like the block above it, never drawn, so those rules hold from part to part.
 separate layers. It paints one of those whole as soon as the first pixel is needed. A long layer gets tiles
 instead, and a flick can outrun them. Even a single loose row can put the whole scroller back on tiles, so
 the column, its groups, the top edge and even rows being written all have a layer. WebKit stops looking
-for loose rows after 200 children, so the groups come in bundles. The same row keeps its parents as
-history arrives. If a group grows too tall its rows get separate layers, without moving them in the DOM
-or changing layers under a selection (`list/row-groups.ts`, `list/layered-rows.ts`). Nothing clips the
+for loose rows after 200 children, so the groups come in bundles (`list/row-groups.ts`). Rows stay
+direct children of the column, so a plugin can walk from one to the next. Only the paint groups are
+in its shadow root, with one slot per row (`list/row-sheets.ts`). An element a plugin adds to the
+column, like the starters in an empty chat, gets a slot too but doesn't count as a row. Assign a slot once, **before** it
+joins the shadow root: even a single assignment afterwards can make WebKit rebuild the column and
+reset its scroll position. A group that grows too tall gives its rows separate layers without moving
+them or changing layers under a selection. Nothing clips the
 buttons' touch targets or focus rings. The layers (`will-change: opacity`) let a plugin's fixed part
 count from the window. A layer can put that part behind a later row. For a dialog or menu opened
 inside the row, the layers above it go until it closes (`list/row-popups.ts`). For a popup of your

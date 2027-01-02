@@ -6,7 +6,7 @@
 
 import styles from "./plain-list.module.css";
 
-/** Flat rows, or the same live collection in document order across WebKit's paint groups. */
+/** In WebKit a plugin can put its own element among the rows. Count only the rows for the list's indices. */
 export function rowElements(box: Element): HTMLCollectionOf<HTMLElement> {
 	// The list's row wrappers are divs, including its edge.
 	return (
