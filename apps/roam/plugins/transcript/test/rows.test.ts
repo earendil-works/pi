@@ -86,6 +86,14 @@ const NO_RESULTS: ResultPlacement = { of: () => false, nested: () => [] };
 
 const kinds = (rows: readonly Row[]) => rows.map((row) => row.kind);
 
+function anchorsOf(rows: readonly Row[]): RowIndex {
+	return new RowIndex(
+		rows,
+		(at) => scrollAnchor(rows[at]!),
+		(at) => scrollAnchorAlias(rows[at]!),
+	);
+}
+
 describe("committed rows", () => {
 	it("keeps the same Question row as its issuing nested call pages into view at any detail", () => {
 		const script = assistant([call("script", CODEMODE_TOOL)], "toolUse");
@@ -130,6 +138,22 @@ describe("committed rows", () => {
 		assert.equal(scrollAnchorAlias(before[1]!), before[1]!.key, "the running compaction's anchor");
 	});
 
+	it("keeps the cut at the reader's run when a later answer uses the same tool call id", () => {
+		const earlier = user("First");
+		const reader = assistant([call("call-1")], "toolUse");
+		const rest = [reader, result("call-1"), user("Next"), assistant([call("call-1")], "toolUse"), result("call-1")];
+		const rows = new RowCache<Row>();
+		const calls = new CallCache();
+		const layout = (items: TranscriptItem[]) => anchorsOf(committedRows(items, rows, calls, NONE, NO_RESULTS, 2));
+		const before = layout([{ kind: "earlier" }, ...rest]);
+		const cut = before.anchors[1]!;
+		const after = layout([earlier, ...rest]);
+		assert.equal(after.of(cut), 2, "the reader's run, not the last one with call-1");
+		assert.equal(after.of(before.anchors[3]!), 4, "the other run keeps its own anchor");
+		assert.equal(after.of("run:call-1"), undefined, "a saved place shared by both runs names neither");
+		assert.equal(layout([earlier, reader]).of("run:call-1"), 2, "Back still finds an unambiguous old place");
+	});
+
 	it("keeps a committed answer's scroll anchor when an older answer has the same timestamp", () => {
 		const answer = (text: string) =>
 			entry("pi.assistant", {
@@ -143,14 +167,7 @@ describe("committed rows", () => {
 		assert.ok(held.kind === "entry");
 		const rows = new RowCache<Row>();
 		const calls = new CallCache();
-		const layout = (items: TranscriptItem[]) => {
-			const drawn = committedRows(items, rows, calls, NONE, NO_RESULTS, 1);
-			return new RowIndex(
-				drawn,
-				(at) => scrollAnchor(drawn[at]!),
-				(at) => scrollAnchorAlias(drawn[at]!),
-			);
-		};
+		const layout = (items: TranscriptItem[]) => anchorsOf(committedRows(items, rows, calls, NONE, NO_RESULTS, 1));
 		const id = `entry:${held.entry.id}`;
 		const streaming: TailRow = { kind: "streaming", key: answerKey({ timestamp: 700 }), alone: undefined };
 		const saved = scrollAnchor(streaming);
@@ -268,6 +285,7 @@ describe("a result whose call isn't loaded", () => {
 		const paged = committedRows([earlier, ...items.slice(1)], cache, calls, NONE, NO_RESULTS, 2);
 		assert.deepEqual(kinds(paged), ["edge", "activity", "user"]);
 		assert.deepEqual(callOf(paged[1]).args, { command: "ls" });
+		assert.equal(anchorsOf(paged).of(scrollAnchor(rows[1]!)), 1, "the anchor of the result alone finds its call");
 	});
 });
 
