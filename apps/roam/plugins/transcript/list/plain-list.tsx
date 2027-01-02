@@ -33,6 +33,7 @@ import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
 import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
+import { watchRowEffects } from "../row-effects.ts";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
@@ -228,6 +229,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		changedBy: 0,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
+		/** A position seen as inline code was replaced, for the scroll that follows. */
+		swappedTop: undefined as number | undefined,
 		/** The reader scrolled since the list last asked for an earlier page (an addressed visit pages only then). */
 		readerScrolled: false,
 		/** The steps drawn above since the last scroll or rest (`EVEN_STEPS`). */
@@ -798,6 +801,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// It starts on its end unless rows at the end grow already (`turn`).
 			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
+			const stopEffects = watchRowEffects(element, () => {
+				// Opening mid-answer, the paths in many old answers turn into chips together. WebKit
+				// clamps to the shorter list in between and can lose more than half a view. Count only
+				// the position seen at that swap: the same move later can be Find bringing up a hit.
+				if (s.owner.kind === "end" && latest.current.growing && !s.hidden) {
+					const top = element.scrollTop;
+					if (top < s.lastTop) s.swappedTop = top;
+				}
+			});
 			const gesture = new ScrollGesture(
 				settled,
 				// WebKit can stand still past the top while the rubber band holds it there.
@@ -873,6 +885,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			return () => {
 				marks.disconnect();
 				stopNear?.();
+				stopEffects?.();
 				unlisten();
 				gesture.dispose();
 				s.gesture = undefined;
@@ -917,8 +930,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const laidOut =
 			element.scrollHeight !== s.lastHeight ||
 			element.clientHeight !== s.lastClient ||
+			element.scrollTop === s.swappedTop ||
 			(s.fallback && latest.current.growing && up < element.clientHeight / 2) ||
 			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
+		s.swappedTop = undefined;
 		s.lastTop = element.scrollTop;
 		sawHeights(element, s);
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
@@ -933,7 +948,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// Only a move up leaves the end: a scroll down short of an end that grows meanwhile still follows.
 		// Without the reader's input too (find in page, a focused row brought into view), past the browser's clamp of a
 		// pixel or so as the end comes up, but not a layout's move: the end is pinned back.
-		const moved = !ours && !reader && laidOut;
+		// In WebKit a block swap can move the position up before the last downward wheel settles.
+		// Its tail holds the pin back, but it didn't ask to leave the end. Pin once it settles.
+		const moved = !ours && laidOut && (!reader || (s.fallback && latest.current.growing && s.gesture?.wheelingDown));
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);

@@ -408,6 +408,91 @@ describe("the transcript's list", () => {
 		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
 	});
 
+	// WebKit, traced: on opening, 45 inline paths became chips together and the position slipped up 360 px.
+	// At the end of a wheel turned down, a block swap slipped 48 px. Both left the heights unchanged.
+	it("keeps following a growing answer when WebKit slips up on opening or during a downward wheel", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, { key: "answer" }]}
+					renderRow={({ key }) =>
+						key === "edge" ? (
+							<div style={{ height: 32 }} />
+						) : (
+							<>
+								<code style={{ display: "block", height: 360 }}>build.ts</code>
+								<div style={{ height: 900 }}>Answer</div>
+							</>
+						)
+					}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const fromEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+		const wheel = (deltaY: number) => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+		const move = (by: number) => {
+			scroller.scrollTop += by;
+			scroller.dispatchEvent(new Event("scroll"));
+		};
+		const away = () => document.querySelector("[data-transcript-to-end][data-shown]") !== null;
+		// Force layout between removing the old code and inserting its replacement. The list
+		// cannot learn of the smaller height from its resize observer.
+		const code = scroller.querySelector("code")!;
+		const chip = document.createElement("span");
+		chip.style.cssText = code.style.cssText;
+		const row = code.parentElement!;
+		code.remove();
+		const clamped = scroller.scrollTop;
+		row.prepend(chip);
+		assert.equal(fromEnd(), 360, `clamped to ${clamped}`);
+		await waitFor(() => assert.equal(fromEnd(), 0, "followed through the swap"), { timeout: 5000 });
+		assert.equal(away(), false, "still at the end");
+		const before = scroller.scrollHeight;
+		row.style.paddingBottom = "64px";
+		await waitFor(
+			() => {
+				assert.ok(scroller.scrollHeight > before, "answer grew");
+				assert.equal(fromEnd(), 0, "still following it");
+			},
+			{ timeout: 5000 },
+		);
+
+		// The same move without a swap, as for Find, still leaves the end.
+		move(-360);
+		await waitFor(() => assert.ok(away(), "a jump took the reader up"), { timeout: 5000 });
+		wheel(360);
+		move(360);
+		assert.equal(fromEnd(), 0, "back at the end");
+
+		// In the same turn so the quiet cannot have passed, even on a slow page.
+		move(-48);
+		assert.equal(fromEnd(), 48, "no write while the wheel still moves");
+		await waitFor(() => assert.equal(fromEnd(), 0, "following again once the wheel rests"), { timeout: 5000 });
+		assert.equal(away(), false, "no to-end button");
+
+		// The same small move, this time asked for by a key during a downward wheel's tail.
+		wheel(20);
+		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+		move(-48);
+		await waitFor(() => assert.ok(away(), "the key left the end"), { timeout: 5000 });
+		assert.equal(fromEnd(), 48, "where the reader put it");
+	});
+
 	// WebKit lays out the session view once with the list's viewport taller while the dock's row comes in under it, and
 	// clamps the position to that layout's end; the scroll event comes once the viewport is back and the row's room at
 	// the list's end is in, short of the end. Read as the reader leaving, the list stayed there with its to-end button.
