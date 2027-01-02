@@ -39,7 +39,7 @@ import { GROUP_ROWS, type Group, type Grouped, grouped } from "./groups.ts";
 import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
-import { Reach } from "./reach.ts";
+import { READY, Reach } from "./reach.ts";
 import { RowIndex } from "./row-index.ts";
 import { RowsAbove } from "./rows-above.ts";
 
@@ -63,9 +63,11 @@ const ANCHORS =
 export const KEEP_ROWS = 30;
 /**
  * Back at the end and at rest, a conversation drawn past this many rows goes back to its newest `KEEP_ROWS`. In Safari
- * rows out of reach cost nothing until then (`far.ts`), and those near the end stay for the next flick up.
+ * rows out of reach cost nothing until then (`reach.ts`).
  */
-const TRIM_PAST = ANCHORS ? 100 : 300;
+const TRIM_PAST = ANCHORS ? 100 : 400;
+/** What it goes back to in Safari: about what is kept ready there (`READY`), not to be drawn again right away. */
+const TRIM_TO = 150;
 /** Rows drawn above at a time scrolling up (few: one row can be screens high, and each step moves the scroll bar). */
 const STEP_ROWS = 10;
 /**
@@ -82,11 +84,11 @@ const AHEAD_ROWS = ANCHORS ? 3 * STEP_ROWS : 100;
 const EARLIER_WITHIN = 3;
 /**
  * In Safari rows are drawn ahead, a group a frame, until this many viewports of them lie above the reader: while they
- * rest or scroll slowly, and under a flick only once fewer than the second are left (drawing a group is most of a
- * frame, and a flick needs each frame for its own rows).
+ * rest, and under a flick only once fewer than the second are left (drawing takes the frames the flick needs to show
+ * what is there).
  */
-const AHEAD = { resting: 14, flicking: 5 } as const;
-/** Milliseconds of a frame that drawing ahead may take: as many rows as fit by what the last ones took, at least two. */
+const AHEAD = { resting: READY, flicking: 5 } as const;
+/** Milliseconds of a frame that drawing ahead may take under a flick: as many rows as fit by what the last ones took, at least two. */
 const AHEAD_MS = 12;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
@@ -407,7 +409,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				if (flicking) reach.skipMost();
 				if (emptied <= above) flushSync(() => reach.fillNearest());
 				else {
-					const rows = Math.min(s.from - 1, GROUP_ROWS, Math.max(2, Math.floor(AHEAD_MS / s.rowMs)));
+					// Whole groups at rest: each is a layer, and few large ones cost less than many small.
+					const fit = flicking ? Math.max(2, Math.floor(AHEAD_MS / s.rowMs)) : GROUP_ROWS;
+					const rows = Math.min(s.from - 1, GROUP_ROWS, fit);
 					flushSync(() => drawFrom(s.from - rows));
 					s.rowMs = (s.rowMs + (performance.now() - from) / rows) / 2;
 				}
@@ -447,7 +451,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					// Never into what hangs past the column: the column ends where the scroller stands.
 					const hangs = s.grouped?.groups.find((group) => group.hangs)?.from ?? length;
 					const to = Math.min(
-						length - KEEP_ROWS,
+						length - TRIM_TO,
 						hangs - KEEP_ROWS,
 						selected(content.current, indexRef.current) ?? length,
 					);
@@ -805,6 +809,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// One of the two keeps the reader's row, never both.
 			if (s.fallback) element.style.overflowAnchor = "none";
 			if (s.fallback) element.dataset.reversed = "";
+			// A try: no bounce past the list's ends. Undecided, a matter of feel (Mario).
+			if (s.fallback && localStorage.getItem("transcript-bounce") === "none") element.dataset.unbounced = "";
 			const stopNear = near?.attach(element);
 			const stopReach = reach?.attach(element);
 			const gesture = new ScrollGesture(

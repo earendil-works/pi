@@ -80,9 +80,8 @@
 	content-visibility: auto;
 }
 
-/* A row, or a block of a high one, that is painted whole and far ahead (`painted.ts`). */
-.group [data-layer] {
-	will-change: transform;
+.scroller[data-unbounced] {
+	overscroll-behavior: none;
 }
 
 /* Without its rows it is skipped also in view, where a flick outran them: laid out it would have no height. */
@@ -100,6 +99,23 @@
 	contain-intrinsic-block-size: auto 0px;
 	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
 	padding-block: var(--semantic-dimension-space-gap-small);
+	padding-inline: var(--transcript-column-padding, 0px);
+}
+
+/*
+ * A group none of whose rows changes any more is a layer of its own, or each of its rows where it is too high
+ * (`reach.ts`, `highest`): WebKit paints such a layer whole before a hard flick reaches it, where it paints one list in
+ * tiles too late (filmed on a Mac: the view empty 2 % of the time instead of 8). It clips, as what shows outside it would
+ * count as its height; so it spans the column's padding, which its rows reach into.
+ */
+.group[data-settled]:not([data-tall]),
+.group[data-settled][data-tall] > .row {
+	overflow: clip;
+	will-change: transform;
+}
+
+.group[data-settled]:not([data-tall]) {
+	margin-inline: calc(-1 * var(--transcript-column-padding, 0px));
 	padding-inline: var(--transcript-column-padding, 0px);
 }
 

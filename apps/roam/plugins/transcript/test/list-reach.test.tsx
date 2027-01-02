@@ -64,26 +64,25 @@ function rest(reach: Reach): void {
 describe("the groups out of reach", () => {
 	it("are skipped at rest at the height they had, and come back before they are in view", async () => {
 		await componentPage({ builtIns: [], as: "owner" });
-		const { scroller, reach, far } = laidOut(20, 2);
-		// Six viewports are laid out: the groups from 700 px on are far.
+		const { scroller, reach, far } = laidOut(50, 2);
+		// 38 viewports are laid out: the groups past 3,900 px are far.
 		await waitFor(() => {
 			rest(reach);
-			assert.deepEqual(far(), [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
+			assert.deepEqual(far(), [40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
 		});
-		assert.equal(scroller.scrollHeight, 2000, "each at the height it had");
-		scroller.scrollTop = 1000;
-		await waitFor(() => assert.deepEqual(far(), [18, 19]));
-		rest(reach);
+		assert.equal(scroller.scrollHeight, 5000, "each at the height it had");
+		scroller.scrollTop = 4100;
+		await waitFor(() => assert.deepEqual(far(), []));
 		await waitFor(() => {
 			rest(reach);
-			assert.deepEqual(far(), [0, 1, 2, 18, 19]);
+			assert.deepEqual(far(), [0, 1]);
 		});
-		assert.equal(scroller.scrollHeight, 2000);
+		assert.equal(scroller.scrollHeight, 5000);
 	});
 
 	it("under a flick wait to be skipped until many were left behind", async () => {
 		await componentPage({ builtIns: [], as: "owner" });
-		const { reach, far } = laidOut(40, 2);
+		const { reach, far } = laidOut(72, 2);
 		await waitFor(() => assert.equal(reach.skipMost(), true));
 		assert.equal(far().length, 2, "two at a time");
 		while (reach.skipMost());
@@ -104,9 +103,9 @@ describe("the groups out of reach", () => {
 		);
 		assert.equal(scroller.scrollHeight, 35_000, "without their rows at the height they had");
 		assert.equal(reach.emptiedWithin(), undefined, "none near");
-		// 14 viewports: near enough to get the next one's rows back, and not yet in view.
-		scroller.scrollTop = 17_700;
-		await waitFor(() => assert.equal(reach.emptiedWithin(), 1200));
+		// Within 36 viewports: near enough to get the next one's rows back, and not yet in view.
+		scroller.scrollTop = 15_700;
+		await waitFor(() => assert.equal(reach.emptiedWithin(), 3200));
 		reach.fillNearest();
 		assert.equal(groups[38]!.childElementCount, 10);
 		assert.equal(groups[39]!.childElementCount, 0);
@@ -122,7 +121,8 @@ describe("the groups out of reach", () => {
 		});
 		scroller.scrollTop = 30_000;
 		await waitFor(() => assert.equal(groups[60]!.childElementCount, 10));
-		assert.equal(groups[60]!.hasAttribute("data-far"), false, "laid out again");
+		await waitFor(() => assert.equal(groups[60]!.hasAttribute("data-far"), false, "laid out again"));
+		assert.equal(groups[50]!.childElementCount, 0, "those further off wait for their turn");
 		assert.equal(scroller.scrollHeight, 35_000);
 	});
 

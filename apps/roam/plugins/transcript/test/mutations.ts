@@ -70,7 +70,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "back at the end and at rest, the oldest rows past TRIM_PAST leave the DOM",
 		file: `${T}/list/plain-list.tsx`,
-		find: "const TRIM_PAST = ANCHORS ? 100 : 300;",
+		find: "const TRIM_PAST = ANCHORS ? 100 : 400;",
 		replace: "const TRIM_PAST = 100_000;",
 		tests: PAGE,
 		fails: "the old rows left",

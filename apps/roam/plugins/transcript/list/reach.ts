@@ -5,13 +5,18 @@
 // read nor guessed here. Past `MOST_ROWS`, a skipped group far off also lets go of its rows: its box stays, at that
 // remembered height, and its rows are drawn again long before the reader is back.
 
-import { keepPainted, type Painted } from "./painted.ts";
+/**
+ * Viewports of rows kept ready on each side of the view: drawn, laid out, none of them skipped. About what one hard flick
+ * passes: WebKit styles everything in a group anew as it is skipped and as it comes back, which a flick has no time for.
+ */
+export const READY = 36;
 
-/** A group within this many viewports of the view is kept painted (`painted.ts`): about 150 ms of the hardest flick. */
-const PAINTED = 5;
+/** A group out of this many viewports is skipped, and one within as many that lost its rows gets them back. */
+const LAID_OUT = READY + 2;
+const FILLED = READY;
 
-/** A group within this many viewports is laid out. */
-const LAID_OUT = PAINTED + 1;
+/** An emptied group this near, where the reader jumped or outran it, gets its rows back at once. */
+const AT_ONCE = 1;
 
 /**
  * Groups skipped, or emptied, a frame at rest. As a group is skipped WebKit styles everything in it anew, so under a
@@ -20,8 +25,13 @@ const LAID_OUT = PAINTED + 1;
 const TIDIED_A_FRAME = 4;
 const MOST_LEFT = 20;
 
-/** An emptied group within this many viewports gets its rows back, one group a frame. */
-const FILLED = 14;
+/**
+ * The highest group that is a layer of its own, in pixels; of a higher one each row is (`data-tall`). WebKit paints a layer
+ * whole, ahead of the view, up to 2,048 px at the page's zoom (so 1,300 holds up to 150 %), on a phone or tablet up to
+ * 1,280, or 1,024 when it is short of memory. A higher one is painted in tiles as they come into view, too late for a
+ * hard flick.
+ */
+const highest = () => (navigator.maxTouchPoints > 1 ? 1000 : 1300);
 
 /** With more rows than this drawn, the farthest groups past `FILLED` let go of theirs at rest, down to `FEWER`. */
 const MOST_ROWS = 600;
@@ -35,8 +45,6 @@ export class Reach {
 	/** The groups within `LAID_OUT`, and those within `FILLED`. */
 	readonly #near = new Set<HTMLElement>();
 	readonly #within = new Set<HTMLElement>();
-	/** The groups within `PAINTED`, each with its picture kept once its rows are settled. */
-	readonly #painted = new Map<HTMLElement, Painted | undefined>();
 	/** The groups out of `LAID_OUT` still to be skipped. */
 	readonly #leaving = new Set<HTMLElement>();
 	#emptying = false;
@@ -62,8 +70,6 @@ export class Reach {
 		return () => {
 			this.#groups.delete(group);
 			this.#near.delete(group);
-			this.#painted.get(group)?.stop();
-			this.#painted.delete(group);
 			this.#within.delete(group);
 			this.#leaving.delete(group);
 			this.#emptied.delete(idOf(group));
@@ -74,46 +80,30 @@ export class Reach {
 	/** Over `root`, the list's scroller, from now on; the returned function stops. */
 	attach(root: HTMLElement): () => void {
 		this.#root = root;
-		const over = (viewports: number, each: (group: HTMLElement, within: boolean) => void, after?: () => void) =>
+		const over = (viewports: number, each: (group: HTMLElement, within: boolean, height: number) => void) =>
 			new IntersectionObserver(
 				(entries) => {
 					// A pane not shown has no size: every group would be far. (By the entry: reading the root lays out again.)
 					if (entries[0]?.rootBounds?.height === 0) return;
-					for (const { target, isIntersecting } of entries) each(target as HTMLElement, isIntersecting);
-					after?.();
+					for (const { target, isIntersecting, boundingClientRect } of entries)
+						each(target as HTMLElement, isIntersecting, boundingClientRect.height);
 				},
 				{ root, rootMargin: `${viewports * 100}% 0px` },
 			);
-		let back = false;
 		this.#observers = [
-			over(
-				LAID_OUT,
-				(group, within) => {
-					if (!within) {
-						this.#near.delete(group);
-						if (group.dataset.far === undefined) this.#leaving.add(group);
-						return;
-					}
-					this.#near.add(group);
-					this.#leaving.delete(group);
-					// The reader jumped here (the scroll bar, a key, a find in page): its rows at once. Laid out only once they
-					// are in (`drawn`): without them it would have no height.
-					if (this.#emptied.delete(idOf(group))) back = true;
-					else group.removeAttribute("data-far");
-				},
-				() => {
-					if (back) this.#changed();
-					back = false;
-				},
-			),
-			over(PAINTED, (group, within) => {
-				if (within) {
-					this.#painted.set(group, undefined);
-					this.#paint(group);
-				} else {
-					this.#painted.get(group)?.stop();
-					this.#painted.delete(group);
+			over(LAID_OUT, (group, within, height) => {
+				group.toggleAttribute("data-tall", height > highest());
+				if (!within) {
+					this.#near.delete(group);
+					if (group.dataset.far === undefined) this.#leaving.add(group);
+					return;
 				}
+				this.#near.add(group);
+				this.#leaving.delete(group);
+				this.#layOut(group);
+			}),
+			over(AT_ONCE, (group, within) => {
+				if (within) this.fill(idOf(group));
 			}),
 			over(FILLED, (group, within) => {
 				if (within) this.#within.add(group);
@@ -125,8 +115,6 @@ export class Reach {
 			for (const observer of this.#observers) observer.disconnect();
 			this.#observers = [];
 			this.#near.clear();
-			for (const painted of this.#painted.values()) painted?.stop();
-			this.#painted.clear();
 			this.#within.clear();
 			this.#leaving.clear();
 			this.#root = undefined;
@@ -135,19 +123,12 @@ export class Reach {
 
 	/** After a commit: a group near the view that has its rows back is laid out from now on. */
 	drawn(): void {
-		for (const group of this.#near) if (group.childElementCount > 0) group.removeAttribute("data-far");
-		for (const group of this.#painted.keys()) this.#paint(group);
+		for (const group of this.#near) this.#layOut(group);
 	}
 
-	/** Keeps `group`'s picture, once it has its rows and none of them changes any more: each change paints it anew. */
-	#paint(group: HTMLElement): void {
-		if (
-			this.#painted.get(group) !== undefined ||
-			group.dataset.settled === undefined ||
-			group.childElementCount === 0
-		)
-			return;
-		this.#painted.set(group, keepPainted(group));
+	/** Has `group` laid out from now on, once it has its rows: without them it would have no height. */
+	#layOut(group: HTMLElement): void {
+		if (group.childElementCount > 0) group.removeAttribute("data-far");
 	}
 
 	/** Under a flick: skips the groups out of reach past `MOST_LEFT`, two at a time; whether any. */
