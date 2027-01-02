@@ -9,13 +9,12 @@
 // see a node come and go), and each marker becomes its chip's copy text. Plain text only: an editor that takes HTML
 // gets the plain text where the selection holds a chip. Beside the text the copy carries the selection's words and
 // mentions in order (`copyMentionParts`), which a paste into a composer of this origin takes back as chips.
-// Where this copy doesn't run (a selection starting outside a transcript), the browser's own copy gives a chip's drawn
-// words, and a chip's unseen `@<label>` there (the generic chip's `@`, a file chip's said text) makes them the said
-// text's.
+// A selection that starts outside the transcript or the steps view copies so too (`useCopyWithMentions`): the browser
+// tells only the element it starts in.
 
 import type { MentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import { copyMentionParts } from "@earendil-works/pi-roam/v1/web/mentions";
-import type { ClipboardEvent } from "react";
+import { type RefObject, useEffect } from "react";
 
 /** A sent chip as a copy gives it: its copy text, and its mention for a composer. */
 export type CopiedChip = { readonly copy: string; readonly mention: MentionPart };
@@ -31,12 +30,25 @@ export function keepChip(element: Element | null, chip: CopiedChip): void {
 	if (element !== null) copies.set(element, chip);
 }
 
-/** `onCopy` of an element holding sent chips (`data-mention-copy`): the selection's text, each chip as its copy. */
-export function copyWithMentions(event: ClipboardEvent<HTMLElement>): void {
+/**
+ * Gives a copy of a selection with sent chips (`data-mention-copy`) of `root`'s in it: its text, each chip as its copy.
+ */
+export function useCopyWithMentions(root: RefObject<HTMLElement | null>): void {
+	useEffect(() => {
+		const copy = (event: ClipboardEvent) => {
+			if (root.current !== null && !event.defaultPrevented) copyWithMentions(event, root.current);
+		};
+		document.addEventListener("copy", copy);
+		return () => document.removeEventListener("copy", copy);
+	}, [root]);
+}
+
+function copyWithMentions(event: ClipboardEvent, root: HTMLElement): void {
+	if (event.clipboardData === null) return;
 	const selection = window.getSelection();
 	if (selection === null || selection.rangeCount !== 1 || selection.isCollapsed) return;
 	const range = selection.getRangeAt(0);
-	const chips = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-mention-copy]")].filter((chip) =>
+	const chips = [...root.querySelectorAll<HTMLElement>("[data-mention-copy]")].filter((chip) =>
 		range.intersectsNode(chip),
 	);
 	if (chips.length > 0 && startsNextBlock(chips.at(-1)!, range)) chips.pop();
