@@ -7,8 +7,28 @@
 // frames can show doesn't wait for its turn.
 
 import { reportError } from "@earendil-works/pi-roam/v1";
-import type { CodeColors, CodeTokenizer } from "@earendil-works/pi-roam/v1/web";
+import { type CodeColors, namedContext } from "@earendil-works/pi-roam/v1/web";
 import styles from "./answer-code.module.css";
+
+/**
+ * The page's Shiki (`src/api/v1/web/code-colors.ts`, which says what each does). Ours only: no plugin is promised it, and
+ * it changes with the base, in both places.
+ */
+export const CodeTokenizerContext = namedContext<CodeTokenizer | undefined>("pi-roam.code-tokenizer", undefined);
+
+type CodeTokenizer = {
+	readonly grammar: (language: string) => Grammar;
+	readonly load: (language: string) => Promise<Grammar>;
+};
+
+type Grammar = { readonly kind: "ready"; readonly tokenize: Tokenize } | { readonly kind: "loading" | "plain" };
+
+type Tokenize = (
+	code: string,
+	state: unknown,
+) =>
+	| { readonly kind: "tokens"; readonly lines: CodeColors["lines"]; readonly state: unknown }
+	| { readonly kind: "replaced" };
 
 /** Lines colored as one: the unit of the work, and of the text React draws. */
 export const PIECE_LINES = 16;
