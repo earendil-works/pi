@@ -39,7 +39,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
 | `fades` | `app`, `off` | Elanor's fades on wide code and tables |
 | `touch` | `app`, `off` | `touch-action` inside the rows |
-| `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, 2e38100b1a); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
+| `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, 7142f5fb77); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
 | `prose` | `plain`; `scope` with `rows=today` | `plain`: Prose's spacing rules without their `@scope`, as light-rows' page rewrites them at its start; `scope`: as Elanor writes them |
 | `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
@@ -66,8 +66,9 @@ Marks (a run or an answer starts or ends, an older page asked for and here, path
 always kept and sent. `record=light` adds each frame's time and scroll position, `full` also, in the same line, the content's and the scroller's height, the px of code in view without colour, without a row, asleep; then wheel and touch events, every write of the
 position with its stack, rows drawn and let go of, blocks exchanged. Both cost frames, so they are off by default.
 
-`node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
-fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `idle` in this WebKit goes by
+`node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code,down450,down2500] [--query "…"] [--phone] [--jobs 4]`: the checks without
+fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `down450` and `down2500`: hard down onto an
+answer growing at that many characters a second, fourteen times; it must follow after each. `idle` in this WebKit goes by
 its animated wheel and carries lists on that stand on their end: it says "note", not "FAIL", as real Safari doesn't (trackpad and notched wheel on a
 Mac, flicks in the iPhone simulator 26.5; Page Up not tried).
 

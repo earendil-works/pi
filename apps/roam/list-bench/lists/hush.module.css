@@ -1,0 +1,28 @@
+/* On a tall code block, leave no layer holding code pieces that paints its own
+ * picture. WebKit paints a rounded clip or a mask on the horizontal scroller as
+ * one tall layer, and folds the background into it. Test the cost without either. */
+html[data-list="hush"] [data-transcript-scroller]
+	:is([data-selectable], [data-bundle], [data-sheet], [data-row-key="edge"]),
+html[data-list="hush"] [data-sheet][data-split] > [data-row-key],
+html[data-list="hush"] [data-code-piece]:not(:only-child),
+html[data-list="hush"] [data-row-key]:has([data-code-piece]:not(:only-child)),
+html[data-list="hush"] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > span,
+html[data-list="hush"] [data-row-key]:has([data-code-piece]:not(:only-child)) > [class~="bench-number"] {
+	will-change: transform;
+}
+
+html[data-list="hush"] [data-code-snippet]:has([data-code-piece]:not(:only-child)),
+html[data-list="hush"] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > div {
+	will-change: transform;
+	border-radius: 0;
+	mask: none;
+	animation: none;
+}
+
+/* Spare rows live beyond the wake-up distance, searchable, with their full
+ * measured space. Their text can wrap to several times their original height.
+ * Give them no picture there: they wake to real words before the view. */
+html[data-list="hush"] [data-spare] {
+	will-change: transform;
+	opacity: 0;
+}
