@@ -359,6 +359,30 @@ describe("the page's own stylesheets and fonts (Pi Roam only)", () => {
 		);
 	});
 
+	it("an old page's plain tokens never replace the versioned ones offline", async () => {
+		const plain = subresource("/tokens.css", "style");
+		const current = subresource("/tokens.css?v=2", "style");
+		const held = sw.hold("/tokens.css");
+		const old = sw.fetch(plain);
+		sw.answer("/tokens.css", file(":root { --ink: green }", "text/css"));
+		await sw.fetch(current).done;
+		// The browser can still answer the old page with yesterday's colours.
+		held.release(file(":root { --ink: blue }", "text/css")());
+		assert.equal(await (await old.answer!).text(), ":root { --ink: blue }", "the old page gets its answer");
+		await old.done;
+		const shell = await sw.caches.open("pi-roam-app-shell");
+		assert.equal(await shell.match(plain), undefined, "no plain copy beside the versioned one");
+
+		sw.fail("/tokens.css");
+		for (const request of [current, plain]) {
+			assert.equal(
+				await (await sw.fetch(request).answer!).text(),
+				":root { --ink: green }",
+				"the versioned colours offline",
+			);
+		}
+	});
+
 	it("a failed write of the copy changes no answer", async () => {
 		sw.answer("/tokens.css", file(":root { --ink: blue }", "text/css"));
 		await sw.fetch(subresource("/tokens.css", "style")).done;
