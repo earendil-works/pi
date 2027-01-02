@@ -133,7 +133,7 @@ describe("a row far above the reader, in WebKit", () => {
 		const code = parts().find((part) => part.textContent!.includes("export const answer"))!;
 		const press = (on: HTMLElement, shiftKey: boolean) => {
 			on.focus();
-			assert.equal(document.activeElement, on);
+			assert.ok(document.activeElement === on, "the focus stands where Tab starts");
 			on.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
 			return parts().filter((part) => !asleep(part));
 		};
