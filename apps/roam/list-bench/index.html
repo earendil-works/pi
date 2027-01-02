@@ -11,24 +11,35 @@
 <link rel="stylesheet" href="fonts/niphra-mono.css">
 <script>{
 	const asked = new URLSearchParams(location.search);
-	const own = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
-	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : own;
+	const released = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
+	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : released;
 	document.documentElement.dataset.tokens = tokens;
-	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css">`);
+	const code = %SPANS%.includes(asked.get("list") ?? "1.12") ? "spans" : "ahead";
+	document.documentElement.dataset.code = ["spans", "ahead", "plain"].includes(asked.get("code")) ? asked.get("code") : code;
+	const own = %TODAY%.includes(asked.get("list") ?? "1.12") ? "today" : "light";
+	const rows = ["light", "today", "static"].includes(asked.get("rows")) ? asked.get("rows") : own;
+	document.documentElement.dataset.rows = rows;
+	// The rows are a bundle each; static HTML stands in for the settled ones of the light.
+	const bundle = %BUNDLES%[rows === "today" ? "today" : "light"];
+	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css"><link rel="stylesheet" href="${bundle.css}">`);
+	document.write(`<script type="module" src="${bundle.js}"><\/script>`);
 }</script>
-<link rel="stylesheet" href="%CSS%">
 </head>
 <body>
 <div id="bench">
-<header id="top"><select id="list" aria-label="List"></select><b id="elements"></b><span id="says"></span><span id="blink" hidden></span></header>
+<header id="top"><select id="list" aria-label="List"></select><b id="elements"></b><b id="paints" hidden></b><span id="says"></span><span id="blink" hidden></span></header>
 <main id="root"></main>
 <footer id="foot">
 <div class="bench-tools">
-<button id="stream" type="button">chat</button><button id="hour" type="button">hour in 1 min</button><button id="longer" type="button">+100</button><button id="up" type="button">up 3000</button><button id="end" type="button">end</button><a href="./">lists</a><textarea id="field" rows="1" placeholder="keyboard"></textarea>
+<button id="stream" type="button">chat</button><button id="hour" type="button">hour in 1 min</button><button id="longer" type="button">+100</button><button id="up" type="button">up 3000</button><button id="end" type="button">end</button><a href="./">lists</a><textarea id="field" rows="1" aria-label="Opens the keyboard" placeholder="keyboard"></textarea>
 </div>
-<div class="bench-saw"><button id="jumped" type="button">it jumped <i></i></button><button id="black" type="button">it went black <i></i></button></div>
+<div class="bench-saw"><button id="jumped" type="button">it jumped <i></i></button><button id="black" type="button">it went black <i></i></button><button id="pencil" type="button" aria-label="In your own words">✎</button></div>
 </footer>
 </div>
-<script type="module" src="%JS%"></script>
+<form id="words" hidden>
+<label for="said" id="about"></label>
+<textarea id="said" rows="3" placeholder="In your own words"></textarea>
+<div><button type="button" id="unsaid">Close</button><button type="submit">Send</button></div>
+</form>
 </body>
 </html>

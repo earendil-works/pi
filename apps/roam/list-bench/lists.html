@@ -34,11 +34,15 @@ footer { margin-top: 20px; font-size: 13px; opacity: 0.55; }
 // What is asked for before the list: the first of each is where it starts; the choice is kept for the next list.
 const HOW = {
 	"The chat": [["long answer growing", "chat=1000&answer=64000&mid=0.5"], ["everyday", "chat=1000&mix=ordinary"], ["lots of code", "chat=1000&mix=code&answer=20000"], ["very long", "chat=5000"], ["short", "chat=100"]],
-	"Code": [["in colour", ""], ["plain", "code=plain"]],
+	"Code": [["the list's own", ""], ["coloured ahead", "code=ahead"], ["all coloured", "code=spans"], ["plain", "code=plain"]],
+	"Rows": [["the list's own", ""], ["light", "rows=light"], ["as today", "rows=today"]],
 	"Start": [["at the end", ""], ["in the middle", "start=mid"]],
 	"Film": [["no", ""], ["yes", "film=on&record=light"]],
 };
-const lists = %LISTS%;
+// `?only=swell,1.12`: just these, in this order, for someone who is to try a few.
+const only = new URLSearchParams(location.search).get("only")?.split(",");
+const all = %LISTS%;
+const lists = only === undefined ? all : only.flatMap((name) => all.filter((each) => each.name === name));
 const form = document.getElementById("how");
 let kept = {};
 try { kept = JSON.parse(localStorage.getItem("how") ?? "{}"); } catch {}
@@ -55,10 +59,10 @@ for (const [name, choices] of Object.entries(HOW)) {
 }
 function draw() {
 	const how = [...new FormData(form).values()].filter(Boolean).join("&");
-	document.getElementById("lists").replaceChildren(...lists.map(({ name, about }) => {
-		const link = Object.assign(document.createElement("a"), { href: `bench.html?list=${encodeURIComponent(name)}&${how}` });
+	document.getElementById("lists").replaceChildren(...lists.map(({ name, about, blocks }) => {
+		const link = Object.assign(document.createElement("a"), { href: `bench.html?list=${encodeURIComponent(name)}${blocks ? "&answerRows=blocks" : ""}&${how}` });
 		link.appendChild(document.createElement("b")).textContent = name;
-		link.appendChild(document.createElement("small")).textContent = about;
+		link.appendChild(document.createElement("small")).textContent = about.replace(/\s*Try answerRows=blocks\.$/, "");
 		return link;
 	}));
 }

@@ -43,8 +43,12 @@ export const PARAMS = {
 	older: number("older", 100),
 	/** What answers are made of: mostly words, mostly long code, or some of everything. */
 	mix: text("mix", ["mixed", "ordinary", "code"], "mixed"),
-	/** `plain`: no code is coloured, no word of it an element of its own. */
-	code: text("code", ["spans", "plain"], "spans"),
+	/**
+	 * How an answer's code is coloured, as the page's head chose it (the address, else the list's own, else `ahead`). `spans`: as up to
+	 * 1.13.0, every coloured word an element; `ahead`: plain far from the reader, coloured before it shows (`code-ahead.ts`);
+	 * `plain`: never coloured.
+	 */
+	code: document.documentElement.dataset.code as "spans" | "ahead" | "plain",
 	/** `repeat`: tool call ids come back every few turns, as some models send them. */
 	ids: text("ids", ["unique", "repeat"], "unique"),
 	/** The colours' form, as the page's head chose it: the address, else the list's own (`plug.ts`), else hex. */
@@ -53,7 +57,13 @@ export const PARAMS = {
 	start: text("start", ["end", "mid", "top"], "end"),
 	fades: text("fades", ["app", "off"], "app"),
 	touch: text("touch", ["app", "off"], "app"),
-	rows: text("rows", ["app", "light"], "app"),
+	/**
+	 * The rows, as the page's head chose them (the address, else the list's own, else `light`): `light`, with few layers (light-rows);
+	 * `today`, as before it; `static`, settled rows as bare HTML.
+	 */
+	rows: document.documentElement.dataset.rows as "light" | "today" | "static",
+	/** How Prose spaces its blocks: `plain`, without an `@scope` (light-rows; what light and static rows come with), or `scope`, as Elanor writes it. */
+	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
 	/** `blocks`: an answer is one row per Markdown block. */
 	answerRows: text("answerRows", ["one", "blocks"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),

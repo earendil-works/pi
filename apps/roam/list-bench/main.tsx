@@ -27,10 +27,11 @@ import { startPageHistory } from "../src/api/v1/web/route.ts";
 import { thingsPageFacet } from "../src/things/page-registries.ts";
 import { type PageEngines, pageEngines } from "../src/web/engines.ts";
 import { pageFacet } from "../src/web/page-facet.ts";
+import { unscopeProse } from "../src/web/prose-rules.ts";
 import { bars } from "./bars.ts";
 import { BENCH, installBench, rowsBox, scroller } from "./bench.ts";
 import { PARAMS } from "./params.ts";
-import { record } from "./record.ts";
+import { mark, record } from "./record.ts";
 import { LISTS, PLUG, SERVER } from "./start.ts";
 
 const html = document.documentElement;
@@ -42,7 +43,10 @@ if (PARAMS.ground !== undefined) {
 }
 for (const name of ["fades", "touch", "layers", "bounce"] as const)
 	if (PARAMS[name] !== "app") html.dataset[name] = PARAMS[name];
-document.title = `${PARAMS.list} · ${PARAMS.tokens} · ${document.title}`;
+// What the app's own page does as it starts (`src/web/page.tsx`), which this one stands in for.
+if (PARAMS.prose === "plain") mark("Prose's rules without @scope", { rules: unscopeProse(document.styleSheets) });
+
+document.title = `${PARAMS.list} · ${PARAMS.tokens} · code ${PARAMS.code} · rows ${PARAMS.rows} · ${document.title}`;
 
 const root = document.getElementById("root")!;
 if (PLUG === undefined) {

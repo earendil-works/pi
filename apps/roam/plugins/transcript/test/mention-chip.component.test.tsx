@@ -78,6 +78,29 @@ describe("a mention's chip", () => {
 		);
 	});
 
+	// Safari keeps a layer for every box here that is positioned, clips or has an icon that clips: an answer full of paths
+	// had over forty, all walked at each scroll.
+	it("draws a sent chip as one box, its icon and its words, nothing the browser gives a layer", async () => {
+		const { page, session, reader, show, card } = await opened();
+		const writes = await written(page, session);
+		await writes.input({ author: reader, ...sent([card]) }, context);
+		show();
+		const chip = await present("[data-transcript-user] [data-mention-open]");
+		assert.equal(chip.querySelectorAll("*").length, 3, "an icon, its path, the words");
+		assert.equal(chip.textContent, "Card");
+		for (const box of [chip, ...chip.children]) {
+			const { position, overflow, clipPath, opacity } = getComputedStyle(box);
+			assert.deepEqual(
+				{ position, overflow, clipPath, opacity },
+				{ position: "static", overflow: "visible", clipPath: "none", opacity: "1" },
+				box.tagName,
+			);
+		}
+		assert.equal(getComputedStyle(chip, "::after").content, "none");
+		// A bound in percent, and Safari leaves the icon out of what a table's column needs for the chip.
+		assert.equal(getComputedStyle(chip.querySelector("svg")!).maxInlineSize, "none");
+	});
+
 	// Astra, ERNDL-1496 review round 1 (must 11): `> ` and a chip stored a mention but drew plain quoted words.
 	it("typed after `> ` and sent shows as its chip in the quote", async () => {
 		const { page, show } = await opened();

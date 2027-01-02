@@ -26,11 +26,12 @@ export function bars(server: FakeServer): void {
 		`${PARAMS.chat} entries`,
 		`answers ${PARAMS.answer}`,
 		PARAMS.mix === "mixed" ? "" : PARAMS.mix,
-		PARAMS.code === "spans" ? "" : `code ${PARAMS.code}`,
+		`code ${PARAMS.code}`,
 		PARAMS.after > 0 ? `+${PARAMS.after} min` : "",
 		PARAMS.tokens,
 		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
-		...(["fades", "touch", "rows"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		`rows ${PARAMS.rows}`,
+		...(["fades", "touch"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
 		PARAMS.layers === "off" ? "" : "row layers",
 		PARAMS.answerRows === "one" ? "" : "a row per block",
 		COMMIT,
@@ -38,8 +39,16 @@ export function bars(server: FakeServer): void {
 		.filter(Boolean)
 		.join(" · ");
 	const elements = document.getElementById("elements")!;
+	const paints = document.getElementById("paints")!;
+	let said: string | undefined;
 	const count = () => {
 		elements.textContent = `${BENCH.elements.toLocaleString("en")} el · ${BENCH.rows} rows`;
+		const why = BENCH.painting()?.why;
+		paints.hidden = why === undefined;
+		paints.textContent = "PAINTS";
+		paints.title = why ?? "";
+		if (why !== said) mark(why === undefined ? "scroller needn't paint" : "scroller paints", why === undefined ? undefined : { why });
+		said = why;
 	};
 	// Counting walks the whole page: seldom, and never while it is filmed or recorded.
 	if (!PARAMS.blink && PARAMS.record === "off") setInterval(count, 3000);
@@ -72,6 +81,42 @@ export function bars(server: FakeServer): void {
 	});
 	saw("jumped");
 	saw("black");
+	words();
+}
+
+/** What was pressed last, for the words that follow it. */
+let pressed: { readonly what: string; readonly at: number } | undefined;
+
+/**
+ * The pencil: a few words of his own, about what he just pressed or about nothing in particular. It lies over the page and is no
+ * dialog: neither the list's height nor the style of its rows may change for it.
+ */
+function words(): void {
+	const form = document.getElementById("words") as HTMLFormElement;
+	const said = document.getElementById("said") as HTMLTextAreaElement;
+	const about = document.getElementById("about")!;
+	let of: typeof pressed;
+	document.getElementById("pencil")!.addEventListener("click", () => {
+		of = pressed;
+		about.textContent = of === undefined ? `About “${PARAMS.list}”` : `About “${PARAMS.list}”: ${of.what}, ${Math.round((performance.now() - of.at) / 1000)} s ago`;
+		form.hidden = false;
+		said.focus({ preventScroll: true });
+	});
+	document.getElementById("unsaid")!.addEventListener("click", () => {
+		form.hidden = true;
+	});
+	form.addEventListener("submit", async (event) => {
+		event.preventDefault();
+		const text = said.value.trim();
+		if (text === "") return;
+		mark("his words", { text, ...(of === undefined ? {} : { about: of }), ...BENCH.now() });
+		said.value = "";
+		about.textContent = (await send()) ? "Sent, thank you." : "Not sent yet: it goes along once the page reaches its server.";
+		pressed = undefined;
+		setTimeout(() => {
+			if (said.value === "") form.hidden = true;
+		}, 1500);
+	});
 }
 
 function button(id: string, press: (self: HTMLElement) => void): HTMLElement {
@@ -92,9 +137,11 @@ function saw(what: "jumped" | "black"): void {
 		const at = event.timeStamp;
 		times += 1;
 		setTimeout(() => {
-			mark(`it ${what === "black" ? "went black" : "jumped"}`, { at, ...BENCH.now() });
+			const words = what === "black" ? "it went black" : "it jumped";
+			pressed = { what: words, at };
+			mark(words, { at, ...BENCH.now() });
 			count.textContent = String(times);
-			send();
+			void send();
 		}, 50);
 	});
 }

@@ -1,0 +1,9 @@
+/* No loose paint at any depth: the column and the bundles hold only layers.
+ * The edge is not inside a sheet. A sheet paints its rows together if it can.
+ * In an oversized sheet they paint alone. Don't clip a touch target. */
+html[data-list="raft"] [data-transcript-scroller]
+	:is([data-selectable], [data-bundle], [data-sheet], [data-row-key="edge"]),
+html[data-list="raft"] [data-sheet][data-split] > [data-row-key],
+html[data-list="raft"] [data-code-piece]:not(:only-child) {
+	will-change: transform;
+}

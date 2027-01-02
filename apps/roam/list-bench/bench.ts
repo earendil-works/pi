@@ -1,5 +1,7 @@
 // `window.bench`: what any list says when asked, measured the same way for all of them, from its rows' elements.
 
+import { eachFrame } from "./each-frame.ts";
+import { painting } from "./painting.ts";
 import { PARAMS } from "./params.ts";
 import { COMMIT, MARKS, mark, RUN } from "./record.ts";
 import { GIVEN, PLUG, SERVER } from "./start.ts";
@@ -213,6 +215,7 @@ export const BENCH = {
 	track,
 	uncoloured,
 	missing,
+	eachFrame,
 	/** The rows the page holds for the list, drawn or not. */
 	get loaded() {
 		return GIVEN.rows.length;
@@ -246,6 +249,14 @@ export const BENCH = {
 	},
 	get area() {
 		return area();
+	},
+	/**
+	 * Whether WebKit has to paint the scroller itself (`painting.ts`): `why`, and each layer that holds rows with the elements counted in it, its
+	 * rows and those without a layer. None where the page scrolls.
+	 */
+	painting() {
+		const element = PLUG?.page ? null : scroller();
+		return element === null ? undefined : painting(element);
 	},
 	/** All of it in one plain object. */
 	now() {

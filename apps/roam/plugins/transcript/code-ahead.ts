@@ -3,21 +3,53 @@
 //
 // The colors are known long before they are needed: once a code block is drawn, far above the reader, its words are found
 // in the background and kept as ready HTML. Coming within `VIEWS` views of what shows, a piece takes its HTML; further
-// behind it is plain again. Both change no size. What is nearest goes first, a few ms of each frame; what the next frames
-// can show doesn't wait for its turn.
+// behind it is plain again. Both change no size. What is nearest goes first, a few hundred words in a frame; what the next
+// frames can show doesn't wait for its turn.
 
 import { reportError } from "@earendil-works/pi-roam/v1";
-import type { CodeColors, CodeTokenizer } from "@earendil-works/pi-roam/v1/web";
+import { type CodeColors, namedContext } from "@earendil-works/pi-roam/v1/web";
 import styles from "./answer-code.module.css";
 
-/** Lines colored as one: the unit of the work, and of the text React draws. */
+/**
+ * The page's Shiki (`src/api/v1/web/code-colors.ts`, which says what each does). Ours only: no plugin is promised it, and
+ * it changes with the base, in both places.
+ */
+export const CodeTokenizerContext = namedContext<CodeTokenizer | undefined>("pi-roam.code-tokenizer", undefined);
+
+type CodeTokenizer = {
+	readonly grammar: (language: string) => Grammar;
+	readonly load: (language: string) => Promise<Grammar>;
+};
+
+type Grammar = { readonly kind: "ready"; readonly tokenize: Tokenize } | { readonly kind: "loading" | "plain" };
+
+type Tokenize = (
+	code: string,
+	state: unknown,
+) =>
+	| { readonly kind: "tokens"; readonly lines: CodeColors["lines"]; readonly state: unknown }
+	| { readonly kind: "replaced" };
+
+/**
+ * Lines colored as one: the unit of the work, and of the text React draws. A piece of a longer code is a block, of which
+ * a list may make a layer of its own where the code is too tall for one (Safari paints up to 1,280 px whole on a phone).
+ */
 export const PIECE_LINES = 32;
 
-/** How many views ahead of what shows the code is colored, up and down. */
-const VIEWS = 4;
+/**
+ * How many views ahead of what shows the code is colored, up and down. Safari scrolls on without the page: a throw of
+ * 30,000 px a second gets seven views further in a frame of 200 ms, over what was painted before it.
+ */
+const VIEWS = 10;
 
-/** How much of a frame coloring and uncoloring what can wait takes, in ms. */
-const FRAME_MS = 4;
+/** How many views away colored code is plain again: turning back in the middle of a throw finds it colored. */
+const GONE_VIEWS = 13;
+
+/**
+ * How many words one frame colors or makes plain while they can wait. The browser styles and lays out each after this
+ * (about 20 us in Safari), so the time it takes here says nothing.
+ */
+const FRAME_WORDS = 300;
 
 /** How much of a frame finding colors in the background takes, in ms. */
 const TASK_MS = 6;
@@ -26,7 +58,7 @@ const TASK_MS = 6;
 const KEPT = 2_000_000;
 
 /** How far the scroll gets before a piece that waits has its turn, in ms: it may go on that long without the page. */
-const LATE_MS = 150;
+const LATE_MS = 200;
 
 /**
  * Colors the code React drew plain in `element` (Elanor's `CodeSnippet`), `pieces` in an element each, as the reader
@@ -105,8 +137,10 @@ class CodeAhead {
 	#seen = 0;
 	/** Px per ms, of the last scroll event. */
 	#speed = 0;
-	/** Something moved or came since the last look. */
+	/** Something moved since the last look, or is left to do. */
 	#stale = false;
+	/** Code came in this task. */
+	#came = false;
 	#awake = false;
 
 	constructor(scroller: HTMLElement | null, tokenizer: CodeTokenizer) {
@@ -124,7 +158,7 @@ class CodeAhead {
 				if (this.#scroller !== null) this.#seen = this.#scroller.scrollTop;
 				this.#look();
 			},
-			{ root: scroller, rootMargin: `${(VIEWS + 1) * 100}% 0px` },
+			{ root: scroller, rootMargin: `${GONE_VIEWS * 100}% 0px` },
 		);
 	}
 
@@ -147,8 +181,12 @@ class CodeAhead {
 		this.#active.add(block);
 		this.#edge.observe(element);
 		// Once all of this commit is drawn and placed, still before the frame paints.
-		if (!this.#stale) queueMicrotask(() => this.#look());
-		this.#stale = true;
+		if (!this.#came)
+			queueMicrotask(() => {
+				this.#came = false;
+				this.#look();
+			});
+		this.#came = true;
 		return () => {
 			this.#edge.unobserve(element);
 			this.#blocks.delete(element);
@@ -291,7 +329,6 @@ class CodeAhead {
 		// Hidden (another tab shows): as it was, for the moment it shows again.
 		if (view.height === 0) return;
 		this.#stale = false;
-		const before = performance.now();
 		const near: { readonly block: Block; readonly index: number; readonly far: number }[] = [];
 		const behind: { readonly block: Block; readonly index: number }[] = [];
 		for (const block of this.#active) {
@@ -308,7 +345,7 @@ class CodeAhead {
 				const far = Math.max(view.top - to, from - view.top - view.height, 0);
 				if (far <= VIEWS * view.height) {
 					if (!block.colored.has(index)) near.push({ block, index, far });
-				} else if (far > (VIEWS + 1) * view.height && block.colored.has(index)) behind.push({ block, index });
+				} else if (far > GONE_VIEWS * view.height && block.colored.has(index)) behind.push({ block, index });
 			}
 		}
 		near.sort((a, b) => a.far - b.far);
@@ -317,51 +354,54 @@ class CodeAhead {
 		// Written anew, the text a selection ends in would go, and the selection with it.
 		const held = ({ pieces }: Block, index: number) => ends.some((node) => pieces[index]!.contains(node));
 		const reach = view.height + this.#speed * LATE_MS;
-		const late = () => performance.now() - before > FRAME_MS;
+		let words = 0;
 		for (const { block, index, far } of near) {
 			const soon = far <= reach;
 			if (!soon && what === "soon") break;
-			if (!soon && late()) {
+			if (!soon && words > FRAME_WORDS) {
 				this.#stale = true;
 				break;
 			}
 			const { known } = block;
-			while (known.html.length <= index && (soon || !late()) && this.#findNext(known));
+			// What can wait waits for the background to find its colors.
+			while (soon && known.html.length <= index && this.#findNext(known));
 			const html = known.html[index];
-			if (html === undefined) {
-				if (!known.failed && !this.#loading.has(known.language)) this.#stale = true;
-				continue;
-			}
-			if (held(block, index)) continue;
-			block.pieces[index]!.innerHTML = html;
+			if (html === undefined || held(block, index)) continue;
+			const piece = block.pieces[index]!;
+			piece.innerHTML = html;
+			if (html.includes(OTHER)) colorOthers(piece);
+			words += piece.childElementCount;
 			block.colored.add(index);
 		}
 		if (what === "soon") return;
-		// At least one a frame, or a long flick would leave its colors behind.
-		for (const [count, { block, index }] of behind.entries()) {
-			if (count > 0 && late()) {
+		for (const { block, index } of behind) {
+			if (words > FRAME_WORDS) {
 				this.#stale = true;
 				break;
 			}
 			if (held(block, index)) continue;
-			block.pieces[index]!.textContent = block.known.pieces[index]!;
+			const piece = block.pieces[index]!;
+			// Gone is cheaper than come: no style, no colors to find.
+			words += piece.childElementCount / 4;
+			piece.textContent = block.known.pieces[index]!;
 			block.colored.delete(index);
 		}
-		if (this.#stale || this.#unknown.size > 0) this.#wake();
+		// A grammar on its way wakes it itself.
+		if (this.#stale || [...this.#unknown].some(({ language }) => !this.#loading.has(language))) this.#wake();
 	}
 
 	/** Finds colors in the background, for a part of this frame. */
 	#find(): void {
 		const before = performance.now();
-		for (const known of [...this.#unknown].reverse()) {
-			while (known.html.length < known.pieces.length) {
-				if (performance.now() - before > TASK_MS) {
-					this.#wake();
-					return;
-				}
-				if (!this.#findNext(known)) break;
+		for (const known of [...this.#unknown].reverse())
+			while (known.html.length < known.pieces.length && this.#findNext(known)) {
+				// What was near may have waited for it.
+				this.#stale = true;
+				if (performance.now() - before < TASK_MS) continue;
+				this.#wake();
+				return;
 			}
-		}
+		if (this.#stale) this.#wake();
 	}
 
 	/** Finds the colors of `known`'s next piece; not while its grammar loads, nor for a language that has none. */
@@ -412,8 +452,8 @@ class CodeAhead {
 				this.#wake();
 			},
 			(error: unknown) => {
-				reportError("transcript: the code colors could not load", error);
-				// The next code in it asks again.
+				// The error itself, as Elanor reports its engines' failures; the next code in it asks again.
+				window.reportError(error);
 				this.#loading.delete(language);
 				for (const known of this.#unknown) if (known.language === language) this.#giveUp(known);
 			},
@@ -441,6 +481,13 @@ const CLASSES = new Map(
 /** The color of code that is no token: the block's own, so it needs no element. */
 const OWN = "var(--semantic-color-text-code)";
 
+/** Names a color that is none of the theme's: the page's policy refuses a style written in HTML. */
+const OTHER = "data-code-color";
+
+function colorOthers(piece: HTMLElement): void {
+	for (const word of piece.querySelectorAll<HTMLElement>(`[${OTHER}]`)) word.style.color = word.getAttribute(OTHER)!;
+}
+
 /**
  * `colors` of the lines `lines` as HTML with few elements: words of one color in a row are one, blanks go with the word
  * before them. `broken`: a line break follows the last line.
@@ -454,7 +501,7 @@ function htmlOf(colors: CodeColors["lines"], lines: readonly string[], broken: b
 		const kind = color === undefined ? undefined : CLASSES.get(color);
 		if (color === undefined) html += text;
 		else if (kind !== undefined) html += `<span class="${kind}">${text}</span>`;
-		else html += `<span style="color:${color.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${text}</span>`;
+		else html += `<span ${OTHER}="${color.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${text}</span>`;
 		run = "";
 	};
 	const add = (text: string, next: string | undefined) => {

@@ -1,4 +1,31 @@
-/* The colors of an answer's code (`code-ahead.ts`), by class: the browser shares one style between words of a kind. */
+/*
+ * An answer's code (`answer-code.tsx`): its pieces, each a block where there are more, its last line break the block's
+ * end, so it is as high as one text and copies as it; and its colors (`code-ahead.ts`), by class, as the browser shares
+ * one style between words of a kind.
+ */
+
+.piece:not(:only-child) {
+	display: block;
+}
+
+/*
+ * The copy button while nothing touches it: without the fill and the places Elanor gives it and its edge, each a layer
+ * in Safari. The same look: the fill is clear then, and the edge shows with the block hovered or focused.
+ */
+.block > span > button:not(:hover, :focus-visible, :active) {
+	position: static;
+	isolation: auto;
+}
+
+.block > span > button:not(:hover, :focus-visible, :active)::before {
+	content: none;
+}
+
+@media (hover: hover) {
+	.block:not(:hover, :focus-within) > span::before {
+		content: none;
+	}
+}
 
 .comment {
 	color: var(--semantic-color-text-code-comment);

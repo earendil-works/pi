@@ -9,7 +9,7 @@ answers come from the page itself. Made on 2 January 2027; nothing of it ships.
     node build.mjs            # into out/: static files (--dev: React's development build, readable names)
     PORT=4950 node serve.mjs  # plain http, no-store, writes reports/<run>.jsonl
 
-`/` lists every list with ready-made chats; `/bench.html?list=…&…` is the bench.
+`/` lists every list with ready-made chats (`/?only=swell,1.12`: just these, for someone who is to try a few); `/bench.html?list=…&…` is the bench.
 
 ## A list
 
@@ -33,13 +33,14 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `delay` | 30 | ms from the first rows until inline paths turn into chips |
 | `older` | 100 | ms an older page takes |
 | `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
-| `code` | `spans`, `plain` | every coloured word of code an element of its own, as in the app, or no colouring at all |
+| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, 97dd07f54c); `plain`: never coloured |
 | `ids` | `unique`, `repeat` | tool call ids that come back |
 | `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
 | `fades` | `app`, `off` | Elanor's fades on wide code and tables |
 | `touch` | `app`, `off` | `touch-action` inside the rows |
-| `rows` | `app`, `light` | the app's rows, or static HTML |
+| `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, 2e38100b1a); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
+| `prose` | `plain`; `scope` with `rows=today` | `plain`: Prose's spacing rules without their `@scope`, as light-rows' page rewrites them at its start; `scope`: as Elanor writes them |
 | `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
@@ -51,9 +52,15 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 ## What it says
 
 `window.bench`: `atEnd()` (px from the last row's lower edge to the area's, never by `scrollTop`), `following`, `firstVisible()`, `topOf(key)`, `track()` (follows what the
-reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `missing()` (px of the view
+reader sees by its elements: px since the last call), `uncoloured()` (px of code in view without colour; `written`: in the block being written), `eachFrame(look)` (calls `look` after each frame, as it was
+painted), `missing()` (px of the view
 where no row is, `none`, or one that only keeps its room, `asleep`: `data-spare` or `data-asleep` on its wrapper), `rows`,
 `firstKey`, `lastKey`, `elements`, `layers`, `state` (`waiting`, `idle`), `area`, `marks`, `now()` (all in one), `server` (`start()`, `stop()`, `longer(n)`, `speed`).
+
+`painting()` answers whether WebKit has to paint the scroller itself: `why`, and per layer that holds rows the elements it would count (it stops at 200), its rows
+and how many have no layer. A group of rows no larger than a layer WebKit paints whole (2,048 px,
+1,280 on a touch screen) may paint them itself. It reads WebKit's rule off the page's styles and measures nothing. The bar shows PAINTS in red then, its title says
+why, and a mark notes each change; while filming or recording it looks only once.
 
 Marks (a run or an answer starts or ends, an older page asked for and here, paths turned into chips, each button, "it jumped", "it went black") are
 always kept and sent. `record=light` adds each frame's time and scroll position, `full` also, in the same line, the content's and the scroller's height, the px of code in view without colour, without a row, asleep; then wheel and touch events, every write of the
@@ -61,6 +68,10 @@ position with its stack, rows drawn and let go of, blocks exchanged. Both cost f
 
 `node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
 fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `idle` in this WebKit goes by
-its animated wheel, which a Mac's trackpad doesn't have: a jump there is a question for keys and a mouse on a Mac, not an answer.
+its animated wheel and carries lists on that stand on their end: it says "note", not "FAIL", as real Safari doesn't (trackpad and notched wheel on a
+Mac, flicks in the iPhone simulator 26.5; Page Up not tried).
+
+`node reports.mjs [--since 2027-01-02T09:00]` prints what hands pressed and wrote: each "it jumped" and "it went black" with the list, the moment and where the
+list stood, and the words written with the pencil button.
 
 `node look.mjs <webkit|chromium> "<query>" [picture.png] [width] [height] [seconds]` opens one address on slayer.

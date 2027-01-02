@@ -1,12 +1,12 @@
 // Builds the bench into `out/`: static files, to be served by anything. `node build.mjs [--dev]`, Node 26.
 //
-// It takes the app's transcript from the checkout it lies in, as it is, and exchanges three of its modules: the list
-// (`list-switch.tsx`), the feed (`conversation-hold.ts`) and who knows the paths (`path-reader.tsx`).
+// It takes the app's transcript from the checkout it lies in, as it is, and exchanges four of its modules: the list
+// (`list-switch.tsx`), the feed (`conversation-hold.ts`), who knows the paths (`path-reader.tsx`) and an answer's code (`code-switch.tsx`).
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { build } from "esbuild";
 
 const HERE = import.meta.dirname;
@@ -22,11 +22,37 @@ const commit = `${git("rev-parse", "--short=10", "HEAD")}${git("status", "--porc
 /** The app's own last commit below the bench's: what its rows and 1.13's list are. */
 const app = git("log", "-1", "--format=%h", "--", "../plugins", "../src");
 
+/**
+ * `?rows=today`: the rows before light-rows. What that branch changed (between these two commits) is taken from before it, in a bundle
+ * of its own, as its parts reach from a row's line to the styles of a whole chat.
+ */
+const TODAY = "97dd07f54c";
+const LIGHT = "2e38100b1a";
+const ROOT = resolve(APP, "../..");
+const before = new Map(
+	git("diff", "--name-only", "--diff-filter=MD", TODAY, LIGHT, "--", ":/apps/roam/plugins", ":/apps/roam/src")
+		.split("\n")
+		.filter((name) => !name.includes("/test/"))
+		.map((name) => [join(ROOT, name), execFileSync("git", ["show", `${TODAY}:${name}`], { cwd: HERE, encoding: "utf8" })]),
+);
+const LOADERS = { ".ts": "ts", ".tsx": "tsx", ".css": "local-css" };
+
+const todaysRows = {
+	name: "todays-rows",
+	setup(builder) {
+		builder.onLoad({ filter: /\/apps\/roam\/(plugins|src)\/.*\.(tsx?|css)$/ }, ({ path }) => {
+			const contents = before.get(path);
+			return contents === undefined ? undefined : { contents, loader: LOADERS[extname(path)], resolveDir: dirname(path) };
+		});
+	},
+};
+
 const TRANSCRIPT = join(APP, "plugins/transcript");
 /** The app's modules the bench has its own for, only where the app itself imports them. */
 const OWN = new Map([
 	[join(TRANSCRIPT, "list/plain-list.tsx"), join(HERE, "list-switch.tsx")],
 	[join(TRANSCRIPT, "conversation-hold.ts"), join(HERE, "conversation-hold.ts")],
+	[join(TRANSCRIPT, "answer-code.tsx"), join(HERE, "code-switch.tsx")],
 	[join(TRANSCRIPT, "path-reader.tsx"), join(HERE, "path-reader.tsx")],
 ]);
 
@@ -66,53 +92,64 @@ const bench = {
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(join(OUT, "fonts"), { recursive: true });
-const { metafile } = await build({
-	entryPoints: { bench: join(HERE, "main.tsx") },
-	outdir: OUT,
-	entryNames: "[name]-[hash]",
-	chunkNames: "chunks/[name]-[hash]",
-	assetNames: "assets/[name]-[hash]",
-	bundle: true,
-	splitting: true,
-	format: "esm",
-	platform: "browser",
-	target: "es2022",
-	jsx: "automatic",
-	tsconfigRaw: "{}",
-	conditions: ["source", "module"],
-	minify: !dev,
-	sourcemap: "linked",
-	metafile: true,
-	define: {
-		"process.env.NODE_ENV": dev ? '"development"' : '"production"',
-		"process.env": "{}",
-		BENCH_COMMIT: JSON.stringify(commit),
-		BENCH_APP: JSON.stringify(app),
-	},
-	loader: Object.fromEntries([".woff2", ".woff", ".ttf", ".png", ".svg", ".wasm", ".webp"].map((kind) => [kind, "file"])),
-	plugins: [bench],
-	logLevel: "warning",
-});
+/** The page's script and styles with the rows `name` (`?rows`): their files' names. */
+async function bundle(name, plugins) {
+	const { metafile } = await build({
+		entryPoints: { [name]: join(HERE, "main.tsx") },
+		outdir: OUT,
+		entryNames: "[name]-[hash]",
+		chunkNames: "chunks/[name]-[hash]",
+		assetNames: "assets/[name]-[hash]",
+		bundle: true,
+		splitting: true,
+		format: "esm",
+		platform: "browser",
+		target: "es2022",
+		jsx: "automatic",
+		tsconfigRaw: "{}",
+		conditions: ["source", "module"],
+		minify: !dev,
+		sourcemap: "linked",
+		metafile: true,
+		define: {
+			"process.env.NODE_ENV": dev ? '"development"' : '"production"',
+			"process.env": "{}",
+			BENCH_COMMIT: JSON.stringify(commit),
+			BENCH_APP: JSON.stringify(app),
+		},
+		loader: Object.fromEntries([".woff2", ".woff", ".ttf", ".png", ".svg", ".wasm", ".webp"].map((kind) => [kind, "file"])),
+		plugins,
+		logLevel: "warning",
+	});
+	const [js, { cssBundle }] = Object.entries(metafile.outputs).find(([, { entryPoint }]) => entryPoint?.endsWith("main.tsx"));
+	return { js: basename(js), css: basename(cssBundle) };
+}
+
+const [light, today] = await Promise.all([bundle("light", [bench]), bundle("today", [bench, todaysRows])]);
 /** The lists as their files say them: as released or as tried first, the controls last. */
-const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest"];
+const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail"];
 const CONTROLS = ["stays", "all", "page", "bare"];
+/** Made for an answer cut into its blocks: the start page's links say so in the address. */
+const BLOCKS = new Set(["rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail"]);
 const place = ({ name }) => (ORDER.includes(name) ? ORDER.indexOf(name) : CONTROLS.includes(name) ? 200 + CONTROLS.indexOf(name) : 100);
 const lists = readdirSync(join(HERE, "lists"))
 	.filter((name) => name.endsWith(".tsx"))
 	.flatMap((name) => {
 		const source = readFileSync(join(HERE, "lists", name), "utf8");
 		const about = /about:\s*"([^"]+)"/.exec(source)?.[1];
-		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source) }];
+		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source), spans: /code:\s*"spans"/.test(source), today: /rows:\s*"today"/.test(source), blocks: BLOCKS.has(basename(name, ".tsx")) }];
 	})
 	.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 const oklch = JSON.stringify(lists.filter((each) => each.oklch).map(({ name }) => name));
-const [js, entry] = Object.entries(metafile.outputs).find(([, { entryPoint }]) => entryPoint?.endsWith("main.tsx"));
+const todays = JSON.stringify(lists.filter((each) => each.today).map(({ name }) => name));
+const spans = JSON.stringify(lists.filter((each) => each.spans).map(({ name }) => name));
 const page = readFileSync(join(HERE, "index.html"), "utf8")
 	.replaceAll("%COMMIT%", commit)
 	.replaceAll("%APP%", app)
 	.replace("%OKLCH%", oklch)
-	.replaceAll("%JS%", basename(js))
-	.replaceAll("%CSS%", basename(entry.cssBundle));
+	.replace("%SPANS%", spans)
+	.replace("%TODAY%", todays)
+	.replace("%BUNDLES%", JSON.stringify({ light, today }));
 writeFileSync(join(OUT, "bench.html"), page);
 const fonts = dirname(require.resolve("@earendil-works/elanor-fonts/niphra-sans.css"));
 cpSync(fonts, join(OUT, "fonts"), { recursive: true });
