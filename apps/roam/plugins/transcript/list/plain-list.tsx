@@ -327,6 +327,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		/** Rows mounted since the last `markSeen`, to mark seen once laid out. */
 		fresh: [] as HTMLElement[],
 		hidden: false,
+		/** The width its rows were last laid out for. */
+		width: 0,
 		/** Where our last write moved to, until its scroll event came; none: no write of ours is outstanding. */
 		programmatic: undefined as number | undefined,
 		visit: undefined as Visit | undefined,
@@ -731,6 +733,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const box = content.current;
 		// The to-end glide counts on the side it started from.
 		if (element === null || box === null || !s.fallback || s.hidden || s.owner.kind === "glide") return;
+		// The end the reader left stays held while the chrome puts them back beside it.
+		if (s.owner.kind === "restore" && element.dataset.capped !== undefined) return;
 		const growing = latest.current.growing;
 		const onEnd = s.both || !growing;
 		const capped = element.dataset.capped !== undefined;
@@ -812,6 +816,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Hidden (no height: a phone's pane not shown): nothing moves until it shows again.
 			if (s.hidden || element.clientHeight === 0) return;
+			// The chrome has put the reader back: theirs again before the column may let go of the end it holds, which moves
+			// what hangs below it. Their row is read where they stand now, and kept through that.
+			if (s.owner.kind === "restore" && !puttingBack(element)) own(fromEnd(element) <= AT_END ? END : PLACE);
 			turn();
 			const placed = visit?.isPlaced();
 			const ready = reveal?.key !== undefined && !placed;
@@ -920,6 +927,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// Shown again: what waited while hidden (a reveal's steps, the chrome's row, rows to draw) goes on in the
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
+			// A pane opened or closed beside it: the page moves the list's element, which takes its position to 0, and the
+			// rows are as wide as the pane now. No scroll of the reader's: their row goes back before anything counts from it.
+			const width = element.clientWidth;
+			if (s.fallback && s.width !== 0 && width !== s.width && s.owner.kind === "place" && !gestured()) {
+				const back = keptAt(element, s.kept, names);
+				if (back !== undefined) write(back);
+			}
+			s.width = width;
 			// A row can change size outside a render of the list (a picture arrives).
 			// A place the chrome or a message put the reader at: its end is held from the first line that comes.
 			if (s.both && s.owner.kind === "place" && (latest.current.growing || element.dataset.capped !== undefined))
@@ -928,7 +943,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			else keepRow();
 			sawHeights(element, s);
 		});
-	}, [keepRow, pin, turn]);
+	}, [gestured, keepRow, names, pin, turn, write]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
