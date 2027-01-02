@@ -1114,7 +1114,12 @@ function selected(page) {
 		const inside = [...document.querySelectorAll("[data-row-key]")].filter((row) => range.intersectsNode(row) && !row.contains(range.startContainer) && !row.contains(range.endContainer));
 		const held = plain(text);
 		// A row's own words: what can be selected in it.
-		const gone = inside.flatMap((row) => [...row.querySelectorAll("p, li, code")]).filter((each) => getComputedStyle(each).userSelect !== "none" && each.childElementCount === 0 && !held.includes(plain(each.textContent)));
+		const can = (each) => {
+			const style = getComputedStyle(each);
+			// WebKit says "none" under its own name only.
+			return style.userSelect !== "none" && style.webkitUserSelect !== "none" && each.checkVisibility({ visibilityProperty: true });
+		};
+		const gone = inside.flatMap((row) => [...row.querySelectorAll("p, li, code")]).filter((each) => each.childElementCount === 0 && can(each) && !held.includes(plain(each.textContent)));
 		return { length: text.length, rows: inside.length, complete: gone.length === 0, missing: gone[0]?.textContent.slice(0, 40) };
 	});
 }
