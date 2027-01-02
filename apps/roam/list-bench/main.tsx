@@ -42,7 +42,7 @@ if (PARAMS.ground !== undefined) {
 }
 for (const name of ["fades", "touch", "layers", "bounce"] as const)
 	if (PARAMS[name] !== "app") html.dataset[name] = PARAMS[name];
-document.title = `${PARAMS.list} · ${PARAMS.tokens} · code ${PARAMS.code} · ${document.title}`;
+document.title = `${PARAMS.list} · ${PARAMS.tokens} · code ${PARAMS.code} · rows ${PARAMS.rows} · ${document.title}`;
 
 const root = document.getElementById("root")!;
 if (PLUG === undefined) {

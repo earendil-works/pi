@@ -39,7 +39,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
 | `fades` | `app`, `off` | Elanor's fades on wide code and tables |
 | `touch` | `app`, `off` | `touch-action` inside the rows |
-| `rows` | `app`, `light` | the app's rows, or static HTML |
+| `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, a57bf50214); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
 | `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
