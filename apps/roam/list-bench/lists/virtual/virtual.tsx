@@ -8,6 +8,7 @@ import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, us
 import { createPortal, flushSync } from "react-dom";
 import column from "../../../plugins/transcript/column.module.css";
 import { colorFrame, plainAgain } from "../../../plugins/transcript/code-ahead.ts";
+import { tokenMs } from "../../../plugins/transcript/list/glide.ts";
 import { listNearness, NearContext } from "../../../plugins/transcript/list/near.ts";
 import app from "../../../plugins/transcript/list/plain-list.module.css";
 import type { ListProps } from "../../plug.ts";
@@ -193,7 +194,10 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 						aria-label={props.toEndLabel}
 						density="default"
 						hierarchy="secondary"
-						onClick={() => list.current?.put("end")}
+						onClick={() => {
+							const made = list.current;
+							made?.glideToEnd(tokenMs(made.scroller, "--semantic-transition-movement-scroll-duration"));
+						}}
 						onPointerDown={(event) => event.preventDefault()}
 						tabIndex={away ? 0 : -1}
 					>

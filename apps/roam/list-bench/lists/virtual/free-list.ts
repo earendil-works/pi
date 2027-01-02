@@ -174,6 +174,7 @@ export class FreeList {
 	#notched = false;
 	/** How far the rows are pulled past an end. */
 	#over = 0;
+	#glide: { readonly from: number; readonly began: number; readonly ms: number } | undefined;
 	readonly #observer: ResizeObserver;
 	#stopped = false;
 	/** Counters for the bench. */
@@ -315,6 +316,8 @@ export class FreeList {
 	/** Puts row `key` `offset` pixels below the view's top, or the list at its end. At rest only: it may write. */
 	put(place: { key: string; offset: number; following?: boolean } | "end"): void {
 		this.#pending = 0;
+		this.#glide = undefined;
+		this.#over = 0;
 		const top = this.#at - this.#view;
 		const atEnd = place === "end" || place.following === true || !this.#index.has(place.key);
 		this.following = atEnd;
@@ -333,6 +336,48 @@ export class FreeList {
 		this.#range();
 		this.#place();
 		this.#wake();
+	}
+
+	/**
+	 * Glides to the end in `ms`, from at most a view before it, and follows it. The rows move, not the position, so
+	 * nothing is written and a hand that takes the list in the middle goes on from what it sees.
+	 */
+	glideToEnd(ms: number): void {
+		const away = Math.min(this.#view, Math.max(0, this.#top(this.#keys.length) + this.#after - this.#at));
+		this.put("end");
+		if (ms <= 0 || away < 1) return;
+		this.#glide = { from: -away, began: performance.now(), ms };
+		this.#over = -away;
+		this.#draw(this.#at - this.#view - away, this.#at);
+		this.#range();
+		this.#place();
+		this.#wake();
+	}
+
+	/** The glide's next step. */
+	#glideOn(): void {
+		if (this.#glide === undefined) return;
+		const { from, began, ms } = this.#glide;
+		const t = Math.min(1, (performance.now() - began) / ms);
+		this.#over = from * (1 - t) ** 3;
+		if (t === 1) {
+			this.#over = 0;
+			this.#glide = undefined;
+		}
+		this.#place();
+		if (t < 1) this.#wake();
+	}
+
+	/** A hand takes the list in the middle of a glide: the rows stay where they are seen. */
+	#leaveGlide(): void {
+		if (this.#glide === undefined) return;
+		this.#glide = undefined;
+		this.following = false;
+		this.#base -= Math.round(this.#over);
+		this.#shift -= Math.round(this.#over);
+		this.#over = 0;
+		this.#range();
+		this.#place();
 	}
 
 	/**
@@ -807,6 +852,7 @@ export class FreeList {
 		this.#frame = requestAnimationFrame(() => {
 			this.#frame = 0;
 			const began = performance.now();
+			this.#glideOn();
 			this.#takeWheel();
 			const taken = performance.now();
 			this.#step();
@@ -824,6 +870,7 @@ export class FreeList {
 	#onScroll = (): void => {
 		this.#ended = false;
 		const at = this.#read();
+		if (Math.abs(at - this.#at) > 1) this.#leaveGlide();
 		this.#moved(at);
 		this.#step();
 	};
@@ -864,6 +911,7 @@ export class FreeList {
 		this.#gesture.at = event.timeStamp;
 		if (!this.#gesture.held) return;
 		event.preventDefault();
+		this.#leaveGlide();
 		// What came up under the pointer (a tooltip) gets none of it.
 		if (!inside) event.stopPropagation();
 		if (this.#pending === 0) this.#exact = Math.abs(this.#exact - this.#at) < 1 ? this.#exact : this.#at;
@@ -873,7 +921,7 @@ export class FreeList {
 
 	/** The wheel's way since the last frame: the rows there are drawn first, then the position is written. */
 	#takeWheel(): void {
-		if (this.#pending === 0 && this.#over === 0) return;
+		if (this.#glide !== undefined || (this.#pending === 0 && this.#over === 0)) return;
 		const by = this.#notched && Math.abs(this.#pending) > 1 ? this.#pending * 0.35 : this.#pending;
 		this.#pending -= by;
 		const now = performance.now();
