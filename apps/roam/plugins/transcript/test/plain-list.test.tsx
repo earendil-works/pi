@@ -536,6 +536,9 @@ describe("the transcript's list", () => {
 			wheel(750);
 			for (const by of steps) await grow(by);
 			assert.equal(scroller.scrollTop, end - 300);
+			// A second scroll event at the same position can arrive before the last step.
+			// It has not used up the old ends.
+			scroller.dispatchEvent(new Event("scroll"));
 			scroller.scrollTop = end;
 			scroller.dispatchEvent(new Event("scroll"));
 			assert.equal(gap(), steps.length === 1 ? 20 : 212, "no write under the wheel");

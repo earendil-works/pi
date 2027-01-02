@@ -190,7 +190,7 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
 		if (top > seen.lastTop && top > end && seen.fallback && seen.gesture?.active) seen.spring = true;
 		// In Safari even the position may arrive after several resizes. Remember
-		// only actual ends, not the range between them, for the next downward scroll.
+		// only actual ends, not the range between them, for the wheel's next move.
 		if (seen.fallback && seen.gesture?.wheelingDown && end > seen.lastTop) {
 			if (seen.wheelEnds.length === WHEEL_ENDS) seen.wheelEnds.shift();
 			seen.wheelEnds.push(end);
@@ -1016,7 +1016,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.lastTop = element.scrollTop;
 		const reached = up < 0 && (s.lastTop === s.reachedTop || s.wheelEnds.includes(s.lastTop));
 		s.reachedTop = undefined;
-		s.wheelEnds.length = 0;
+		// A scroll at the same position again is not the wheel's landing.
+		if (up !== 0) s.wheelEnds.length = 0;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
