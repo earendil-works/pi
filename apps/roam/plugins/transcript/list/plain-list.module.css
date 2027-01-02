@@ -63,7 +63,7 @@
 	padding-block-end: 0;
 }
 
-.scroller[data-reversed] .hang {
+.scroller[data-reversed]:not([data-stops]) .hang {
 	block-size: 0;
 }
 

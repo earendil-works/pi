@@ -441,7 +441,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 						selected(content.current, indexRef.current) ?? length,
 					);
 					if (to > s.from) drawFrom(to);
-				} else if (above && column.offsetHeight - hangHeight(column, element) < view) drawFrom(s.from - STEP_ROWS);
+				} else if (above && column.offsetHeight - hangHeight(column) < view) drawFrom(s.from - STEP_ROWS);
 				else ahead();
 				if (s.owner.kind === "end" ? room < view && !above : top < views * view && s.from <= AHEAD_ROWS)
 					if (latest.current.earlier || !above) asks();
@@ -593,7 +593,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		// The to-end glide counts on the side it started from.
 		if (element === null || column === null || !s.fallback || s.owner.kind === "glide" || gestured()) return;
-		const short = column.offsetHeight - hangHeight(column, element) < element.clientHeight;
+		const hung = column.lastElementChild!.firstElementChild as HTMLElement;
+		// A browser that stops at its column's end never shows what hangs past it: there it lies in the column. WebKit
+		// scrolls on into it.
+		if (reversed(element) && element.scrollHeight + AT_END < column.offsetHeight + hung.offsetHeight)
+			element.dataset.stops = "";
+		const short = column.offsetHeight - hangHeight(column) < element.clientHeight;
 		const onEnd = s.from > 1 || latest.current.earlier || !short;
 		if (reversed(element) === onEnd) return;
 		const fromTop = element.scrollTop - startTop(element);
@@ -1075,9 +1080,9 @@ function groupBoxes(rowsBox: HTMLElement): HTMLElement[] {
 	return [...rowsBox.querySelectorAll<HTMLElement>("[data-group]")];
 }
 
-/** How much of `column`'s height is what hangs past it: none of it while the scroller `element` stands on its end. */
-function hangHeight(column: HTMLElement, element: HTMLElement): number {
-	return reversed(element) ? 0 : (column.lastElementChild as HTMLElement).offsetHeight;
+/** How much of `column`'s height is what came after the list opened: none of it where that hangs past it. */
+function hangHeight(column: HTMLElement): number {
+	return (column.lastElementChild as HTMLElement).offsetHeight;
 }
 
 /** The index of the first row in `rowsBox` the reader's selection holds, if it holds one. */

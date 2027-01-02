@@ -326,21 +326,24 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 	// tells the list so (`data-restoring="end"`): kept by its rows instead, Back would put them where they were, above
 	// what arrived meanwhile. One scrolled up is kept by its rows. At one width: the rule is the scroller's layout.
 	describe("without the browser's anchoring", () => {
-		/** A coding world whose page lays the transcript out as Safari before 27 does, recording `data-restoring`. */
-		async function withoutAnchoring(): Promise<CodingWorld> {
+		/**
+		 * A coding world whose page lays the transcript out as Safari before 27 does, recording `data-restoring`, opened on
+		 * a session of `count` questions and answers: one that grew from nothing on the page stands on its top.
+		 */
+		async function withoutAnchoring(count: number): Promise<CodingWorld> {
 			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER, OPENER]);
 			await beforeLoad(w.page.browser, NO_ANCHORING);
 			await recordAttribute(w.page, "data-restoring");
+			await converse(w, count);
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix], "?app=pi.coding.app"));
 			await w.page.browser.wait(drawn("[data-composer]"));
 			return w;
 		}
 
 		it("a transcript left at its end is at its new end after Back", async () => {
-			const w = await withoutAnchoring();
+			const w = await withoutAnchoring(10);
 			try {
 				const { browser } = w.page;
-				await converse(w, 10);
 				await browser.wait(`document.querySelectorAll("[data-transcript-answer]").length > 2`);
 				await rest(browser);
 				assert.equal(
@@ -374,10 +377,9 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 		});
 
 		it("a transcript scrolled up is put back by its rows after Back, not at its end", async () => {
-			const w = await withoutAnchoring();
+			const w = await withoutAnchoring(20);
 			try {
 				const { browser } = w.page;
-				await converse(w, 20);
 				await browser.wait(`document.querySelectorAll("[data-transcript-answer]").length > 2`);
 				await leaveTheEnd(browser);
 				assert.equal(await scrollTo(browser, TRANSCRIPT, -600), -600);

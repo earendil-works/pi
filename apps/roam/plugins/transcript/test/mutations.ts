@@ -989,14 +989,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "at the end again",
 	},
 	{
-		rule: "the browser's scrollend reaches the gesture (WebKit)",
-		file: `${T}/list/plain-list.tsx`,
-		find: "if (state.current.fallback) state.current.gesture?.ended();",
-		replace: "",
-		tests: PAGE,
-		fails: "rows came once the scroll ended",
-	},
-	{
 		rule: "a wheel a row took for itself doesn't scroll the list",
 		file: `${T}/list/gesture.ts`,
 		find: "if (event.defaultPrevented) return;",
