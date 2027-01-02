@@ -146,6 +146,152 @@ describe("the transcript's list", () => {
 		assert.deepEqual(seen(), ["edge", "b", "c", "d"]);
 	});
 
+	// While an answer streams, a continuous wheel can hold off drawing above the reader for seconds.
+	// Use rows a fraction of a pixel high beyond their whole pixels: rounding every step would drift.
+	it("stocks thirty views in small steps during a run, at the end and at a reader's place", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const rows = ["edge", ...Array.from({ length: 300 }, (_, i) => String(i))].map((key) => ({ key }));
+		const list = (growing: boolean) => (
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={rows}
+					renderRow={({ key }) => <div style={{ height: 140.1875 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={growing}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>
+		);
+		page.render(list(false));
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const box = scroller.querySelector<HTMLElement>("[data-selectable]")!;
+		const stocked = () =>
+			waitFor(() => assert.ok(scroller.scrollTop >= 30 * scroller.clientHeight, "thirty views ready"), {
+				timeout: 8000,
+			});
+		// A wheel that leaves the end but not by a whole pixel: no scroll event read the reader's row.
+		const tiny = new MutationObserver(() => {
+			if (scroller.scrollTop < 14 * scroller.clientHeight) return;
+			tiny.disconnect();
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -0.1 }));
+		});
+		tiny.observe(box, { childList: true });
+		page.render(list(true));
+		try {
+			await stocked();
+		} finally {
+			tiny.disconnect();
+		}
+		assert.ok(
+			scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 1,
+			"no jump after the tiny wheel",
+		);
+
+		const before = box.childElementCount;
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -4000 }));
+		scroller.scrollTop = 12 * scroller.clientHeight;
+		scroller.dispatchEvent(new Event("scroll"));
+		const row = [...box.children].find(
+			(item) => item.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top,
+		)!;
+		const top = row.getBoundingClientRect().top;
+		let last = before;
+		let largest = 0;
+		const sizes = new MutationObserver(() => {
+			largest = Math.max(largest, box.childElementCount - last);
+			last = box.childElementCount;
+		});
+		sizes.observe(box, { childList: true });
+		try {
+			await stocked();
+		} finally {
+			sizes.disconnect();
+		}
+		assert.ok(box.childElementCount > before, "more rows drawn");
+		assert.equal(largest, 2, "two at a time");
+		assert.ok(Math.abs(row.getBoundingClientRect().top - top) <= 1, "the reader did not drift");
+	});
+
+	// A wheel pressed against the loaded top may keep going for seconds without another scroll event.
+	it("gives a wheel still at the top another step, by the distance added, not an absolute position", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={["edge", ...Array.from({ length: 100 }, (_, i) => String(i))].map((key) => ({ key }))}
+					renderRow={({ key }) => <div style={{ height: key === "edge" ? 32 : 500 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const count = () => scroller.querySelectorAll("[data-row-key]").length;
+		assert.equal(count(), 31);
+		const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+		let now = performance.now();
+		t.mock.method(performance, "now", () => now);
+		const by = scroller.scrollBy.bind(scroller);
+		const steps: number[] = [];
+		t.mock.method(scroller, "scrollBy", (x: number, y: number) => {
+			steps.push(y);
+			by(x, y);
+		});
+		wheel();
+		scroller.scrollTop = 0;
+		scroller.dispatchEvent(new Event("scroll"));
+		const row = scroller.querySelector<HTMLElement>('[data-row-key="70"]')!;
+		const top = row.getBoundingClientRect().top;
+
+		// One finger of two lifts. Further moves from the other aren't a wheel.
+		const touch = (type: string, ...ys: number[]) =>
+			scroller.dispatchEvent(
+				new TouchEvent(type, {
+					touches: ys.map((clientY, identifier) => new Touch({ identifier, target: scroller, clientY })),
+				}),
+			);
+		touch("touchstart", 10);
+		touch("touchstart", 10, 20);
+		touch("touchmove", 40, 50);
+		touch("touchend", 40);
+		touch("touchmove", 80);
+		now += 800;
+		touch("touchmove", 120);
+		assert.equal(count(), 31, "a touch never takes the wheel's step");
+		touch("touchend");
+		wheel();
+		now += 699;
+		wheel();
+		assert.equal(count(), 31, "a short pause at the top is no stop");
+		const height = scroller.scrollHeight;
+		now += 1;
+		wheel();
+		assert.equal(count(), 61, "the wheel kept asking");
+		assert.deepEqual(steps, [scroller.scrollHeight - height]);
+		assert.equal(row.getBoundingClientRect().top, top, "the same row stays in place");
+	});
+
 	// WebKit reports a scroll position past the top, then zero while the trackpad still sends momentum. At rest
 	// three ten-row steps fit before a paint. A new wheel in the first microtask must find them already put back.
 	it("waits out a bounce during a run, then draws above and keeps the row in one write before the next wheel", async (t) => {
@@ -174,7 +320,8 @@ describe("the transcript's list", () => {
 					anchorOf={(row) => row.key}
 					anchorAliasOf={() => undefined}
 					restoreAnchor={() => false}
-					deferEarlier={false}
+					// An addressed visit: no stocking before the bounce, however slow the page.
+					deferEarlier
 					earlier
 					growing
 					onEarlier={earlier}

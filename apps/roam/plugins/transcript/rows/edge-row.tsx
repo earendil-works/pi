@@ -18,7 +18,8 @@ export function EdgeRow() {
 	const { overlap } = useAction(feed);
 	const held = useSyncExternalStore(model.subscribe, () => model.earlier());
 	// Rows above the list's drawn ones: there is more, whatever the model holds.
-	const earlier = useContext(RowsAbove) && held !== "failed" ? "more" : held;
+	const waiting = useContext(RowsAbove);
+	const earlier = waiting && held !== "failed" ? "more" : held;
 	switch (earlier) {
 		case "failed":
 			return (
@@ -39,7 +40,8 @@ export function EdgeRow() {
 						<LoadEarlier onClick={() => model.loadEarlier(overlap)} />
 					</div>
 				);
-			return <Edge text={t("earlier")} value={earlier} />;
+			// A flick can reach the edge before rows already here can be drawn above the reader.
+			return <Edge text={t(waiting ? "loadingEarlier" : "earlier")} value={earlier} />;
 	}
 }
 

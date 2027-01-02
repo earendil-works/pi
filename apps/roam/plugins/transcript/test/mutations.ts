@@ -78,7 +78,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a wheel turned up stops following at once, before its scroll",
 		file: `${T}/list/gesture.ts`,
-		find: "if ((event as WheelEvent).deltaY < 0) on.up();",
+		find: 'if ((event as WheelEvent).deltaY < 0) on.up("wheel");',
 		replace: "",
 		tests: PAGE,
 		fails: "the reader's late wheel turn left the end",
