@@ -510,6 +510,33 @@ describe("the transcript's list", () => {
 		);
 	});
 
+	// The page keeps a place by the rows in view, the first one still drawn. The upper edge always is: a reload with it in view
+	// put the reader at the edge of the newest rows, near the chat's end.
+	it("gives its upper edge no name to put a reader back by", async () => {
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, { key: "1" }, { key: "2" }]}
+					renderRow={({ key }) => <div style={{ height: 100 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const names = [...document.querySelectorAll<HTMLElement>("[data-row-key]")].map(
+			(row) => row.dataset.scrollAnchor,
+		);
+		assert.deepEqual(names, [undefined, "1", "2"]);
+	});
+
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
 	// stopped following its end with nothing scrolled.
 	it("keeps following its end when a row takes the wheel for itself", async () => {
