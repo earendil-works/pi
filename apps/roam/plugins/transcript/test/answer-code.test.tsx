@@ -40,13 +40,13 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 
 describe("an answer's code", () => {
 	it("is colored in every frame that shows it, and plain far away, its size the same", async () => {
-		const { list, blocks } = await opened(answer(60, 12));
+		const { list, blocks } = await opened(answer(90, 12));
 		assert.equal(colored(blocks[0]!), 0, "the first block, far above, is plain");
 		const text = blocks.map((block) => block.textContent);
 		const heights = blocks.map((block) => block.offsetHeight);
 		const height = list.scrollHeight;
 		const views = list.scrollHeight / list.clientHeight;
-		assert.ok(views > 12, `${views} views of code`);
+		assert.ok(views > 16, `${views} views of code`);
 		// Up and down again: in steps a flick makes, and in one jump to the other end.
 		const end = list.scrollTop;
 		const places: number[] = [];
@@ -74,7 +74,7 @@ describe("an answer's code", () => {
 	it("colors only the near lines of a long block", async () => {
 		const { list, blocks } = await opened(answer(1, 900));
 		const pieces = [...blocks[0]!.querySelectorAll("[data-code-piece]")];
-		assert.equal(pieces.length, Math.ceil(900 / 32));
+		assert.equal(pieces.length, Math.ceil(900 / 16));
 		assert.equal(pieces[0]!.childElementCount, 0, "its first lines are plain");
 		assert.ok(pieces.at(-1)!.childElementCount > 0, "its last ones colored");
 		list.scrollTop = 0;
@@ -84,7 +84,7 @@ describe("an answer's code", () => {
 	});
 
 	it("keeps the words a selection ends in, until it moves", async () => {
-		const { list, blocks } = await opened(answer(60, 12));
+		const { list, blocks } = await opened(answer(90, 12));
 		const word = blocks.at(-1)!.querySelector("[data-code-piece] > span")!.firstChild!;
 		const selection = document.getSelection()!;
 		selection.setBaseAndExtent(word, 1, word, 4);
