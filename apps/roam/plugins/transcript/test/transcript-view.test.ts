@@ -2138,6 +2138,114 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
+			// A partial answer several screens high gives way to a short one. By the next scroll event the list
+			// must already have kept the row: the event itself takes the rows as they now stand.
+			it("in WebKit, a long answer below is replaced by a short one under a finger", async () => {
+				const browser = w.page.browser;
+				const webkit = await beforeLoad(browser, AS_WEBKIT);
+				try {
+					const long = await seeded("A shorter answer");
+					const at = ids.epochMs(Date.now() + 2_000_000);
+					await w.writer(long, (probe) =>
+						probe.stream({ text: LONG, deltas: 1, startedAt: at, commit: false }, context),
+					);
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await browser.wait('document.body.textContent.includes("Paragraph 23:")');
+					await rested(w);
+					await wheel(browser, -2800);
+					await browser.wait(TO_END_SHOWN);
+					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					const s = `document.querySelector("[data-transcript-scroller]")`;
+					await read(w, `${s}.dispatchEvent(new Event("touchstart"))`);
+					await w.writer(long, (probe) =>
+						probe.stream({ text: "Short now.", deltas: 1, startedAt: ids.epochMs(at + 1) }, context),
+					);
+					await browser.wait(
+						`${s}.textContent.includes("Short now.") && !${s}.textContent.includes("Paragraph 23:")`,
+					);
+					await frames(browser);
+					await read(w, `${s}.dispatchEvent(new Event("scroll"))`);
+					const after = (await scrolled(browser)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						after !== undefined && Math.abs(after.top - before.top) <= 1,
+						`the reader's row stayed as the answer got shorter (${before.top} px, then ${after?.top ?? "not drawn"})`,
+					);
+					await read(w, `${s}.dispatchEvent(new Event("touchend"))`);
+				} finally {
+					await browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
+			// In WebKit one can scroll past 0 into the part that hangs there. Back at its end, the scroll event
+			// of the list's last write cancelled its idle wait: it never counted from 0 again or trimmed old rows.
+			for (const how of ["the final pin", "the to-end glide"]) {
+				it(
+					`in WebKit, counts from zero again after the last scroll of ${how}`,
+					{ skip: look.viewport.phone },
+					async () => {
+						const browser = w.page.browser;
+						const webkit = await beforeLoad(browser, AS_WEBKIT);
+						try {
+							await w.show(deploy);
+							await w.shows("[data-composer]");
+							await rested(w);
+							await wheel(browser, -600);
+							await browser.wait(TO_END_SHOWN);
+							await rested(w);
+							const s = `document.querySelector("[data-transcript-scroller]")`;
+							await read(w, `void (${s}.firstElementChild.style.paddingBlockEnd = "1500px")`);
+							await browser.wait(`Number(${s}.dataset.held) > 1400`);
+							const end = await read<number>(w, `Number(${s}.dataset.held)`);
+							assert.ok(Math.abs(end - 1500) <= 1, `1500 px past the end, got ${end}`);
+							// Chromium stops at 0. Report WebKit's range and deliver each write's scroll after the write.
+							const writes = await read<number[]>(
+								w,
+								`new Promise((resolve) => {
+								const s = ${s};
+								// End the earlier wheel before the glide: its own last scroll must be the one tested.
+								s.dispatchEvent(new Event("touchstart"));
+								s.dispatchEvent(new Event("touchend"));
+								let top = s.scrollTop;
+								const positions = [];
+								// The idle wait, brought forward to the next task: after the write's scroll, unless cancelled.
+								const start = window.setTimeout;
+								window.setTimeout = (run, ms, ...args) => {
+									if (ms !== 3000) return start(run, ms, ...args);
+									window.setTimeout = start;
+									const idle = start(run, 0, ...args);
+									start(() => resolve(positions.slice(-2)), 0);
+									return idle;
+								};
+								Object.defineProperties(s, {
+									scrollHeight: { get: () => s.firstElementChild.offsetHeight },
+									scrollTop: {
+										get: () => top,
+										set: (to) => {
+											if (top === to) return;
+											top = to;
+											positions.push(to);
+											queueMicrotask(() => s.dispatchEvent(new Event("scroll")));
+										},
+									},
+								});
+								if (${how === "the final pin"}) {
+									s.dispatchEvent(new WheelEvent("wheel", { deltaY: 2100 }));
+									// The last two pixels are the list's own write.
+									top = ${end} - 2;
+									s.dispatchEvent(new Event("scroll"));
+								} else document.querySelector("${TO_END}").click();
+							})`,
+							);
+							assert.deepEqual(writes, [end, 0], "one write back to zero after the last scroll");
+							assert.equal(await read(w, `${s}.dataset.held`), undefined, "nothing left hanging");
+						} finally {
+							await browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+						}
+					},
+				);
+			}
+
 			// Under the reader's own move nothing is written, so what changes below them has to be held out at once: the next
 			// scroll takes the rows as they then stand for theirs.
 			it("in WebKit, a row leaving below and a lower viewport move no row under the reader's finger, nor once it lifts", async () => {
