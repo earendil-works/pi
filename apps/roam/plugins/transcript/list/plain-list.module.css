@@ -108,7 +108,7 @@
  * unlike transform, leaves fixed parts relative to the window. Even that
  * stacking context goes while a menu or dialog in a row is up. */
 .content[data-layered]:not([data-row-popup]),
-.content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
+.content[data-layered] .row:not([data-row-popup])[data-split-code],
 .layer:not([data-row-popup]),
 .layers > :is(p, h2, h3, h4, h5, h6, ul, ol, blockquote, details, figure, div, span):not([data-row-popup]),
 .spare {
@@ -127,12 +127,12 @@
 /* Long code: WebKit can draw the rectangular background directly. A rounded
  * clip or a mask on the viewport paints the whole tall block into tiles. */
 .content[data-layered] [data-code-piece]:not(:only-child),
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > span {
+.content[data-layered] [data-code-snippet][data-split-code] > span {
 	will-change: transform;
 }
 
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)),
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) > div {
+.content[data-layered] [data-code-snippet][data-split-code],
+.content[data-layered] [data-code-snippet][data-split-code] > div {
 	will-change: transform;
 	border-radius: 0;
 	mask: none;
@@ -142,12 +142,12 @@
 /* Round just the corners with two strips, not a mask the height of the code.
  * The shadow fills what's outside the arc with the canvas colour. Clip it
  * to the strip itself, never the scroller or its buttons. */
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) {
+.content[data-layered] [data-code-snippet][data-split-code] {
 	--rim: var(--semantic-dimension-radius-small);
 	--outside: var(--semantic-color-background-canvas);
 }
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::before,
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::after {
+.content[data-layered] [data-code-snippet][data-split-code]::before,
+.content[data-layered] [data-code-snippet][data-split-code]::after {
 	content: "";
 	position: absolute;
 	left: 0;
@@ -159,11 +159,11 @@
 	box-shadow: 0 0 0 var(--rim) var(--outside);
 	clip-path: inset(0);
 }
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::before {
+.content[data-layered] [data-code-snippet][data-split-code]::before {
 	top: 0;
 	border-radius: var(--rim) var(--rim) 0 0;
 }
-.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::after {
+.content[data-layered] [data-code-snippet][data-split-code]::after {
 	bottom: 0;
 	border-radius: 0 0 var(--rim) var(--rim);
 }
@@ -177,31 +177,25 @@
 		 * Start at the viewport edge instead or the first 8px of a sideways
 		 * scroll obscure the first letters. On hover devices Elanor leaves
 		 * extra space on the side with Copy, even though the code reads LTR. */
-		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) {
+		.content[data-layered] [data-code-snippet][data-split-code] {
 			--rim-gap: var(--semantic-dimension-space-padding-x-large);
 			--rim-copy: var(--code-snippet-copy-clearance, var(--rim-gap));
 			--rim-left: var(--rim-gap);
 			--rim-right: var(--rim-copy);
 		}
-		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)):dir(rtl) {
+		.content[data-layered] [data-code-snippet][data-split-code]:dir(rtl) {
 			--rim-left: var(--rim-copy);
 			--rim-right: var(--rim-gap);
 		}
-		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) pre {
+		.content[data-layered] [data-code-snippet][data-split-code] pre {
 			display: grid;
 			grid-template: "code";
 		}
-		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) pre > code {
+		.content[data-layered] [data-code-snippet][data-split-code] pre > code {
 			grid-area: code;
 		}
-		.content[data-layered]
-			[data-code-snippet]:has([data-code-piece]:not(:only-child))
-			[data-transcript-fade]
-			pre::before,
-		.content[data-layered]
-			[data-code-snippet]:has([data-code-piece]:not(:only-child))
-			[data-transcript-fade]
-			pre::after {
+		.content[data-layered] [data-code-snippet][data-split-code] [data-transcript-fade] pre::before,
+		.content[data-layered] [data-code-snippet][data-split-code] [data-transcript-fade] pre::after {
 			--fade: var(--semantic-dimension-size-scroll-area-fade);
 			content: "";
 			grid-area: code;
@@ -216,10 +210,7 @@
 			animation-fill-mode: both;
 			animation-timeline: scroll(nearest inline);
 		}
-		.content[data-layered]
-			[data-code-snippet]:has([data-code-piece]:not(:only-child))
-			[data-transcript-fade]
-			pre::before {
+		.content[data-layered] [data-code-snippet][data-split-code] [data-transcript-fade] pre::before {
 			left: 0;
 			margin-left: calc(-1 * var(--rim-left));
 			justify-self: start;
@@ -228,10 +219,7 @@
 			animation-name: rim-left;
 			animation-range: 0 var(--fade);
 		}
-		.content[data-layered]
-			[data-code-snippet]:has([data-code-piece]:not(:only-child))
-			[data-transcript-fade]
-			pre::after {
+		.content[data-layered] [data-code-snippet][data-split-code] [data-transcript-fade] pre::after {
 			right: 0;
 			margin-right: calc(-1 * var(--rim-right));
 			justify-self: end;
