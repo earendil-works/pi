@@ -1007,10 +1007,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "turning for a run puts back what the run's first layout moved",
 		file: `${T}/list/plain-list.tsx`,
-		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, write]);",
-		replace: "\t\treadKept();\n\t}, [gestured, keepRow, write]);",
+		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, names, write]);",
+		replace: "\t\treadKept();\n\t}, [gestured, keepRow, names, write]);",
 		tests: PAGE,
 		fails: "kept its place as a row arrived with the run",
+	},
+	{
+		rule: "a reader's row is still theirs as its answer is committed, under its entry's anchor",
+		file: `${T}/list/keep-row.ts`,
+		find: "(now === anchor || names(now, anchor))",
+		replace: "now === anchor",
+		tests: [`${T}/test/reader-in-answer.test.tsx`],
+		fails: "stays as the answer is committed",
 	},
 	{
 		rule: "a finger that moved is no tap: a quick flick's glide holds the writes",

@@ -44,9 +44,27 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 	return kept;
 }
 
+/**
+ * The first of `kept` still drawn as the row it was. An answer takes another anchor as it is committed, in the same element:
+ * `names` says whether the row drawn under an anchor now is known by an earlier one too.
+ */
+export function firstKept(
+	kept: readonly KeptRow[],
+	names: (anchor: string, earlier: string) => boolean,
+): KeptRow | undefined {
+	return kept.find(({ element, anchor }) => {
+		const now = element.dataset.scrollAnchor!;
+		return element.isConnected && (now === anchor || names(now, anchor));
+	});
+}
+
 /** The scroll position that puts the first of `kept` still drawn back where it was; none where none moved. */
-export function keptAt(scroller: HTMLElement, kept: readonly KeptRow[]): number | undefined {
-	const row = kept.find((each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor);
+export function keptAt(
+	scroller: HTMLElement,
+	kept: readonly KeptRow[],
+	names: (anchor: string, earlier: string) => boolean = () => false,
+): number | undefined {
+	const row = firstKept(kept, names);
 	if (row === undefined) return undefined;
 	const moved = row.element.getBoundingClientRect().top - scroller.getBoundingClientRect().top - row.top;
 	return Math.abs(moved) < 0.5 ? undefined : scroller.scrollTop + moved;

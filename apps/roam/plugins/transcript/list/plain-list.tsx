@@ -41,7 +41,7 @@ import { watchRowEffects } from "../row-effects.ts";
 import { endTop, fromEnd, reversed, scrollsPastZero, startTop } from "./edges.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
-import { type KeptRow, keptAt, rowElements, visibleRows } from "./keep-row.ts";
+import { firstKept, type KeptRow, keptAt, rowElements, visibleRows } from "./keep-row.ts";
 import { LayeredRows, type Spare } from "./layered-rows.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
@@ -359,6 +359,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.cut = s.first;
 	});
 
+	/** Whether the row whose anchor is `anchor` is known by `earlier` too (a streaming answer's key, once committed). */
+	const names = useCallback((anchor: string, earlier: string) => {
+		const at = indexRef.current.of(earlier);
+		return at !== undefined && at === indexRef.current.of(anchor);
+	}, []);
+
 	/** Whether the reader moves the list (absolute writes wait). */
 	const gestured = useCallback(() => state.current.gesture?.active === true, []);
 
@@ -395,7 +401,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				s.owner.kind === "place" &&
 				!gestured() &&
 				element.dataset.capped === undefined;
-			const top = keeping ? keptAt(element, s.kept) : undefined;
+			const top = keeping ? keptAt(element, s.kept, names) : undefined;
 			const drawing = draw?.(top);
 			// With no correction yet (the reader just took the list), remember their row before drawing above.
 			if (!keeping || (drawing && top !== undefined)) return;
@@ -408,7 +414,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (top !== undefined) write(top);
 			readKept();
 		},
-		[gestured, readKept, write],
+		[gestured, names, readKept, write],
 	);
 
 	/** Draws from row `at` on (1 or less: every row, the edge first), from the next render on. */
@@ -435,20 +441,25 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [gestured, write]);
 
 	/** `owner` moves the scroll position from now on. */
-	const own = useCallback((owner: Owner) => {
-		const s = state.current;
-		if (s.owner === owner) return;
-		if (s.owner.kind === "glide") s.owner.glide.stop();
-		s.owner = owner;
-		// The rows read for another owner, or before the list moved by one, are no longer where the reader is.
-		s.kept = [];
-		if (owner.kind === "end" || owner.kind === "glide") setAway(false);
-		else if (owner.kind !== "reveal") {
-			setAway(true);
-			clearTimeout(s.stay);
-			setStaying(false);
-		}
-	}, []);
+	const own = useCallback(
+		(owner: Owner) => {
+			const s = state.current;
+			if (s.owner === owner) return;
+			if (s.owner.kind === "glide") s.owner.glide.stop();
+			s.owner = owner;
+			// The rows read for another owner, or before the list moved by one, are no longer where the reader is. Read them
+			// now: a finger may be down already, and what comes before its first scroll must not carry the reader.
+			s.kept = [];
+			if (owner.kind === "place") readKept();
+			if (owner.kind === "end" || owner.kind === "glide") setAway(false);
+			else if (owner.kind !== "reveal") {
+				setAway(true);
+				clearTimeout(s.stay);
+				setStaying(false);
+			}
+		},
+		[readKept],
+	);
 
 	/**
 	 * Whether the list may ask for earlier entries now (`reading`: the reader scrolls): a visit's message placed first,
@@ -691,9 +702,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (gestured() || (s.both && growing && s.owner.kind === "place")) {
 			// Even a browser that can't reach positive positions must wait out a flick before turning.
 			if (!reversed(element) || (!growing && !capped) || s.owner.kind !== "place") return;
-			const row = s.kept.find(
-				(each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor,
-			);
+			const row = firstKept(s.kept, names);
 			if (row === undefined) return;
 			const rect = element.getBoundingClientRect();
 			if (rect.width === 0) return;
@@ -732,7 +741,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// What already moved the reader in the layout it turns after (a row arriving as the run starts, an answer growing
 		// while a glide held the turn back) is put back too.
 		keepRow();
-	}, [gestured, keepRow, write]);
+	}, [gestured, keepRow, names, write]);
 
 	/**
 	 * Moves the position by whoever owns it, after a layout or the chrome's mark changed (`fromChrome`: its restore starts
@@ -870,7 +879,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
 			// A row can change size outside a render of the list (a picture arrives).
-			if (s.both && element.dataset.capped !== undefined && s.owner.kind === "place") turn();
+			// A place the chrome or a message put the reader at: its end is held from the first line that comes.
+			if (s.both && s.owner.kind === "place" && (latest.current.growing || element.dataset.capped !== undefined))
+				turn();
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 			sawHeights(element, s);
@@ -988,7 +999,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				s.edgeAt = 0;
 				readKept();
 				flushSync(() => drawFrom(s.from - AHEAD_ROWS));
-				const top = keptAt(element, s.kept);
+				const top = keptAt(element, s.kept, names);
 				if (top !== undefined) {
 					// WebKit sends the difference to the scrolling thread, not a position
 					// that may already be out of date by the next step of the wheel.
@@ -1056,7 +1067,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes, near, layers, earlierWanted, drawFrom, readKept, turn],
+		[observer, settled, own, afterLayout, readerTakes, near, layers, earlierWanted, drawFrom, readKept, turn, names],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
