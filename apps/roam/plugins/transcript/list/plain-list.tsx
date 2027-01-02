@@ -1019,8 +1019,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					// many lines higher by arrival. Count only that exact landing, never
 					// a PageDown that stopped short or a key that didn't scroll.
 					if (source === "key" && s.owner.kind === "place") s.wheelEnds.push(endTop(element));
+					// Home can turn away from the last fraction of a spring. If End
+					// comes before Home settles, that earlier turn isn't this key's.
+					if (gesture.wheelingDown || (source === "key" && turned(s) && !gesture.pressed)) s.spring = undefined;
 					// Before we hear the turn, remember if this press caught the spring.
-					if (gesture.wheelingDown) s.spring = undefined;
 					else if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
