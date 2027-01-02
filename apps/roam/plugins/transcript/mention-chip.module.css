@@ -77,6 +77,12 @@
 	}
 }
 
+.sentAt {
+	display: inline-block;
+	inline-size: 0;
+	color: transparent;
+}
+
 .long {
 	overflow: clip visible;
 	text-overflow: ellipsis;
