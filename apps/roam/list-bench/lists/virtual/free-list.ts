@@ -12,10 +12,10 @@
 /** What draws the rows. */
 export type Drawer = {
 	/**
-	 * The elements of rows `keys`, each filled whole, in `aside` of the list's; the list places them in the page. `soon`: they
-	 * show in this frame or one of the next.
+	 * The elements of rows `keys`, each filled whole, in `aside` of the list's, which then gives them their places or only
+	 * measures them.
 	 */
-	draw(keys: readonly string[], aside: HTMLElement, soon: boolean): readonly HTMLElement[];
+	draw(keys: readonly string[], aside: HTMLElement): readonly HTMLElement[];
 	/** Row `key` left the page: its element is the drawer's again, to keep for the next time or to throw away. */
 	drop(key: string): void;
 	/** A row's height before it was ever measured. */
@@ -53,8 +53,14 @@ const BEHIND = 1.5;
 const KEPT = 6;
 /** Room above the first row for older ones to come into, in views, where the room can't grow in a glide. */
 const SPARE = 20;
-/** Rows further ahead are drawn in pieces of this many views. */
-const AT_ONCE = 0.3;
+/** Rows further behind than that stay too, as far as this, while the page has no more elements than `LIGHT`. */
+const KEPT_LIGHT = 14;
+const LIGHT = 2_500;
+/** A row ahead that the scroll reaches within this time is drawn, even where it takes more than its share of the frame. */
+const URGENT_MS = 120;
+/** Elements of a row never drawn yet, for each pixel of its height; and how much dearer it is than one drawn before. */
+const THICK = 0.25;
+const FRESH = 2;
 /** A frame drawn now is seen about this long after, on top of what the last frames took. */
 const LATE_MS = 20;
 /** What a frame may spend on rows further ahead: while scrolling, and at rest. */
@@ -65,8 +71,22 @@ const REST_MS = 150;
 /** Within this many pixels of the end the list follows it. */
 const AT_END = 2;
 
-/** Empty places for rows kept at each side of the drawn ones, and made at a time. */
-const PLACES = 32;
+/**
+ * How many places there are for rows, and how many of them lie after the rows of a list that opens at its end. Under
+ * 200 with all else in the scroller that is no layer of its own: from there on WebKit takes the scroller for one that
+ * paints, and paints it, 4 MB a piece, the whole way of a throw.
+ */
+const PLACES = 160;
+const PLACES_AFTER = 24;
+/** At most this many rows are in the page. */
+const MOST_ROWS = 110;
+/** Rest this long before the rows are put back into order. */
+const STRAIGHT_MS = 400;
+/** A turn of the wheel is one until it rests this long. */
+const GESTURE_MS = 200;
+/** How much of the way past an end the rows give, and how much of it a frame leaves. */
+const PULL = 0.35;
+const BACK = 0.86;
 
 type Drawn = { readonly key: string; readonly element: HTMLElement; top: number };
 
@@ -106,6 +126,12 @@ export class FreeList {
 	/** The rows in the page: those from `#from` to `#to`, in one piece around the view, and pinned ones left behind. */
 	readonly #drawn = new Map<string, Drawn>();
 	readonly #strays = new Set<string>();
+	/** The rows' places have gone round (`#slot`). */
+	#turned = false;
+	/** How many elements a row has, by key, once drawn; what drawing took lately, in ms for each; and all in the page. */
+	readonly #weights = new Map<string, number>();
+	#rate = 0.03;
+	#weight = 0;
 	#from = 0;
 	#to = 0;
 	#view = 0;
@@ -131,6 +157,10 @@ export class FreeList {
 	#pending = 0;
 	#exact = 0;
 	#gesture: { at: number; held: boolean } = { at: -1e9, held: false };
+	/** The wheel turns in notches: its way is taken over some frames. */
+	#notched = false;
+	/** How far the rows are pulled past an end. */
+	#over = 0;
 	readonly #observer: ResizeObserver;
 	#stopped = false;
 	/** Counters for the bench. */
@@ -152,6 +182,7 @@ export class FreeList {
 		Object.assign(this.rows.style, { position: "absolute", insetInline: "0", blockSize: "0" });
 		Object.assign(this.#aside.style, { position: "absolute", top: "0", insetInline: "0", blockSize: "0", overflow: "clip", visibility: "hidden", contain: "layout style" });
 		this.#aside.inert = true;
+		this.rows.append(...places(PLACES));
 		this.room.append(this.rest, this.#aside, this.rows);
 		scroller.append(this.room);
 		this.#observer = new ResizeObserver((entries) => this.#resized(entries));
@@ -159,7 +190,9 @@ export class FreeList {
 		this.#view = scroller.clientHeight;
 		this.#width = scroller.clientWidth;
 		scroller.addEventListener("scroll", this.#onScroll, { passive: true });
-		if (options.wheel === "held") scroller.addEventListener("wheel", this.#onWheel, { passive: false });
+		// The whole page's: each event of a turn goes to what is under the pointer then, which may be a tooltip that came up. For
+		// good, not for a turn: a wheel listener more or less has WebKit style the whole page anew.
+		if (options.wheel === "held") window.addEventListener("wheel", this.#onWheel, { passive: false, capture: true });
 		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) scroller.addEventListener(kind, this.#onTouch, { passive: true });
 	}
 
@@ -169,7 +202,7 @@ export class FreeList {
 		clearTimeout(this.#timer);
 		this.#observer.disconnect();
 		this.scroller.removeEventListener("scroll", this.#onScroll);
-		this.scroller.removeEventListener("wheel", this.#onWheel);
+		window.removeEventListener("wheel", this.#onWheel, { capture: true });
 		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) this.scroller.removeEventListener(kind, this.#onTouch);
 		for (const key of this.#drawn.keys()) this.#drawer.drop(key);
 		this.#drawn.clear();
@@ -387,7 +420,8 @@ export class FreeList {
 		// Rows that only move together (a followed answer grows) keep their own places: their box moves, by the row being read.
 		const read = this.#drawn.get(this.#held() ?? "");
 		if (read !== undefined) this.#shift = this.#top(this.#index.get(read.key)!) - read.top;
-		const shift = this.free ? `calc(100% + ${this.#shift}px)` : `${this.#above + this.#shift}px`;
+		const moved = this.#shift - Math.round(this.#over);
+		const shift = this.free ? `calc(100% + ${moved}px)` : `${this.#above + moved}px`;
 		if (this.#shifted !== shift) this.rows.style.top = this.#shifted = shift;
 		for (const row of this.#drawn.values()) {
 			const top = this.#top(this.#index.get(row.key)!) - this.#shift;
@@ -412,7 +446,7 @@ export class FreeList {
 	// ---- Drawing
 
 	/** Draws the rows from place `top` to `bottom` that aren't, all together, and measures them. */
-	#draw(top: number, bottom: number, soon = false): void {
+	#draw(top: number, bottom: number): void {
 		const count = this.#keys.length;
 		if (count === 0) return;
 		let from = this.#rowAt(top);
@@ -433,9 +467,15 @@ export class FreeList {
 		const first = this.#from;
 		const keys = indices.map((index) => this.#keys[index]!);
 		const fresh = keys.filter((key) => !this.#strays.has(key));
+		const debug = (globalThis as { cost?: object[] }).cost !== undefined;
+		const start = performance.now();
+		if (debug) this.room.getBoundingClientRect();
 		const began = performance.now();
-		const made = new Map(this.#drawer.draw(fresh, this.#aside, soon).map((element, n) => [fresh[n]!, element]));
+		const known = fresh.every((key) => this.#drawer.ready?.(key) !== false);
+		const made = new Map(this.#drawer.draw(fresh, this.#aside).map((element, n) => [fresh[n]!, element]));
 		const filled = performance.now();
+		const flushed = performance.now();
+		const placesBefore = this.rows.childElementCount;
 		// Upward from the first drawn row, then downward from the last: each next to one that is there.
 		const before = indices.filter((index) => jumped || index < first).reverse();
 		const order = jumped ? indices : [...before, ...indices.filter((index) => index >= first)];
@@ -456,16 +496,26 @@ export class FreeList {
 		this.#to = to;
 		this.counts.drawn += fresh.length;
 		const changes = keys.map((key) => [key, this.#drawn.get(key)!.element.getBoundingClientRect().height] as const);
-		const cost = (globalThis as { cost?: object[] }).cost;
-		if (cost !== undefined)
-			cost.push({
-				keys: fresh,
-				rows: fresh.length,
-				react: filled - began,
-				layout: performance.now() - filled,
-				px: changes.reduce((sum, [, height]) => sum + height, 0),
-				elements: [...made.values()].reduce((sum, element) => sum + element.querySelectorAll("*").length, 0),
-			});
+		let weight = 0;
+		for (const [key, element] of made) {
+			const count = element.querySelectorAll("*").length;
+			this.#weights.set(key, count);
+			weight += count;
+		}
+		this.#weight += weight;
+		const took = performance.now() - began;
+		if (known && weight > 40) this.#rate += (Math.min(0.2, took / weight) - this.#rate) * 0.1;
+		(globalThis as { cost?: object[] }).cost?.push({
+			keys: fresh,
+			rows: fresh.length,
+			react: filled - began,
+			layout: performance.now() - flushed,
+			before: began - start,
+			inAside: flushed - filled,
+			placed: `${placesBefore}>${this.rows.childElementCount}${jumped ? " jumped" : ""} ${indices[0]! < first ? "up" : "down"}`,
+			px: changes.reduce((sum, [, height]) => sum + height, 0),
+			elements: weight,
+		});
 		// Rows come above or below the drawn ones, which stay where they are.
 		for (const [n, [key, height]] of changes.entries()) {
 			const index = indices[n]!;
@@ -481,39 +531,53 @@ export class FreeList {
 	}
 
 	/**
-	 * An empty place for row `index`, in the chat's order among the rows in the page. The places are there before the rows
-	 * and stay after them: a row put between two others has WebKit style the next one anew, whole, for any rule with a
-	 * `+` or `~` that looks at every element.
+	 * An empty place for row `index`, next to its neighbour's. The places are there before the rows and stay after them: with
+	 * one more before the others, WebKit styles every row in the page anew (Prose's `* + *` looks at every element). So
+	 * they go round: past the first comes the last. The rows are then out of the chat's order in the page, until `#straighten`.
 	 */
 	#slot(index: number): HTMLElement {
 		const beside = (at: number) => this.#drawn.get(this.#keys[at] ?? "")?.element.parentElement ?? undefined;
-		let after = beside(index - 1);
-		let next = after === undefined ? beside(index + 1) : undefined;
-		if (after === undefined && next === undefined)
-			// Far from the drawn rows: after the last pinned one before it.
-			for (const key of this.#strays) {
-				const at = this.#index.get(key)!;
-				const slot = this.#drawn.get(key)!.element.parentElement!;
-				if (at < index && (after === undefined || (after.compareDocumentPosition(slot) & 4) !== 0)) after = slot;
-				if (at > index && (next === undefined || (next.compareDocumentPosition(slot) & 2) !== 0)) next = slot;
-			}
+		const after = beside(index - 1);
+		const next = after === undefined ? beside(index + 1) : undefined;
+		const count = this.rows.childElementCount;
 		if (after === undefined && next === undefined) {
-			if (this.rows.childElementCount === 0) this.rows.append(...places());
-			return this.rows.children[this.rows.childElementCount >> 1] as HTMLElement;
+			if (this.#strays.size === 0) return this.rows.children[this.following ? count - PLACES_AFTER : count >> 1] as HTMLElement;
+			return this.#among(index);
 		}
-		const down = after !== undefined;
-		const near = (down ? after!.nextElementSibling : next!.previousElementSibling) as HTMLElement | null;
-		let slot = near !== null && near.childElementCount === 0 ? near : undefined;
-		if (slot === undefined) {
-			const made = places();
-			if (down) after!.after(...made);
-			else next!.before(...made);
-			slot = down ? made[0]! : made.at(-1)!;
+		const from = (after ?? next)!;
+		const near = after !== undefined ? from.nextElementSibling : from.previousElementSibling;
+		if (near?.childElementCount === 0) return near as HTMLElement;
+		// A selection reads the page's order: with one, places come in between where they belong, whatever it costs.
+		const round = near === null && this.#strays.size === 0 ? (after !== undefined ? this.rows.firstElementChild : this.rows.lastElementChild) : null;
+		if (round?.childElementCount === 0) {
+			this.#turned = true;
+			return round as HTMLElement;
 		}
-		// More places while the outermost is still empty: it is the one styled anew for them.
-		if (down && slot.nextElementSibling === null) slot.after(...places());
-		if (!down && slot.previousElementSibling === null) slot.before(...places());
-		return slot;
+		const made = places(8);
+		if (after !== undefined) from.after(...made);
+		else from.before(...made);
+		return after !== undefined ? made[0]! : made.at(-1)!;
+	}
+
+	/** A place for row `index`, which has no neighbour in the page, in order among the pinned ones. */
+	#among(index: number): HTMLElement {
+		const [slot] = places(1);
+		const rows = [...this.rows.children].filter((each) => each.childElementCount > 0);
+		const next = rows.find((each) => (this.#index.get((each.firstElementChild as HTMLElement).dataset.rowKey!) ?? -1) > index);
+		if (next === undefined) this.rows.append(slot!);
+		else next.before(slot!);
+		return slot!;
+	}
+
+	/** Puts the rows back into the chat's order in the page, once nothing goes on. */
+	#straighten(): void {
+		if (!this.#turned || this.#strays.size > 0) return;
+		this.#turned = false;
+		const rows = Array.from({ length: this.#to - this.#from }, (_, n) => this.#drawn.get(this.#keys[this.#from + n]!)!.element);
+		const slots = [...this.rows.children];
+		const start = Math.max(0, this.following ? slots.length - PLACES_AFTER - rows.length : (slots.length - rows.length) >> 1);
+		for (const row of rows) row.remove();
+		for (const [n, row] of rows.entries()) slots[start + n]!.append(row);
 	}
 
 	#take(row: Drawn): void {
@@ -521,6 +585,7 @@ export class FreeList {
 		this.#strays.delete(row.key);
 		this.#observer.unobserve(row.element);
 		row.element.remove();
+		this.#weight -= this.#weights.get(row.key) ?? 0;
 		this.counts.dropped++;
 		this.#drawer.drop(row.key);
 	}
@@ -579,7 +644,7 @@ export class FreeList {
 		const bottom = Math.max(...ends) + NEAR * view;
 		for (let pass = 0; pass < 6; pass++) {
 			const before = this.counts.drawn;
-			this.#draw(top, bottom, true);
+			this.#draw(top, bottom);
 			if (this.counts.drawn === before) break;
 		}
 		if (spend === Number.POSITIVE_INFINITY) return false;
@@ -593,10 +658,31 @@ export class FreeList {
 			const wantsDown = this.#to < this.#keys.length && bottom < downTo;
 			if (!wantsUp && !wantsDown) return false;
 			// Ahead first, then the nearer side.
-			if (wantsUp && (!wantsDown || speed < 0 || (speed === 0 && at - view - top < bottom - at))) this.#draw(top - AT_ONCE * view, bottom - 1);
-			else this.#draw(top, bottom + AT_ONCE * view);
+			const goesUp = wantsUp && (!wantsDown || speed < 0 || (speed === 0 && at - view - top < bottom - at));
+			// As many rows as fit in what is left of the frame, by what they have weighed.
+			let left = until - performance.now();
+			let index = goesUp ? this.#from - 1 : this.#to;
+			let count = 0;
+			for (; index >= 0 && index < this.#keys.length; index += goesUp ? -1 : 1) {
+				left -= this.#costOf(index);
+				if (left < 0) break;
+				count++;
+			}
+			if (count === 0) {
+				const away = goesUp ? at - view - top : bottom - at;
+				if (moving && away > Math.abs(speed) * URGENT_MS) return true;
+				count = 1;
+			}
+			if (goesUp) this.#draw(this.#top(Math.max(0, this.#from - count)), bottom - 1);
+			else this.#draw(top, this.#top(Math.min(this.#keys.length, this.#to + count)) - 1);
 		}
 		return true;
+	}
+
+	#costOf(index: number): number {
+		const key = this.#keys[index]!;
+		const weight = this.#weights.get(key) ?? this.#heights.get(key)! * THICK;
+		return 0.5 + weight * this.#rate * (this.#drawer.ready?.(key) === false ? FRESH : 1);
 	}
 
 	#learn(key: string, height: number): void {
@@ -626,32 +712,21 @@ export class FreeList {
 		let index = next();
 		for (; index !== undefined && performance.now() < until; index = next()) {
 			const key = this.#keys[index]!;
-			const [element] = this.#drawer.draw([key], this.#aside, false);
+			const [element] = this.#drawer.draw([key], this.#aside);
 			const { height } = element!.getBoundingClientRect();
 			element!.remove();
 			this.#drawer.drop(key);
+			this.#weights.set(key, element!.querySelectorAll("*").length);
 			this.#learn(key, height);
 			found.push([key, height]);
 			this.#grow([[key, height]], true);
 		}
+		(globalThis as { work?: unknown[] }).work?.push(["prepare", performance.now() - until + SPEND_RESTING_MS, found.length]);
 		if (found.length > 0) {
 			this.#range();
 			this.#place();
 		}
 		return index !== undefined;
-	}
-
-	/** Takes away places no row is in, but for some next to one. */
-	#tidy(): void {
-		const slots = [...this.rows.children];
-		let empty = PLACES;
-		const far = (slot: Element) => (slot.childElementCount > 0 ? (empty = 0) : ++empty) > PLACES;
-		const forward = slots.map(far);
-		empty = PLACES;
-		const gone = slots.filter((slot, at) => forward[at]! && slot.childElementCount === 0);
-		const back = new Set<Element>();
-		for (const slot of slots.reverse()) if (far(slot)) back.add(slot);
-		for (const slot of gone) if (back.has(slot)) slot.remove();
 	}
 
 	/** Lets go of rows far from the view, and of those no longer pinned. */
@@ -660,7 +735,7 @@ export class FreeList {
 			const pinned = this.#drawer.pinned?.();
 			for (const key of [...this.#strays]) if (pinned?.has(key) !== true) this.#take(this.#drawn.get(key)!);
 		}
-		const kept = (this.#options.kept ?? KEPT) * this.#view;
+		const kept = (this.#options.kept ?? (this.#weight > LIGHT || this.#to - this.#from > MOST_ROWS ? KEPT : KEPT_LIGHT)) * this.#view;
 		const top = at - this.#view - kept;
 		const bottom = at + kept;
 		let from = this.#from;
@@ -685,8 +760,8 @@ export class FreeList {
 		this.#range();
 		this.#place();
 		const waits = resting && !more && this.#prepare(now + SPEND_RESTING_MS);
-		if (resting && this.rows.childElementCount > this.#drawn.size + 8 * PLACES) this.#tidy();
-		if (more || !resting || waits) this.#wake();
+		if (now - this.#movedAt > STRAIGHT_MS) this.#straighten();
+		if (more || !resting || waits || this.#turned) this.#wake();
 		this.#options.stepped?.(this);
 	}
 
@@ -694,8 +769,11 @@ export class FreeList {
 		if (this.#frame !== 0 || this.#stopped) return;
 		this.#frame = requestAnimationFrame(() => {
 			this.#frame = 0;
+			const began = performance.now();
 			this.#takeWheel();
+			const taken = performance.now();
 			this.#step();
+			(globalThis as { work?: unknown[] }).work?.push(["wheel", taken - began], ["step", performance.now() - taken]);
 		});
 	}
 
@@ -728,12 +806,21 @@ export class FreeList {
 	};
 
 	#onWheel = (event: WheelEvent): void => {
+		// A pinch, or a turn the browser scrolls by itself already.
 		if (event.ctrlKey || !event.cancelable) return;
-		const fresh = event.timeStamp - this.#gesture.at > 100;
+		const inside = this.scroller.contains(event.target as Node | null);
+		const gap = event.timeStamp - this.#gesture.at;
+		if (gap > GESTURE_MS) {
+			this.#gesture.held = false;
+			if (!inside) return;
+			this.#gesture.held = Math.abs(event.deltaY) >= Math.abs(event.deltaX) && !scrollsItself(event, this.scroller);
+			this.#notched = Math.abs(event.deltaY) >= 4;
+		} else if (gap < 30) this.#notched = false;
 		this.#gesture.at = event.timeStamp;
-		if (fresh) this.#gesture.held = Math.abs(event.deltaY) >= Math.abs(event.deltaX) && !scrollsItself(event, this.scroller);
 		if (!this.#gesture.held) return;
 		event.preventDefault();
+		// What came up under the pointer (a tooltip) gets none of it.
+		if (!inside) event.stopPropagation();
 		if (this.#pending === 0) this.#exact = Math.abs(this.#exact - this.#at) < 1 ? this.#exact : this.#at;
 		this.#pending += event.deltaMode === 1 ? event.deltaY * 16 : event.deltaMode === 2 ? event.deltaY * this.#view : event.deltaY;
 		this.#wake();
@@ -741,25 +828,35 @@ export class FreeList {
 
 	/** The wheel's way since the last frame: the rows there are drawn first, then the position is written. */
 	#takeWheel(): void {
-		if (this.#pending === 0) return;
-		const by = this.#pending;
-		this.#pending = 0;
+		if (this.#pending === 0 && this.#over === 0) return;
+		const by = this.#notched && Math.abs(this.#pending) > 1 ? this.#pending * 0.35 : this.#pending;
+		this.#pending -= by;
 		const now = performance.now();
 		const past = now - this.#lastTime;
 		const aim = Math.max(this.start, Math.min(this.#below, this.#exact + by));
-		this.speed = past > REST_MS ? 0 : (aim - this.#at) / Math.max(past, 8);
-		if (aim === this.#exact) return;
-		this.following = aim >= this.#below - AT_END;
-		this.#exact = aim;
-		this.#at = Math.round(aim);
-		this.#movedAt = now;
-		this.#lastTime = now;
-		this.#band(this.#at, 0, 0);
-		this.#range();
-		this.#place();
-		// Heights found while drawing may have moved the edges in.
-		const at = Math.max(this.start, Math.min(this.#below, this.#at));
-		this.#write(at);
+		this.#pull(this.#exact + by - aim);
+		if (aim !== this.#exact) {
+			this.speed = past > REST_MS ? 0 : (aim - this.#at) / Math.max(past, 8);
+			this.following = aim >= this.#below - AT_END;
+			this.#exact = aim;
+			this.#at = Math.round(aim);
+			this.#movedAt = now;
+			this.#lastTime = now;
+			this.#band(this.#at, 0, 0);
+			this.#range();
+			// Heights found while drawing may have moved the edges in.
+			const at = Math.max(this.start, Math.min(this.#below, this.#at));
+			this.#place();
+			this.#write(at);
+		} else this.#place();
+		if (this.#pending !== 0 || this.#over !== 0) this.#wake();
+	}
+
+	/** Pulls the rows past an end by `by` more, less and less the further they are, and always lets them back a little. */
+	#pull(by: number): void {
+		const out = by === 0 ? 0 : (by * PULL) / (1 + Math.abs(this.#over) / (this.#view / 8));
+		this.#over = (this.#over + out) * BACK;
+		if (Math.abs(this.#over) < 0.5) this.#over = 0;
 	}
 
 	#resized(entries: readonly ResizeObserverEntry[]): void {
@@ -801,8 +898,8 @@ export class FreeList {
 }
 
 /** Empty places for rows. */
-function places(): HTMLElement[] {
-	return Array.from({ length: PLACES }, () => document.createElement("div"));
+function places(count: number): HTMLElement[] {
+	return Array.from({ length: count }, () => document.createElement("div"));
 }
 
 /** Whether the wheel is over something in the list that scrolls by itself that way. */

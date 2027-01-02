@@ -51,6 +51,10 @@ const GONE_VIEWS = 13;
  */
 const FRAME_WORDS = 300;
 
+/** With only near rows in the page: what is this close to the view, or the scroll gets to in this time, is colored at once. */
+const NEXT_VIEWS = 0.25;
+const NEXT_MS = 50;
+
 /** How much of a frame finding colors in the background takes, in ms. */
 const TASK_MS = 6;
 
@@ -81,10 +85,18 @@ export function colorAhead(
 	return ahead.add(element, pieces, language);
 }
 
-/** Colors all code drawn in `element` now: it is about to show. Only for a list with `data-rows="near"`. */
-export function colorNow(element: HTMLElement): void {
-	const scroller = element.closest<HTMLElement>("[data-transcript-scroller]");
-	if (scroller !== null) AHEADS.get(scroller)?.finish(element);
+/**
+ * For a list with only the rows near the reader in the page (`data-rows="near"`), which calls it in each of its frames,
+ * once the rows are where the frame shows them: colors the code that shows in this frame or the next ones, and `words`
+ * words of what is further on.
+ */
+export function colorFrame(scroller: HTMLElement, speed: number, words: number): void {
+	AHEADS.get(scroller)?.frame(speed, words);
+}
+
+/** Such a list took the row `element` out of the page: its code is plain again, so that it is cheap to bring back. */
+export function plainAgain(scroller: HTMLElement, element: HTMLElement): void {
+	AHEADS.get(scroller)?.plain(element);
 }
 
 /** How many px of code show without the colors they have in `scroller`, for a test or a measurement. */
@@ -118,8 +130,8 @@ type View = { readonly top: number; readonly height: number };
 /** The code blocks in one scroller (`undefined`, the page). */
 class CodeAhead {
 	readonly #scroller: HTMLElement | null;
-	/** The list has only rows near the reader in the page (`data-rows="near"`): their code is colored whole and stays so. */
-	readonly #whole: boolean;
+	/** The list has only rows near the reader in the page (`data-rows="near"`), and says itself when to color (`colorFrame`). */
+	readonly #nearOnly: boolean;
 	readonly #tokenizer: CodeTokenizer;
 	readonly #blocks = new Map<Element, Block>();
 	/** The blocks that may have a piece to color or to make plain again. */
@@ -145,7 +157,7 @@ class CodeAhead {
 
 	constructor(scroller: HTMLElement | null, tokenizer: CodeTokenizer) {
 		this.#scroller = scroller;
-		this.#whole = scroller?.dataset.rows === "near";
+		this.#nearOnly = scroller?.dataset.rows === "near";
 		this.#tokenizer = tokenizer;
 		this.#edge = new IntersectionObserver(
 			(entries) => {
@@ -163,7 +175,7 @@ class CodeAhead {
 	}
 
 	add(element: HTMLElement, pieces: readonly string[], language: string): () => void {
-		if (this.#whole) return this.#addWhole(element, pieces, language);
+		if (this.#nearOnly) return this.#addNear(element, pieces, language);
 		if (this.#blocks.size === 0) {
 			const target = this.#scroller ?? document;
 			target.addEventListener("scroll", this.#scrolled, { capture: true, passive: true });
@@ -198,7 +210,7 @@ class CodeAhead {
 		};
 	}
 
-	#addWhole(element: HTMLElement, pieces: readonly string[], language: string): () => void {
+	#addNear(element: HTMLElement, pieces: readonly string[], language: string): () => void {
 		const drawn = [...element.querySelectorAll<HTMLElement>("[data-code-piece]")];
 		const block: Block = {
 			pieces: drawn,
@@ -207,33 +219,56 @@ class CodeAhead {
 			near: true,
 		};
 		this.#blocks.set(element, block);
-		this.#active.add(block);
-		this.#fill(block);
-		if (this.#active.has(block)) this.#wake();
-		return () => {
-			this.#blocks.delete(element);
-			this.#active.delete(block);
-		};
+		// A block being written that settles, in its place already: it may show in this frame.
+		if (element.closest("[inert]") === null) this.frame(0, 0);
+		this.#wake();
+		return () => this.#blocks.delete(element);
 	}
 
-	/** Puts in the colors known of `block`; it is done with once it has them all. */
-	#fill(block: Block): void {
-		const { pieces, known, colored } = block;
-		for (let index = 0; index < known.html.length; index++) {
-			if (colored.has(index)) continue;
-			pieces[index]!.innerHTML = known.html[index]!;
-			colored.add(index);
+	/** See `colorFrame`. */
+	frame(speed: number, words: number): void {
+		const view = this.#view();
+		if (view.height === 0) return;
+		const reach = NEXT_VIEWS * view.height + Math.abs(speed) * NEXT_MS;
+		const near: { readonly block: Block; readonly index: number; readonly far: number }[] = [];
+		for (const [element, block] of this.#blocks) {
+			if (block.colored.size === block.pieces.length || block.known.failed || !element.isConnected) continue;
+			if (element.closest("[inert]") !== null) continue;
+			const { top, height } = block.pieces[0]!.parentElement!.getBoundingClientRect();
+			const lines = height / linesOf(block.known);
+			for (const index of block.pieces.keys()) {
+				if (block.colored.has(index)) continue;
+				const from = top + index * PIECE_LINES * lines;
+				const to = Math.min(from + PIECE_LINES * lines, top + height);
+				near.push({ block, index, far: Math.max(view.top - to, from - view.top - view.height, 0) });
+			}
 		}
-		if (known.failed || colored.size === pieces.length) this.#active.delete(block);
+		near.sort((a, b) => a.far - b.far);
+		for (const { block, index, far } of near) {
+			const soon = far <= reach;
+			if (!soon && words <= 0) break;
+			while (soon && block.known.html.length <= index && this.#findNext(block.known));
+			if (block.known.html.length > index) words -= this.#color(block, index);
+		}
 	}
 
-	/** Colors the code in `row`, whatever it takes: it shows in this frame or one of the next. */
-	finish(row: HTMLElement): void {
-		for (const block of [...this.#active]) {
-			if (!row.contains(block.pieces[0]!)) continue;
-			while (this.#findNext(block.known));
-			this.#fill(block);
+	/** See `plainAgain`. */
+	plain(row: HTMLElement): void {
+		for (const [element, block] of this.#blocks) {
+			if (!row.contains(element)) continue;
+			for (const index of block.colored) block.pieces[index]!.textContent = block.known.pieces[index]!;
+			block.colored.clear();
 		}
+	}
+
+	/** Puts the colors found of piece `index` into it; answers how many elements they are. */
+	#color({ known, pieces, colored }: Block, index: number): number {
+		const piece = pieces[index]!;
+		const html = known.html[index]!;
+		piece.innerHTML = html;
+		if (html.includes(OTHER)) colorOthers(piece);
+		colored.add(index);
+		return piece.childElementCount;
 	}
 
 	plainInView(): number {
@@ -306,11 +341,8 @@ class CodeAhead {
 			port1.onmessage = () => {
 				port1.close();
 				this.#awake = false;
-				if (this.#stale && !this.#whole) this.#look();
+				if (this.#stale && !this.#nearOnly) this.#look();
 				this.#find();
-				if (!this.#whole) return;
-				this.#stale = false;
-				for (const block of [...this.#active]) this.#fill(block);
 			};
 			port2.postMessage(undefined);
 		});
@@ -367,11 +399,7 @@ class CodeAhead {
 			while (soon && known.html.length <= index && this.#findNext(known));
 			const html = known.html[index];
 			if (html === undefined || held(block, index)) continue;
-			const piece = block.pieces[index]!;
-			piece.innerHTML = html;
-			if (html.includes(OTHER)) colorOthers(piece);
-			words += piece.childElementCount;
-			block.colored.add(index);
+			words += this.#color(block, index);
 		}
 		if (what === "soon") return;
 		for (const { block, index } of behind) {

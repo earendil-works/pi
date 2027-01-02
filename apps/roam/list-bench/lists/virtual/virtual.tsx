@@ -7,7 +7,7 @@ import { IconButton } from "@earendil-works/elanor-react";
 import { memo, type ReactNode, useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import column from "../../../plugins/transcript/column.module.css";
-import { colorNow } from "../../../plugins/transcript/code-ahead.ts";
+import { colorFrame, plainAgain } from "../../../plugins/transcript/code-ahead.ts";
 import { listNearness, NearContext } from "../../../plugins/transcript/list/near.ts";
 import app from "../../../plugins/transcript/list/plain-list.module.css";
 import type { ListProps } from "../../plug.ts";
@@ -65,7 +65,7 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 			const made = new FreeList(
 				scroller,
 				{
-					draw(keys, aside, soon) {
+					draw(keys, aside) {
 						const now = new Map(latest.current.elements);
 						let fresh = false;
 						const out = keys.map((key) => {
@@ -85,12 +85,12 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 						});
 						if (fresh) flushSync(() => show(now));
 						else latest.current.elements = now;
-						// What shows next has its colors, whatever they take.
-						if (soon) for (const element of out) colorNow(element);
 						return out;
 					},
 					drop(key) {
 						drawn.delete(key);
+						const element = latest.current.elements.get(key);
+						if (element !== undefined) plainAgain(scroller, element);
 					},
 					guess(key) {
 						const row = known.current.get(key);
@@ -112,6 +112,7 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 					prepare: V.includes("bare") ? [0, 0] : [20, 8],
 					kept: KEPT,
 					stepped(now) {
+						colorFrame(scroller, now.speed, now.speed === 0 ? 600 : 120);
 						setAway(!now.following);
 						const { earlier, onEarlier, deferEarlier } = latest.current.props;
 						if (earlier && !deferEarlier && now.rowsAbove < EARLIER_WITHIN * now.view) onEarlier();
