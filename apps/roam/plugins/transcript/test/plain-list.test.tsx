@@ -557,6 +557,51 @@ describe("the transcript's list", () => {
 		assert.deepEqual(names, [undefined, "1", "2"]);
 	});
 
+	// The layout moves the pane's element as another opens beside it, and a moved element's position is 0. Where the browser
+	// keeps the reader's row by itself it kept none through that: they stood screens further up until the pane closed.
+	it("keeps the reader's row as a pane opens beside it, which moves the list in the page", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, ...Array.from({ length: 25 }, (_, i) => ({ key: String(i) }))]}
+					renderRow={({ key }) => <div style={{ height: 120 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const quiet = () => new Promise((done) => setTimeout(done, 400));
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -900 }));
+		scroller.scrollTop -= 900;
+		await quiet();
+		const row = document.querySelector('[data-row-key="17"]')!;
+		const before = row.getBoundingClientRect().top;
+		const view = scroller.parentElement!;
+		const home = view.parentElement!;
+		const pane = document.createElement("div");
+		pane.style.cssText =
+			"display: flex; flex-direction: column; height: 400px; width: 500px; position: absolute; inset-block-start: 0";
+		pane.style.top = `${home.getBoundingClientRect().top}px`;
+		home.append(pane);
+		t.after(() => home.append(view));
+		pane.append(view);
+		await quiet();
+		const moved =
+			row.getBoundingClientRect().top -
+			before -
+			(pane.getBoundingClientRect().top - home.getBoundingClientRect().top);
+		assert.ok(Math.abs(moved) < 2, `moved ${moved} px`);
+	});
+
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list
 	// stopped following its end with nothing scrolled.
 	it("keeps following its end when a row takes the wheel for itself", async () => {
