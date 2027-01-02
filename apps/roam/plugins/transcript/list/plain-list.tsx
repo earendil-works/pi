@@ -84,10 +84,12 @@ const EARLIER_WITHIN = ANCHORS ? 3 : 10;
  * painting of what a flick brings into view, and every row drawn makes each frame dearer. Rows are drawn up to this many
  * views ahead on each side, and let go of past `LET_GO_PAST`.
  */
-const DRAWN_AHEAD = 10;
-const LET_GO_PAST = 14;
-/** A step there draws about this share of a view, and at least this many rows. */
-const STEP_VIEWS = 0.75;
+const DRAWN_AHEAD = 16;
+const LET_GO_PAST = 24;
+/** While the reader moves, only past this many: what they just left is what they may turn back to. */
+const LET_GO_MOVING = 36;
+/** A step there draws about this many views, and at least `STEP_LEAST` rows; more the fewer are left ahead. */
+const STEP_VIEWS = 1;
 const STEP_LEAST = 3;
 /** The newest rows are always drawn: a text being written there goes on writing. */
 const TAIL_ROWS = 3;
@@ -479,7 +481,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			let from = s.from;
 			let to = s.to;
 			// So far below the rows drawn that none shows (the scroll bar dragged, a key to the end): the rows there, at once.
-			if (gap && below < -view) {
+			if (gap && below < -view / 2) {
 				let left = -below;
 				while (to < s.tail && left > 0) left -= s.heights.get(anchors[to++]!) ?? 0;
 				from = Math.max(from, to - KEEP_ROWS);
@@ -487,15 +489,19 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			} else {
 				const drawn = Math.max(1, s.to - s.start);
 				const height = (top + view + Math.max(0, below)) / drawn;
-				const step = Math.max(STEP_LEAST, Math.min(100, Math.ceil((STEP_VIEWS * view) / height)));
-				if (top < DRAWN_AHEAD * view && from > 1) from = Math.max(1, from - step);
-				if (gap && below < DRAWN_AHEAD * view) to += step;
+				// Few rows left ahead of a flick: a longer frame now, not an empty view then.
+				const step = (ahead: number) => {
+					const views = ahead < 4 * view ? 4 : ahead < 8 * view ? 2 : 1;
+					return Math.max(STEP_LEAST, Math.min(100, Math.ceil((views * STEP_VIEWS * view) / height)));
+				};
+				if (top < DRAWN_AHEAD * view && from > 1) from = Math.max(1, from - step(top));
+				if (gap && below < DRAWN_AHEAD * view) to += step(below);
 				// Never a row a selection holds.
+				const past = (gestured() ? LET_GO_MOVING : LET_GO_PAST) * view;
 				if (selected(content.current, s) === undefined) {
 					const at = (pixels: number) => rowAtHeight(rowAt, s.start, s.to, pixels);
-					if (top > LET_GO_PAST * view)
-						from = Math.max(from, at(bottom - (1 + DRAWN_AHEAD + 1) * view * scale) - 1);
-					if (below > LET_GO_PAST * view) {
+					if (top > past) from = Math.max(from, at(bottom - (1 + DRAWN_AHEAD + 1) * view * scale) - 1);
+					if (below > past) {
 						const end = at(bottom + (DRAWN_AHEAD + 1) * view * scale) + 1;
 						if (end < Math.min(s.to, anchors.length - TAIL_ROWS)) {
 							for (let each = end; each < s.to; each++) {
@@ -519,7 +525,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			});
 			redraw((n) => n + 1);
 		},
-		[rowAt],
+		[gestured, rowAt],
 	);
 
 	/**

@@ -237,7 +237,7 @@
 ### Fixed
 
 - In Safari and the Mac app, reading further up in a conversation no longer jumps, at worst to its start: not as older messages load, not while an answer is written below, not when you catch a gliding conversation with a finger on an iPhone ([#13531](https://github.com/earendil-works/pi/issues/13531))
-- In Safari and the Mac app, a long conversation stays fast however far up you read: only the messages around you are drawn, so a hard flick no longer shows empty space for long, and it no longer freezes for a moment each time the agent starts and stops working. Find in page there sees only the messages around you
+- In Safari and the Mac app, a long conversation stays fast however far up you read: only the messages around you are drawn. Find in page there sees only the messages around you
 - In Safari and the Mac app, a conversation keeps following an answer as it is written: it could stop short of the end with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Turning the steps of an activity line with the mouse wheel no longer stops a conversation from following its end ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Scrolling up through many very short messages in Safari and the Mac app no longer draws them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))

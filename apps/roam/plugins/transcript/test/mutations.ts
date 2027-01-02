@@ -984,8 +984,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "in Safari rows far from the reader are let go of, on both sides",
 		file: `${T}/list/plain-list.tsx`,
-		find: "const LET_GO_PAST = 14;",
-		replace: "const LET_GO_PAST = 14_000;",
+		find: "const LET_GO_MOVING = 36;",
+		replace: "const LET_GO_MOVING = 36_000;",
 		tests: PAGE,
 		fails: "never more than the rows around the reader",
 	},
