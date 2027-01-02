@@ -389,7 +389,8 @@ colored word is an element, and tens of thousands of them are dear whenever the 
 React draws the code in pieces of 32 lines
 (`answer-code.tsx`); their colors are found in the background as the code is drawn, kept as ready HTML with few spans,
 and put in and taken out past React, the nearest first, a few hundred words in a frame, but all a frame can show before
-it paints. Ten views, as Safari scrolls on over what is painted while the page is busy. No size changes, and a piece a selection ends in stays as it is. An answer of only thinking
+it paints. Ten views, as Safari scrolls on over what is painted while the page is busy. No size changes. A piece a selection ends in keeps its colors until that moves on; one still plain takes them under the
+selection, as Find can bring up code from far away. An answer of only thinking
 has no answer row: its run's line reports it shown (`answeredAt`), as the read mark counts it an answer. Where the conversation changed, a `marker` row
 (Elanor's `Marker`): between rules for the context (compacted, handed off, begun anew), at the start for a stop.
 A `pi.reset` entry with a note marks “Context handed off”, one without it “New context” (`rows/marker-row.tsx`).
