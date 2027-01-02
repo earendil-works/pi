@@ -135,6 +135,12 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	let preparing = 0;
 	let gone = false;
 
+	/**
+	 * Whether the whole may change its height now: nothing moves and no hand is on it. A wheel step, a key or a finger comes before
+	 * the first scroll event: older rows taken in between made the whole higher, and WebKit, which counts a glide from the top, began
+	 * that much further up (10,900 px once).
+	 */
+	const resting = () => !moving && !pressed && performance.now() - hand > QUIET_MS;
 	/** How far the view's lower edge is above the end of the whole. */
 	const position = () => -scroller.scrollTop;
 	const heightOf = (n: number) => heights.get(keys[n]!) ?? (n === 0 ? 0 : mean);
@@ -281,45 +287,53 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		return selection !== null && !selection.isCollapsed && selection.containsNode(element, true);
 	}
 
-	/** Takes the drawn rows to `a` up to `b` at least, by whole groups; the ones that stay are where they were on the screen. */
+	/**
+	 * Takes the drawn rows to `a` up to `b` at least, by whole groups; the ones that stay are where they were on the screen.
+	 * What comes is made and measured before anything goes: measuring lays the page out, and with rows gone and their
+	 * room not yet there it would be lower for that moment, where a browser cuts the position off.
+	 */
 	function draw(a: number, b: number): void {
 		if (a === from && b === to) return;
-		if (a >= to || b <= from) {
-			// Passed over faster than rows came: where the new ones are goes by the heights of all between.
-			const its = groups.get(keys[b - 1]!);
-			if (its !== undefined) b = Math.max(b, (at.get(its.keys.at(-1)!) ?? b - 1) + 1);
+		const apart = a >= to || b <= from;
+		// Passed over faster than rows came, all anew: up from `b`, which is where one of its groups ends.
+		const its = apart ? groups.get(keys[b - 1]!) : undefined;
+		const end = its === undefined ? b : Math.max(b, (at.get(its.keys.at(-1)!) ?? b - 1) + 1);
+		const above: Group[] = [];
+		for (let n = apart ? end : from; n > a; n -= above.at(-1)!.keys.length) above.push(group(n - 1, -1));
+		const under: Group[] = [];
+		if (!apart) for (let n = to; n < b; n += under.at(-1)!.keys.length) under.push(group(n, 1));
+		if (apart) {
+			// Where the new ones are goes by the heights of all between.
 			const whole = top + sum(from, to) + below;
-			below = b <= from ? below + sum(b, to) : below - sum(to, b);
+			below = end <= from ? below + sum(end, to) : below - sum(to, end);
 			while (from < to) from = out(from);
 			top = whole - below;
-			from = b;
-			to = b;
+			from = end;
+			to = end;
+		} else {
+			while (from < a) {
+				const one = groups.get(keys[from]!)!;
+				if (from + one.keys.length > a) break;
+				top += one.height;
+				from = out(from);
+			}
+			while (to > b) {
+				const one = groups.get(keys[to - 1]!)!;
+				if (to - one.keys.length < b) break;
+				below += one.height;
+				to -= one.keys.length;
+				out(to);
+			}
 		}
-		while (from < a) {
-			const next = from + groups.get(keys[from]!)!.keys.length;
-			if (next > a) break;
-			top += groups.get(keys[from]!)!.height;
-			from = out(from);
-		}
-		while (to > b) {
-			const last = groups.get(keys[to - 1]!)!;
-			const start = to - last.keys.length;
-			if (start < b) break;
-			below += last.height;
-			out(start);
-			to = start;
-		}
-		while (from > a) {
-			const one = group(from - 1, -1);
+		const now = performance.now();
+		for (const one of above) {
 			box.prepend(one.element);
-			const now = performance.now();
 			for (const key of one.keys) fresh.set(key, now);
 			top -= one.height;
 			from -= one.keys.length;
 			watch(one);
 		}
-		while (to < b) {
-			const one = group(to, 1);
+		for (const one of under) {
 			box.append(one.element);
 			for (const key of one.keys) fresh.delete(key);
 			below -= one.height;
@@ -389,7 +403,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	/** At the chat's two ends the free room is none: the first row is the first, the last one the last. */
 	function edges(): void {
 		// In motion only once the reader comes up into it: until then the whole stays as high as it is.
-		if (from === 0 && !chat.more() && top !== 0 && (!moving || position() + view > below + sum(from, to))) {
+		if (from === 0 && !chat.more() && top !== 0 && (resting() || position() + view > below + sum(from, to))) {
 			top = 0;
 			room();
 		}
@@ -507,10 +521,10 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			// What came in above takes of the room kept for it, as far as that goes.
 			from = a!;
 			to = b! + 1;
-			if (!moving) {
+			if (resting()) {
 				settle();
 				join();
-			}
+			} else stir();
 		} else {
 			const line = anchor(before);
 			for (const one of new Set(groups.values())) disband(one);
@@ -590,9 +604,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 	/** No scroll for a while: at rest if two more frames bring none either (a slow frame holds its scroll events back). */
 	function calm(frames: number): void {
-		const was = seen.at;
+		const was = Math.max(seen.at, hand);
 		requestAnimationFrame(() => {
-			if (gone || seen.at !== was || position() !== seen.position) return;
+			if (gone || Math.max(seen.at, hand) !== was || position() !== seen.position) return;
 			if (frames > 1) calm(frames - 1);
 			else rest();
 		});
@@ -659,15 +673,45 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	};
 	let asked = 0;
 	let turning = 0;
+	/** Moves the list by `by`, no further up than the first loaded row: above it is only the room kept for older ones. */
+	const step = (by: number) => {
+		const highest = () => (from === 0 ? Math.max(0, below + sum(0, to) - view) : Infinity);
+		const here = position();
+		const there = by < 0 ? Math.max(here, Math.min(highest(), here - by)) : here - by;
+		if (there !== here) scroller.scrollTop = -there;
+		onScroll();
+		// Where the first row is was an estimate until it was drawn just now.
+		if (by < 0 && position() > Math.max(here, highest())) {
+			scroller.scrollTop = -Math.max(here, highest());
+			onScroll();
+		}
+	};
 	/** The wheel's way since the last frame, in one step before this one is painted. */
 	const turn = () => {
 		turning = 0;
 		const by = asked;
 		asked = 0;
 		if (gone || by === 0) return;
-		scroller.scrollTop += by;
-		onScroll();
+		step(by);
 	};
+	// FOR THE TEST OF THE FIRST MOVEMENT ONLY (`&first=`; what wins stays, the rest goes): `frame` moves the list in the next
+	// frame's callback; `now` as the event is heard, with its rows; `lean` as `now`, and nothing is read before the
+	// browser has its answer; `awake` as `lean`, and frames are asked for as long as the pointer is over the list, so the
+	// browser needn't start them again.
+	const first = new URLSearchParams(location.search).get("first") ?? "frame";
+	let beat = 0;
+	if (reach.held && first === "awake") {
+		const go = () => {
+			beat = requestAnimationFrame(go);
+		};
+		scroller.addEventListener("pointerenter", () => {
+			if (beat === 0) go();
+		});
+		scroller.addEventListener("pointerleave", () => {
+			cancelAnimationFrame(beat);
+			beat = 0;
+		});
+	}
 	let wheeled = -Infinity;
 	/**
 	 * A wheel the page takes has no gesture to the browser: each event goes to what lies under the pointer then. So a move begun
@@ -682,18 +726,29 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		if (!inside && !ours && target.closest('[role="tooltip"], [class*="tooltip-module"]') === null) return;
 		// Zooming, a row that took it, and what scrolls sideways or in a box of its own stay the browser's.
 		if (!event.cancelable || event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-		for (let each: Element | null = target; !ours && inside && each !== null && each !== scroller; each = each.parentElement) {
+		const lean = first === "lean" || first === "awake";
+		if (lean) event.preventDefault();
+		for (let each: Element | null = target; !lean && !ours && inside && each !== null && each !== scroller; each = each.parentElement) {
 			const left = event.deltaY < 0 ? each.scrollTop : each.scrollHeight - each.clientHeight - each.scrollTop;
 			if (left > 4 && /auto|scroll/.test(getComputedStyle(each).overflowY)) return;
 		}
 		event.preventDefault();
 		wheeled = now;
 		asked += event.deltaMode === 1 ? event.deltaY * 20 : event.deltaMode === 2 ? event.deltaY * view : event.deltaY;
-		if (turning === 0) turning = requestAnimationFrame(turn);
+		if (turning !== 0) return;
+		turning = requestAnimationFrame(turn);
+		if (first === "frame") return;
+		const by = asked;
+		asked = 0;
+		step(by);
 	};
 	if (reach.held) window.addEventListener("wheel", onWheel, { passive: false });
 	const onHand = () => {
+		// Elsewhere than in WebKit nobody scrolls on past the end into what hangs there: standing on it, with more to come below,
+		// the reader is brought back at once, also with the wheel still turning. No glide runs any more there.
+		if (!WEBKIT && !follows && position() < 1 && below < 0) settle();
 		hand = performance.now();
+		stir();
 	};
 	for (const type of ["wheel", "keydown", "touchmove", "touchend"])
 		scroller.addEventListener(type, onHand, { passive: true, capture: true });
@@ -755,6 +810,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(preparing);
 			cancelAnimationFrame(turning);
+			cancelAnimationFrame(beat);
 			window.removeEventListener("wheel", onWheel);
 			clearTimeout(quiet);
 			chat.batch(() => {
