@@ -93,6 +93,11 @@
 	overflow: clip;
 }
 
+/* WebKit gives every svg that clips (its own default) a layer of its own, and walks them all at each scroll step. */
+.row[data-layer] svg {
+	overflow: visible;
+}
+
 /*
  * The top edge is never the row the browser keeps in place: it stays first as an earlier page arrives below it, and a
  * reader kept by it would stay at the top of each new page, which asks for the next one.

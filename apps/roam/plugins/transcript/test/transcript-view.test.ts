@@ -2361,7 +2361,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						most = Math.max(most, await read<number>(w, rows));
 					};
 					// A flick past the rows that stand ready stops at their edge; the next ones come as it rests.
-					for (let turns = 0; turns < 400 && (await read<number>(w, at)) > -40_000; turns++) await turn(-900);
+					for (let turns = 0; turns < 900 && (await read<number>(w, at)) > -40_000; turns++) await turn(-900);
 					const up = await read<number>(w, at);
 					assert.ok(up <= -40_000, `far up (${up} px)`);
 					await rested(w);

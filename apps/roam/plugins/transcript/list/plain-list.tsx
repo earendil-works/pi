@@ -85,14 +85,16 @@ const EARLIER_WITHIN = ANCHORS ? 3 : 10;
  * lays rows out is too long for WebKit to paint what such a flick brings into view, which then shows empty. A flick
  * longer than the stock stops at its edge, and the next rows come as it rests.
  */
-const DRAWN_AHEAD = 36;
-const LET_GO_PAST = 54;
+const DRAWN_AHEAD = 18;
+const LET_GO_PAST = 26;
 const FAST = 5;
 /** Rows drawn a step, one step every other frame: at rest, and while the reader scrolls slowly. */
 const REST_ROWS = 6;
 const SLOW_ROWS = 2;
 /** Rows drawn at once where a flick stands at the edge of the stock: nothing moves there, so a long frame shows nothing. */
 const EDGE_ROWS = 24;
+/** They come once it has stood there this many milliseconds: rows in a flick still going would be passed unpainted. */
+const EDGE_WAIT_MS = 120;
 /**
  * In Safari a settled row is a layer of its own (`data-layer`) where it is no taller than this: WebKit paints such a layer
  * whole as it comes near, and one over 2,048 px on a side (1,280 on an iPhone, less when it is short of memory; the
@@ -236,6 +238,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		to: 0,
 		/** How fast the reader scrolls, in pixels a millisecond, and when the last scroll event came. */
 		speed: 0,
+		/** Since when a flick stands at an edge of the stock; 0: it doesn't. */
+		edgeSince: 0,
 		scrolledAt: 0,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
@@ -490,6 +494,18 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const lastRow = rowAt(s.to - 1);
 			const below = lastRow === undefined ? 0 : (lastRow.getBoundingClientRect().bottom - box.bottom) / scale;
 			const edge = (top < 2 && s.from > 1) || (gap && below < 2);
+			if (!edge || !gestured()) s.edgeSince = 0;
+			else {
+				const now = performance.now();
+				if (s.edgeSince === 0) s.edgeSince = now;
+				if (now - s.edgeSince < EDGE_WAIT_MS) {
+					s.paced = requestAnimationFrame(() => {
+						s.paced = 0;
+						again.current?.();
+					});
+					return;
+				}
+			}
 			if (!edge && gestured() && s.speed > FAST) return;
 			const step = edge ? EDGE_ROWS : gestured() ? SLOW_ROWS : REST_ROWS;
 			let from = s.from;

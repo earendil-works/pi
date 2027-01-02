@@ -492,8 +492,8 @@ box, `data-held` pixels: nothing moves, with no write, also under a finger or du
 into it, to positions past 0 (WebKit; where a browser stops at 0 it comes into reach once the reader rests there). What
 gets shorter there leaves room instead (`data-held` below 0), given back as they come down. Back at the end and idle for
 three seconds, positions count from 0 again. As nothing that comes or goes around the reader moves them, only the rows
-around them are drawn there (`slide`): a stock of thirty-six views on each side, filled at rest in steps of six rows, two
-while they scroll slowly; those past fifty-four let go of (never one a selection holds); nothing is drawn or let go of during
+around them are drawn there (`slide`): a stock of eighteen views on each side, filled at rest in steps of six rows, two
+while they scroll slowly; those past twenty-six let go of (never one a selection holds); nothing is drawn or let go of during
 a fast flick (`FAST`): WebKit shows empty what it can't paint in time, and a frame that lays rows out is too long. Such a
 flick stops at the stock's edge, above or below, and the next rows come there. The newest three rows stay mounted out of
 sight. Find in page and copy see the rows drawn. Back draws from 10 rows above the row the chrome asks for to the end,
