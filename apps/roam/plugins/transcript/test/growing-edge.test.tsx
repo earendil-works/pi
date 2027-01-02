@@ -10,7 +10,7 @@ import { endTop, startTop } from "../list/edges.ts";
 import { PlainList } from "../list/plain-list.tsx";
 
 describe("history above a growing answer", () => {
-	it("draws above during a flick, keeps the row after it and follows only at the new end", async (t) => {
+	for (let run = 0; run < 25; run++) it(`draws above during a flick, keeps the row after it and follows only at the new end ${run} ${navigator.userAgent.match(/Chrome.[0-9.]+/)?.[0]}`, async (t) => {
 		const page = await componentPage({ builtIns: [] });
 		const supports = CSS.supports.bind(CSS);
 		t.mock.method(CSS, "supports", (key: string, value?: string) =>
@@ -48,11 +48,13 @@ describe("history above a growing answer", () => {
 		const first = count();
 		const natural = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
 		const writes: number[] = [];
+		const traces: string[] = [];
 		let past: number | undefined;
 		Object.defineProperty(scroller, "scrollTop", {
 			get: () => past ?? natural.get!.call(scroller),
 			set: (value: number) => {
 				writes.push(value);
+				traces.push(`${value} past ${past} natural ${natural.get!.call(scroller)} w ${scroller.clientWidth} ${new Error().stack}`);
 				past = undefined;
 				natural.set!.call(scroller, value);
 			},
@@ -99,7 +101,7 @@ describe("history above a growing answer", () => {
 		scroller.dispatchEvent(new Event("touchstart"));
 		scroller.dispatchEvent(new Event("touchend"));
 		assert.ok(away(), "past zero is not at the end");
-		assert.deepEqual(writes, [], "no write while reading");
+		assert.deepEqual(writes, [], "no write while reading " + traces.join("\n"));
 		scroller.dispatchEvent(new Event("touchstart"));
 		move(800);
 		lift();
