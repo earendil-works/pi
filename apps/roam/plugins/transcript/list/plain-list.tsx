@@ -103,6 +103,8 @@ const STOCK_QUIET_MS = 250;
 const EDGE_WAIT_MS = 700;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
+/** A wheel's last step came a 134 ms frame late on Safari. Keep up to eight growths, not an entire wheel gesture. */
+const WHEEL_ENDS = 8;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
 const STEER_FRAMES = 60;
 
@@ -176,14 +178,26 @@ function puttingBack(element: HTMLElement): boolean {
 type SeenHeights = {
 	fallback: boolean;
 	gesture: ScrollGesture | undefined;
-	spring: { edge: number; kind: "past" | "caught" | "left" } | undefined;
+	spring: { edge: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
 	lastTop: number;
 	lastHeight: number;
 	lastClient: number;
 	changedAt: number;
 	changedBy: number;
 	reachedTop: number | undefined;
+	wheelEnds: number[];
 };
+
+/** Only after leaving the spring can the same gesture run past the end again. */
+function pastEnd(seen: SeenHeights, top: number, edge: number): void {
+	if (top <= edge || top <= seen.lastTop) return;
+	if (!seen.spring || seen.spring.kind === "left") seen.spring = { edge, kind: "past" };
+}
+
+/** A turn away, heard by its input or seen as the reader moves above the old edge. */
+function turned(seen: SeenHeights): boolean {
+	return seen.spring?.kind === "turned" || seen.spring?.kind === "left";
+}
 
 /** Notes `element`'s content and viewport heights as the list's last seen ones, and their change as a recent one. */
 function sawHeights(element: HTMLElement, seen: SeenHeights): void {
@@ -197,9 +211,14 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 		const top = element.scrollTop;
 		const end = seen.lastHeight - client;
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
-		if (top > seen.lastTop && top > end && seen.fallback && seen.gesture?.active && !seen.spring)
-			seen.spring = { edge: end, kind: "past" };
-	}
+		if (seen.fallback && seen.gesture?.active) pastEnd(seen, top, end);
+		// In Safari even the position may arrive after several resizes. Remember
+		// only actual ends, not the range between them, for the wheel's next move.
+		if (seen.fallback && seen.gesture?.wheelingDown && end > seen.lastTop) {
+			if (seen.wheelEnds.length === WHEEL_ENDS) seen.wheelEnds.shift();
+			seen.wheelEnds.push(end);
+		}
+	} else if (by !== 0) seen.wheelEnds.length = 0;
 	seen.lastHeight = height;
 	seen.lastClient = client;
 	if (by === 0) return;
@@ -263,10 +282,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		lastClient: 0,
 		changedAt: 0,
 		changedBy: 0,
-		/** A flick past the end springs back to the old end. New input can catch it, then turn the list up. */
+		/** A flick past the end springs back to the old end. A finger can catch it,
+		 * turn up (one late step down can still come), then leave it above that edge. */
 		spring: undefined as SeenHeights["spring"],
 		/** A pending scroll to the end as it was before the rows grew. */
 		reachedTop: undefined as number | undefined,
+		wheelEnds: [] as number[],
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
 		/** A position seen as inline code was replaced, for the scroll that follows. */
@@ -797,9 +818,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.steps = 0;
 		s.edgeAt = 0;
 		// A turn up that came back to the very end follows it again, as a list at rest there always does.
-		const back = s.spring?.kind === "left" && scroller.current !== null && fromEnd(scroller.current) < 1;
+		const back = turned(s) && scroller.current !== null && fromEnd(scroller.current) < 1;
 		if ((s.spring?.kind === "past" || back) && s.owner.kind === "place") own(END);
 		s.spring = undefined;
+		s.wheelEnds.length = 0;
 		turn();
 		if (s.owner.kind === "end") pin();
 		// Commit a prepend and its correction together. Otherwise the next wheel can start between asking React
@@ -953,7 +975,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				started: () => {
 					// Before we hear the turn, remember if this press caught the spring.
 					if (gesture.wheelingDown) s.spring = undefined;
-					else if (s.spring) s.spring.kind = "caught";
+					else {
+						s.wheelEnds.length = 0;
+						if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
+					}
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
@@ -961,7 +986,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				moved: readerTakes,
 				// Away from the end at once, before a layout could pin the end back under their move.
 				up: (source) => {
-					if (s.spring) s.spring.kind = "left";
+					if (s.spring && s.spring.kind !== "left") s.spring.kind = "turned";
 					if (s.owner.kind === "end" && element.scrollHeight - element.clientHeight > AT_END) {
 						own(PLACE);
 						if (reversed(element)) readKept();
@@ -969,7 +994,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					if (source === "wheel" && !gesture.pressed) wheelAtTop();
 				},
 				lifted: () => {
-					if (s.owner.kind === "place" && s.spring?.kind !== "left" && atEnd()) own(END);
+					if (s.owner.kind === "place" && !turned(s) && atEnd()) own(END);
 				},
 			});
 			// The chrome starting to put the list back, or asking for a row: heard at once, and the row it asks for drawn
@@ -1038,10 +1063,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// Keep the first edge the flick ran past, not the one the answer grew to.
 		// In the reversed column held during a flick, that edge was zero.
 		if (s.fallback && reader && !afterEnd) {
-			const edge = reversed(element) ? 0 : end;
-			if (!s.spring && up < 0 && element.scrollTop > edge) s.spring = { edge, kind: "past" };
+			pastEnd(s, element.scrollTop, reversed(element) ? 0 : end);
 			// iOS need not tell us a finger caught the fling. A spring returns
 			// to the old edge; only the finger goes farther up the list.
+			// Then the spring is over: that same finger may fling past the end again.
 			if (s.spring && element.scrollTop < s.spring.edge - 2) {
 				s.spring.kind = "left";
 				if (s.owner.kind === "end") own(PLACE);
@@ -1049,8 +1074,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		}
 		const bounced = s.spring?.kind === "past" || s.lastTop > end;
 		s.lastTop = element.scrollTop;
-		const reached = up < 0 && s.lastTop === s.reachedTop;
+		const reached = up < 0 && (s.lastTop === s.reachedTop || s.wheelEnds.includes(s.lastTop));
 		s.reachedTop = undefined;
+		// A scroll at the same position again is not the wheel's landing.
+		if (up !== 0) s.wheelEnds.length = 0;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
@@ -1069,7 +1096,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
-		else if (reader && s.owner.kind === "place" && s.spring?.kind !== "left" && (atEnd || reached)) own(END);
+		else if (reader && s.owner.kind === "place" && !turned(s) && (atEnd || reached)) own(END);
 		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
 		// before this event came (a long message folding under Show more) is what it still has to put back.
 		if (!ours) {
