@@ -36,10 +36,13 @@ function watchRow() {
 	let quiet = 0;
 	let way = 0;
 	let turned = 0;
+	let step = 0;
+	let early = 0;
 	addEventListener(
 		"wheel",
 		(event) => {
 			asked -= event.deltaY;
+			step = Math.abs(event.deltaY);
 			watch.asked += Math.abs(event.deltaY);
 			quiet = 0;
 			const now = Math.sign(-event.deltaY);
@@ -51,6 +54,14 @@ function watchRow() {
 	);
 	const settle = () => {
 		const beyond = asked > 0 ? (went < 0 ? went : Math.max(0, went - asked)) : asked < 0 ? (went > 0 ? went : Math.min(0, went - asked)) : went;
+		// One step further than asked may be a wheel the page hears of only now: it counts once the next rest still has it.
+		if (way !== 0 && early === 0 && Math.abs(beyond) > 2 && Math.abs(beyond) <= step + 2) {
+			early = beyond;
+			asked = 0;
+			went = beyond;
+			return;
+		}
+		early = 0;
 		if (Math.abs(beyond) > 2) watch.jumps.push({ by: Math.round(beyond), at: Math.round(performance.now()), rows: bench.rows });
 		else watch.lost += Math.abs(asked - went);
 		asked = 0;
@@ -206,6 +217,7 @@ async function rest(page) {
 async function still(page, allowed) {
 	const { jumps, back, lost, gone, asked, bare, most, empty, emptiest, frames, now } = await page.evaluate(() => {
 		window.watch.stop = true;
+		window.watch.settle();
 		window.watch.settle();
 		delete window.watch.settle;
 		return { ...window.watch, now: { ...window.bench.now(), elements: window.bench.elements } };
