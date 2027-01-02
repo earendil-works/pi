@@ -68,7 +68,8 @@ always kept and sent. `record=light` adds each frame's time and scroll position,
 position with its stack, rows drawn and let go of, blocks exchanged. Both cost frames, so they are off by default.
 
 `node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code,down450,down2500] [--query "…"] [--phone] [--jobs 4]`: the checks without
-fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `down450` and `down2500`: hard down onto an
+fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is:
+a time measured in this WebKit says nothing about Safari's (the judge, 2 January: a rule that cost 359 ms here costs 1 to 2 in iOS 27.2). `down450` and `down2500`: hard down onto an
 answer growing at that many characters a second, fourteen times; it must follow after each. `idle` in this WebKit goes by
 its animated wheel and carries lists on that stand on their end: it says "note", not "FAIL", as real Safari doesn't (trackpad and notched wheel on a
 Mac, flicks in the iPhone simulator 26.5; Page Up not tried).

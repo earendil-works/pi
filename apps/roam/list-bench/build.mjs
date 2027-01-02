@@ -164,6 +164,8 @@ const page = readFileSync(join(HERE, "index.html"), "utf8")
 	.replace("%TODAY%", todays)
 	.replace("%BUNDLES%", JSON.stringify({ light, today }));
 writeFileSync(join(OUT, "bench.html"), page);
+// The measures alone, for the app's own page (`measure-app.ts`).
+await build({ entryPoints: { "measure-app": join(HERE, "measure-app.ts") }, outdir: OUT, bundle: true, format: "iife", target: "es2022", tsconfigRaw: "{}", logLevel: "warning" });
 const fonts = dirname(require.resolve("@earendil-works/elanor-fonts/niphra-sans.css"));
 cpSync(fonts, join(OUT, "fonts"), { recursive: true });
 copyFileSync(require.resolve("@earendil-works/design-tokens/pi.css"), join(OUT, "tokens-oklch.css"));
