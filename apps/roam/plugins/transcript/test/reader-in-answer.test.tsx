@@ -132,4 +132,36 @@ describe("a reader inside the answer being written", () => {
 		await quiet();
 		assert.equal(topOf("a:1"), before);
 	});
+
+	// The line that says the agent works goes as its answer starts; a block is written anew a line shorter.
+	it("stays at the start of the chat as what is below gets shorter", async (t) => {
+		const draw = await safariList(t);
+		await draw({ key: "a:1", anchor: "a:1", height: 300 }, true);
+		const scroller = scrollerOf();
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -9000 }));
+		// Safari counts what hangs past the old end too, as it scrolls there.
+		const column = scroller.firstElementChild as HTMLElement;
+		Object.defineProperty(scroller, "scrollHeight", { get: () => Math.max(400, column.offsetHeight) });
+		scroller.scrollTop = -9000;
+		await quiet();
+		const before = topOf("r1");
+		assert.ok(before > 0 && before < 400, "the chat's first rows in view");
+		await draw({ key: "a:1", anchor: "a:1", height: 240 }, true);
+		assert.equal(topOf("r1"), before, "at once");
+		await quiet();
+		assert.equal(topOf("r1"), before, "and after");
+		await draw({ key: "a:1", anchor: "a:1", height: 700 }, true);
+		await quiet();
+		assert.equal(topOf("r1"), before, "as it grows again");
+		// Shorter for one layout only, in the middle of a change: no size is any other after it.
+		const answer = document.querySelector<HTMLElement>('[data-row-key="a:1"] > div')!;
+		const at = scroller.scrollTop;
+		answer.style.height = "560px";
+		// WebKit cuts the position in that layout, Chromium at the next frame.
+		scroller.scrollTop = at + 140;
+		answer.style.height = "700px";
+		answer.append(document.createElement("i"));
+		await frames(1);
+		assert.equal(topOf("r1"), before, "as a block is written anew");
+	});
 });

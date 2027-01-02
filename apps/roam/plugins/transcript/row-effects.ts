@@ -5,8 +5,16 @@
 // A reader can turn the wheel again just after the first short pause.
 const quiet = 350;
 
-/** In WebKit, watch the scrolling blocks and tell the list when inline code gives way to chips. */
-export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, moving: () => boolean) {
+/**
+ * In WebKit, watch the scrolling blocks and tell the list when inline code gives way to chips, and that anything in it came
+ * or went (`changed`), before that is painted.
+ */
+export function watchRowEffects(
+	root: HTMLElement,
+	codeRemoved: () => void,
+	moving: () => boolean,
+	changed: () => void = () => {},
+) {
 	// The same WebKit font as the list checks. Only WebKit needs the saving. In Chromium 140
 	// switching fades during a scroll with a selection can crash the renderer. Leave both the
 	// animations and their masks alone elsewhere: the CSS override depends on this mark.
@@ -104,6 +112,7 @@ export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, movi
 			for (const node of record.addedNodes) blocks(node, watch);
 		}
 		if (removed) codeRemoved();
+		changed();
 	});
 	blocks(root, watch);
 	changes.observe(root, { subtree: true, childList: true });

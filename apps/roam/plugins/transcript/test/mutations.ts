@@ -1007,8 +1007,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "turning for a run puts back what the run's first layout moved",
 		file: `${T}/list/plain-list.tsx`,
-		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, names, write]);",
-		replace: "\t\treadKept();\n\t}, [gestured, keepRow, names, write]);",
+		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, names, uncut, write]);",
+		replace: "\t\treadKept();\n\t}, [gestured, keepRow, names, uncut, write]);",
 		tests: PAGE,
 		fails: "kept its place as a row arrived with the run",
 	},
