@@ -752,6 +752,11 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
+- **Every rule is tried on many elements.** A browser files a rule by the last part of its selector: a class, an
+  attribute, a tag, and what names none (`.list > *`, `:is(h1, h2)`, `:where(.a, .b)`) it tries on every element of the
+  page, each time it styles one. Name a class there, or write `h1, h2` out. Elanor's Prose had fourteen such selectors in
+  an `@scope`, a third to half of what Safari took to style the page anew: the page rewrites them as it starts
+  (`src/web/prose-rules.ts`).
 - **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link
   or a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
   iOS) reads only the prefixed one. Set no cursor for it: the page keeps the initial `cursor: auto`, which shows the
