@@ -61,6 +61,42 @@ describe("the reader's own inputs on a transcript", () => {
 		assert.equal(press(composer, "ArrowUp"), true, "the composer's own arrows");
 	});
 
+	// The press on another tab of the pane hides the list, and is let go of on the window: every position reads 0 then, which
+	// is the end in Safari. The list followed its end from there on, and the reader's place was gone as they came back.
+	for (const fallback of [false, true])
+		it(`keeps the reader's place behind another tab (${fallback ? "fallback" : "browser anchoring"})`, async (t) => {
+			const page = await componentPage({ builtIns: [] });
+			if (fallback) {
+				const supports = CSS.supports.bind(CSS);
+				t.mock.method(CSS, "supports", (key: string, value?: string) =>
+					value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+				);
+			}
+			const list = await openList(page, 30);
+			const pane = list.parentElement!.parentElement!;
+			const quiet = () => new Promise((done) => setTimeout(done, 350));
+			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -700 }));
+			list.scrollTop -= 700;
+			list.dispatchEvent(new Event("scroll"));
+			await quiet();
+			const view = list.getBoundingClientRect().top;
+			const row = [...list.querySelectorAll("[data-row-key]")].find(
+				(each) => each.getBoundingClientRect().top > view,
+			)!;
+			const before = row.getBoundingClientRect().top;
+			const shown = pane.style.display;
+			pane.style.display = "none";
+			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+			await quiet();
+			pane.style.display = shown;
+			await quiet();
+			assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") !== null, "still away from the end");
+			assert.ok(
+				Math.abs(row.getBoundingClientRect().top - before) < 2,
+				`moved ${row.getBoundingClientRect().top - before} px`,
+			);
+		});
+
 	for (const fallback of [false, true]) {
 		it(`follows an End key's exact landing before growth (${fallback ? "fallback" : "browser anchoring"})`, async (t) => {
 			const page = await componentPage({ builtIns: [] });
@@ -113,18 +149,21 @@ describe("the reader's own inputs on a transcript", () => {
 	}
 });
 
-async function openList(page: Awaited<ReturnType<typeof componentPage>>) {
+/** An answer being written, `older` settled messages above it; with any of those it is over. */
+async function openList(page: Awaited<ReturnType<typeof componentPage>>, older = 0) {
 	page.render(
 		<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
 			<PlainList
-				rows={[{ key: "edge" }, { key: "answer" }]}
-				renderRow={({ key }) => <div style={{ height: key === "answer" ? 2000 : 32 }} />}
+				rows={[{ key: "edge" }, ...Array.from({ length: older }, (_, n) => ({ key: `${n}` })), { key: "answer" }]}
+				renderRow={({ key }) => (
+					<div style={{ height: key === "answer" ? (older === 0 ? 2000 : 300) : key === "edge" ? 32 : 120 }} />
+				)}
 				anchorOf={(row) => row.key}
 				anchorAliasOf={() => undefined}
 				restoreAnchor={() => false}
 				deferEarlier={false}
 				earlier={false}
-				growing
+				growing={older === 0}
 				onEarlier={() => {}}
 				toEndLabel="Scroll to the end"
 			/>

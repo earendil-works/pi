@@ -1024,7 +1024,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			s.lastClient = element.clientHeight;
 			s.lastEnd = endTop(element);
 			s.lastStart = startTop(element);
-			const atEnd = () => fromEnd(element) <= AT_END;
+			// Never while hidden: every position reads 0 then, and the press that opened another tab is let go of here too.
+			const atEnd = () => element.clientHeight > 0 && fromEnd(element) <= AT_END;
 			// A trackpad can send wheel steps against the loaded edge for seconds without
 			// moving another pixel. Once the rubber band is over, give it one step above.
 			const wheelAtTop = () => {
