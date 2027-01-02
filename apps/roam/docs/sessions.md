@@ -563,7 +563,8 @@ a selection, an open fold or a block scrolled sideways. And nothing of a plugin'
 no row with a part a plugin replaced (`AnswerFoot`, `RunLine`, `SenderLine`) or filled (`MessageFoot`), no row or part
 holding the chip of a plugin's mention type or an element somebody else put there (`list/plugin-parts.ts`,
 `test/far-rows.test.tsx`). The list puts the elements back ahead of the
-reader and keeps them through the flick. At rest it keeps ten views ready on either side. A selection
+reader. A fast flick draws just over five views ahead and lets go more than two views behind it
+once over 24 rows or parts are drawn. At rest it keeps four views ready on either side. A selection
 brings the elements back too, a hit of Find where Find put it; a Tab those of the next one its way that has a
 control; another width or text size all of them, to be measured anew. The list sets the height **before** the elements
 go and keeps it through their return until the scroll rests. Even one shorter layout can move the reader.

@@ -5,6 +5,7 @@
 
 import { createContext, type RefObject, use, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
+import { fromEnd } from "./edges.ts";
 import { rowElements } from "./keep-row.ts";
 import styles from "./plain-list.module.css";
 import { holdsPluginPart } from "./plugin-parts.ts";
@@ -17,9 +18,9 @@ type Slot = { readonly row: object; readonly draw: (spare: Spare | undefined) =>
 
 // Distances in viewports. On a flick, a frame can move two views: wake those rows
 // together, then draw the ones further ahead in batches.
-const STOCK = 10;
 const REACH = 4;
 const AHEAD = 5.25;
+const KEEP = 24;
 const BATCH = 8;
 const RETIRE = 12;
 const WAIT = 240;
@@ -184,16 +185,15 @@ export class LayeredRows {
 		this.#timer = undefined;
 		if (!this.#root?.clientHeight) return;
 		if (this.#held?.()) return this.#later();
-		// Rebuilding a row costs its style and layout again. Keep the whole
-		// throw until it ends, then leave ten views ready in both directions.
-		this.#release();
+		this.#release("rest");
 		this.#wake("rest");
 		for (const element of this.#woken) this.#unframe(element);
 	};
 
-	#release() {
+	#release(phase: "rest" | "throw") {
 		const root = this.#root;
 		if (root === undefined || !root.clientHeight) return;
+		if (phase === "throw" && fromEnd(root) < root.clientHeight) return;
 		const box = root.firstElementChild!;
 		const rows = rowElements(box);
 		const first = rows[0];
@@ -204,7 +204,10 @@ export class LayeredRows {
 		// Don't measure through a transform while a pane animates in. In
 		// particular don't "correct" a fractional width to the integer offsetWidth.
 		if (!view.width || Math.round(view.width) !== root.offsetWidth) return;
-		const margin = view.height * (STOCK + 0.5);
+		// Leave a little more than we wake in either direction, so a row doesn't
+		// have to be drawn again as soon as it is let go.
+		const margin = view.height * (phase === "throw" ? AHEAD + 0.5 : REACH + 0.5);
+		const behind = phase === "throw" ? view.height * 2.25 : margin;
 		const selection = selected();
 		const retire: { slot: Slot; element: HTMLElement; spare: Spare }[] = [];
 		for (const element of this.#awake) {
@@ -212,7 +215,12 @@ export class LayeredRows {
 			if (element === first || element === last || element === previous || element === third) continue;
 			if (element.contains(document.activeElement) || selection?.intersectsNode(element)) continue;
 			const rect = element.getBoundingClientRect();
-			if (rect.height === 0 || (rect.bottom >= view.top - margin && rect.top <= view.bottom + margin)) continue;
+			if (
+				rect.height === 0 ||
+				(rect.bottom >= view.top - (this.#way > 0 ? behind : margin) &&
+					rect.top <= view.bottom + (this.#way < 0 ? behind : margin))
+			)
+				continue;
 			if (
 				element.querySelector(
 					'input, textarea, video, audio, [contenteditable], [aria-expanded="true"], details[open]',
@@ -230,7 +238,7 @@ export class LayeredRows {
 				element,
 				spare: { row: slot.row, height: rect.height, text: element.textContent },
 			});
-			if (retire.length >= RETIRE) break;
+			if (retire.length >= (phase === "throw" ? BATCH : RETIRE)) break;
 		}
 		if (retire.length === 0) return;
 		// WebKit can force layout between unmounting a child and styling its parent.
@@ -267,21 +275,22 @@ export class LayeredRows {
 			this.#way = Math.sign(by);
 			this.#lastMove = now;
 		}
-		this.#wake("scroll");
+		const throwing = this.#travel > 350 && now - this.#lastMove < 150;
+		this.#wake(throwing ? "throw" : "scroll");
+		if (throwing && this.#awake.size > KEEP) this.#release("throw");
 	};
 
 	/** `only`: that one alone, wherever it is. */
-	#wake(reason: "resize" | "scroll" | "rest" | "selection" | "tab", only?: HTMLElement) {
-		const all = reason !== "scroll" && reason !== "rest";
+	#wake(reason: "resize" | "scroll" | "throw" | "rest" | "selection" | "tab", only?: HTMLElement) {
+		const all = reason !== "scroll" && reason !== "throw" && reason !== "rest";
 		if (reason !== "selection" && reason !== "rest" && !only) this.#frame = 0;
 		const root = this.#root;
 		if (this.#asleep === 0 || root === undefined || !root.clientHeight) return;
 		// Those let go of: rows, and parts of long ones. A live collection, in the page's order.
 		const spares = only ? [only] : ([...root.getElementsByClassName(styles.spare!)] as HTMLElement[]);
 		const view = root.getBoundingClientRect();
-		const throwing = reason === "scroll" && this.#travel > 350 && performance.now() - this.#lastMove < 150;
-		const margin = view.height * (reason === "rest" ? STOCK : throwing ? AHEAD : REACH);
-		const behind = throwing ? view.height * 1.5 : margin;
+		const margin = view.height * (reason === "throw" ? AHEAD : REACH);
+		const behind = reason === "throw" ? view.height * 1.5 : margin;
 		let lo = 0;
 		let hi = spares.length;
 		while (!all && lo < hi) {

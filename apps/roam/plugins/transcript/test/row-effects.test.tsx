@@ -135,7 +135,9 @@ describe("the transcript's row layers", () => {
 					<PlainList
 						rows={Array.from({ length: 30 }, (_, i) => ({ key: i === 0 ? "edge" : String(i) }))}
 						renderRow={({ key }) => (
-							<div style={{ height: 284, userSelect: "text" }}>
+							// A tall sheet between two runs of short rows. On a flick up, enough wake for the list
+							// to let go behind it while the pointer is still down.
+							<div style={{ height: key === "18" ? 2100 : Number(key) < 18 ? 64 : 120, userSelect: "text" }}>
 								Message {key}
 								{key === "19" || key === "26" ? <button type="button">Focus</button> : null}
 								{key === "20" ? (
@@ -194,15 +196,14 @@ describe("the transcript's row layers", () => {
 			const selected = selection.toString();
 			assert.ok(selected.includes("Message 22") && selected.includes("Message 25"), selected);
 			const held = rows.slice(22, 26).map((row) => [row.firstElementChild, row.assignedSlot, layer(row)]);
-			const kept = rows[20]!.firstElementChild;
-			assert.ok(kept !== null, "row seven views away still awake");
+			assert.ok(!spare(rows[20]!), "a row three views away still awake");
 			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 			far.scrollIntoView({ block: "start" });
 			await waitFor(() => assert.equal(far.firstElementChild?.textContent, "Message 2"), { timeout: 5000 });
-			assert.ok(kept === rows[20]!.firstElementChild, "what the throw passed stays laid out");
+			await waitFor(() => assert.ok(spare(rows[20]!), "let go behind the moving reader"), { timeout: 5000 });
+			assert.equal(list.scrollHeight, height, "no height change under the pointer");
 			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
-			await waitFor(() => assert.ok(spare(rows[20]!), "other rows let go behind the reader"), { timeout: 5000 });
-			await waitFor(() => assert.ok(!spare(rows[14]!), "eight views below the new place, ready again"), {
+			await waitFor(() => assert.ok(!spare(rows[17]!), "three views below the new place, ready again"), {
 				timeout: 5000,
 			});
 			assert.equal(list.scrollHeight, height, "no height change through either swap");
