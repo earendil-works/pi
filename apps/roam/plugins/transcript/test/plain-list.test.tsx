@@ -528,6 +528,118 @@ describe("the transcript's list", () => {
 		assert.ok(away(), "stopping short did not rejoin the end");
 	});
 
+	// Safari on iOS: first 22, then 176 px past the end, back to that old end while
+	// the answer grew. The browser need not report the old end on the way down.
+	for (const first of ["scroll", "growth", "capped", "interrupted"] as const) {
+		it(`follows a growing answer through the rubber band past the old end (${first} first)`, async (t) => {
+			const page = await componentPage({ builtIns: [] });
+			const supports = CSS.supports.bind(CSS);
+			t.mock.method(CSS, "supports", (key: string, value?: string) =>
+				value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+			);
+			const list = (growing: boolean) => (
+				<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+					<PlainList<Row>
+						rows={[{ key: "edge" }, { key: "answer" }]}
+						renderRow={({ key }) => <div style={{ height: key === "edge" ? 32 : 1200 }} />}
+						anchorOf={(row) => row.key}
+						anchorAliasOf={() => undefined}
+						restoreAnchor={() => false}
+						deferEarlier={false}
+						earlier={false}
+						growing={growing}
+						onEarlier={() => {}}
+						toEndLabel="Scroll to the end"
+					/>
+				</div>
+			);
+			const capped = first === "capped";
+			page.render(list(!capped));
+			await page.loaded();
+			const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+			const answer = scroller.querySelector<HTMLElement>('[data-row-key="answer"] > div')!;
+			const end = () => scroller.scrollHeight - scroller.clientHeight;
+			const oldEnd = capped ? 0 : end();
+			assert.equal(scroller.scrollTop, oldEnd);
+			let top = oldEnd;
+			const writes: number[] = [];
+			// Chromium clamps to the end. Report the spring ourselves, counting only the list's writes.
+			Object.defineProperty(scroller, "scrollTop", {
+				get: () => top,
+				set: (value: number) => {
+					writes.push(value);
+					top = value;
+				},
+			});
+			const touch = (type: string, clientY: number) =>
+				scroller.dispatchEvent(
+					new TouchEvent(type, { touches: [new Touch({ identifier: 1, target: scroller, clientY })] }),
+				);
+			const scroll = (value: number) => {
+				top = value;
+				scroller.dispatchEvent(new Event("scroll"));
+			};
+			const away = () => document.querySelector("[data-transcript-to-end][data-shown]") !== null;
+			touch("touchstart", 120);
+			touch("touchmove", 240);
+			scroll(oldEnd - 300);
+			scroller.dispatchEvent(new Event("touchend"));
+			scroller.dispatchEvent(new Event("scrollend"));
+			await waitFor(() => assert.ok(away(), "away before the fling"), { timeout: 5000 });
+
+			touch("touchstart", 240);
+			touch("touchmove", 120);
+			scroller.dispatchEvent(new Event("touchend"));
+			scroll(oldEnd - 80);
+			if (capped) {
+				page.render(list(true));
+				await waitFor(() => assert.ok(scroller.hasAttribute("data-capped")), { timeout: 5000 });
+			}
+			top = oldEnd + 22;
+			if (first !== "growth") scroll(top);
+			answer.style.height = "1224px";
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			if (!capped) assert.equal(end(), oldEnd + 24);
+			if (first === "growth") scroll(top);
+			else {
+				scroll(oldEnd + 176);
+				for (const past of [128, 88, 52, 33, 18]) {
+					answer.style.height = `${answer.offsetHeight + 24}px`;
+					scroll(oldEnd + past);
+				}
+			}
+			if (first === "interrupted") {
+				touch("touchstart", 120);
+				touch("touchmove", 240);
+				scroll(oldEnd + 16);
+				scroller.dispatchEvent(new Event("touchend"));
+				scroller.dispatchEvent(new Event("scrollend"));
+				await waitFor(() => assert.ok(away()), { timeout: 5000 });
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				assert.deepEqual(writes, [], "the new finger took the list");
+				return;
+			}
+			scroll(oldEnd + 12);
+			scroll(oldEnd + 4);
+			scroll(oldEnd);
+			assert.deepEqual(writes, [], "no write in the spring");
+			scroller.dispatchEvent(new Event("scrollend"));
+			await waitFor(
+				() => {
+					assert.equal(end() - top, 0, "followed once the spring rested");
+					assert.ok(!away(), "no to-end button");
+				},
+				{ timeout: 5000 },
+			);
+			if (!capped) assert.deepEqual(writes, [end()]);
+
+			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -2 }));
+			scroll(end() - 2);
+			await waitFor(() => assert.ok(away(), "a real upward turn leaves the end"), { timeout: 5000 });
+			assert.equal(end() - top, 2);
+		});
+	}
+
 	// WebKit, traced: on opening, 45 inline paths became chips together and the position slipped up 360 px.
 	// At the end of a wheel turned down, a block swap slipped 48 px. Both left the heights unchanged.
 	it("keeps following a growing answer when WebKit slips up on opening, during a downward wheel or after a flick", async (t) => {
