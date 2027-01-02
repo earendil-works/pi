@@ -108,10 +108,13 @@
 }
 
 #foot .bench-saw button {
+	position: relative;
 	flex: 1;
-	min-height: 44px;
+	height: 44px;
+	padding-inline: 4px;
 	font-size: 16px;
 	font-weight: 600;
+	white-space: nowrap;
 }
 
 #jumped {
@@ -122,7 +125,12 @@
 	border-color: #c33 !important;
 }
 
+/* In the corner: a count that took room would change the bar's height, and with it the list's. */
 .bench-saw i {
+	position: absolute;
+	inset-block-start: 3px;
+	inset-inline-end: 7px;
+	font-size: 12px;
 	font-style: normal;
 	opacity: 0.7;
 }
@@ -275,4 +283,61 @@ html[data-bounce="auto"] #root [data-transcript-scroller] {
 
 .bench-block[data-gap="x-large"] {
 	--bench-gap: var(--semantic-dimension-space-flow-x-large);
+}
+
+#foot #pencil {
+	flex: 0 0 52px;
+	font-size: 20px;
+}
+
+/* Over the page, above where a phone's keyboard ends the window. */
+#words {
+	position: fixed;
+	inset: auto 0 0;
+	z-index: 20;
+	display: grid;
+	gap: 8px;
+	max-width: 560px;
+	margin-inline: auto;
+	padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+	border: 1px solid #8888;
+	border-radius: 16px 16px 0 0;
+	background: var(--semantic-color-background-canvas);
+	font: 16px/1.4 system-ui, sans-serif;
+}
+
+#words[hidden] {
+	display: none;
+}
+
+#words textarea {
+	padding: 10px;
+	border: 1px solid #8888;
+	border-radius: 10px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	resize: vertical;
+}
+
+#words div {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+#words button {
+	min-height: 44px;
+	padding: 6px 18px;
+	border: 1px solid #8888;
+	border-radius: 10px;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+
+#words button[type="submit"] {
+	border-color: transparent;
+	background: #2563eb;
+	color: #fff;
 }

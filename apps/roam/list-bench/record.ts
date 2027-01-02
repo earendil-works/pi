@@ -33,12 +33,21 @@ function note(what: string, more: unknown): void {
 	lines.push([now(), what, more]);
 }
 
-/** Sends what is noted so far; a page without a server behind it keeps its marks. */
-export function send(): void {
-	if (lines.length === 0) return;
-	const body = JSON.stringify({ run: RUN, lines });
+/** How many lines wait at most while nobody takes them. */
+const WAITING = 5000;
+
+/** Sends what is noted so far, and answers whether it got there; what didn't goes along the next time. */
+export async function send(): Promise<boolean> {
+	if (lines.length === 0) return true;
+	const sent = lines;
 	lines = [];
-	void fetch("report", { method: "POST", body, keepalive: body.length < 60_000 }).catch(() => {});
+	const body = JSON.stringify({ run: RUN, lines: sent });
+	const there = await fetch("report", { method: "POST", body, keepalive: body.length < 60_000 }).then(
+		({ ok }) => ok,
+		() => false,
+	);
+	if (!there) lines = [...sent, ...lines].slice(-WAITING);
+	return there;
 }
 
 /** Starts what `?record` asks for over the scroller `scroller` answers. */
@@ -47,12 +56,12 @@ export function record(
 	rowsBox: () => Element | null,
 	view: () => readonly number[],
 ): void {
-	mark("page", { address: location.href, commit: COMMIT, app: APP, agent: navigator.userAgent, width: innerWidth, height: innerHeight, scale: devicePixelRatio });
-	addEventListener("pagehide", send);
+	mark("page", { time: new Date().toISOString(), address: location.href, commit: COMMIT, app: APP, agent: navigator.userAgent, width: innerWidth, height: innerHeight, scale: devicePixelRatio });
+	addEventListener("pagehide", () => void send());
 	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "hidden") send();
+		if (document.visibilityState === "hidden") void send();
 	});
-	setInterval(send, 1000);
+	setInterval(() => void send(), 1000);
 	if (PARAMS.record === "off") return;
 	const full = PARAMS.record === "full";
 	let batch: number[][] = [];

@@ -26,11 +26,16 @@
 <main id="root"></main>
 <footer id="foot">
 <div class="bench-tools">
-<button id="stream" type="button">chat</button><button id="hour" type="button">hour in 1 min</button><button id="longer" type="button">+100</button><button id="up" type="button">up 3000</button><button id="end" type="button">end</button><a href="./">lists</a><textarea id="field" rows="1" placeholder="keyboard"></textarea>
+<button id="stream" type="button">chat</button><button id="hour" type="button">hour in 1 min</button><button id="longer" type="button">+100</button><button id="up" type="button">up 3000</button><button id="end" type="button">end</button><a href="./">lists</a><textarea id="field" rows="1" aria-label="Opens the keyboard" placeholder="keyboard"></textarea>
 </div>
-<div class="bench-saw"><button id="jumped" type="button">it jumped <i></i></button><button id="black" type="button">it went black <i></i></button></div>
+<div class="bench-saw"><button id="jumped" type="button">it jumped <i></i></button><button id="black" type="button">it went black <i></i></button><button id="pencil" type="button" aria-label="In your own words">✎</button></div>
 </footer>
 </div>
+<form id="words" hidden>
+<label for="said" id="about"></label>
+<textarea id="said" rows="3" placeholder="In your own words"></textarea>
+<div><button type="button" id="unsaid">Close</button><button type="submit">Send</button></div>
+</form>
 <script type="module" src="%JS%"></script>
 </body>
 </html>

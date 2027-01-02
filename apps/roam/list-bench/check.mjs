@@ -116,8 +116,13 @@ const CASES = {
 			return still(page, 20);
 		},
 	},
-	/** The same with no run going on. WebKit here glides after a wheel step by an animation of its own, which a Mac has only for keys and a mouse. */
+	/**
+	 * The same with no run going on. A list that stands on its end then is carried on by this WebKit, which glides after a wheel step by an
+	 * animation of its own. Real Safari on a Mac (trackpad, notched wheel) and the iPhone simulator 26.5 don't do it (the judge, 2
+	 * January; Page Up not tried): a jump here says nothing against a list.
+	 */
 	idle: {
+		onlyHere: "webkit",
 		query: "chat=1000&stream=off&mid=off",
 		run: async (page) => {
 			await page.evaluate(watchRow);
@@ -207,7 +212,7 @@ async function work() {
 		const { engine, list } = job;
 		const lines = [];
 		for (const name of only) {
-			const { query, run } = CASES[name];
+			const { query, run, onlyHere } = CASES[name];
 			const faults = [];
 			let said;
 			const b = await browser(engine);
@@ -225,7 +230,10 @@ async function work() {
 				said = { ok: false, says: `broke: ${String(error).slice(0, 160)}` };
 			}
 			await b.close().catch(() => {});
-			lines.push(`${said.ok && faults.length === 0 ? "ok  " : "FAIL"} ${engine.padEnd(8)} ${list.padEnd(7)} ${name.padEnd(5)} ${said.says}${faults.length > 0 ? ` ERRORS ${faults.join(" | ")}` : ""}`);
+			const passed = said.ok && faults.length === 0;
+			const only = !passed && faults.length === 0 && onlyHere === engine && !said.says.startsWith("broke");
+			if (only) said.says += "; THIS WEBKIT ONLY, not so in real Safari";
+			lines.push(`${passed ? "ok  " : only ? "note" : "FAIL"} ${engine.padEnd(8)} ${list.padEnd(7)} ${name.padEnd(5)} ${said.says}${faults.length > 0 ? ` ERRORS ${faults.join(" | ")}` : ""}`);
 		}
 		console.log(lines.join("\n"));
 	}

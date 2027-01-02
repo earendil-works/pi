@@ -62,6 +62,10 @@ position with its stack, rows drawn and let go of, blocks exchanged. Both cost f
 
 `node check.mjs [--lists a,b] [--engines webkit,chromium] [--only opens,rest,up,idle,edge,back,code] [--query "…"] [--phone] [--jobs 4]`: the checks without
 fingers on slayer, by wheel events without a glide. They say how a list behaves, not how fast or how black it is. `idle` in this WebKit goes by
-its animated wheel, which a Mac's trackpad doesn't have: a jump there is a question for keys and a mouse on a Mac, not an answer.
+its animated wheel and carries lists on that stand on their end: it says "note", not "FAIL", as real Safari doesn't (trackpad and notched wheel on a
+Mac, flicks in the iPhone simulator 26.5; Page Up not tried).
+
+`node reports.mjs [--since 2027-01-02T09:00]` prints what hands pressed and wrote: each "it jumped" and "it went black" with the list, the moment and where the
+list stood, and the words written with the pencil button.
 
 `node look.mjs <webkit|chromium> "<query>" [picture.png] [width] [height] [seconds]` opens one address on slayer.
