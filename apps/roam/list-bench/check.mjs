@@ -45,6 +45,7 @@ function watchRow() {
 			const now = Math.sign(-event.deltaY);
 			if (now !== way) turned = performance.now();
 			way = now;
+			watch.quiet = 0;
 		},
 		{ passive: true, capture: true },
 	);
@@ -67,6 +68,12 @@ function watchRow() {
 			if (way !== 0 && performance.now() - turned > 500 && by * way < -2) watch.back = Math.max(watch.back, Math.abs(Math.round(by)));
 			quiet = Math.abs(by) < 0.5 ? quiet + 1 : 0;
 			if (quiet === 12) settle();
+			// At the end, following, the list moves the rows as it should, and a wheel further down has nowhere to go.
+			if (way <= 0 && bench.following) {
+				asked = 0;
+				went = 0;
+			}
+			watch.quiet = quiet;
 		}
 		const { px } = bench.uncoloured();
 		if (px > 0) watch.bare += 1;
@@ -116,8 +123,13 @@ const CASES = {
 			return still(page, 20);
 		},
 	},
-	/** The same with no run going on. WebKit here glides after a wheel step by an animation of its own, which a Mac has only for keys and a mouse. */
+	/**
+	 * The same with no run going on. A list that stands on its end then is carried on by this WebKit, which glides after a wheel step by an
+	 * animation of its own. Real Safari on a Mac (trackpad, notched wheel) and the iPhone simulator 26.5 don't do it (the judge, 2
+	 * January; Page Up not tried): a jump here says nothing against a list.
+	 */
 	idle: {
+		onlyHere: "webkit",
 		query: "chat=1000&stream=off&mid=off",
 		run: async (page) => {
 			await page.evaluate(watchRow);
@@ -149,7 +161,7 @@ const CASES = {
 			await page.evaluate(watchRow);
 			for (const [by, times] of [[-900, 40], [-900, 40], [900, 30], [900, 20], [-900, 20], [900, 20]]) {
 				await wheel(page, by, times, 16);
-				await page.waitForTimeout(900);
+				await rest(page);
 			}
 			const { ok, says } = await still(page, 20);
 			return { ok: ok && !/ [1-9]\d* px at most; no or/.test(says), says };
@@ -182,6 +194,15 @@ async function wheel(page, by, times, every) {
 	}
 }
 
+/**
+ * Waits until nothing moved for a while, or the list follows its end: two ways asked for without a rest between them would be set
+ * off against each other, and what an edge swallowed of one would look like a jump.
+ */
+async function rest(page) {
+	await page.waitForTimeout(250);
+	await page.waitForFunction(() => window.watch.quiet >= 14 || window.bench.following, null, { timeout: 10_000 }).catch(() => {});
+}
+
 async function still(page, allowed) {
 	const { jumps, back, lost, gone, asked, bare, most, empty, emptiest, frames, now } = await page.evaluate(() => {
 		window.watch.stop = true;
@@ -207,7 +228,7 @@ async function work() {
 		const { engine, list } = job;
 		const lines = [];
 		for (const name of only) {
-			const { query, run } = CASES[name];
+			const { query, run, onlyHere } = CASES[name];
 			const faults = [];
 			let said;
 			const b = await browser(engine);
@@ -225,7 +246,10 @@ async function work() {
 				said = { ok: false, says: `broke: ${String(error).slice(0, 160)}` };
 			}
 			await b.close().catch(() => {});
-			lines.push(`${said.ok && faults.length === 0 ? "ok  " : "FAIL"} ${engine.padEnd(8)} ${list.padEnd(7)} ${name.padEnd(5)} ${said.says}${faults.length > 0 ? ` ERRORS ${faults.join(" | ")}` : ""}`);
+			const passed = said.ok && faults.length === 0;
+			const only = !passed && faults.length === 0 && onlyHere === engine && !said.says.startsWith("broke");
+			if (only) said.says += "; THIS WEBKIT ONLY, not so in real Safari";
+			lines.push(`${passed ? "ok  " : only ? "note" : "FAIL"} ${engine.padEnd(8)} ${list.padEnd(7)} ${name.padEnd(5)} ${said.says}${faults.length > 0 ? ` ERRORS ${faults.join(" | ")}` : ""}`);
 		}
 		console.log(lines.join("\n"));
 	}
