@@ -16,6 +16,7 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { WITHHOLD_TRAVERSALS } from "../../../test/held-traversals.ts";
 import { gatedFrames, gateFrames, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
+import { frames } from "../../../test/transcript-page.ts";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
 import {
 	drawn,
@@ -153,6 +154,34 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await drawn(browser, A);
 				await browser.wait(`${MAIN}.scrollTop === 900 || ${MAIN}.scrollTop === 500`);
 				assert.equal(await position(browser), 900, "the position scrolled after the sheet's Back");
+			},
+			{ viewport: PHONE, plugins: PLUGINS },
+		);
+	});
+
+	// Live on an iPhone: a flick still gliding as the drawer opens. The place was kept as it opened, and the link in it takes
+	// the drawer's entry, which keeps nothing.
+	it("keeps where the page under a sheet went on to, left by a step that takes the sheet's place", async () => {
+		await chromePage(
+			"anna",
+			async (page, { pi, A, C }) => {
+				const { browser } = page;
+				await page.open(tall([pi, A]));
+				await drawn(browser, A);
+				await scroll(browser, 500);
+				await browser.wait(LISTENING);
+				// A sheet's entry and a link that takes its place, as the page writes them (`useSheet`, `navigate`).
+				await browser.evaluate(`history.pushState({ ...history.state, roamSheet: {} }, "")`);
+				await frames(browser);
+				await scroll(browser, 516);
+				await browser.evaluate(
+					`history.replaceState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(tall([pi, A, C]))})`,
+				);
+				await drawn(browser, C);
+				await browser.back();
+				await drawn(browser, A);
+				await browser.wait(`${MAIN}.scrollTop >= 500`);
+				assert.equal(await position(browser), 516, "where it came to rest");
 			},
 			{ viewport: PHONE, plugins: PLUGINS },
 		);

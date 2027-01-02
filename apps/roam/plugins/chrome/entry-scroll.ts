@@ -24,6 +24,10 @@
 // shell's) is decided as one told by `currententrychange`; two visits of one page are two screens, each put back where
 // it was.
 //
+// A sheet's entry shows the page of the one under it, which can scroll on behind it (a flick still gliding as a phone's
+// drawer opens): leaving the page from either, also by a link in the drawer that takes the sheet's place, keeps where it
+// is for both.
+//
 // An arrival waits until the frame drew the entry's page. WebKit draws the page after each listener of a Back, and this
 // hook's own can come before the route's: the page left, still drawn then, would take the position, and the page drawn
 // after it would get none.
@@ -70,6 +74,8 @@ export function useEntryScroll(
 	// Where the frame drew last: an entry after it of the same screen and page, another modal route over it, is no
 	// arrival.
 	const drawn = useRef<Drawn | undefined>(undefined);
+	// The entries this page was drawn at without a step to another between: the entry under a sheet, the sheet's own.
+	const [sharing] = useState(() => new Set<string>());
 	const [positions] = useState(() => new EntryPositions(tabStorage()));
 	const [kept] = useState(() => scrollerRecord(tabStorage()));
 	// The scrollers inside the main area: set by the first layout effect below, which the arrival's follows.
@@ -97,22 +103,24 @@ export function useEntryScroll(
 		const element = main.current!;
 		const inside = new Scrollers(element);
 		scrollers.current = inside;
-		const leave = () => {
+		const leave = (gone?: "replaced") => {
 			// A view that scrolled the main area while a restore waited has the position: the restore gives way first.
 			if (arrival.current?.kind === "restoring") arrival.current.restore.yielded();
 			const at = arrival.current;
 			// Not when the current entry moved on before the frame drew it (two steps in one task): the main area's
 			// position is no entry's the frame knows. A page still loading drew none of its scrollers.
 			if (at === undefined || at.kind === "loading" || at.entry !== currentId()) return;
-			kept.set(at.entry, inside.take());
+			// Not for the entry a replace puts an end to: its position would only push out reachable entries' (a view's
+			// route replaced at each pick).
+			const entries = [...sharing].filter((each) => gone === undefined || each !== at.entry);
+			if (entries.length === 0) return;
+			const taken = inside.take();
+			for (const each of entries) kept.set(each, taken);
 			if (at.kind !== "drawn" || clipped.current) return;
-			positions.set(at.entry, [element.scrollTop, element.scrollLeft]);
+			for (const each of entries) positions.set(each, [element.scrollTop, element.scrollLeft]);
 		};
-		// Not for a replace: the entry replaced is gone, and its position would only push out reachable entries' (a
-		// view's route replaced at each pick).
-		const stepping = (event: NavigateEvent) => {
-			if (event.navigationType !== "replace") leave();
-		};
+		const stepping = (event: NavigateEvent) => leave(event.navigationType === "replace" ? "replaced" : undefined);
+		const hidden = () => leave();
 		// A replace keeping what draws the main area (the address but its piece and its modal route: a view writing its
 		// route in place, as one may on mount, a modal route's section) hands the entry's position and its arrival (a
 		// restore waiting goes on) to the new entry at once, before a step in the same task can leave it, also before the
@@ -126,6 +134,7 @@ export function useEntryScroll(
 			if (from === undefined || to === undefined || !sameDrawing(from, to)) return;
 			positions.move(event.from.id, now.id);
 			kept.move(event.from.id, now.id);
+			if (sharing.delete(event.from.id)) sharing.add(now.id);
 			const at = arrival.current;
 			if (at?.entry === event.from.id) arrival.current = { ...at, entry: now.id };
 		};
@@ -163,7 +172,7 @@ export function useEntryScroll(
 		leaving.current = leave;
 		navigation.addEventListener("navigate", stepping);
 		navigation.addEventListener("currententrychange", replaced);
-		addEventListener("pagehide", leave);
+		addEventListener("pagehide", hidden);
 		addEventListener("focus", handed);
 		addEventListener("blur", framed);
 		document.addEventListener("focus", focused, { capture: true });
@@ -175,7 +184,7 @@ export function useEntryScroll(
 			if (main.current !== null) leave();
 			navigation.removeEventListener("navigate", stepping);
 			navigation.removeEventListener("currententrychange", replaced);
-			removeEventListener("pagehide", leave);
+			removeEventListener("pagehide", hidden);
 			removeEventListener("focus", handed);
 			removeEventListener("blur", framed);
 			document.removeEventListener("focus", focused, { capture: true });
@@ -184,7 +193,7 @@ export function useEntryScroll(
 			if (arrival.current?.kind === "restoring") arrival.current.restore.stop();
 			inside.close();
 		};
-	}, [main, positions, kept, leaving]);
+	}, [main, positions, kept, leaving, sharing]);
 	// A layout effect: the entry's page is drawn, not yet painted. Not while it loads: the main area's position set then
 	// would be clamped to the loading page's height. A known limit: a page going back to loading on the same entry is
 	// clamped so and not put back when its view draws again (the arrival is drawn already); no known action
@@ -194,6 +203,8 @@ export function useEntryScroll(
 		const element = main.current!;
 		const last = drawn.current;
 		drawn.current = { entry, screen, url };
+		if (last?.screen !== screen || pageUrl(last.url)?.href !== pageUrl(url)?.href) sharing.clear();
+		sharing.add(entry);
 		// Only the modal route changed since the frame drew last (opened, closed, its piece, by any move and either event):
 		// the arrival and the focus decided go on at this entry; the entry left keeps its position.
 		if (last !== undefined && last.entry !== entry && modalRouteOnly(last, screen, url)) {
@@ -238,7 +249,7 @@ export function useEntryScroll(
 		decided.current = entry;
 		if (!document.hasFocus()) owed.current = true;
 		else if (!focusHeld(bodyHeld.current)) takeFocus(element);
-	}, [main, entry, screen, url, caughtUp, shows, positions, kept]);
+	}, [main, entry, screen, url, caughtUp, shows, positions, kept, sharing]);
 }
 
 /**
