@@ -149,14 +149,17 @@ function turns(px, steps) {
 	};
 }
 
-/** In the page: the element under the reader's eye, the first row that begins in view, kept as `window.eye`, and where it is. */
+/** In the page: the element under the reader's eye, the first row that begins in view or the one that fills it, kept as `window.eye`, and where it is. */
 const mark = (page) =>
 	page.evaluate(() => {
 		const { top, bottom } = window.bench.area;
-		const row = [...document.querySelectorAll("[data-row-key]")].find((each) => {
+		const rows = [...document.querySelectorAll("[data-row-key]")].filter((each) => each.dataset.rowKey !== "edge");
+		const begins = rows.find((each) => {
 			const at = each.getBoundingClientRect().top;
-			return at > top + 40 && at < bottom - 40 && each.dataset.rowKey !== "edge";
+			return at > top + 40 && at < bottom - 40;
 		});
+		// A long answer may fill the view, and no row begins in it.
+		const row = begins ?? rows.find((each) => each.getBoundingClientRect().top <= top + 40 && each.getBoundingClientRect().bottom > top + 40);
 		window.eye = row;
 		return row === undefined ? undefined : row.getBoundingClientRect().top - top;
 	});
@@ -414,14 +417,16 @@ export const CASES = {
 		chat: { ...LONG, stream: false, mid: undefined },
 		run: async ({ page }) => {
 			const tries = [];
-			await aside(page);
 			for (let n = 0; n < 5; n++) {
+				// From the message field back over the list, each time.
+				await aside(page);
 				await wheel(page, -900, 4 + 6 * n);
 				await page.waitForTimeout(1200);
 				const before = await mark(page);
 				const sent = await send(page, `Message ${n} of the acceptance run`);
 				const by = await moved(page, before);
-				tries.push({ ...stays(by), ...(sent ? {} : { ok: false, note: "the message isn't there" }) });
+				const { end } = await at(page);
+				tries.push({ ...stays(by), ...(end > 400 ? {} : { ok: false, note: "the wheel didn't leave the end" }), ...(sent ? {} : { ok: false, note: "the message isn't there" }) });
 			}
 			return { tries };
 		},
