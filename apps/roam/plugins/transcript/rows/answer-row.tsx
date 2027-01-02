@@ -3,20 +3,21 @@
 // entry will be, so committing it keeps its elements (a code block scrolled sideways, an open `<details>`): only it
 // re-renders per frame. The row under a finished answer is the `AnswerFoot` token's (the built-in `answer-foot.tsx`).
 
-import { CopyButton, IconButton, TextReveal, Tooltip } from "@earendil-works/elanor-react";
+import { CopyButton, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/pi-roam/v1";
 import { type AssistantMessage, ReplyIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnswerMarkdown } from "../answer-markdown.tsx";
+import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnswerParts } from "../answer-markdown.tsx";
+import { isLong } from "../answer-parts.ts";
+import { type AnswerReveal, useRevealing } from "../answer-reveal.ts";
 import { answerOf } from "../content.ts";
 import { AnswerFoot } from "../contract.web.ts";
+import { useLayerClass } from "../list/layered-rows.ts";
 import { type MessageTime, useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
-import type { Reveal } from "../reveals.ts";
 import { type AnswerRowOf, answerKey } from "../rows.ts";
 import type { ShownTracker } from "../shown.ts";
 import { useStreamingAnswer, useTranscript } from "../transcript-context.ts";
-import { WrittenIn } from "../written-in.tsx";
 import { AnswerFootImpl } from "./answer-foot.tsx";
 import styles from "./rows.module.css";
 
@@ -32,7 +33,9 @@ export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
 	const message =
 		row.kind === "answer" ? (row.entry.model![0] as AssistantMessage) : (partial as AssistantMessage | undefined);
 	const text = useMemo(() => (message === undefined ? "" : answerOf(message).text), [message]);
-	const [reveal] = useState(() => (row.kind === "streaming" ? reveals.of(row.key) : reveals.kept(row.streamingKey)));
+	const [reveal] = useState(() =>
+		row.kind === "streaming" ? reveals.answer(row.key) : reveals.kept(row.streamingKey),
+	);
 	if (message === undefined || text === "") return null;
 	const key = answerKey(message);
 	const committed = row.kind === "answer";
@@ -84,15 +87,25 @@ function Answer(props: {
 	readonly writing: boolean;
 	readonly answeredAt: EpochMs;
 	readonly final: boolean;
-	readonly reveal: Reveal | undefined;
+	readonly reveal: AnswerReveal | undefined;
 	readonly alone: string | undefined;
 	/** Quotes the answer into the host's composer (a finished answer's footer action). */
 	readonly onQuote?: (() => void) | undefined;
 }) {
-	const { tracker, answeredAt, reveal, alone } = props;
-	const { reveals, waiting } = useTranscript();
+	const { tracker, answeredAt, reveal, alone, writing } = props;
+	const { model, reveals, waiting } = useTranscript();
 	// What follows the text waits for its last letter (the Text reveal spec).
-	const revealing = TextReveal.useRevealing(reveal?.handle ?? reveals.whole);
+	const revealing = useRevealing(reveal);
+	useLayoutEffect(() => {
+		// Read busy only as the reveal starts. A run holds the list until its last letter, but an answer
+		// arriving whole outside a run must not turn it in the first place.
+		if (!revealing || !model.live.get("busy")) return;
+		reveals.writing(props.id, true);
+		return () => reveals.writing(props.id, false);
+	}, [model, reveals, props.id, revealing]);
+	useEffect(() => {
+		if (!writing) reveal?.complete();
+	}, [reveal, writing]);
 	// The waiting line it takes the place of, as painted now: it is still there in the render that mounts this.
 	const [handover] = useState(() => (alone === undefined ? undefined : waiting.copy(alone)));
 	const root = useRef<HTMLElement>(null);
@@ -104,7 +117,12 @@ function Answer(props: {
 	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
 	// lack its time, and an invalid date throws in `toISOString`.
 	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
-	const markdown = <AnswerMarkdown text={props.text} writing={props.writing} />;
+	// A long answer's parts are pictures of their own in Safari; then its foot is one too, as nothing else of it paints.
+	const ownLayer = useLayerClass();
+	const foot =
+		props.final && !revealing ? (
+			<Foot id={props.id} arrived={reveal !== undefined} onQuote={props.onQuote} text={props.text} time={time} />
+		) : null;
 	return (
 		<article
 			ref={root}
@@ -114,16 +132,8 @@ function Answer(props: {
 			data-handover={handover === undefined ? undefined : ""}
 		>
 			{handover === undefined ? null : <Handover line={handover} />}
-			{reveal === undefined ? (
-				markdown
-			) : (
-				<WrittenIn id={props.id} reveal={reveal} complete={!props.writing}>
-					{markdown}
-				</WrittenIn>
-			)}
-			{props.final && !revealing ? (
-				<Foot id={props.id} arrived={reveal !== undefined} onQuote={props.onQuote} text={props.text} time={time} />
-			) : null}
+			<AnswerParts text={props.text} writing={writing} reveal={reveal} />
+			{foot !== null && ownLayer !== undefined && isLong(props.text) ? <div className={ownLayer}>{foot}</div> : foot}
 		</article>
 	);
 }

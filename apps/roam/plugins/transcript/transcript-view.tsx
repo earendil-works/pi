@@ -9,6 +9,8 @@ import { type Context, reportError, type SessionId, type TableItem, withAbortSig
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import type { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	type AssistantMessage,
+	type EntryRecord,
 	ErrorLine,
 	type Held,
 	useAction,
@@ -31,14 +33,20 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { KnownMentionsContext } from "./answer-chips.tsx";
+import { isLong } from "./answer-parts.ts";
 import { Arrivals } from "./arrivals.ts";
 import { type Standalone, standaloneTools } from "./cards.ts";
 import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
+import { answerOf } from "./content.ts";
 import {
+	AnswerFoot,
+	MessageFoot,
 	type Quote,
 	RunHead,
+	RunLine,
+	SenderLine,
 	type ToolCardEntry,
 	ToolCards,
 	type TranscriptProps,
@@ -55,6 +63,7 @@ import { PlainList } from "./list/plain-list.tsx";
 import type { LiveStore } from "./live-store.ts";
 import { ChipsProvider } from "./mention-chip.tsx";
 import { useCopyWithMentions } from "./mention-copy.ts";
+import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { PathMentions, PathMentionsContext } from "./path-mentions.ts";
 import { ConversationPathReader } from "./path-reader.tsx";
@@ -62,9 +71,11 @@ import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
+import { AnswerFootImpl } from "./rows/answer-foot.tsx";
 import { StartEdge } from "./rows/edge-row.tsx";
 import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
+import { BuiltInRunLine } from "./rows/run-row.tsx";
 import {
 	type AnyRow,
 	anchoredEntry,
@@ -371,6 +382,51 @@ function settled(row: AnyRow): boolean {
 	}
 }
 
+/**
+ * What a list that lets far rows go or sets long ones apart asks of a row besides: whether all of it is ours, words
+ * nobody works in (`mayRest`), and whether it is too long to share a layer. What a plugin draws is never let go: its own
+ * entries and cards, and a row with a part it replaced (what it puts into a row of ours the list sees itself,
+ * `list/plugin-parts.ts`). A long answer stays too: its parts go one by one (`AnswerParts`).
+ */
+function useResting(): { readonly mayRest: (row: AnyRow) => boolean; readonly ownLayer: (row: AnyRow) => boolean } {
+	const answers = useComponent(AnswerFoot) === AnswerFootImpl;
+	const lines = useComponent(RunLine) === BuiltInRunLine;
+	const sender = useComponent(SenderLine) === MessageSenderLine;
+	const said = useComponent(MessageFoot) === undefined && sender;
+	return useMemo(() => {
+		const mayRest = (row: AnyRow): boolean => {
+			switch (row.kind) {
+				case "answer":
+					return answers && !isLongAnswer(row);
+				case "activity":
+					return lines && settled(row);
+				case "user":
+					return said;
+				case "thought":
+				case "marker":
+					return true;
+				default:
+					return false;
+			}
+		};
+		return { mayRest, ownLayer: isLongAnswer };
+	}, [answers, lines, said]);
+}
+
+const long = new WeakMap<EntryRecord, boolean>();
+
+/** Whether `row` is a committed answer that may be in several parts. */
+function isLongAnswer(row: AnyRow): boolean {
+	if (row.kind !== "answer") return false;
+	let is = long.get(row.entry);
+	if (is === undefined) {
+		// SAFETY: a committed answer's entry holds its assistant message.
+		is = isLong(answerOf(row.entry.model![0] as AssistantMessage).text);
+		long.set(row.entry, is);
+	}
+	return is;
+}
+
 /** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
 function Conversation(
 	props: HeldProps & {
@@ -507,6 +563,7 @@ function Conversation(
 	const mentions = useKnownMentions(session, conversation, items);
 	// One per shown conversation: `Conversation` is keyed by it.
 	const [paths] = useState(() => new PathMentions());
+	const resting = useResting();
 	const renderRow = useCallback((row: AnyRow, visit: object | undefined) => <RowView row={row} expand={visit} />, []);
 	const { overlap } = useAction(props.feed);
 	const onEarlier = useCallback(() => model.loadEarlier(overlap), [model, overlap]);
@@ -544,6 +601,7 @@ function Conversation(
 										rows={rows}
 										renderRow={renderRow}
 										settled={settled}
+										{...resting}
 										anchorOf={scrollAnchor}
 										anchorAliasOf={scrollAnchorAlias}
 										restoreAnchor={restoreAnchor}

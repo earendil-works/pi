@@ -42,7 +42,7 @@ import { endTop, fromEnd, reversed, scrollsPastZero, startTop } from "./edges.ts
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
 import { firstKept, type KeptRow, keptAt, rowElements, visibleRows } from "./keep-row.ts";
-import { LayeredRows, type Spare } from "./layered-rows.ts";
+import { LayeredRows, LayeredRowsContext, type Spare } from "./layered-rows.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
 import { type Batches, groupRows } from "./row-groups.ts";
@@ -1286,7 +1286,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					data-layered={layers ? "" : undefined}
 				>
 					<NearContext value={near?.nearness}>
-						<RowsAbove value={start > 1}>{drawnRows}</RowsAbove>
+						<LayeredRowsContext value={layers}>
+							<RowsAbove value={start > 1}>{drawnRows}</RowsAbove>
+						</LayeredRowsContext>
 					</NearContext>
 				</div>
 			</div>
@@ -1344,7 +1346,7 @@ const ListRow = memo(
 				data-scroll-anchor={anchor}
 				data-spare={kept ? "" : undefined}
 				ref={layers ? register : mounted}
-				className={alias === undefined ? styles.row : `${styles.row} ${styles.rowWithAlias}`}
+				className={`${styles.row}${alias === undefined ? "" : ` ${styles.rowWithAlias}`}${kept ? ` ${styles.spare}` : ""}`}
 			>
 				{alias === undefined ? null : (
 					<span aria-hidden="true" className={styles.anchorAlias} data-scroll-anchor={alias} />
