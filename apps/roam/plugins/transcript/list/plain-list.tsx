@@ -522,14 +522,41 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const turn = useCallback(() => {
 		const element = scroller.current;
 		const s = state.current;
+		const box = content.current;
 		// The to-end glide counts on the side it started from.
-		if (element === null || !s.fallback || s.hidden || s.owner.kind === "glide" || gestured()) return;
+		if (element === null || box === null || !s.fallback || s.hidden || s.owner.kind === "glide") return;
 		const onEnd = !latest.current.growing;
-		if (reversed(element) === onEnd) return;
+		const capped = element.dataset.capped !== undefined;
+		if (gestured()) {
+			// A run can start during a flick. Until we can turn, let its growth overflow the column instead
+			// of making it taller and pushing the reader. Rows arriving above still extend it by their full
+			// height: move the column's top back by just what moved the reader's row, less their own scroll.
+			if (!reversed(element) || (onEnd && !capped) || s.owner.kind !== "place") return;
+			const row = s.kept.find(
+				(each) => each.element.isConnected && each.element.dataset.scrollAnchor === each.anchor,
+			);
+			if (row === undefined) return;
+			const rect = element.getBoundingClientRect();
+			if (rect.width === 0) return;
+			const scale = element.offsetWidth / rect.width;
+			const moved =
+				(row.element.getBoundingClientRect().top - rect.top - row.top) * scale + element.scrollTop - s.lastTop;
+			if (!capped || Math.abs(moved) >= 0.5)
+				box.style.blockSize = `${box.getBoundingClientRect().height * scale + moved}px`;
+			if (!capped) element.dataset.capped = "";
+			return;
+		}
+		if (reversed(element) === onEnd && !capped) return;
 		const fromTop = element.scrollTop - startTop(element);
-		if (onEnd) element.dataset.reversed = "";
-		else delete element.dataset.reversed;
-		write(fromTop + startTop(element));
+		if (capped) {
+			box.style.blockSize = "";
+			delete element.dataset.capped;
+		}
+		if (reversed(element) !== onEnd) {
+			if (onEnd) element.dataset.reversed = "";
+			else delete element.dataset.reversed;
+			write(fromTop + startTop(element));
+		}
 		// What already moved the reader in the layout it turns after (a row arriving as the run starts, an answer growing
 		// while a glide held the turn back) is put back too.
 		keepRow();
@@ -742,7 +769,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				moved: readerTakes,
 				// Away from the end at once, before a layout could pin the end back under their move.
 				up: () => {
-					if (s.owner.kind === "end" && element.scrollHeight - element.clientHeight > AT_END) own(PLACE);
+					if (s.owner.kind === "end" && element.scrollHeight - element.clientHeight > AT_END) {
+						own(PLACE);
+						if (reversed(element)) readKept();
+					}
 				},
 				lifted: () => {
 					if (s.owner.kind === "place" && atEnd()) own(END);
@@ -768,7 +798,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes, near],
+		[observer, settled, own, afterLayout, readerTakes, near, readKept],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
