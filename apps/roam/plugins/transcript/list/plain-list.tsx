@@ -773,7 +773,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		s.steps = 0;
 		s.edgeAt = 0;
-		if (s.spring?.kind === "past" && s.owner.kind === "place") own(END);
+		// A turn up that came back to the very end follows it again, as a list at rest there always does.
+		const back = s.spring?.kind === "left" && scroller.current !== null && fromEnd(scroller.current) < 1;
+		if ((s.spring?.kind === "past" || back) && s.owner.kind === "place") own(END);
 		s.spring = undefined;
 		turn();
 		if (s.owner.kind === "end") pin();
