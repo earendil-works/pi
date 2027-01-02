@@ -91,23 +91,25 @@ const AHEAD_ROWS = 3 * STEP_ROWS;
  */
 const EARLIER_WITHIN = ANCHORS ? 3 : 10;
 /**
- * In Safari the list draws only the rows around the reader (`slide`): a stock of this many views on each side, let go of
- * past `LET_GO_PAST`. None is drawn or let go of while they flick faster than `FAST` pixels a millisecond: a frame that
- * lays rows out is too long for WebKit to paint what such a flick brings into view, which then shows empty. A flick
- * longer than the stock stops at its edge, and the next rows come as it rests.
+ * In Safari the list draws only the rows around the reader (`slide`): a stock of so many views where they are heading, and
+ * fewer behind them, let go of `LET_GO_PAST` views past that. None is drawn or let go of while they flick faster than `FAST`
+ * pixels a millisecond: a frame that lays rows out is too long for WebKit to paint what such a flick brings into view,
+ * which then shows empty. A flick that runs into the stock's edge stops there, and WebKit moves nothing more for that
+ * stroke, also once rows came: so the stock is largest ahead.
  */
-const DRAWN_AHEAD = 18;
-const LET_GO_PAST = 26;
+const DRAWN_AHEAD = 30;
+const DRAWN_BEHIND = 16;
+const LET_GO_PAST = 8;
 const FAST = 1.5;
 /** Rows drawn a step, one step every other frame: at rest, and while the reader scrolls slowly. */
 const REST_ROWS = 6;
 const SLOW_ROWS = 2;
 /** Rows drawn at once where a flick stands at the edge of the stock: nothing moves there, so a long frame shows nothing. */
-const EDGE_ROWS = 24;
+const EDGE_ROWS = 8;
 /** They come once it has stood there this many milliseconds: rows in a flick still going would be passed unpainted. */
 const EDGE_WAIT_MS = 120;
 /** With fewer rows than this left above the drawn ones, the next earlier page is asked for. */
-const STOCK_ROWS = 120;
+const STOCK_ROWS = 240;
 /** The newest rows are always drawn: a text being written there goes on writing. */
 const TAIL_ROWS = 3;
 /**
@@ -246,6 +248,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		to: 0,
 		/** How fast the reader scrolls, in pixels a millisecond, and when the last scroll event came. */
 		speed: 0,
+		/** Whether they last moved up, where the larger stock stands ready. */
+		upward: true,
 		/** Since when a flick stands at an edge of the stock; 0: it doesn't. */
 		edgeSince: 0,
 		scrolledAt: 0,
@@ -520,13 +524,17 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const step = edge ? EDGE_ROWS : gestured() ? SLOW_ROWS : REST_ROWS;
 			let from = s.from;
 			let to = s.to;
-			if (top < DRAWN_AHEAD * view && from > 1) from = Math.max(1, from - step);
-			if (gap && below < DRAWN_AHEAD * view) to += step;
+			const above = s.upward ? DRAWN_AHEAD : DRAWN_BEHIND;
+			const under = s.upward ? DRAWN_BEHIND : DRAWN_AHEAD;
+			// Where they are heading first.
+			if (top < above * view && from > 1) from = Math.max(1, from - step);
+			if (gap && below < under * view) to += step;
 			// Never a row a selection holds.
 			if (selected(content.current, s) === undefined) {
 				const at = (pixels: number) => rowAtHeight(rowAt, s.start, s.to, pixels);
-				if (top > LET_GO_PAST * view) from = Math.max(from, at(box.top - (DRAWN_AHEAD + 1) * view * scale));
-				if (below > LET_GO_PAST * view) to = Math.min(to, at(box.bottom + (DRAWN_AHEAD + 1) * view * scale) + 1);
+				if (top > (above + LET_GO_PAST) * view) from = Math.max(from, at(box.top - (above + 1) * view * scale));
+				if (below > (under + LET_GO_PAST) * view)
+					to = Math.min(to, at(box.bottom + (under + 1) * view * scale) + 1);
 			}
 			if (from === s.from && to === s.to) return;
 			s.cut = from <= 1 ? undefined : anchors[from];
@@ -998,6 +1006,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const now = performance.now();
 		s.speed = Math.abs(up) / Math.max(8, now - s.scrolledAt);
 		s.scrolledAt = now;
+		if (Math.abs(up) > 2) s.upward = up > 0;
 		s.lastTop = element.scrollTop;
 		sawHeights(element, s);
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
