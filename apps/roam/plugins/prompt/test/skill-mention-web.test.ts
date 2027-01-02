@@ -227,7 +227,7 @@ describe("a skill mention", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-composer-send]");
 				const sent = `[data-transcript-user] [data-mention-type="pi.prompt.skill"]`;
 				await browser.wait(`document.querySelector(${JSON.stringify(sent)}) !== null`);
-				assert.equal(await browser.text(sent), "review");
+				assert.equal(await browser.text(sent), "@review");
 				noErrors(w);
 			} finally {
 				await w.close();

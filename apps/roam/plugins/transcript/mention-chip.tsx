@@ -204,16 +204,9 @@ function Known(
 	const shows = useSent({ subject, label, where, outcome, entry });
 	const sent = place === "composer" || notRead(outcome, place) !== undefined ? undefined : shows;
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
-	const drawn =
-		sent !== undefined ? (
-			<SentWords chip={sent} />
-		) : Own === undefined ? (
-			<GenericChip {...chip} entry={entry} />
-		) : (
-			<Own {...chip} />
-		);
+	const own = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
 	// The composer's chips are Elanor's to drag and open nothing.
-	if (place === "composer") return drawn;
+	if (place === "composer") return own;
 	const at = entry.page.open?.(subject, label, where);
 	const typed = entry.page.dragText?.(subject, label);
 	const part = mentionPart(entry.type, subject, label);
@@ -241,6 +234,8 @@ function Known(
 		entry.page.look?.shows(of, ofLabel) === true ? entry.page.look.component : undefined;
 	const open = openAt(at);
 	const look = lookOf(subject, label);
+	const named = Own !== undefined || open !== undefined || look !== undefined;
+	const drawn = sent === undefined ? own : <SentWords chip={sent} at={!named} />;
 	// What a press or a drag takes: around a type's own chip a box without a look, else the chip itself.
 	const box = (own: string) =>
 		sent === undefined
@@ -343,13 +338,19 @@ function Known(
 	);
 }
 
-/** An hour's answers hold hundreds of chips: an icon and words, no box of their own but one that cuts long words. */
-function SentWords({ chip }: { readonly chip: SentChip }) {
+/**
+ * An hour's answers hold hundreds of chips: an icon and words, no box of their own but one that cuts long words. `at`:
+ * an unseen `@` before them, for a screen reader, where the chip has no name of its own (it opens nothing).
+ */
+function SentWords({ chip, at }: { readonly chip: SentChip; readonly at: boolean }) {
 	const { icon: Icon, label } = chip;
 	return (
 		<>
 			<Icon />
-			<span className={SHORT.test(label) ? styles.words : `${styles.words} ${styles.long}`}>{label}</span>
+			<span className={SHORT.test(label) ? styles.words : `${styles.words} ${styles.long}`}>
+				{at ? <span className={styles.sentAt}>@</span> : null}
+				{label}
+			</span>
 		</>
 	);
 }
