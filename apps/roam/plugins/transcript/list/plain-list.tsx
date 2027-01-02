@@ -161,13 +161,28 @@ function puttingBack(element: HTMLElement): boolean {
  * The heights the list last saw of its scroller, and their recent changes: when the last one was, and how many pixels
  * they changed together since a quiet `SETTLE_MS`.
  */
-type SeenHeights = { lastHeight: number; lastClient: number; changedAt: number; changedBy: number };
+type SeenHeights = {
+	lastTop: number;
+	lastHeight: number;
+	lastClient: number;
+	changedAt: number;
+	changedBy: number;
+	reachedTop: number | undefined;
+};
 
 /** Notes `element`'s content and viewport heights as the list's last seen ones, and their change as a recent one. */
 function sawHeights(element: HTMLElement, seen: SeenHeights): void {
-	const by = Math.abs(element.scrollHeight - seen.lastHeight) + Math.abs(element.clientHeight - seen.lastClient);
-	seen.lastHeight = element.scrollHeight;
-	seen.lastClient = element.clientHeight;
+	const height = element.scrollHeight;
+	const client = element.clientHeight;
+	const by = Math.abs(height - seen.lastHeight) + Math.abs(client - seen.lastClient);
+	// A downward flick can reach the end just before the answer grows. Either the resize
+	// observer or the scroll event sees the growth first. Remember only that exact landing.
+	if (height > seen.lastHeight && client === seen.lastClient && !reversed(element)) {
+		const top = element.scrollTop;
+		if (top > seen.lastTop && Math.abs(seen.lastHeight - client - top) < 1) seen.reachedTop = top;
+	}
+	seen.lastHeight = height;
+	seen.lastClient = client;
 	if (by === 0) return;
 	const now = performance.now();
 	seen.changedBy = (now - seen.changedAt < SETTLE_MS ? seen.changedBy : 0) + by;
@@ -227,6 +242,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		lastClient: 0,
 		changedAt: 0,
 		changedBy: 0,
+		/** A pending scroll to the end as it was before the rows grew. */
+		reachedTop: undefined as number | undefined,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
 		/** A position seen as inline code was replaced, for the scroll that follows. */
@@ -964,8 +981,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			(s.fallback && latest.current.growing && up < element.clientHeight / 2) ||
 			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
 		s.swappedTop = undefined;
-		s.lastTop = element.scrollTop;
 		sawHeights(element, s);
+		s.lastTop = element.scrollTop;
+		const reached = up < 0 && s.lastTop === s.reachedTop;
+		s.reachedTop = undefined;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
@@ -984,7 +1003,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
-		else if (reader && s.owner.kind === "place" && atEnd) own(END);
+		else if (reader && s.owner.kind === "place" && (atEnd || reached)) own(END);
 		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
 		// before this event came (a long message folding under Show more) is what it still has to put back.
 		if (!ours) {

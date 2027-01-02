@@ -462,6 +462,72 @@ describe("the transcript's list", () => {
 		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
 	});
 
+	// WPE: the last downward step landed at 44,298, the answer grew 24 px, then the scroll
+	// arrived. The resize observer can run on either side of that scroll.
+	it("follows a growing answer when the reader reached the end before the scroll event", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, { key: "answer" }]}
+					renderRow={({ key }) => <div style={{ height: key === "edge" ? 32 : 1200 }} />}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const answer = scroller.querySelector<HTMLElement>('[data-row-key="answer"] > div')!;
+		const gap = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+		const wheel = (deltaY: number) => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+		const away = () => document.querySelector("[data-transcript-to-end][data-shown]") !== null;
+		const leave = async (by: number) => {
+			wheel(-by);
+			const scrolled = new Promise((resolve) => scroller.addEventListener("scroll", resolve, { once: true }));
+			scroller.scrollTop -= by;
+			await scrolled;
+			await waitFor(() => assert.ok(away(), `the move up by ${by} px left the end`), { timeout: 5000 });
+			assert.equal(gap(), by);
+		};
+		const land = (short: number) => {
+			wheel(gap() - short);
+			scroller.scrollTop += gap() - short;
+			assert.equal(gap(), short);
+			answer.style.height = `${answer.offsetHeight + 24}px`;
+		};
+		await leave(300);
+		// Scroll first: no resize delivered yet.
+		land(0);
+		scroller.dispatchEvent(new Event("scroll"));
+		assert.equal(gap(), 24, "no write under the wheel");
+		await waitFor(() => assert.equal(gap(), 0, "followed once the wheel rested"), { timeout: 5000 });
+		await leave(300);
+		// In the frame callback the resize is delivered before the next scroll event.
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		land(0);
+		await waitFor(() => assert.equal(gap(), 0, "still followed with the resize first"), { timeout: 5000 });
+		await leave(2);
+		wheel(-300);
+		scroller.scrollTop -= 300;
+		scroller.dispatchEvent(new Event("scroll"));
+		land(12);
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(gap(), 36);
+		assert.ok(away(), "stopping short did not rejoin the end");
+	});
+
 	// WebKit, traced: on opening, 45 inline paths became chips together and the position slipped up 360 px.
 	// At the end of a wheel turned down, a block swap slipped 48 px. Both left the heights unchanged.
 	it("keeps following a growing answer when WebKit slips up on opening or during a downward wheel", async (t) => {
