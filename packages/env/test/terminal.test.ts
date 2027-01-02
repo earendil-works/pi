@@ -87,7 +87,9 @@ describe("openTerminal", () => {
 			terminal.write("test -t 0 && echo IS-A-TTY; stty size; echo $TERM\n");
 			await output.waitFor("IS-A-TTY");
 			await output.waitFor("24 80");
-			await output.waitFor("xterm-256color");
+			// At the prompt again: on the way there a shell reads the terminal's size and sets it again (readline), which
+			// undoes a resize that comes in between.
+			await output.waitFor("xterm-256color\r\n$ ");
 			terminal.resize(100, 30);
 			terminal.write("stty size\n");
 			await output.waitFor("30 100");
