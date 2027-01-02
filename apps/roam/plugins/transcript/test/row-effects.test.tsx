@@ -53,11 +53,14 @@ describe("the transcript's edge fades", () => {
 			show();
 			await page.loaded();
 			const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
-			const answer = list.querySelector("table")!.closest("[data-transcript-answer]")!;
-			const code = answer.querySelectorAll("pre");
+			const table = list.querySelector("table")!.parentElement!;
+			// Each block of the answer is a row: `a:<time>`, `a:<time>#<offset>`.
+			const key = table.closest<HTMLElement>("[data-row-key]")!.dataset.rowKey!.split("#")[0];
+			const blocks = [...list.querySelectorAll(`[data-row-key="${key}"], [data-row-key^="${key}#"]`)];
+			const answer = blocks[0]!;
+			const code = blocks.flatMap((block) => [...block.querySelectorAll("pre")]);
 			const short = code[0]!.parentElement!;
 			const wide = code[1]!.parentElement!;
-			const table = answer.querySelector("table")!.parentElement!;
 			await waitFor(() => {
 				assert.ok(wide.scrollWidth > wide.clientWidth && wide.getAnimations().length > 0, "wide code fades");
 				assert.ok(table.scrollWidth > table.clientWidth && table.getAnimations().length > 0, "wide table fades");

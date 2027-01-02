@@ -30,6 +30,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from "react";
+import { AnswerBlocks, blockLength } from "./answer-blocks.ts";
 import { KnownMentionsContext } from "./answer-chips.tsx";
 import { Arrivals } from "./arrivals.ts";
 import { type Standalone, standaloneTools } from "./cards.ts";
@@ -37,6 +38,8 @@ import column from "./column.module.css";
 import { InColumn } from "./column.tsx";
 import { sharedRows } from "./committed-rows.ts";
 import {
+	AnswerFoot,
+	MessageFoot,
 	type Quote,
 	RunHead,
 	type ToolCardEntry,
@@ -62,6 +65,7 @@ import { PictureUrls } from "./picture-urls.ts";
 import { type PictureItem, PictureViewer } from "./picture-viewer.tsx";
 import { openedTexts, Reveals } from "./reveals.ts";
 import { RowCache } from "./row-cache.ts";
+import { AnswerFootImpl } from "./rows/answer-foot.tsx";
 import { StartEdge } from "./rows/edge-row.tsx";
 import { HandedRow } from "./rows/handed-row.tsx";
 import { RowView } from "./rows/row-view.tsx";
@@ -355,10 +359,13 @@ function handedRow(shown: HandedShown): TailRow {
 function settled(row: AnyRow): boolean {
 	switch (row.kind) {
 		case "streaming":
+			return row.part?.settled === true;
 		case "working":
 		case "compacting":
 		case "live-nested":
 			return false;
+		case "block":
+			return row.part.settled;
 		case "activity":
 			return row.state === "settled";
 		case "call":
@@ -370,6 +377,39 @@ function settled(row: AnyRow): boolean {
 			return true;
 	}
 }
+
+/**
+ * What a list that lets far rows go or sets long ones apart asks of a row besides: whether it is words alone, which
+ * nobody works in and no plugin draws (`mayRest`), and whether it is long enough for a layer of its own. A plugin's part
+ * under a message or an answer (`MessageFoot`, its own `AnswerFoot`) may hold what would go with the row.
+ */
+function useResting(): { readonly mayRest: (row: AnyRow) => boolean; readonly ownLayer: (row: AnyRow) => boolean } {
+	const ownFoot = useComponent(AnswerFoot) === AnswerFootImpl;
+	const messageFoot = useComponent(MessageFoot) !== undefined;
+	return useMemo(() => {
+		const mayRest = (row: AnyRow): boolean => {
+			switch (row.kind) {
+				case "answer":
+				case "streaming":
+				case "block":
+					return settled(row) && (ownFoot || row.part?.last === false);
+				case "activity":
+				case "thought":
+					return settled(row);
+				case "user":
+					return !messageFoot;
+				case "marker":
+					return true;
+				default:
+					return false;
+			}
+		};
+		return { mayRest, ownLayer: (row) => blockLength(row) > LONG_BLOCK };
+	}, [ownFoot, messageFoot]);
+}
+
+/** From this many characters on a block is long. */
+const LONG_BLOCK = 720;
 
 /** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
 function Conversation(
@@ -450,6 +490,11 @@ function Conversation(
 		const all = handed.length === 0 ? shown : [...shown, ...handed.map(handedRow)];
 		return hasRunHead ? withRunHeads(all, heads) : all;
 	}, [committed, index, line, current, tail, handed, hasRunHead, heads]);
+	// Each answer in its blocks' rows; the one being written gets another as its text goes on, no word of it a render here.
+	const [answers] = useState(() => new AnswerBlocks(model.live));
+	const shape = useSyncExternalStore(answers.subscribe, answers.shape);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the shape is what `rows` reads of the live answer.
+	const drawn = useMemo(() => answers.rows(rows, revealEntry), [answers, rows, revealEntry, shape]);
 	// The host's callbacks, read when used (an answer shown, a press): a new function each render of the host re-renders
 	// no row. Written after each commit: a render React drops never reaches them.
 	const host = useRef(props);
@@ -507,6 +552,7 @@ function Conversation(
 	const mentions = useKnownMentions(session, conversation, items);
 	// One per shown conversation: `Conversation` is keyed by it.
 	const [paths] = useState(() => new PathMentions());
+	const resting = useResting();
 	const renderRow = useCallback((row: AnyRow, visit: object | undefined) => <RowView row={row} expand={visit} />, []);
 	const { overlap } = useAction(props.feed);
 	const onEarlier = useCallback(() => model.loadEarlier(overlap), [model, overlap]);
@@ -541,9 +587,10 @@ function Conversation(
 								>
 									{pending ? <Text role="status">{t("findingMessage")}</Text> : null}
 									<PlainList
-										rows={rows}
+										rows={drawn}
 										renderRow={renderRow}
 										settled={settled}
+										{...resting}
 										anchorOf={scrollAnchor}
 										anchorAliasOf={scrollAnchorAlias}
 										restoreAnchor={restoreAnchor}

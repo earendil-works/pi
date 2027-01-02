@@ -1,54 +1,115 @@
-// The agent's answer (Max's Answer spec): Elanor's Markdown in an article of its own, never a `Message` (a Message is
-// what was said to the model). The streaming answer is the same row and the same component, keyed as its committed
-// entry will be, so committing it keeps its elements (a code block scrolled sideways, an open `<details>`): only it
-// re-renders per frame. The row under a finished answer is the `AnswerFoot` token's (the built-in `answer-foot.tsx`).
+// The agent's answer (Max's Answer spec): Elanor's Markdown, each of its blocks a row of its own (`answer-blocks.ts`), the
+// first an article, never a `Message` (a Message is what was said to the model). The streaming answer's rows are the same
+// component, keyed as its committed entry's will be, so committing it keeps their elements (a code block scrolled
+// sideways, an open `<details>`): only the block being written re-renders per frame. The row under a finished answer's
+// last block is the `AnswerFoot` token's (the built-in `answer-foot.tsx`).
 
-import { CopyButton, IconButton, TextReveal, Tooltip } from "@earendil-works/elanor-react";
+import { CopyButton, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { type EpochMs, epochOf } from "@earendil-works/pi-roam/v1";
 import { type AssistantMessage, ReplyIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
-import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AnswerMarkdown } from "../answer-markdown.tsx";
-import { answerOf } from "../content.ts";
+import {
+	type ReactElement,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import { AnswerBlock } from "../answer-markdown.tsx";
+import { useReveal, useRevealing } from "../answer-reveal.ts";
 import { AnswerFoot } from "../contract.web.ts";
 import { type MessageTime, useMessageTime } from "../message-time.ts";
 import { messages } from "../messages.ts";
-import type { Reveal } from "../reveals.ts";
-import { type AnswerRowOf, answerKey } from "../rows.ts";
-import type { ShownTracker } from "../shown.ts";
-import { useStreamingAnswer, useTranscript } from "../transcript-context.ts";
-import { WrittenIn } from "../written-in.tsx";
+import type { AnswerPart, AnswerRowOf } from "../rows.ts";
+import { useTranscript } from "../transcript-context.ts";
 import { AnswerFootImpl } from "./answer-foot.tsx";
 import styles from "./rows.module.css";
 
 /**
- * An answer, committed (`answer`: `final` when its turn is over, its footer) or being written (`streaming`, from the
- * live slice); `alone`, the key of the run's line it stands in place of. A committed answer that mounts so is written
- * in only when it came while the transcript showed (its reveal kept since).
+ * Block `part` of answer `answer`, committed (`answer`: `final` when its turn is over, its footer below its last block)
+ * or being written (`streaming`, from the live slice); the first `alone`: in the place of its run's line. A committed
+ * answer that mounts is written in only when it came while the transcript showed (its reveal kept since). Each block
+ * reports the answer shown, so the answer counts as shown with any part of it, as one element would.
  */
-export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
-	const partial = useStreamingAnswer(row);
-	const { shown, quote, reveals } = useTranscript();
-	// SAFETY: a committed answer's entry holds its assistant message; the live answer is the JSON form of one.
-	const message =
-		row.kind === "answer" ? (row.entry.model![0] as AssistantMessage) : (partial as AssistantMessage | undefined);
-	const text = useMemo(() => (message === undefined ? "" : answerOf(message).text), [message]);
-	const [reveal] = useState(() => (row.kind === "streaming" ? reveals.of(row.key) : reveals.kept(row.streamingKey)));
-	if (message === undefined || text === "") return null;
-	const key = answerKey(message);
-	const committed = row.kind === "answer";
+export function AnswerRow({ answer, part }: { readonly answer: AnswerRowOf; readonly part: AnswerPart }) {
+	const { cut, start, first, last, ringed } = part;
+	const { shown, quote, reveals, waiting, model } = useTranscript();
+	const { block, kind, after, growing } = useSyncExternalStore(cut.subscribe, () => cut.view(start));
+	const committed = answer.kind === "answer";
+	const [reveal] = useState(() => (committed ? reveals.kept(answer.streamingKey) : reveals.answer(answer.key)));
+	const root = useRef<HTMLDivElement>(null);
+	useReveal(reveal, start, root, committed);
+	// What follows the text waits for its last letter (the Text reveal spec).
+	const revealing = useRevealing(reveal);
+	useLayoutEffect(() => {
+		// Read busy only as the reveal starts. A run holds the list until its last letter, but an answer
+		// arriving whole outside a run must not turn it in the first place.
+		if (!revealing || !model.live.get("busy")) return;
+		const id = `${answer.key}#${start}`;
+		reveals.writing(id, true);
+		return () => reveals.writing(id, false);
+	}, [model, reveals, answer.key, start, revealing]);
+	// SAFETY: a committed answer's entry holds its assistant message.
+	const message = committed ? (answer.entry.model![0] as AssistantMessage) : undefined;
+	// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
+	const answeredAt = message === undefined ? undefined : epochOf(message.timestamp);
+	useEffect(
+		() => (answeredAt === undefined ? undefined : shown.watch(root.current!, answeredAt)),
+		[shown, answeredAt],
+	);
+	// The waiting line it takes the place of, as painted now: it is still there in the render that mounts this.
+	const alone = first ? answer.alone : undefined;
+	const [handover] = useState(() => (alone === undefined ? undefined : waiting.copy(alone)));
+	const final = committed && answer.final;
+	const text = committed ? cut.text : undefined;
+	const foot = final && last && !revealing;
+	const className = [
+		styles.answer,
+		alone === undefined ? "" : styles.alone,
+		// As tall as the line it takes the place of, which a block or the foot after it makes the answer anyway.
+		alone !== undefined && last && !foot ? styles.lineHigh : "",
+	]
+		.filter((each) => each !== "")
+		.join(" ");
 	return (
-		<Answer
-			id={key}
-			// Only a committed answer reports itself shown: a partial one shares its time, and would mark it read unwritten.
-			tracker={committed ? shown : undefined}
-			text={text}
-			writing={!committed}
-			answeredAt={answerTime(message.timestamp)}
-			final={committed && row.final}
-			reveal={reveal}
-			alone={row.alone}
-			onQuote={!committed || quote === undefined ? undefined : () => quote({ kind: "answer", key, markdown: text })}
-		/>
+		<>
+			<AnswerBlock
+				block={block}
+				growing={growing && !committed}
+				text={text}
+				root={{
+					article: first,
+					ref: root,
+					className,
+					"data-transcript-answer": final ? "final" : "note",
+					"data-transcript-alone": alone === undefined ? undefined : "",
+					"data-handover": handover === undefined ? undefined : "",
+					"data-block": kind,
+					"data-after": after,
+					"data-more": last ? undefined : "",
+					"data-ring": ringed ? "" : undefined,
+					// The list leaves the ring to what has an edge of its own.
+					"data-reveal-border": ringed && first ? "" : undefined,
+				}}
+			>
+				{handover === undefined ? null : <Handover line={handover} />}
+			</AnswerBlock>
+			{foot ? (
+				<Foot
+					id={answer.streamingKey}
+					arrived={reveal !== undefined}
+					onQuote={
+						quote === undefined
+							? undefined
+							: () => quote({ kind: "answer", key: answer.streamingKey, markdown: cut.text })
+					}
+					text={cut.text}
+					answeredAt={answeredAt!}
+				/>
+			) : null}
+		</>
 	);
 }
 
@@ -61,86 +122,21 @@ export function AnswerRow({ row }: { readonly row: AnswerRowOf }) {
 const keepFocus = (event: { preventDefault(): void }): void => event.preventDefault();
 
 /**
- * An answer's time: its assistant message's timestamp, milliseconds since the epoch as pi-ai stamps it (the read mark's
- * clock, target §20).
- */
-function answerTime(timestamp: number): EpochMs {
-	return epochOf(timestamp);
-}
-
-/**
- * Answer `id`'s body, written in as `reveal` says (none: shown as it is), and, when `final`, its footer once its last
- * letter shows; in the place of the run's line `alone` when given; reports itself on screen to `tracker` when given
- * one.
- */
-function Answer(props: {
-	readonly id: string;
-	readonly tracker?: ShownTracker;
-	readonly text: string;
-	/**
-	 * More of the text is on its way (a streaming answer): its block still being written shows its mentions as
-	 * written.
-	 */
-	readonly writing: boolean;
-	readonly answeredAt: EpochMs;
-	readonly final: boolean;
-	readonly reveal: Reveal | undefined;
-	readonly alone: string | undefined;
-	/** Quotes the answer into the host's composer (a finished answer's footer action). */
-	readonly onQuote?: (() => void) | undefined;
-}) {
-	const { tracker, answeredAt, reveal, alone } = props;
-	const { reveals, waiting } = useTranscript();
-	// What follows the text waits for its last letter (the Text reveal spec).
-	const revealing = TextReveal.useRevealing(reveal?.handle ?? reveals.whole);
-	// The waiting line it takes the place of, as painted now: it is still there in the render that mounts this.
-	const [handover] = useState(() => (alone === undefined ? undefined : waiting.copy(alone)));
-	const root = useRef<HTMLElement>(null);
-	useEffect(
-		() => (root.current === null ? undefined : tracker?.watch(root.current, answeredAt)),
-		[tracker, answeredAt],
-	);
-	const format = useMessageTime();
-	// Only a finished answer shows its time: none formatted on a streaming frame. Trust boundary: a stored entry may
-	// lack its time, and an invalid date throws in `toISOString`.
-	const time = props.final && Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
-	const markdown = <AnswerMarkdown text={props.text} writing={props.writing} />;
-	return (
-		<article
-			ref={root}
-			className={alone === undefined ? styles.answer : `${styles.answer} ${styles.alone}`}
-			data-transcript-answer={props.final ? "final" : "note"}
-			data-transcript-alone={alone === undefined ? undefined : ""}
-			data-handover={handover === undefined ? undefined : ""}
-		>
-			{handover === undefined ? null : <Handover line={handover} />}
-			{reveal === undefined ? (
-				markdown
-			) : (
-				<WrittenIn id={props.id} reveal={reveal} complete={!props.writing}>
-					{markdown}
-				</WrittenIn>
-			)}
-			{props.final && !revealing ? (
-				<Foot id={props.id} arrived={reveal !== undefined} onQuote={props.onQuote} text={props.text} time={time} />
-			) : null}
-		</article>
-	);
-}
-
-/**
  * Answer `id`'s foot, drawn by the `AnswerFoot` token from its data and the built-in pieces: Copy (of `text`), Quote
- * where `onQuote` is given, the `time` where it has one.
+ * where `onQuote` is given, the time it was written at (`answeredAt`) where it has one.
  */
 function Foot(props: {
 	readonly id: string;
 	readonly text: string;
-	readonly time: MessageTime | undefined;
+	readonly answeredAt: EpochMs;
 	readonly arrived: boolean;
 	readonly onQuote: (() => void) | undefined;
 }) {
 	const { t } = useMessages(messages);
-	const { id, text, time, arrived, onQuote } = props;
+	const { id, text, answeredAt, arrived, onQuote } = props;
+	const format = useMessageTime();
+	// Trust boundary: a stored entry may lack its time, and an invalid date throws in `toISOString`.
+	const time: MessageTime | undefined = Number.isFinite(answeredAt) ? format(answeredAt) : undefined;
 	const answer = useMemo(() => ({ key: id, markdown: text }), [id, text]);
 	return (
 		<AnswerFoot

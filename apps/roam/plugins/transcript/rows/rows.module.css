@@ -240,6 +240,98 @@
 	tab-size: 2;
 }
 
+/*
+ * Each block of an answer is a row (`answer-blocks.ts`): the room between two is what Elanor's Prose leaves between them
+ * in one text, by the kinds it goes by (`BlockKind`; `test/answer-blocks.test.tsx` holds them equal). The rows' own room
+ * is taken back. Half the smallest room stays below a block and the rest comes above the next, so nothing reaches past a
+ * row's edge, where the list may clip it.
+ */
+.answer[data-more] {
+	--below: calc(var(--semantic-dimension-space-flow-small) / 2);
+
+	margin-block-end: calc(var(--below) - var(--semantic-dimension-space-gap-small));
+}
+
+.answer[data-more][data-block="h4"] {
+	--below: calc(var(--semantic-dimension-space-flow-x-small) / 2);
+}
+
+.answer[data-after] {
+	--room: var(--semantic-dimension-space-flow-small);
+	--above: calc(var(--room) - var(--semantic-dimension-space-flow-small) / 2);
+
+	margin-block-start: calc(var(--above) - var(--semantic-dimension-space-gap-small));
+}
+
+.answer[data-block="code"],
+.answer[data-after="code"] {
+	--room: var(--semantic-dimension-space-flow-medium);
+}
+
+.answer:is([data-block="large"], [data-after="large"]) {
+	--room: var(--semantic-dimension-space-flow-large);
+}
+
+.answer:is([data-block="diagram"], [data-after="diagram"]) {
+	--room: var(--semantic-dimension-space-flow-large);
+}
+
+.answer:is([data-block="rule"], [data-after="rule"]) {
+	--room: var(--semantic-dimension-space-flow-x-large);
+}
+
+.answer[data-block="h2"] {
+	--room: var(--semantic-dimension-space-flow-x-large);
+}
+
+.answer[data-block="h3"] {
+	--room: var(--semantic-dimension-space-flow-large);
+}
+
+.answer[data-block="h4"] {
+	--room: var(--semantic-dimension-space-flow-medium);
+}
+
+.answer[data-after="h2"] {
+	--room: var(--semantic-dimension-space-flow-medium);
+}
+
+.answer[data-after="h3"] {
+	--room: var(--semantic-dimension-space-flow-small);
+}
+
+.answer[data-after="h4"] {
+	--room: var(--semantic-dimension-space-flow-x-small);
+	--above: calc(var(--room) / 2);
+}
+
+/* The ring around an answer the page's address names, in the rows of its blocks: as the list's around one row. */
+.answer[data-ring] {
+	position: relative;
+}
+
+.answer[data-ring]::after {
+	content: "";
+	position: absolute;
+	inset-inline: -4px;
+	inset-block: calc(-1 * var(--above, 4px)) calc(-1 * var(--below, 4px));
+	border: 0 solid var(--semantic-color-focus-halo);
+	border-inline-width: 1px;
+	pointer-events: none;
+}
+
+.answer[data-ring]:not([data-after])::after {
+	border-block-start-width: 1px;
+	border-start-start-radius: var(--semantic-dimension-radius-small);
+	border-start-end-radius: var(--semantic-dimension-radius-small);
+}
+
+.answer[data-ring]:not([data-more])::after {
+	border-block-end-width: 1px;
+	border-end-start-radius: var(--semantic-dimension-radius-small);
+	border-end-end-radius: var(--semantic-dimension-radius-small);
+}
+
 .answer :is(th, td) {
 	overflow-wrap: normal;
 }
@@ -255,15 +347,16 @@
  */
 .alone {
 	position: relative;
-	min-block-size: var(--semantic-dimension-size-large);
-}
-
-.alone [data-transcript-markdown] > :first-child {
+	box-sizing: border-box;
 	padding-block-start: calc((var(--semantic-dimension-size-large) - 1lh) / 2);
 }
 
+.lineHigh {
+	min-block-size: var(--semantic-dimension-size-large);
+}
+
 /* The answer fades in over a copy of its waiting line fading out (`Handover`). Its foot has its own fade. */
-.alone[data-handover] > :not(.handover, .answerFoot) {
+.alone[data-handover] > :not(.handover) {
 	animation: arrive var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function) backwards;
 }

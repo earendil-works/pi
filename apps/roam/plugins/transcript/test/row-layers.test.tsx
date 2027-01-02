@@ -49,11 +49,13 @@ describe("a settled row's layers", () => {
 		await writer.stream({ text: "~~~\ncode\n~~~", deltas: 1 }, context);
 		show();
 		await page.loaded();
-		await waitFor(() => assert.equal(document.querySelectorAll('[data-transcript-answer="final"]').length, 2));
+		await waitFor(() => assert.equal(document.querySelectorAll('[data-transcript-answer="final"]').length, 3));
 		const line = "[data-transcript-activity]";
 		assert.deepEqual(layers(rowOf(line)), ["span: clips"], "the line: its words, cut where they are too long");
-		const [words, code] = [...document.querySelectorAll('[data-transcript-answer="final"]')];
-		assert.deepEqual(layers(words!), [], "words and their foot");
+		const [words, list, code] = [...document.querySelectorAll('[data-transcript-answer="final"]')].map(
+			(block) => block.closest("[data-row-key]")!,
+		);
+		assert.deepEqual([layers(words!), layers(list!)], [[], []], "words, a list and their foot");
 		assert.deepEqual(
 			layers(code!).filter((each) => !each.startsWith("article")),
 			["div: relative", "div: clips, mask", "span: absolute, see-through"],

@@ -85,6 +85,11 @@ describe("an answer's mentions", () => {
 		const settled = `${NOTE} [data-mention-type="${PartyMention.name}"]`;
 		await waitFor(() => assert.ok(texts(settled).length > 0, "the settled block's chip"));
 		assert.deepEqual(texts(settled), ["@Leo"], "only the settled block's");
-		assert.match(document.querySelector(NOTE)?.textContent ?? "", /Then @Leo now$/, "the open block as written");
+		const blocks = [...document.querySelectorAll(NOTE)];
+		assert.deepEqual(
+			blocks.map((block) => block.textContent),
+			["Ask @Leo.", "Then @Leo now"],
+			"the open block as written",
+		);
 	});
 });

@@ -21,7 +21,7 @@ const OTHER_BASE = "https://shell.test/pi/acme/p2";
 const OTHER = "https://other.example/docs?page=2#intro";
 
 /** The answer's links. */
-const LINKS = '[data-transcript-answer="final"] [data-transcript-markdown] a';
+const LINKS = '[data-transcript-answer="final"] a';
 
 /**
  * The probe's page on a session whose answer links to the page's own origin and to `OTHER`, then to its own origin

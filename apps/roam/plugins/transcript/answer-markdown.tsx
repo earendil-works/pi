@@ -1,9 +1,10 @@
 // Transcript Markdown resolves mentions and paths inside Elanor’s blocks, and draws GitHub's HTML (pictures as links).
 
-import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
+import type { MarkdownBlock as Block, UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
 	imageLinks,
 	Markdown,
+	MarkdownBlock,
 	type MarkdownComponents,
 	type MarkdownContentProps,
 	type MarkdownFileReferenceProps,
@@ -11,16 +12,19 @@ import {
 	type MarkdownInlineCodeProps,
 	type MarkdownLinkProps,
 	type MarkdownMentionProps,
+	MarkdownRoot,
 	markdownComponents,
 	useMarkdownBlockOpen,
 } from "@earendil-works/elanor-markdown/react";
-import { Heading, InlineCode } from "@earendil-works/elanor-react";
+import { Heading, InlineCode, Prose } from "@earendil-works/elanor-react";
 import { useLinkHref } from "@earendil-works/pi-roam/v1/web";
 import {
+	type ComponentProps,
 	type ComponentType,
 	cloneElement,
 	createContext,
 	Fragment,
+	type FunctionComponent,
 	isValidElement,
 	type ReactElement,
 	type ReactNode,
@@ -57,6 +61,55 @@ export function AnswerMarkdown({ text, writing = false }: { readonly text: strin
 				/>
 			</AnswerText>
 		</div>
+	);
+}
+
+/**
+ * One block of an answer (`answer-blocks.ts`) in an element of its own (`root`: its attributes), which is its row's
+ * element, its prose and its Markdown in one; `children` beside it there. `text`: the whole answer's, once written.
+ */
+export function AnswerBlock(props: {
+	readonly block: Block;
+	readonly growing: boolean;
+	readonly text: string | undefined;
+	readonly root: BlockRoot;
+	readonly children?: ReactNode;
+}) {
+	const href = useLinkHref();
+	const urlTransform = useCallback<UrlTransform>((url, kind, address) => addressOf(url, kind, address, href), [href]);
+	return (
+		<BlockRootContext value={props.root}>
+			<AnswerText value={props.text}>
+				<MarkdownRoot allowedTags={ANSWER_TAGS} breaks components={BLOCK_COMPONENTS} urlTransform={urlTransform}>
+					<MarkdownBlock block={props.block} open={props.growing} />
+					{props.children}
+				</MarkdownRoot>
+			</AnswerText>
+		</BlockRootContext>
+	);
+}
+
+/** A block's element: its attributes, and whether it is an article, as an answer's first is. */
+export type BlockRoot = ComponentProps<"div"> & {
+	readonly article: boolean;
+	readonly [data: `data-${string}`]: string | undefined;
+};
+
+const BlockRootContext = createContext<BlockRoot>({ article: false });
+
+/** Elanor's prose around a block, as the block's own element. */
+function BlockElement({ children, onCopy }: ComponentProps<MarkdownComponents["root"]>) {
+	const { article, className, ...rest } = use(BlockRootContext);
+	return (
+		<Prose
+			{...rest}
+			className={`${className} ${styles.markdown} ${ELANOR_MARKDOWN}`}
+			data-transcript-markdown=""
+			onCopy={onCopy}
+			render={article ? <article /> : undefined}
+		>
+			{children}
+		</Prose>
 	);
 }
 
@@ -255,3 +308,12 @@ const COMPONENTS: Partial<MarkdownComponents> = {
 	mention: AnswerMention,
 	fileReference: AnswerFileReference,
 };
+
+const BLOCK_COMPONENTS: Partial<MarkdownComponents> = { ...COMPONENTS, root: BlockElement };
+
+/** The class Elanor's Markdown gives its prose (its lists' gutters, its headings' typeface), read off its own root. */
+const ELANOR_MARKDOWN = (
+	(markdownComponents.root as FunctionComponent<{ readonly children: null }>)({ children: null }) as ReactElement<{
+		readonly className: string;
+	}>
+).props.className;

@@ -1,14 +1,12 @@
 // An answer's code as the reader scrolls (`code-ahead.ts`), in Chromium: what shows is colored in every frame, code far
 // away is plain text, and neither changes a size. A word a selection ends in stays.
 
-// roam-test: plugins test/plugins/transcript-probe
-
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { plainInView } from "../code-ahead.ts";
-import { transcriptPage } from "./transcript-page.tsx";
 
 /** An answer of `blocks` code blocks of `lines` lines, each after a paragraph. */
 const answer = (blocks: number, lines: number): string =>
@@ -22,14 +20,21 @@ const answer = (blocks: number, lines: number): string =>
 		].join("\n"),
 	).join("\n\n");
 
-/** The answer's page, scrolled to its end, its code colored; `blocks` its code blocks, oldest first. */
+/** The text in a scroller of its own, at its end, its code colored; `blocks` its code blocks, oldest first. */
 async function opened(text: string) {
-	const { show, page, probe } = await transcriptPage({ name: "Code" }, async () => ({}));
-	await (await probe()).stream({ text, deltas: 1 }, context);
-	show();
-	await page.loaded();
-	const list = await waitFor(() => document.querySelector<HTMLElement>("[data-transcript-scroller]")!);
-	const blocks = [...list.querySelectorAll<HTMLElement>("[data-transcript-markdown] [data-code-snippet]")];
+	const page = await componentPage({ builtIns: [] });
+	page.render(
+		<div data-transcript-scroller="" style={{ blockSize: 700, overflowY: "auto" }}>
+			<AnswerMarkdown text={text} />
+		</div>,
+	);
+	const list = await waitFor(() => {
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]");
+		assert.ok(scroller !== null && scroller.querySelector("[data-code-snippet]") !== null, "the code drawn");
+		return scroller;
+	});
+	list.scrollTop = list.scrollHeight;
+	const blocks = [...list.querySelectorAll<HTMLElement>("[data-code-snippet]")];
 	await waitFor(() => assert.ok(colored(blocks.at(-1)!) > 0, "the last block's colors"));
 	return { list, blocks };
 }
@@ -41,7 +46,7 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 describe("an answer's code", () => {
 	it("is colored in every frame that shows it, and plain far away, its size the same", async () => {
 		const { list, blocks } = await opened(answer(90, 12));
-		assert.equal(colored(blocks[0]!), 0, "the first block, far above, is plain");
+		await waitFor(() => assert.equal(colored(blocks[0]!), 0, "the first block, far above, is plain"));
 		const text = blocks.map((block) => block.textContent);
 		const heights = blocks.map((block) => block.offsetHeight);
 		const height = list.scrollHeight;

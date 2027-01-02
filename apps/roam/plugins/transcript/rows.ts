@@ -9,6 +9,7 @@ import { type EpochMs, epochOf, type JsonObject } from "@earendil-works/pi-roam/
 import { drawnInput, INPUT_ENTRY } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import type { AssistantMessage, EntryRecord, TranscriptItem } from "@earendil-works/pi-roam/v1/web";
+import type { CutAnswer } from "./answer-blocks.ts";
 import { isStandalone, listedArgs, listedCalls, type Standalone } from "./cards.ts";
 import { answerOf, contextText, entryTime } from "./content.ts";
 import type { NestedCall } from "./contract.web.ts";
@@ -97,6 +98,8 @@ export type Row =
 			readonly entry: EntryRecord;
 			readonly final: boolean;
 			readonly alone: string | undefined;
+			/** The block of it the row draws, once the list's rows are made (`answer-blocks.ts`). */
+			readonly part?: AnswerPart;
 	  }
 	/**
 	 * A run's steps. `answeredAt`: the run ends in an answer of only thinking (no text, no calls), whose time the row
@@ -163,7 +166,12 @@ export type TailRow =
 			readonly state: Exclude<RunState, "settled">;
 	  }
 	/** The answer being written; `alone`: it stands where the run's line waited, that line's key. */
-	| { readonly kind: "streaming"; readonly key: string; readonly alone: string | undefined }
+	| {
+			readonly kind: "streaming";
+			readonly key: string;
+			readonly alone: string | undefined;
+			readonly part?: AnswerPart;
+	  }
 	| { readonly kind: "queued"; readonly key: string; readonly item: number }
 	/** The reader's message handed into the conversation, on its way (`handed-sends.tsx`): its send's id. */
 	| { readonly kind: "handed"; readonly key: string; readonly id: string }
@@ -176,14 +184,35 @@ export type TailRow =
 /** The place above a run of the agent (the `RunHead` token); `after`: the entry the run follows. */
 export type RunHeadRow = { readonly kind: "run-head"; readonly key: string; readonly after: EntryId | undefined };
 
+/** Which block of an answer a row draws: the one at `start` of its text, cut in `cut`. */
+export type AnswerPart = {
+	readonly cut: CutAnswer;
+	readonly start: number;
+	readonly first: boolean;
+	/** The last there is now: the answer's foot comes below it. */
+	readonly last: boolean;
+	/** No further text changes it. */
+	readonly settled: boolean;
+	/** The page's address names the answer, which is in several rows: each draws its part of the ring around it. */
+	readonly ringed: boolean;
+};
+
+/** A block of answer `answer` after its first, which its own row draws. */
+export type BlockRow = {
+	readonly kind: "block";
+	readonly key: string;
+	readonly answer: AnswerRowOf;
+	readonly part: AnswerPart;
+};
+
 /** Any row the list draws. */
-export type AnyRow = Row | TailRow | RunHeadRow;
+export type AnyRow = Row | TailRow | RunHeadRow | BlockRow;
 
 /** The raw HTML an answer's Markdown draws, GitHub's (`answer-markdown.tsx`); the streaming row repairs with it too. */
 export const ANSWER_TAGS = githubTags;
 
 /** An answer's row: committed (`answer`) or being written (`streaming`); one component draws both. */
-export type AnswerRowOf = Extract<AnyRow, { readonly kind: "answer" | "streaming" }>;
+export type AnswerRowOf = Extract<Row | TailRow, { readonly kind: "answer" | "streaming" }>;
 
 /** The committed entry of a message row, including a drawn plugin input. */
 export function messageEntry(row: AnyRow): EntryId | undefined {
@@ -204,6 +233,7 @@ export function scrollAnchor(row: AnyRow): string {
 		return `activity:${entryOf(last).id}:${last.kind}:${stepId(last)}`;
 	}
 	if (row.kind === "marker" && row.marks === "compacted") return `entry:${row.entry.id}`;
+	if (row.kind === "block") return `${scrollAnchor(row.answer)}#${row.part.start}`;
 	const entry = messageEntry(row);
 	return entry === undefined ? row.key : `entry:${entry}`;
 }
@@ -212,6 +242,10 @@ export function scrollAnchor(row: AnyRow): string {
 export function scrollAnchorAlias(row: AnyRow): string | undefined {
 	if (row.kind === "activity") return `run:${stepId(row.steps.at(-1)!)}`;
 	if (row.kind === "marker" && row.marks === "compacted") return row.key;
+	if (row.kind === "block") {
+		const alias = scrollAnchorAlias(row.answer);
+		return alias === undefined ? undefined : `${alias}#${row.part.start}`;
+	}
 	return row.kind === "answer" && row.key === row.streamingKey ? row.streamingKey : undefined;
 }
 
@@ -222,7 +256,8 @@ export function scrollAnchorAlias(row: AnyRow): string | undefined {
 export function anchoredEntry(anchor: string): EntryId | undefined {
 	const prefix = ["entry:", "head:"].find((each) => anchor.startsWith(each));
 	if (prefix === undefined) return undefined;
-	const id = anchor.slice(prefix.length);
+	// A block of an answer further down: its answer's entry brings it.
+	const id = anchor.slice(prefix.length).replace(/#\d+$/, "");
 	const entry = Number(id);
 	return Number.isSafeInteger(entry) && entry > 0 && String(entry) === id ? (entry as EntryId) : undefined;
 }
@@ -811,6 +846,8 @@ function isAgents(row: AnyRow): boolean {
 		case "handed":
 		case "compacting":
 		case "run-head":
+		// Blocks are cut after the heads are set.
+		case "block":
 			return false;
 		case "marker":
 			return row.marks === "stopped";

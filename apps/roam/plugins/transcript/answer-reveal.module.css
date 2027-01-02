@@ -1,0 +1,23 @@
+/*
+ * A block of an answer being written in (`answer-reveal.ts`), Elanor's Text reveal rules for it: what shows whole or with
+ * its next letter (a code block's ground, a list's marker, a picture) waits unseen and fades in as the letters get there.
+ */
+
+.revealing[data-revealing] :is([data-reveal="whole"], [data-reveal="with-next"]):not([data-reveal-shown]) {
+	opacity: 0;
+}
+
+.revealing[data-revealing] tr[data-reveal="whole"]:not([data-reveal-shown]) {
+	visibility: collapse;
+}
+
+.revealing [data-reveal-shown="fade"] {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) both;
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+}

@@ -131,21 +131,35 @@ export function codeMention(
  */
 export function foldersNear(text: string, code: string): readonly string[] {
 	const at = text.indexOf(`\`${code}\``);
-	const near: { readonly folder: string; readonly distance: number }[] = [];
-	for (const match of text.matchAll(CODE_SPAN)) {
-		const written = match[1]!;
-		if (written === code) continue;
-		const path = pathOf(written);
-		if (path === undefined) continue;
-		// A folder's written path is itself; a file's, up to its last name (none for a name alone).
-		const folder = FOLDER_WRITTEN.test(path) ? path : path.slice(0, path.length - lastName(path).length);
-		if (folder !== "") near.push({ folder, distance: Math.abs(match.index - at) });
-	}
+	// Read once for all the paths of an answer, which are asked about one after the other: each reading all of it again
+	// held the page for seconds as a long one ended.
+	if (read.text !== text) read = { text, folders: foldersOf(text) };
+	const near = read.folders
+		.filter(({ written }) => written !== code)
+		.map(({ folder, index }) => ({ folder, distance: Math.abs(index - at) }));
 	near.sort((a, b) => a.distance - b.distance);
 	const folders: string[] = [];
 	for (const { folder } of near) {
 		if (folders.length === FOLDERS_NEAR_MAX) break;
 		if (!folders.includes(folder)) folders.push(folder);
+	}
+	return folders;
+}
+
+/** The folders the code spans of the text read last name, each where it stands. */
+let read: { readonly text: string; readonly folders: readonly FolderWritten[] } = { text: "", folders: [] };
+
+type FolderWritten = { readonly written: string; readonly folder: string; readonly index: number };
+
+function foldersOf(text: string): readonly FolderWritten[] {
+	const folders: FolderWritten[] = [];
+	for (const match of text.matchAll(CODE_SPAN)) {
+		const written = match[1]!;
+		const path = pathOf(written);
+		if (path === undefined) continue;
+		// A folder's written path is itself; a file's, up to its last name (none for a name alone).
+		const folder = FOLDER_WRITTEN.test(path) ? path : path.slice(0, path.length - lastName(path).length);
+		if (folder !== "") folders.push({ written, folder, index: match.index });
 	}
 	return folders;
 }

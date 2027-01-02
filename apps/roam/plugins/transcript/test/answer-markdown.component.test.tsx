@@ -86,7 +86,7 @@ const shownTexts = (selector: string) =>
 	});
 
 /** The finished answer's text. */
-const answerText = () => document.querySelector('[data-transcript-answer="final"]')?.textContent ?? "";
+const answerText = () => texts('[data-transcript-answer="final"]').join("\n");
 
 /** The finished answer's links, each its words and its address. */
 const links = () =>

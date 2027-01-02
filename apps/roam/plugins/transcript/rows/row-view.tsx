@@ -37,7 +37,10 @@ export const RowView = memo(function RowView({
 			return <UserRow entry={row.entry} expand={expand} />;
 		case "answer":
 		case "streaming":
-			return <AnswerRow row={row} />;
+			// The list's rows are cut already (`AnswerBlocks.rows`).
+			return <AnswerRow answer={row} part={row.part!} />;
+		case "block":
+			return <AnswerRow answer={row.answer} part={row.part} />;
 		case "activity":
 			return <RunRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />;
 		case "working":
