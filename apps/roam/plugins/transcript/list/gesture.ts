@@ -197,9 +197,11 @@ export class ScrollGesture {
 /** What the list does at the reader's input (`listenToReader`). */
 export type ReaderInput = {
 	/** A wheel, a press, a key or a finger down: the reader takes the list. */
-	readonly started: () => void;
+	readonly started: (source: "wheel" | "press" | "key") => void;
 	/** A wheel turn or a finger's move: the reader moves the list. */
 	readonly moved: () => void;
+	/** The wheel turned over the to-end button, outside the browser's scroll area. */
+	readonly overlayWheel: (by: number) => void;
 	/** The reader moves the list up, away from its end: heard before the scroll it makes. */
 	readonly up: (source: "wheel" | "touch") => void;
 	/** A finger or the mouse lifted. */
@@ -211,7 +213,12 @@ export type ReaderInput = {
  * them); the returned function stops. A touch alone doesn't move the list up (a tap on a button at the end); a finger
  * moving down does.
  */
-export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on: ReaderInput): () => void {
+export function listenToReader(
+	element: HTMLElement,
+	overlay: HTMLElement,
+	gesture: ScrollGesture,
+	on: ReaderInput,
+): () => void {
 	let touchY = 0;
 	// The element a finger went down on: a row leaving the DOM under the finger takes the finger's events with it, the
 	// lift too (it no longer reaches the list), so the lift is heard there as well.
@@ -229,32 +236,54 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 		gesture.lift();
 		on.lifted();
 	}
+	const wheel = (event: Event) => {
+		// A row took the wheel for itself (an activity line turns its steps): the list doesn't scroll.
+		if (event.defaultPrevented) return;
+		gesture.wheel((event as WheelEvent).deltaY);
+		on.started("wheel");
+		on.moved();
+		if ((event as WheelEvent).deltaY < 0) on.up("wheel");
+	};
+	// The button stands over the scroller, not in it. The browser has nothing to
+	// scroll there. Keep fractional pixels between steps of a slow trackpad turn.
+	let fraction = 0;
+	let last = Number.NEGATIVE_INFINITY;
+	const overButton = (event: WheelEvent) => {
+		if (event.defaultPrevented || event.ctrlKey || !event.deltaY || Math.abs(event.deltaX) > Math.abs(event.deltaY))
+			return;
+		wheel(event);
+		if (event.timeStamp - last > SETTLE_MS) fraction = 0;
+		last = event.timeStamp;
+		const unit =
+			event.deltaMode === WheelEvent.DOM_DELTA_LINE
+				? 16
+				: event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+					? element.clientHeight
+					: 1;
+		const exact = event.deltaY * unit + fraction;
+		const by = Math.round(exact);
+		fraction = exact - by;
+		if (by !== 0) on.overlayWheel(by);
+	};
+	overlay.addEventListener("wheel", overButton, { passive: true });
 	const listeners: [string, (event: Event) => void][] = [
-		[
-			"wheel",
-			(event) => {
-				// A row took the wheel for itself (an activity line turns its steps): the list doesn't scroll.
-				if (event.defaultPrevented) return;
-				gesture.wheel((event as WheelEvent).deltaY);
-				on.started();
-				on.moved();
-				if ((event as WheelEvent).deltaY < 0) on.up("wheel");
-			},
-		],
+		["wheel", wheel],
 		[
 			"pointerdown",
 			(event) => {
 				// Touches go by their touch events: a scrolling touch cancels its pointer.
 				if ((event as PointerEvent).pointerType === "touch") return;
 				gesture.press();
-				on.started();
+				on.started("press");
 			},
 		],
 		[
 			"keydown",
-			() => {
-				gesture.wheel();
-				on.started();
+			(event) => {
+				if (!event.defaultPrevented) {
+					gesture.wheel();
+					on.started("key");
+				}
 			},
 		],
 		[
@@ -268,7 +297,7 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 					touched?.addEventListener("touchend", lifted, { passive: true });
 					touched?.addEventListener("touchcancel", lifted, { passive: true });
 				}
-				on.started();
+				on.started("press");
 			},
 		],
 		[
@@ -296,6 +325,7 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 	window.addEventListener("blur", lifted, { passive: true });
 	return () => {
 		untouch();
+		overlay.removeEventListener("wheel", overButton);
 		for (const [type, listener] of listeners) element.removeEventListener(type, listener);
 		window.removeEventListener("pointerup", released);
 		window.removeEventListener("pointercancel", released);

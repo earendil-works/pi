@@ -999,10 +999,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				}
 				readKept();
 			};
-			const unlisten = listenToReader(element, gesture, {
+			const overlay = element.parentElement!.querySelector<HTMLElement>(`:scope > .${styles.actions}`)!;
+			const unlisten = listenToReader(element, overlay, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
-				started: () => {
+				started: (source) => {
 					s.wheelEnds.length = 0;
+					// The browser glides to the end it saw at the key press. It may be
+					// many lines higher by arrival. Count only that exact landing, never
+					// a PageDown that stopped short or a key that didn't scroll.
+					if (source === "key" && s.owner.kind === "place") s.wheelEnds.push(endTop(element));
 					// Before we hear the turn, remember if this press caught the spring.
 					if (gesture.wheelingDown) s.spring = undefined;
 					else if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
@@ -1011,6 +1016,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
 				},
 				moved: readerTakes,
+				overlayWheel: (by) => element.scrollBy(0, by),
 				// Away from the end at once, before a layout could pin the end back under their move.
 				up: (source) => {
 					if (s.spring && s.spring.kind !== "left") s.spring.kind = "turned";

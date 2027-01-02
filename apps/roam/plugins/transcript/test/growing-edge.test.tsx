@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { flushSync } from "react-dom";
 import { endTop, startTop } from "../list/edges.ts";
 import { PlainList } from "../list/plain-list.tsx";
 
@@ -114,12 +115,14 @@ describe("history above a growing answer", () => {
 		move(-300);
 		page.render(list(1143.90625));
 		await waitFor(() => assert.ok(away() && Number(scroller.dataset.scrollEnd) === 143.90625), { timeout: 3000 });
+		// Commit both growths without yielding: on a slow page the wheel would
+		// otherwise settle before we can report the browser's last step.
 		wheel(600);
-		page.render(list(1183.90625));
-		await waitFor(() => assert.equal(Number(scroller.dataset.scrollEnd), 183.90625), { timeout: 3000 });
+		flushSync(() => page.render(list(1183.90625)));
+		assert.equal(Number(scroller.dataset.scrollEnd), 183.90625);
 		move(142);
-		page.render(list(1224.90625));
-		await waitFor(() => assert.equal(Number(scroller.dataset.scrollEnd), 224.90625), { timeout: 3000 });
+		flushSync(() => page.render(list(1224.90625)));
+		assert.equal(Number(scroller.dataset.scrollEnd), 224.90625);
 		assert.ok(away(), "still short of the old end");
 		move(143);
 		await waitFor(() => assert.ok(!away(), "the truncated old end landed"), { timeout: 3000 });
