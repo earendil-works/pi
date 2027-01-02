@@ -22,7 +22,13 @@ describe("icons and file chips in a transcript", () => {
 				async () => ({}),
 			);
 			// The chip and the words a copy takes are in the last cell, past the right edge.
-			const text = ["| Wide | File |", "| --- | --- |", `| ${"x".repeat(240)} | \`scripts/build.mjs\` |`].join("\n");
+			const text = [
+				"`images/icon.png`",
+				"",
+				"| Wide | File |",
+				"| --- | --- |",
+				`| ${"x".repeat(240)} | \`scripts/build.mjs\` |`,
+			].join("\n");
 			await (await probe()).stream({ text, deltas: 1 }, context);
 			show();
 			await page.loaded();
@@ -35,11 +41,16 @@ describe("icons and file chips in a transcript", () => {
 			assert.ok(table.scrollWidth > table.clientWidth, "the table scrolls");
 			assert.equal(list.scrollWidth, list.clientWidth, "nothing escapes the table");
 			assert.equal(getComputedStyle(icon).overflow, viewport.phone ? "hidden" : "visible");
-			assert.equal(getComputedStyle(chip).position, viewport.phone ? "relative" : "static");
+			const picture = list.querySelector('[data-mention-open] [data-mention-type="pi.files.file"]')!;
+			assert.equal(getComputedStyle(picture).position, viewport.phone ? "relative" : "static");
+			const said = chip.querySelector('[data-file-chip="said"]')!;
+			const offset = () => said.getBoundingClientRect().left - chip.getBoundingClientRect().left;
+			const before = offset();
 			table.scrollLeft = table.scrollWidth;
 			assert.ok(table.scrollLeft > 0, "the rightmost cell reached");
 			assert.equal(list.scrollWidth, list.clientWidth, "still inside");
-			assert.equal(chip.querySelector('[data-file-chip="said"]')!.textContent, "@scripts/build.mjs");
+			assert.equal(said.textContent, "@scripts/build.mjs");
+			assert.equal(offset(), before, "the hidden copy text moved with the drag-only chip");
 		});
 	}
 });

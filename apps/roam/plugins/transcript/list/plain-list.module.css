@@ -134,13 +134,14 @@
 
 /* WebKit builds a layer for a clipped SVG and another for a positioned chip. The kit's
  * decorative icons fit their view box. A sent file chip has no remove button to position.
- * Keep its outer button positioned, and its label clipped for long paths. */
+ * Only its link or button is positioned to keep the hidden copy text inside the chip
+ * in a scrolling table. A drag-only chip needs its own positioning. */
 @media not (any-pointer: coarse) {
 	.scroller[data-transcript-fades] .row svg[aria-hidden="true"][focusable="false"][viewBox="0 -960 960 960"] {
 		overflow: visible;
 	}
 
-	.scroller[data-transcript-fades] .row [data-mention-copy] [data-chip-kind][data-mention-type="pi.files.file"] {
+	.scroller[data-transcript-fades] .row [data-mention-open] [data-chip-kind][data-mention-type="pi.files.file"] {
 		position: static;
 	}
 }
