@@ -68,6 +68,10 @@ const SPEND_MOVING_MS = 5;
 const SPEND_RESTING_MS = 8;
 /** No scroll for this long is rest. */
 const REST_MS = 150;
+/** A glide whose end the browser doesn't tell is over this long after its last move. */
+const END_MS = 600;
+/** And this many short frames in a row without one: after a long frame the scroll it held back is heard of only later. */
+const QUIET_FRAMES = 4;
 /** Within this many pixels of the end the list follows it. */
 const AT_END = 2;
 
@@ -155,6 +159,10 @@ export class FreeList {
 	#pressed = false;
 	/** What a frame took lately, in ms. */
 	#pace = 16;
+	/** The browser said that the scroll is over. */
+	#ended = true;
+	/** Frames since the last move. */
+	#quiet = QUIET_FRAMES;
 	#steppedAt = 0;
 	#frame = 0;
 	#timer: ReturnType<typeof setTimeout> | 0 = 0;
@@ -195,6 +203,7 @@ export class FreeList {
 		this.#view = scroller.clientHeight;
 		this.#width = scroller.clientWidth;
 		scroller.addEventListener("scroll", this.#onScroll, { passive: true });
+		scroller.addEventListener("scrollend", this.#onScrollEnd, { passive: true });
 		// The whole page's: each event of a turn goes to what is under the pointer then, which may be a tooltip that came up. For
 		// good, not for a turn: a wheel listener more or less has WebKit style the whole page anew.
 		if (options.wheel === "held") window.addEventListener("wheel", this.#onWheel, { passive: false, capture: true });
@@ -207,6 +216,7 @@ export class FreeList {
 		clearTimeout(this.#timer);
 		this.#observer.disconnect();
 		this.scroller.removeEventListener("scroll", this.#onScroll);
+		this.scroller.removeEventListener("scrollend", this.#onScrollEnd);
 		window.removeEventListener("wheel", this.#onWheel, { capture: true });
 		for (const kind of ["touchstart", "touchend", "touchcancel"] as const) this.scroller.removeEventListener(kind, this.#onTouch);
 		for (const key of this.#drawn.keys()) this.#drawer.drop(key);
@@ -405,16 +415,22 @@ export class FreeList {
 
 	/** Whether a scroll goes on, or a finger is down. */
 	#moving(): boolean {
-		return this.#pressed || performance.now() - this.#movedAt <= REST_MS;
+		return this.#pressed || this.#quiet < QUIET_FRAMES || performance.now() - this.#movedAt <= REST_MS;
+	}
+
+	/** Whether the browser may still be scrolling: its glide ends later than the last move a page can see. */
+	#gliding(): boolean {
+		return this.#moving() || (!this.#ended && performance.now() - this.#movedAt < END_MS);
 	}
 
 	/** The scroller's range: from the first row's top to the last one's bottom, at least a view, whatever the position. */
 	#range(at = this.#at): void {
 		const first = this.#base - this.#before;
 		// A glide that counts from the top would carry the reader along with the room above: it waits for rest.
-		const waits = this.#leaps && at === this.#at && this.#above !== 0 && this.#moving();
+		const gliding = this.#leaps && this.#gliding();
+		const waits = gliding && at === this.#at && this.#above !== 0;
 		// Nor can it grow then: room for the rows a page brings in the middle of a throw is there before.
-		const spare = this.#leaps && !this.#moving() && this.#options.more?.() === true ? SPARE * this.#view : 0;
+		const spare = this.#leaps && !gliding && this.#options.more?.() === true ? SPARE * this.#view : 0;
 		const above = waits ? this.#above : Math.max(this.#view, Math.ceil(-first) + spare);
 		const below = Math.max(0, Math.ceil(Math.max(this.#top(this.#keys.length) + this.#after, first + this.#view)));
 		if (this.free) {
@@ -769,7 +785,9 @@ export class FreeList {
 		if (this.#stopped || this.#view === 0) return;
 		this.counts.steps++;
 		const now = performance.now();
-		const resting = now - this.#movedAt > REST_MS;
+		if (now - this.#steppedAt < 50) this.#quiet++;
+		else this.#quiet = Math.min(this.#quiet, QUIET_FRAMES - 2);
+		const resting = !this.#moving();
 		if (resting) this.speed = 0;
 		const took = now - this.#steppedAt;
 		this.#steppedAt = now;
@@ -780,7 +798,7 @@ export class FreeList {
 		this.#place();
 		const waits = resting && !more && this.#prepare(now + SPEND_RESTING_MS);
 		if (now - this.#movedAt > STRAIGHT_MS) this.#straighten();
-		if (more || !resting || waits || this.#turned) this.#wake();
+		if (more || !resting || waits || this.#turned || (this.#leaps && this.#gliding())) this.#wake();
 		this.#options.stepped?.(this);
 	}
 
@@ -798,7 +816,13 @@ export class FreeList {
 
 	// ---- The reader
 
+	#onScrollEnd = (): void => {
+		this.#ended = true;
+		this.#wake();
+	};
+
 	#onScroll = (): void => {
+		this.#ended = false;
 		const at = this.#read();
 		this.#moved(at);
 		this.#step();
@@ -815,6 +839,7 @@ export class FreeList {
 				this.#lastTime = now;
 			}
 			this.#movedAt = now;
+			this.#quiet = -1;
 		}
 		this.#at = at;
 		this.following = at >= this.#below - AT_END;
@@ -867,6 +892,7 @@ export class FreeList {
 			this.#rising = aim < this.#at;
 			this.#at = Math.round(aim);
 			this.#movedAt = now;
+			this.#quiet = -1;
 			this.#lastTime = now;
 			this.#band(this.#at, 0, 0);
 			this.#range();
