@@ -67,6 +67,11 @@ export class RowSheets {
 				div[data-split] > slot::slotted(:not([data-row-popup])) { will-change: opacity; }
 			`);
 			shadow.adoptedStyleSheets = [style];
+			// A direct child added to or removed from the shadow root makes WebKit restyle
+			// the entire column (ShadowRoot::childrenChanged). Change bundles one level down.
+			const root = document.createElement("span");
+			root.style.display = "contents";
+			shadow.append(root);
 		}
 		this.#children.observe(column, { childList: true });
 		for (const sheet of this.#sheets.values()) this.#size.observe(sheet);
@@ -90,7 +95,7 @@ export class RowSheets {
 		// A commit of the list already accounts for all the column's children.
 		this.#children.takeRecords();
 		const { groups, edge } = this.#order;
-		const root = box.shadowRoot!;
+		const root = box.shadowRoot!.firstElementChild!;
 		const cursor: Cursor = {
 			next: box.firstElementChild,
 			added: [],
