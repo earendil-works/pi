@@ -35,6 +35,32 @@ describe("the reader's own inputs on a transcript", () => {
 		await waitFor(() => assert.equal(button.tabIndex, -1, "followed the end again"), { timeout: 3000 });
 	});
 
+	// Safari leaves the caret in the composer as a press beside the text gives the list the focus, and sends the keys there.
+	it("in WebKit takes its scrolling keys from a caret left in the composer, and nothing else", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const list = await openList(page);
+		const composer = document.body.appendChild(document.createElement("div"));
+		t.after(() => composer.remove());
+		composer.contentEditable = "true";
+		composer.textContent = "hello";
+		const selection = document.getSelection()!;
+		const held = () => composer.contains(selection.anchorNode);
+		const press = (target: Element, key: string, options: KeyboardEventInit = {}) => {
+			selection.collapse(composer.firstChild, 3);
+			target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }));
+			return held();
+		};
+		for (const key of ["ArrowUp", "ArrowDown", " ", "Home", "End", "PageUp", "PageDown"])
+			assert.equal(press(list, key), false, `${JSON.stringify(key)} scrolls`);
+		assert.equal(press(list, "q"), true, "a letter goes where the caret is");
+		assert.equal(press(list, "ArrowUp", { metaKey: true }), true, "a shortcut is somebody else's");
+		assert.equal(press(composer, "ArrowUp"), true, "the composer's own arrows");
+	});
+
 	for (const fallback of [false, true]) {
 		it(`follows an End key's exact landing before growth (${fallback ? "fallback" : "browser anchoring"})`, async (t) => {
 			const page = await componentPage({ builtIns: [] });
