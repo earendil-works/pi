@@ -350,9 +350,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	/** The fallback reads the reader's first visible rows (at rest: what a correction puts back). */
 	const readKept = useCallback(() => {
 		const s = state.current;
-		if (!s.fallback || s.hidden || scroller.current === null || content.current === null) return;
+		// The layers ahead of a flick start from them too (`rowLayers`).
+		if ((!s.fallback && layers === undefined) || s.hidden) return;
+		if (scroller.current === null || content.current === null) return;
 		s.kept = s.owner.kind === "place" ? visibleRows(scroller.current, content.current) : [];
-	}, []);
+	}, [layers]);
 
 	/** The fallback puts the reader's row back where it was, once, at rest; then reads it again. */
 	const keepRow = useCallback(() => {
@@ -888,12 +890,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (s.fallback) element.style.overflowAnchor = "none";
 			if (s.fallback) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
-			s.effects = watchRowEffects(
-				element,
-				() => {},
-				() => s.gesture?.active === true || s.owner.kind === "glide",
-			);
-			const stopLayers = layers?.attach(element);
+			const moving = () => s.gesture?.active === true || s.owner.kind === "glide";
+			s.effects = watchRowEffects(element, () => {}, moving);
+			const stopLayers = layers?.attach(element, moving);
 			const gesture = new ScrollGesture(
 				settled,
 				() => element.scrollTop !== s.lastTop,
@@ -1029,6 +1028,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			else readKept();
 			reachOn();
 		}
+		layers?.scrolled(element, s.kept[0]?.element, up);
 		if (bouncedBack) s.gesture?.rested();
 		check(reader && element.dataset.restoring === undefined && s.owner.kind !== "glide");
 	};

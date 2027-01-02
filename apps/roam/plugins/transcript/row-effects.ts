@@ -107,38 +107,166 @@ export function rowLayers() {
 	if (!CSS.supports("font", "-apple-system-body") || matchMedia("(any-pointer: coarse)").matches) return undefined;
 	// WebKit's cutoff on the Mac is 2,048 layout px. Leave room for 150% zoom.
 	const limit = 1300;
+	const batch = 4;
+	const quiet = 200;
+	// Never release in motion. Bound the extra layers over repeated flicks without
+	// a rest in between (about 128 MiB at 2x), not just the number added per frame.
+	const budget = 8 * 1024 * 1024;
+	let extra = 0;
+	const marked = new Set<Element>();
+	const wanted = new Set<Element>();
+	const rows = new Set<Element>();
+	let near: IntersectionObserver | undefined;
+	let selecting = false;
+	let moving: (() => boolean) | undefined;
+	let timer = 0 as ReturnType<typeof setTimeout> | 0;
+	let frame = 0;
+	let last = -Infinity;
+	let travel = 0;
+	let ahead: { root: Element; first: Element; by: number } | undefined;
+
+	function mark(row: Element) {
+		marked.add(row);
+		row.setAttribute("data-row-layer", "");
+	}
+
+	function release(row: Element) {
+		if (marked.delete(row)) row.removeAttribute("data-row-layer");
+	}
+
+	function schedule() {
+		if (selecting || frame) return;
+		const wait = last + quiet - performance.now();
+		if (!ahead && (wait > 0 || moving?.())) {
+			if (!timer)
+				timer = setTimeout(
+					() => {
+						timer = 0;
+						schedule();
+					},
+					wait > 0 ? wait : quiet,
+				);
+		} else frame = requestAnimationFrame(update);
+	}
+
+	function update() {
+		frame = 0;
+		const step = ahead;
+		ahead = undefined;
+		if (selecting) return;
+		// Hold the band still while reading slowly. On a flick, spend this
+		// frame only on what the reader is about to see in that direction.
+		// The next wheel event can interrupt a batch before its scroll event arrives.
+		if (last + quiet > performance.now() || moving?.()) {
+			if (step) promote(step.root, step.first, step.by);
+			schedule();
+			return;
+		}
+
+		// At rest the two bands can be far apart. Changing them in one go
+		// stalls Safari too, so reconcile only a few rows each frame.
+		let left = batch;
+		for (const row of marked) {
+			if (wanted.has(row)) continue;
+			release(row);
+			if (--left === 0) return schedule();
+		}
+		for (const row of wanted) {
+			if (marked.has(row)) continue;
+			mark(row);
+			if (--left === 0) return schedule();
+		}
+		extra = 0;
+	}
+
+	function promote(root: Element, first: Element, by: number) {
+		const view = root.getBoundingClientRect();
+		const up = by > 0;
+		// A hard flick can cross a whole view between frames. Start with
+		// the rows the next step can reach, not those it will pass right over.
+		const skip = Math.min(2 * view.height, Math.abs(by) - view.height);
+		const add: Element[] = [];
+		let row: Element | null = up ? first.previousElementSibling : first;
+		while (row && add.length < batch && extra < budget) {
+			const box = row.getBoundingClientRect();
+			const distance = up ? view.top - box.bottom : box.top - view.bottom;
+			if (distance > 3 * view.height) break;
+			if (
+				distance >= 0 &&
+				distance + box.height >= skip &&
+				rows.has(row) &&
+				!marked.has(row) &&
+				box.height > 0 &&
+				box.height <= limit &&
+				box.width <= limit
+			) {
+				extra += box.width * box.height;
+				add.push(row);
+			}
+			row = up ? row.previousElementSibling : row.nextElementSibling;
+		}
+		for (const next of add) mark(next);
+	}
+
 	const sizes = new ResizeObserver((entries) => {
 		for (const { target, borderBoxSize } of entries) {
 			const { blockSize, inlineSize } = borderBoxSize[0]!;
-			target.toggleAttribute("data-row-layer", blockSize > 0 && blockSize <= limit && inlineSize <= limit);
+			if (blockSize > 0 && blockSize <= limit && inlineSize <= limit) wanted.add(target);
+			else wanted.delete(target);
 		}
+		schedule();
 	});
 
-	function leave(row: Element): void {
-		sizes.unobserve(row);
-		row.removeAttribute("data-row-layer");
-	}
-
-	// As for listNearness, the first rows mount before their scroller attaches.
-	const rows = new Set<Element>();
-	let near: IntersectionObserver | undefined;
 	return {
+		scrolled(root: Element, first: Element | undefined, by: number) {
+			// Distance over roughly 100 ms. Use the first visible row the
+			// list already read to start the search on a flick.
+			const now = performance.now();
+			travel = travel * Math.max(0, 1 - (now - last) / 100) + Math.abs(by);
+			last = now;
+			ahead = first && by !== 0 && travel >= 400 && extra < budget && !selecting ? { root, first, by } : undefined;
+			if (ahead) schedule();
+		},
 		mount(row: Element) {
 			rows.add(row);
 			near?.observe(row);
 			return () => {
 				rows.delete(row);
 				near?.unobserve(row);
-				leave(row);
+				sizes.unobserve(row);
+				wanted.delete(row);
+				release(row);
 			};
 		},
-		attach(root: Element) {
+		attach(root: Element, isMoving: () => boolean) {
+			moving = isMoving;
+			// Don't switch layers under a selection across rows. The rows
+			// share the scroller's one content box.
+			const content = root.firstElementChild;
+			const selectionChanged = () => {
+				const selection = document.getSelection();
+				const range = selection?.rangeCount ? selection.getRangeAt(0) : undefined;
+				const spans =
+					range !== undefined &&
+					!range.collapsed &&
+					range.commonAncestorContainer.contains(content) &&
+					range.intersectsNode(root);
+				if (selecting === spans) return;
+				selecting = spans;
+				if (!selecting) schedule();
+			};
+			document.addEventListener("selectionchange", selectionChanged);
+			selectionChanged();
 			const current = new IntersectionObserver(
 				(entries) => {
 					if (near !== current) return;
 					for (const { target, isIntersecting } of entries) {
-						if (!isIntersecting) leave(target);
-						else if (rows.has(target)) sizes.observe(target, { box: "border-box" });
+						if (!rows.has(target)) continue;
+						if (isIntersecting) sizes.observe(target, { box: "border-box" });
+						else {
+							sizes.unobserve(target);
+							if (wanted.delete(target)) schedule();
+						}
 					}
 				},
 				{ root, rootMargin: "300% 0px" },
@@ -149,6 +277,19 @@ export function rowLayers() {
 				near = undefined;
 				current.disconnect();
 				sizes.disconnect();
+				document.removeEventListener("selectionchange", selectionChanged);
+				cancelAnimationFrame(frame);
+				clearTimeout(timer);
+				timer = 0;
+				frame = 0;
+				moving = undefined;
+				selecting = false;
+				ahead = undefined;
+				extra = 0;
+				travel = 0;
+				last = -Infinity;
+				wanted.clear();
+				for (const row of marked) release(row);
 			};
 		},
 	};

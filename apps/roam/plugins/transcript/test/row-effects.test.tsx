@@ -1,4 +1,4 @@
-// Count the animations and touch targets in a long transcript in Chromium. A code block's six scroll
+// Count the layers, animations and touch targets in a long transcript in Chromium. A code block's six scroll
 // timelines used to outlive its trip through the viewport, even if its code never overflowed.
 
 // roam-test: plugins test/plugins/transcript-probe
@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { PlainList } from "../list/plain-list.tsx";
 import { transcriptPage } from "./transcript-page.tsx";
 
 describe("the transcript's edge fades", () => {
@@ -111,6 +113,94 @@ describe("the transcript's edge fades", () => {
 });
 
 describe("the transcript's row layers", () => {
+	it("holds layers during a slow read or selection, paints ahead on a flick and releases in fours at rest", async (t) => {
+		const page = await componentPage({ builtIns: [], viewport: DESKTOP });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, width: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList
+					rows={Array.from({ length: 30 }, (_, i) => ({ key: String(i) }))}
+					renderRow={({ key }) => <div style={{ height: 100 }}>Message {key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					settled={() => true}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const rows = [...list.querySelectorAll<HTMLElement>("[data-row-key]")];
+		assert.equal(rows.length, 30);
+		const marked = () => rows.flatMap((row, i) => (row.hasAttribute("data-row-layer") ? [i] : []));
+		const atRest = () => {
+			const view = list.getBoundingClientRect();
+			const band = rows.flatMap((row, i) => {
+				const box = row.getBoundingClientRect();
+				return box.bottom >= view.top - 3 * view.height && box.top <= view.bottom + 3 * view.height ? [i] : [];
+			});
+			return waitFor(() => assert.deepEqual(marked(), band, "only rows within three views"), { timeout: 5000 });
+		};
+		// Read the marks at the end of the frame handling each scroll, before the next step.
+		const up = (by: number) =>
+			new Promise<void>((resolve) => {
+				list.addEventListener("scroll", () => requestAnimationFrame(() => resolve()), { once: true });
+				list.scrollTop -= by;
+			});
+		const selection = document.getSelection()!;
+		const select = (from: number, to: number) =>
+			new Promise<void>((resolve) => {
+				document.addEventListener("selectionchange", () => resolve(), { once: true });
+				selection.setBaseAndExtent(rows[from]!, 0, rows[to]!, 1);
+			});
+		await atRest();
+		const initial = marked();
+		let peak = 0;
+		const switches = new MutationObserver((changes) => {
+			peak = Math.max(peak, changes.length);
+		});
+		switches.observe(list, { subtree: true, attributes: true, attributeFilter: ["data-row-layer"] });
+		// Hold the mouse down so even a delayed frame isn't rest.
+		list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+		try {
+			await up(160);
+			await up(140);
+			assert.deepEqual(marked(), initial, "no switches while reading slowly");
+
+			await up(800);
+			const flick = marked();
+			const added = flick.filter((i) => !initial.includes(i));
+			assert.equal(added.length, 4, "four new layers");
+			assert.ok(
+				added.every((i) => rows[i]!.getBoundingClientRect().bottom <= list.getBoundingClientRect().top),
+				"all ahead",
+			);
+			assert.deepEqual(flick.slice(4), initial, "none released");
+
+			await select(4, 25);
+			await up(650);
+			assert.deepEqual(marked(), flick, "none switched under the selection");
+			await select(4, 4);
+			await up(500);
+			assert.ok(marked().length > flick.length, "promotions resumed with just one row selected");
+
+			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+			await atRest();
+			assert.ok(peak <= 4, `switched ${peak} layers at once`);
+		} finally {
+			switches.disconnect();
+			selection.removeAllRanges();
+		}
+	});
+
 	it("in WebKit paints short settled rows near the reader separately on a desktop", async (t) => {
 		const supports = CSS.supports.bind(CSS);
 		t.mock.method(CSS, "supports", (key: string, value?: string) =>
