@@ -352,9 +352,11 @@ export class CodeAhead {
 			// What can wait waits for the background to find its colors.
 			while (soon && known.html.length <= index && this.#findNext(known));
 			const html = known.html[index];
-			if (html === undefined || held(block, index)) continue;
+			if (html === undefined) continue;
 			const piece = block.pieces[index]!;
-			piece.innerHTML = html;
+			// A hit of Find in code that was far away shows now: no waiting until the selection moves on.
+			if (held(block, index)) keepingSelection(piece, html);
+			else piece.innerHTML = html;
 			colorOthers(piece, html);
 			words += piece.childElementCount;
 			block.colored.add(index);
@@ -457,6 +459,38 @@ function selectionEnds(): readonly Node[] {
 	let last = endContainer.childNodes[endOffset - 1] ?? endContainer;
 	while (last.lastChild !== null) last = last.lastChild;
 	return [first, last];
+}
+
+/** Writes `html`, the same words, into `piece`, where the selection starts or ends: it does so at the same letters after. */
+function keepingSelection(piece: HTMLElement, html: string): void {
+	const selection = document.getSelection()!;
+	const { anchorNode, anchorOffset, focusNode, focusOffset } = selection;
+	const backward = selection.direction === "backward";
+	// In letters from the piece's start; none for an end outside it.
+	const lettersTo = (node: Node, offset: number): number | undefined => {
+		if (!piece.contains(node)) return undefined;
+		const before = document.createRange();
+		before.setStart(piece, 0);
+		before.setEnd(node, offset);
+		return before.toString().length;
+	};
+	const [from, to] = [lettersTo(anchorNode!, anchorOffset), lettersTo(focusNode!, focusOffset)];
+	piece.innerHTML = html;
+	// Between two words a selection starts with the next one and ends with the one before.
+	const at = (letters: number, starts: boolean): [Node, number] => {
+		const texts = document.createTreeWalker(piece, NodeFilter.SHOW_TEXT);
+		let left = letters;
+		for (let text = texts.nextNode(); text !== null; text = texts.nextNode()) {
+			const { length } = text.textContent!;
+			if (starts ? left < length : left <= length) return [text, left];
+			left -= length;
+		}
+		return [piece, piece.childNodes.length];
+	};
+	selection.setBaseAndExtent(
+		...(from === undefined ? ([anchorNode!, anchorOffset] as const) : at(from, !backward)),
+		...(to === undefined ? ([focusNode!, focusOffset] as const) : at(to, backward)),
+	);
 }
 
 /**

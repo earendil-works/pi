@@ -121,6 +121,29 @@ describe("an answer's code", () => {
 		selection.removeAllRanges();
 	});
 
+	it("colors far code that Find brings up, the hit still selected", async () => {
+		const { list, blocks } = await opened(answer(90, 12));
+		const selection = document.getSelection()!;
+		for (const [at, hit] of [
+			[0, "const a3"],
+			[4, '= "4"; // <b>7'],
+		] as const) {
+			const text = blocks[at]!.querySelector("[data-code-piece]")!.firstChild!;
+			assert.equal(colored(blocks[at]!), 0, "plain, far above");
+			const from = text.textContent!.indexOf(hit);
+			selection.setBaseAndExtent(text, from, text, from + hit.length);
+			const top = selection.getRangeAt(0).getBoundingClientRect().top;
+			list.scrollTop += top - list.getBoundingClientRect().top - 200;
+			await frame();
+			assert.equal(plainInView(list), 0, "colored in the frame that shows it");
+			assert.equal(selection.toString(), hit);
+			assert.ok(blocks[at]!.contains(selection.anchorNode) && colored(blocks[at]!) > 0);
+			selection.removeAllRanges();
+			list.scrollTop = list.scrollHeight;
+			await waitFor(() => assert.equal(colored(blocks[0]!), 0, "far again"));
+		}
+	});
+
 	it("is colored while it is written, line by line, in every frame, what stands there staying as it is", async () => {
 		const { list, writer } = await opened(answer(1, 12));
 		const code = Array.from({ length: 70 }, (_, at) => `const b${at} = { on: "${at}" }; // <b>\u0026</b>`).join("\n");
