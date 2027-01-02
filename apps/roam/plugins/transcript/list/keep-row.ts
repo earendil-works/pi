@@ -14,24 +14,34 @@ export type KeptRow = { readonly element: HTMLElement; readonly anchor: string; 
 /** How many rows from the first visible one on are kept (a row can leave: a gap filled, a run's row keyed anew). */
 const KEPT = 3;
 
-/** The reader's first visible rows in `rowsBox` (`scroller`'s rows, in order), never the top edge, which stays first. */
-export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readonly KeptRow[] {
-	const rows = rowsBox.children;
+/**
+ * The reader's first visible rows in `scroller`, never the top edge, which stays first. Its rows lie in `boxes`, in
+ * order: groups of them (`groups.ts`). Only rows in view are measured: reading one the browser skips would have it laid
+ * out after all.
+ */
+export function visibleRows(scroller: HTMLElement, boxes: ArrayLike<Element>): readonly KeptRow[] {
 	const view = scroller.getBoundingClientRect().top;
-	let low = 0;
-	let high = rows.length;
-	while (low < high) {
-		const middle = (low + high) >> 1;
-		if (rows[middle]!.getBoundingClientRect().bottom <= view) low = middle + 1;
-		else high = middle;
-	}
 	const kept: KeptRow[] = [];
-	for (let at = low; at < rows.length && kept.length < KEPT; at++) {
-		const element = rows[at] as HTMLElement;
-		if (element.dataset.rowKey === "edge") continue;
-		kept.push({ element, anchor: element.dataset.scrollAnchor!, top: element.getBoundingClientRect().top - view });
+	for (let box = firstBelow(boxes, view); box < boxes.length && kept.length < KEPT; box++) {
+		const rows = boxes[box]!.children;
+		for (let at = firstBelow(rows, view); at < rows.length && kept.length < KEPT; at++) {
+			const element = rows[at] as HTMLElement;
+			kept.push({ element, anchor: element.dataset.scrollAnchor!, top: element.getBoundingClientRect().top - view });
+		}
 	}
 	return kept;
+}
+
+/** The first of `boxes`, in order down the page, that reaches below `line`. */
+function firstBelow(boxes: ArrayLike<Element>, line: number): number {
+	let low = 0;
+	let high = boxes.length;
+	while (low < high) {
+		const middle = (low + high) >> 1;
+		if (boxes[middle]!.getBoundingClientRect().bottom <= line) low = middle + 1;
+		else high = middle;
+	}
+	return low;
 }
 
 /** The scroll position that puts the first of `kept` still drawn back where it was; none where none moved. */

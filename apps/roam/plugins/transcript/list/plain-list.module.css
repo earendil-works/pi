@@ -43,9 +43,8 @@
 }
 
 /*
- * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
- * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
- * (`edges.ts`).
+ * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its column's end: its scroll position
+ * counts from there, so rows coming or changing above the reader move nothing on screen, with no write (`edges.ts`).
  */
 .scroller[data-reversed] {
 	display: flex;
@@ -54,6 +53,31 @@
 
 .scroller[data-reversed] > .content {
 	flex: none;
+}
+
+/*
+ * What came after the list opened (`groups.ts`) hangs past the column: a box of no height, so nothing in it, an answer
+ * growing or a row coming, moves the column or anybody reading there. The room at the list's end goes with it.
+ */
+.grouped {
+	padding-block-end: 0;
+}
+
+.scroller[data-reversed] .hang {
+	block-size: 0;
+}
+
+.hung {
+	padding-block-end: var(--transcript-dock-overlap, 0px);
+}
+
+/* A group out of reach (`far.ts`) is skipped at the height the browser remembers (`auto`; the 0 is never used). */
+.group {
+	contain-intrinsic-block-size: auto 0px;
+}
+
+.group[data-far] {
+	content-visibility: auto;
 }
 
 /*

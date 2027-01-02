@@ -25,9 +25,10 @@ function laidOut(heights: readonly number[]) {
 		rowsBox.insertBefore(row, before ?? null);
 		return row;
 	};
-	for (const [at, height] of heights.entries()) {
-		add(at === 0 ? "edge" : `r${at}`, height);
-	}
+	// The edge first, outside the rows' groups.
+	const [edge, ...rows] = heights;
+	scroller.prepend(add("edge", edge!));
+	for (const [at, height] of rows.entries()) add(`r${at + 1}`, height);
 	return { scroller, rowsBox, add };
 }
 
@@ -38,7 +39,7 @@ describe("the fallback keeping the reader's row", () => {
 		_page = await componentPage({ builtIns: [], as: "owner" });
 		const { scroller, rowsBox, add } = laidOut([40, 100, 100, 100, 100]);
 		scroller.scrollTop = 150;
-		const kept = visibleRows(scroller, rowsBox);
+		const kept = visibleRows(scroller, [rowsBox]);
 		assert.deepEqual(
 			kept.map((row) => [row.element.dataset.rowKey, row.top]),
 			[
@@ -50,7 +51,7 @@ describe("the fallback keeping the reader's row", () => {
 		);
 		assert.equal(keptAt(scroller, kept), undefined, "nothing moved: no write");
 		// A page of 300 px arrives below the edge: the reader's row goes down by it, the position follows.
-		add("p1", 300, rowsBox.children[1]);
+		add("p1", 300, rowsBox.children[0]);
 		assert.equal(keptAt(scroller, kept), 450);
 		// The reader's row's element holds another row now (a run's row keyed after the row before it): the next one is
 		// put back.
@@ -64,10 +65,10 @@ describe("the fallback keeping the reader's row", () => {
 	it("never keeps the top edge: at the top the first row below it is the reader's", async () => {
 		_page = await componentPage({ builtIns: [], as: "owner" });
 		const { scroller, rowsBox, add } = laidOut([40, 100, 100]);
-		const kept = visibleRows(scroller, rowsBox);
+		const kept = visibleRows(scroller, [rowsBox]);
 		assert.equal(kept[0]?.element.dataset.rowKey, "r1");
 		// A page arriving below the edge moves the reader's row, never the edge, down: the position follows it.
-		add("p1", 200, rowsBox.children[1]);
+		add("p1", 200, rowsBox.children[0]);
 		assert.equal(keptAt(scroller, kept), 200);
 	});
 });

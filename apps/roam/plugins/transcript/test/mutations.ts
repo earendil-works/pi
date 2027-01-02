@@ -62,15 +62,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the list follows its end as the room at its end grows (the rows box's padding)",
 		file: `${T}/list/plain-list.tsx`,
-		find: 'observer?.observe(element, { box: "border-box" });',
-		replace: "observer?.observe(element);",
+		find: 'content.current = element;\n\t\t\tobserver?.observe(element, { box: "border-box" });',
+		replace: "content.current = element;\n\t\t\tobserver?.observe(element);",
 		tests: PAGE,
 		fails: "room at the end grown",
 	},
 	{
 		rule: "back at the end and at rest, the oldest rows past TRIM_PAST leave the DOM",
 		file: `${T}/list/plain-list.tsx`,
-		find: "const TRIM_PAST = 100;",
+		find: "const TRIM_PAST = ANCHORS ? 100 : 300;",
 		replace: "const TRIM_PAST = 100_000;",
 		tests: PAGE,
 		fails: "the old rows left",
@@ -1003,14 +1003,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/plain-list.test.tsx`],
 		fails: "still at the end",
-	},
-	{
-		rule: "turning for a run puts back what the run's first layout moved",
-		file: `${T}/list/plain-list.tsx`,
-		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, write]);",
-		replace: "\t\treadKept();\n\t}, [gestured, keepRow, write]);",
-		tests: PAGE,
-		fails: "kept its place as a row arrived with the run",
 	},
 	{
 		rule: "a finger that moved is no tap: a quick flick's glide holds the writes",

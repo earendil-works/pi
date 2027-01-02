@@ -428,6 +428,11 @@ function Conversation(
 		const all = handed.length === 0 ? shown : [...shown, ...handed.map(handedRow)];
 		return hasRunHead ? withRunHeads(all, heads) : all;
 	}, [committed, index, line, current, tail, handed, hasRunHead, heads]);
+	// From the going run's line on, rows may still change; with none going, all are settled but those on their way.
+	const settled = useMemo(() => {
+		const at = busy ? rows.indexOf(current) : rows.findIndex((row) => row.key === tail[0]?.key);
+		return at === -1 ? rows.length : at;
+	}, [rows, busy, current, tail]);
 	// The host's callbacks, read when used (an answer shown, a press): a new function each render of the host re-renders
 	// no row. Written after each commit: a render React drops never reaches them.
 	const host = useRef(props);
@@ -529,6 +534,7 @@ function Conversation(
 										deferEarlier={deferEarlier}
 										earlier={committed[0]?.kind === "edge" && committed[0].more}
 										growing={busy}
+										settled={settled}
 										onEarlier={onEarlier}
 										toEndLabel={t("toEnd")}
 										scrollerRef={(element) => {

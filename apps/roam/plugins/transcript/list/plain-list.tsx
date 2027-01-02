@@ -33,8 +33,10 @@ import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo,
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
+import { farGroups } from "./far.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
+import { GROUP_ROWS, type Group, type Grouped, grouped } from "./groups.ts";
 import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
@@ -59,8 +61,11 @@ const ANCHORS =
 
 /** Rows drawn as a conversation opens at its end, and what stays drawn back at the end and at rest. */
 export const KEEP_ROWS = 30;
-/** Back at the end and at rest, a conversation drawn past this many rows goes back to its newest `KEEP_ROWS`. */
-const TRIM_PAST = 100;
+/**
+ * Back at the end and at rest, a conversation drawn past this many rows goes back to its newest `KEEP_ROWS`. In Safari
+ * rows out of reach cost nothing until then (`far.ts`), and those near the end stay for the next flick up.
+ */
+const TRIM_PAST = ANCHORS ? 100 : 300;
 /** Rows drawn above at a time scrolling up (few: one row can be screens high, and each step moves the scroll bar). */
 const STEP_ROWS = 10;
 /**
@@ -72,13 +77,15 @@ const EVEN_STEPS = 8;
  * Fewer rows than this left above the drawn ones: the next earlier page is asked for already while they are drawn, so
  * a fast flick finds it there instead of reaching the top while it loads.
  */
-const AHEAD_ROWS = 3 * STEP_ROWS;
+const AHEAD_ROWS = ANCHORS ? 3 * STEP_ROWS : 100;
+/** Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. */
+const EARLIER_WITHIN = 3;
 /**
- * Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. More in Safari,
- * where they wait for the list's rest while an answer is written, and a flick already going as one starts should seldom
- * reach the top of the drawn rows.
+ * In Safari rows are drawn ahead, a group a frame, until this many viewports of them lie above the reader: while they
+ * rest or scroll slowly, and under a flick only once fewer than the second are left (drawing a group is most of a
+ * frame, and a flick needs each frame for its own rows).
  */
-const EARLIER_WITHIN = ANCHORS ? 3 : 10;
+const AHEAD = { resting: 14, flicking: 5 } as const;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
@@ -104,11 +111,10 @@ export type PlainListProps<R extends { readonly key: string }> = {
 	readonly deferEarlier: boolean;
 	/** Whether entries earlier than the loaded ones are left to load. */
 	readonly earlier: boolean;
-	/**
-	 * Whether rows at the end may grow (a run is going on: an answer streaming, a call's output). In Safari
-	 * the scroller stands on its top meanwhile, so the growth below the reader moves nothing (`edges.ts`).
-	 */
+	/** Whether rows at the end may grow (a run is going on: an answer streaming, a call's output). */
 	readonly growing: boolean;
+	/** The index of the first row that may still change, or a later one come after: those settled lie before it. */
+	readonly settled?: number | undefined;
 	/** Earlier entries are wanted: the reader is near the loaded start, or there is less than a viewport above. */
 	readonly onEarlier: () => void;
 	/** Put this committed row in view once. */
@@ -180,6 +186,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	// Defined from the first render: a gap drawn before the scroller is attached waits to be near too.
 	const [near] = useState(() => (typeof IntersectionObserver === "undefined" ? undefined : listNearness()));
 	const shown = away || staying;
+	// The groups of rows out of reach, where rows lie in groups.
+	const [far] = useState(() => (ANCHORS || typeof IntersectionObserver === "undefined" ? undefined : farGroups()));
 	// Opened at its end (not a visit's message), however many rows its model holds (shown again after its reader went up
 	// to its start): its newest rows only, as a first visit.
 	const [opening] = useState(() =>
@@ -197,6 +205,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		cut: opening,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
+		/** The rows drawn in their groups, as the last commit has them (Safari). */
+		grouped: undefined as Grouped | undefined,
+		/** The frame request that draws the next group ahead (`ahead`), and the width the groups were laid out at. */
+		aheadFrame: 0,
+		width: 0,
 		/** Whether the edge is drawn, and the first row drawn after it. */
 		edge: true,
 		start: 1,
@@ -260,6 +273,20 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	// The top edge is always drawn (it says there is more while rows above wait): its going would move a reader at the
 	// top, where no scroll position is left to keep them by.
 	const edge = from <= 1 || rows[0]?.key === "edge";
+	const settled = props.settled ?? rows.length;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: where the settled rows end counts only as the list opens.
+	const groups = useMemo(
+		() =>
+			ANCHORS
+				? undefined
+				: grouped(
+						rows.map((row) => row.key),
+						start,
+						settled,
+						s.grouped,
+					),
+		[rows, start],
+	);
 	useLayoutEffect(() => {
 		latest.current = props;
 		indexRef.current = index;
@@ -267,6 +294,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.start = start;
 		s.edge = edge;
 		s.first = index.anchors[start];
+		s.grouped = groups;
 		// Pinned to the first row drawn: an earlier page arriving above it waits for the reader's steps up.
 		s.cut = s.first;
 	});
@@ -289,7 +317,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const readKept = useCallback(() => {
 		const s = state.current;
 		if (!s.fallback || s.hidden || scroller.current === null || content.current === null) return;
-		s.kept = s.owner.kind === "place" ? visibleRows(scroller.current, content.current) : [];
+		s.kept = s.owner.kind === "place" ? visibleRows(scroller.current, groupBoxes(content.current)) : [];
 	}, []);
 
 	/** The fallback puts the reader's row back where it was, once, at rest; then reads it again. */
@@ -347,6 +375,17 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		);
 	}, []);
 
+	/** Draws one more group above in the next frame, and through `check` the ones after it, a frame each (Safari). */
+	const ahead = useCallback(() => {
+		const s = state.current;
+		if (s.aheadFrame !== 0) return;
+		s.aheadFrame = requestAnimationFrame(() => {
+			s.aheadFrame = 0;
+			if (s.hidden || s.from <= 1 || s.owner.kind === "restore" || s.owner.kind === "reveal") return;
+			drawFrom(s.from - GROUP_ROWS);
+		});
+	}, [drawFrom]);
+
 	/**
 	 * Near the top, draws `STEP_ROWS` more rows above, or asks for earlier entries once every row is drawn (at the first
 	 * pixel, where the browser keeps no row, it steps a pixel down at rest first); at the end and at rest, goes back to the
@@ -370,20 +409,35 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				s.readerScrolled = false;
 				latest.current.onEarlier();
 			};
+			if (s.fallback) {
+				const column = element.firstElementChild as HTMLElement;
+				const views = gestured() ? AHEAD.flicking : AHEAD.resting;
+				if (s.owner.kind === "end" && !gestured() && length - s.from > TRIM_PAST) {
+					// Never into what hangs past the column: the column ends where the scroller stands.
+					const hangs = s.grouped?.groups.find((group) => group.hangs)?.from ?? length;
+					const to = Math.min(
+						length - KEEP_ROWS,
+						hangs - KEEP_ROWS,
+						selected(content.current, indexRef.current) ?? length,
+					);
+					if (to > s.from) drawFrom(to);
+				} else if (above && column.offsetHeight - hangHeight(column, element) < view) drawFrom(s.from - STEP_ROWS);
+				else if (top < views * view && above) ahead();
+				if (s.owner.kind === "end" ? room < view && !above : top < views * view && s.from <= AHEAD_ROWS)
+					if (latest.current.earlier || !above) asks();
+				return;
+			}
 			if (s.owner.kind === "end") {
 				// Filling a tall viewport stops short of the trim's bound, so the two never take turns.
 				if (!gestured() && length - s.from > TRIM_PAST)
-					drawFrom(Math.min(length - KEEP_ROWS, selected(content.current, s) ?? length));
+					drawFrom(Math.min(length - KEEP_ROWS, selected(content.current, indexRef.current) ?? length));
 				else if (room < view && above && length - s.from + STEP_ROWS <= TRIM_PAST) drawFrom(s.from - STEP_ROWS);
 				else if (room < view && !above) asks();
 				return;
 			}
 			if (top >= EARLIER_WITHIN * view) return;
-			// Standing on its top, rows drawn above would move the reader while they scroll: they wait for rest (under a
-			// finger its next move would undo the write that puts the reader's row back).
-			if (s.fallback && !reversed(element) && gestured()) return;
-			// No browser keeps a row at the first pixel: a step down first. A scroller standing on its end needs none.
-			if (top < 1 && !s.fallback) {
+			// No browser keeps a row at the first pixel: a step down first.
+			if (top < 1) {
 				// At the first pixel a flick has ended (it ran into the top): only a finger still down holds the step back.
 				if (room >= 1 && s.gesture?.pressed !== true && (above || latest.current.earlier)) write(1);
 			} else if (above) {
@@ -393,7 +447,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				if (s.from - rows <= AHEAD_ROWS && latest.current.earlier) asks();
 			} else asks();
 		},
-		[drawFrom, earlierWanted, gestured, write],
+		[ahead, drawFrom, earlierWanted, gestured, write],
 	);
 
 	/** Draws row `at` and the rows after it, where it was let go of; whether it had to. */
@@ -409,7 +463,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 
 	/** The drawn row at index `at` (its wrapper). */
 	const rowAt = useCallback((at: number) => {
-		const { edge, start } = state.current;
+		const { edge, start, fallback } = state.current;
+		if (fallback) {
+			const key = latest.current.rows[at]!.key;
+			return content.current?.querySelector<HTMLElement>(`[data-row-key="${CSS.escape(key)}"]`) ?? undefined;
+		}
 		return content.current?.children[at === 0 ? 0 : (edge ? 1 : 0) + at - start] as HTMLElement | undefined;
 	}, []);
 
@@ -504,24 +562,22 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [own]);
 
 	/**
-	 * In Safari the scroller stands on its end, or on its top while rows at the end may grow (see the file's head). It
-	 * turns only at rest, keeping what the reader sees.
+	 * In Safari the scroller stands on its column's end. A conversation drawn from its start that doesn't fill the view
+	 * stands on its top instead (nothing can come above it, and on its end it would hang at the view's lower edge).
 	 */
-	const turn = useCallback(() => {
+	const stand = useCallback(() => {
 		const element = scroller.current;
+		const column = content.current;
 		const s = state.current;
 		// The to-end glide counts on the side it started from.
-		if (element === null || !s.fallback || s.hidden || s.owner.kind === "glide" || gestured()) return;
-		const onEnd = !latest.current.growing;
+		if (element === null || column === null || !s.fallback || s.owner.kind === "glide" || gestured()) return;
+		const short = column.offsetHeight - hangHeight(column, element) < element.clientHeight;
+		const onEnd = s.from > 1 || latest.current.earlier || !short;
 		if (reversed(element) === onEnd) return;
 		const fromTop = element.scrollTop - startTop(element);
-		if (onEnd) element.dataset.reversed = "";
-		else delete element.dataset.reversed;
+		element.toggleAttribute("data-reversed", onEnd);
 		write(fromTop + startTop(element));
-		// What already moved the reader in the layout it turns after (a row arriving as the run starts, an answer growing
-		// while a glide held the turn back) is put back too.
-		keepRow();
-	}, [gestured, keepRow, write]);
+	}, [gestured, write]);
 
 	/**
 	 * Moves the position by whoever owns it, after a layout or the chrome's mark changed (`fromChrome`: its restore starts
@@ -550,7 +606,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Hidden (no height: a phone's pane not shown): nothing moves until it shows again.
 			if (s.hidden || element.clientHeight === 0) return;
-			turn();
+			stand();
 			const placed = visit?.isPlaced();
 			const ready = reveal?.key !== undefined && !placed;
 			const restoring = element.dataset.restoring;
@@ -580,7 +636,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			check();
 			seek();
 		},
-		[check, keepRow, turn, own, pin, seek, steer],
+		[check, keepRow, stand, own, pin, seek, steer],
 	);
 
 	/**
@@ -624,13 +680,14 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [afterLayout, markSeen, index, from, start, edge, props.reveal, props.growing, step]);
 
 	/** The reader's scroll settled: the end followed again, rows drawn or let go of. */
-	const settled = useCallback(() => {
+	const atRest = useCallback(() => {
 		const s = state.current;
 		s.steps = 0;
-		turn();
+		stand();
 		if (s.owner.kind === "end") pin();
+		else keepRow();
 		check();
-	}, [check, pin, turn]);
+	}, [check, keepRow, pin, stand]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
 	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
@@ -648,11 +705,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// Shown again: what waited while hidden (a reveal's steps, the chrome's row, rows to draw) goes on in the
 			// layout effect, and the rows drawn meanwhile are marked seen there.
 			if (wasHidden) nextStep((n) => n + 1);
+			if (s.width !== element.clientWidth) {
+				if (s.width !== 0) far?.again();
+				s.width = element.clientWidth;
+			}
 			if (s.owner.kind === "end") pin();
 			else keepRow();
 			sawHeights(element, s);
 		});
-	}, [keepRow, pin]);
+	}, [far, keepRow, pin]);
 	useEffect(() => () => observer?.disconnect(), [observer]);
 	// Unmounted, nothing of the list waits: a queued frame would keep the list's callbacks, and through `latest` the props
 	// and what they close over (after an apply, the code of the generation the list was rendered by).
@@ -664,7 +725,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			cancelAnimationFrame(s.steerFrame);
 			cancelAnimationFrame(s.revealFrame);
 			cancelAnimationFrame(s.seenFrame);
+			cancelAnimationFrame(s.aheadFrame);
 			s.seenFrame = 0;
+			s.aheadFrame = 0;
 		},
 		[],
 	);
@@ -681,6 +744,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		[observer],
 	);
 
+	// What hangs past the column grows without the column: observed by itself.
+	const observeHung = useCallback(
+		(element: HTMLDivElement) => {
+			observer?.observe(element, { box: "border-box" });
+			return () => observer?.unobserve(element);
+		},
+		[observer],
+	);
+
 	// The scroller: its observers, and the reader's own input (`listenToReader`).
 	const attach = useCallback(
 		(element: HTMLDivElement) => {
@@ -693,11 +765,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			s.fallback = !ANCHORS;
 			// One of the two keeps the reader's row, never both.
 			if (s.fallback) element.style.overflowAnchor = "none";
-			// It starts on its end unless rows at the end grow already (`turn`).
-			if (s.fallback && !latest.current.growing) element.dataset.reversed = "";
+			if (s.fallback) element.dataset.reversed = "";
 			const stopNear = near?.attach(element);
+			const stopFar = far?.attach(element);
 			const gesture = new ScrollGesture(
-				settled,
+				atRest,
 				() => element.scrollTop !== s.lastTop,
 				{
 					frame: (callback) => {
@@ -736,6 +808,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			return () => {
 				marks.disconnect();
 				stopNear?.();
+				stopFar?.();
 				unlisten();
 				gesture.dispose();
 				s.gesture = undefined;
@@ -749,7 +822,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				scroller.current = null;
 			};
 		},
-		[observer, settled, own, afterLayout, readerTakes, near],
+		[observer, atRest, own, afterLayout, readerTakes, near, far],
 	);
 
 	// A scroll: the reader's own (by any input: a wheel, a finger, a key, the scroll bar) ends a visit's reveal, and
@@ -822,7 +895,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (visit !== undefined && !visit.isPlaced()) visit.placed();
 		const glide = glideToEnd(element, write, () => {
 			own(END);
-			turn();
 			pin();
 			check();
 			const stay =
@@ -841,12 +913,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 
 	const wantedAlias = s.wantedAlias;
 	const aliasAt = wantedAlias === undefined ? undefined : index.of(wantedAlias);
-	const drawnRows: ReactNode[] = [];
-	for (let at = edge ? 0 : start; at < rows.length; at = at === 0 ? start : at + 1) {
+	const draw = (at: number) => {
 		const row = rows[at]!;
 		const anchor = index.anchors[at]!;
 		const reveal = props.reveal?.key === anchor ? props.reveal : undefined;
-		drawnRows.push(
+		return (
 			<ListRow
 				key={row.key}
 				row={row}
@@ -855,9 +926,21 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				visit={reveal?.visit}
 				renderRow={props.renderRow}
 				mounted={mounted}
-			/>,
+			/>
 		);
-	}
+	};
+	const drawnRows: ReactNode[] = [];
+	if (groups === undefined)
+		for (let at = edge ? 0 : start; at < rows.length; at = at === 0 ? start : at + 1) drawnRows.push(draw(at));
+	const drawGroup = (group: Group) => {
+		const own: ReactNode[] = [];
+		for (let at = group.from; at < group.to; at++) own.push(draw(at));
+		return (
+			<div key={group.id} ref={far?.watch} className={styles.group} data-group="">
+				{own}
+			</div>
+		);
+	};
 
 	return (
 		<div className={`${styles.list} ${column.host}`}>
@@ -874,9 +957,27 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				}}
 			>
 				{/* Select all's region (`data-selectable`): every row drawn. */}
-				<div ref={observeContent} className={`${styles.content} ${column.column}`} data-selectable="">
+				<div
+					ref={observeContent}
+					className={`${styles.content} ${column.column}${groups === undefined ? "" : ` ${styles.grouped}`}`}
+					data-selectable=""
+				>
 					<NearContext value={near?.nearness}>
-						<RowsAbove value={start > 1}>{drawnRows}</RowsAbove>
+						<RowsAbove value={start > 1}>
+							{groups === undefined ? (
+								drawnRows
+							) : (
+								<>
+									{edge && rows.length > 0 ? draw(0) : null}
+									{groups.groups.filter((group) => !group.hangs).map(drawGroup)}
+									<div className={styles.hang} data-hang="">
+										<div ref={observeHung} className={styles.hung}>
+											{groups.groups.filter((group) => group.hangs).map(drawGroup)}
+										</div>
+									</div>
+								</>
+							)}
+						</RowsAbove>
 					</NearContext>
 				</div>
 			</div>
@@ -939,24 +1040,24 @@ const ListRow = memo(
 		before.mounted === after.mounted,
 ) as <R extends { readonly key: string }>(props: ListRowProps<R>) => ReactNode;
 
-/**
- * The index of the first row the reader's selection holds in `rowsBox` (the edge first where `edge`, then the rows
- * from `start`), if it holds one.
- */
-function selected(
-	rowsBox: HTMLElement | null,
-	drawn: { readonly edge: boolean; readonly start: number },
-): number | undefined {
+/** The groups of rows in `rowsBox`, in order: the column's, then what hangs past it. */
+function groupBoxes(rowsBox: HTMLElement): HTMLElement[] {
+	return [...rowsBox.querySelectorAll<HTMLElement>("[data-group]")];
+}
+
+/** How much of `column`'s height is what hangs past it: none of it while the scroller `element` stands on its end. */
+function hangHeight(column: HTMLElement, element: HTMLElement): number {
+	return reversed(element) ? 0 : (column.lastElementChild as HTMLElement).offsetHeight;
+}
+
+/** The index of the first row in `rowsBox` the reader's selection holds, if it holds one. */
+function selected(rowsBox: HTMLElement | null, index: RowIndex): number | undefined {
 	const selection = document.getSelection();
 	if (rowsBox === null || selection === null || selection.rangeCount === 0 || selection.isCollapsed) return undefined;
-	for (let node: Node | null = selection.getRangeAt(0).startContainer; node !== null; node = node.parentNode) {
-		if (node.parentNode === rowsBox) {
-			const child = Array.prototype.indexOf.call(rowsBox.children, node);
-			if (drawn.edge && child === 0) return 0;
-			return drawn.start + child - (drawn.edge ? 1 : 0);
-		}
-		// A selection starting above the rows (Select all of the region): it holds every row.
-		if (node === rowsBox) return drawn.edge ? 0 : drawn.start;
-	}
-	return undefined;
+	const { startContainer } = selection.getRangeAt(0);
+	if (!rowsBox.contains(startContainer)) return startContainer.contains(rowsBox) ? 0 : undefined;
+	const from = startContainer instanceof Element ? startContainer : startContainer.parentElement;
+	const row = from?.closest<HTMLElement>("[data-scroll-anchor]");
+	// On the rows box or a group itself (Select all of the region): it holds every row.
+	return row === null || row === undefined ? 0 : index.of(row.dataset.scrollAnchor!);
 }
