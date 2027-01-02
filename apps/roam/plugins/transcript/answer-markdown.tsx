@@ -39,7 +39,7 @@ import { type AnswerMentions, codeOf, KnownMentionsContext, runView } from "./an
 import { AnswerCodeBlock } from "./answer-code.tsx";
 import styles from "./answer-markdown.module.css";
 import { NO_LABELS, runsOf } from "./answer-mentions.ts";
-import { partsOf, type Spaced } from "./answer-parts.ts";
+import { isLong, isTallCode, partsOf, type Spaced } from "./answer-parts.ts";
 import { type AnswerReveal, useReveal } from "./answer-reveal.ts";
 import { useFarAway } from "./list/layered-rows.ts";
 import { ANSWER_TAGS } from "./rows.ts";
@@ -107,16 +107,18 @@ function AnswerRoot({ children, onCopy }: ComponentProps<MarkdownComponents["roo
 function Parts({ text, writing, reveal, full }: AnswerPartsProps) {
 	const { settled, open, growing } = useMarkdownBlocks(text, { writing });
 	const parts = partsOf([...settled, ...open], growing, full);
+	// The list leaves a long answer's row as it is, also where all of it is one part (`isLong`).
+	const long = parts.length > 1 || (!writing && isLong(text));
 	return parts.map(({ blocks, after }, at) => (
 		<Part
 			after={after}
 			blocks={blocks}
 			// What a further text may still change stays drawn.
-			far={parts.length > 1 && (!writing || at < parts.length - 1)}
+			far={long && (!writing || at < parts.length - 1)}
 			growing={at === parts.length - 1 ? growing : undefined}
 			key={blocks[0]!.start}
 			reveal={reveal}
-			split={parts.length > 1}
+			long={long}
 		/>
 	));
 }
@@ -126,18 +128,21 @@ type PartProps = {
 	readonly after: Spaced | undefined;
 	readonly growing: Block | undefined;
 	readonly reveal: AnswerReveal | undefined;
-	/** One of several. */
-	readonly split: boolean;
+	/** Of a long answer: a picture of its own in Safari. */
+	readonly long: boolean;
 	/** The list may let go of it far from the reader. */
 	readonly far: boolean;
 };
 
 /** A part of an answer: Elanor's prose around its blocks. */
 const Part = memo(
-	function Part({ blocks, after, growing, reveal, split, far }: PartProps) {
+	function Part({ blocks, after, growing, reveal, long, far }: PartProps) {
 		const root = useRef<HTMLDivElement>(null);
 		useReveal(reveal, blocks[0]!.start, root);
-		const away = useFarAway(root, blocks, { layered: split, far });
+		// A tall code's pieces are pictures of their own. Were the part one too, prose beside the code would have all of the
+		// code's room in that picture.
+		const layered = blocks.some(isTallCode) ? "blocks" : long ? "whole" : undefined;
+		const away = useFarAway(root, blocks, { layered, far });
 		const className = [ELANOR_MARKDOWN, after === undefined ? "" : styles.further, away.className];
 		return (
 			<Prose
@@ -160,7 +165,7 @@ const Part = memo(
 		before.after === now.after &&
 		before.growing === now.growing &&
 		before.reveal === now.reveal &&
-		before.split === now.split &&
+		before.long === now.long &&
 		before.far === now.far &&
 		before.blocks.length === now.blocks.length &&
 		before.blocks.every((block, at) => block === now.blocks[at]),

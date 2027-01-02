@@ -150,6 +150,25 @@ describe("a row far above the reader, in WebKit", () => {
 		assert.deepEqual(press(after, true), [code], "and from below");
 	});
 
+	it("prose beside a tall code has a picture of its own, never one as tall as the code; far away they go together", async (t) => {
+		const code = Array.from({ length: 60 }, (_, at) => `line(${at});`).join("\n");
+		await farAbove(t, async ({ probe }) => {
+			const text = `Look:\n\n\`\`\`ts\n${code}\n\`\`\``;
+			await (await probe()).stream({ text, deltas: 1, startedAt: ids.epochMs(1_000) }, context);
+		});
+		const [part, ...others] = row("a:1000").querySelector("[data-transcript-markdown]")!.children;
+		assert.equal(others.length, 0, "one part");
+		assert.ok(asleep(part!) && !asleep(row("a:1000")), "the part went, its row stays");
+		const text = part!.textContent;
+		row("a:1000").scrollIntoView();
+		await waitFor(() => assert.ok(!asleep(part!), "drawn again"));
+		assert.equal(part!.textContent, text);
+		const own = (element: Element) => getComputedStyle(element).willChange !== "auto";
+		assert.ok(!own(part!), "the part itself has none");
+		assert.deepEqual([...part!.children].map(own), [true, true], "the words and the code");
+		assert.ok(own(row("a:1000").querySelector("[data-transcript-answer-foot]")!.parentElement!), "the foot");
+	});
+
 	it("keeps a plugin's entry and the card of a plugin's tool", async (t) => {
 		await farAbove(t, async ({ probe }) => {
 			const writer = await probe();
