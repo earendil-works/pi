@@ -20,7 +20,7 @@ const READY = 50;
 const READY_MS = 5;
 /** The chat's older pages are asked for with this many rows left above, and until they are here the room for them is this high. */
 const STOCK = 200;
-const UNKNOWN = 40_000;
+const UNKNOWN = 200_000;
 /** Nothing scrolled for this long, no finger down: at rest. */
 const QUIET_MS = 160;
 /** A row may still fold itself for this long after it came in. */
@@ -29,7 +29,8 @@ const FOLDS_MS = 500;
 const AT_END = 4;
 const WEBKIT = CSS.supports("font", "-apple-system-body");
 
-type Row = { readonly key: string; readonly element: HTMLElement; readonly undo: () => void };
+/** `frame` is as high as the list says, whatever the row in it (`element`) does: the two change together, with the free room. */
+type Row = { readonly key: string; readonly frame: HTMLElement; readonly element: HTMLElement; readonly undo: () => void };
 
 const mount: Mount = (host, chat) => {
 	const scroller = host.appendChild(document.createElement("div"));
@@ -43,6 +44,10 @@ const mount: Mount = (host, chat) => {
 	const above = around.appendChild(document.createElement("div"));
 	const box = around.appendChild(document.createElement("div"));
 	box.className = LOOK.column;
+	/** Where rows are measured: as wide as in their place, no part of any height. */
+	const aside = around.appendChild(document.createElement("div"));
+	aside.className = LOOK.column;
+	aside.style.cssText = "position: absolute; inset-inline: 0; top: 0; height: 0; overflow: clip; visibility: hidden; contain: layout paint";
 
 	let keys = chat.keys();
 	let at = new Map(keys.map((key, n) => [key, n]));
@@ -87,8 +92,9 @@ const mount: Mount = (host, chat) => {
 		const key = keys[n]!;
 		let one = held.get(key);
 		if (one === undefined) {
-			const element = document.createElement("div");
-			one = { key, element, undo: chat.render(key, element) };
+			const frame = document.createElement("div");
+			const element = frame.appendChild(document.createElement("div"));
+			one = { key, frame, element, undo: chat.render(key, element) };
 			held.set(key, one);
 		}
 		return one;
@@ -98,7 +104,7 @@ const mount: Mount = (host, chat) => {
 		const one = held.get(key);
 		if (one === undefined) return;
 		sizes.unobserve(one.element);
-		one.element.remove();
+		one.frame.remove();
 		one.undo();
 		held.delete(key);
 	}
@@ -139,32 +145,32 @@ const mount: Mount = (host, chat) => {
 			for (let n = tail; n < b; n++) added.push(n);
 			for (const n of added) row(n);
 		});
+		// Heights first, off to the side: a layout with the rows in and their room not yet taken back would be one of another
+		// height, and WebKit then puts the scroll back to where this thread last saw it.
+		const unknown = added.filter((n) => !heights.has(keys[n]!));
+		if (unknown.length > 0) {
+			aside.append(...unknown.map((n) => held.get(keys[n]!)!.frame));
+			for (const n of unknown) heights.set(keys[n]!, held.get(keys[n]!)!.element.getBoundingClientRect().height);
+		}
 		const first = box.firstChild;
 		for (const n of added) {
-			const { element } = held.get(keys[n]!)!;
-			if (n < head) box.insertBefore(element, first);
-			else box.append(element);
+			const key = keys[n]!;
+			const { element, frame } = held.get(key)!;
+			const height = heights.get(key)!;
+			frame.style.height = `${height}px`;
+			if (n < head) {
+				box.insertBefore(frame, first);
+				fresh.set(key, performance.now());
+				top -= height;
+			} else {
+				box.append(frame);
+				fresh.delete(key);
+				below -= height;
+			}
 			sizes.observe(element);
 		}
 		from = a;
 		to = b;
-		// One layout for all of them, which the frame needs anyway.
-		for (const n of added) {
-			const { element } = held.get(keys[n]!)!;
-			const known = heights.get(keys[n]!);
-			let height = element.getBoundingClientRect().height;
-			// A long message folds itself a moment after it came in, and the browser says so a frame late: the rows above one
-			// coming in from below would move for that frame. It has its last height until it is done.
-			if (n >= tail && known !== undefined && Math.abs(known - height) > 1) {
-				keep(element, known);
-				height = known;
-			}
-			heights.set(keys[n]!, height);
-			if (n < head) fresh.set(keys[n]!, performance.now());
-			else fresh.delete(keys[n]!);
-			if (n < head) top -= height;
-			else below -= height;
-		}
 		room();
 	}
 
@@ -173,19 +179,7 @@ const mount: Mount = (host, chat) => {
 		const one = held.get(keys[n]!);
 		if (one === undefined) return;
 		sizes.unobserve(one.element);
-		one.element.remove();
-	}
-
-	/** Holds `element` at `height` for two frames. */
-	function keep(element: HTMLElement, height: number): void {
-		element.style.height = `${height}px`;
-		element.style.overflow = "clip";
-		requestAnimationFrame(() =>
-			requestAnimationFrame(() => {
-				element.style.height = "";
-				element.style.overflow = "";
-			}),
-		);
+		one.frame.remove();
 	}
 
 	/** Draws what the reader sees and is about to see. */
@@ -226,7 +220,8 @@ const mount: Mount = (host, chat) => {
 
 	/** At the chat's two ends the free room is none: the first row is the first, the last one the last. */
 	function ends(): void {
-		if (from === 0 && !chat.more() && top !== 0) {
+		// In motion only once the reader comes up into it: until then the whole stays as high as it is.
+		if (from === 0 && !chat.more() && top !== 0 && (!moving || position() + view > below + sum(from, to))) {
 			top = 0;
 			room();
 		}
@@ -291,6 +286,7 @@ const mount: Mount = (host, chat) => {
 			const grown = height - heightOf(n);
 			if (grown === 0) continue;
 			heights.set(key, height);
+			held.get(key)!.frame.style.height = `${height}px`;
 			changed = true;
 			// One that just came in from above and folds itself in view does so at its upper edge, as they come up to it.
 			const comes = speed > 0 && performance.now() - (fresh.get(key) ?? -Infinity) < FOLDS_MS;
@@ -324,9 +320,9 @@ const mount: Mount = (host, chat) => {
 			if (!moving) settle();
 		} else {
 			const line = anchor(before);
-			for (const { element } of held.values()) {
+			for (const { element, frame } of held.values()) {
 				sizes.unobserve(element);
-				element.remove();
+				frame.remove();
 			}
 			const n = line === undefined ? keys.length : at.get(line.key)!;
 			from = n;
@@ -379,6 +375,16 @@ const mount: Mount = (host, chat) => {
 		} else room();
 	}
 
+	/** No scroll for a while: at rest if two more frames bring none either (a slow frame holds its scroll events back). */
+	function calm(frames: number): void {
+		const was = seen.at;
+		requestAnimationFrame(() => {
+			if (gone || seen.at !== was || position() !== seen.position) return;
+			if (frames > 1) calm(frames - 1);
+			else rest();
+		});
+	}
+
 	function rest(): void {
 		quiet = 0;
 		if (pressed) return;
@@ -390,7 +396,7 @@ const mount: Mount = (host, chat) => {
 
 	function stir(): void {
 		clearTimeout(quiet);
-		quiet = setTimeout(rest, QUIET_MS);
+		quiet = setTimeout(() => calm(2), QUIET_MS);
 	}
 
 	function schedule(): void {
