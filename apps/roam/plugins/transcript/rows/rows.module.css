@@ -54,7 +54,11 @@
 	margin-inline-end: calc(var(--semantic-dimension-space-gap-small) - var(--semantic-dimension-space-gap-medium));
 }
 
-.working + * :where([data-semantic]) > svg {
+/*
+ * On the steps' own viewport, not on what follows the comet: for a `+` left of a descendant WebKit marks everything above
+ * every icon as depending on what stands before it, so a row drawn above others styled all of those anew.
+ */
+.comet :where([data-semantic]) > svg {
 	display: none;
 }
 
