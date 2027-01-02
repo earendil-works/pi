@@ -50,6 +50,8 @@ export class ScrollGesture {
 	#down = false;
 	/** The list scrolled, or the finger moved, since the finger or the mouse went down. */
 	#movedDown = false;
+	/** The last vertical wheel step in this gesture went toward the end. */
+	#wheelDown = false;
 	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
 	#finger = false;
 	/** The list scrolled since that press, and the browser hasn't said that it ended. */
@@ -81,9 +83,15 @@ export class ScrollGesture {
 		return this.#down;
 	}
 
+	/** A wheel turned toward the end can still have an open tail as WebKit moves the position back up. */
+	get wheelingDown(): boolean {
+		return this.#tail !== undefined && this.#wheelDown;
+	}
+
 	/** A finger or the mouse went down on the list. */
 	press(): void {
 		this.#close();
+		this.#wheelDown = false;
 		this.#down = true;
 		this.#movedDown = false;
 		this.#finger = false;
@@ -105,9 +113,11 @@ export class ScrollGesture {
 		else this.#settled();
 	}
 
-	/** A wheel step or a scrolling key: its scroll runs in the tail. */
-	wheel(): void {
+	/** A wheel step or a scrolling key (no delta): its scroll runs in the tail. */
+	wheel(deltaY?: number): void {
 		if (this.#down) return;
+		// A step with no vertical travel doesn't reverse the wheel. A key starts its own move.
+		if (deltaY !== 0 || this.#tail === undefined) this.#wheelDown = deltaY !== undefined && deltaY > 0;
 		this.#finger = false;
 		this.#open();
 	}
@@ -220,7 +230,7 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 			(event) => {
 				// A row took the wheel for itself (an activity line turns its steps): the list doesn't scroll.
 				if (event.defaultPrevented) return;
-				gesture.wheel();
+				gesture.wheel((event as WheelEvent).deltaY);
 				on.started();
 				on.moved();
 				if ((event as WheelEvent).deltaY < 0) on.up("wheel");

@@ -408,6 +408,60 @@ describe("the transcript's list", () => {
 		assert.ok(document.querySelector("[data-transcript-to-end][data-shown]") === null, "no to-end button");
 	});
 
+	// Safari, traced: 136 ms after the last scroll down to the end, swapping a block of the answer moved the
+	// position up by 48 px, the heights unchanged. The wheel's tail was still open, but nobody turned it up.
+	it("keeps following a growing answer when WebKit slips up during the tail of a wheel turned down", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, { key: "answer" }]}
+					renderRow={({ key }) => <div style={{ height: key === "edge" ? 32 : 1200 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const fromEnd = () => scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+		const wheel = (deltaY: number) => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY }));
+		const move = (by: number) => {
+			scroller.scrollTop += by;
+			scroller.dispatchEvent(new Event("scroll"));
+		};
+		const away = () => document.querySelector("[data-transcript-to-end][data-shown]") !== null;
+		wheel(-300);
+		move(-300);
+		await waitFor(() => assert.ok(away(), "the wheel took the reader up"), { timeout: 5000 });
+		wheel(300);
+		move(300);
+		assert.equal(fromEnd(), 0, "back at the end");
+
+		// In the same turn so the quiet cannot have passed, even on a slow page.
+		move(-48);
+		assert.equal(fromEnd(), 48, "no write while the wheel still moves");
+		await waitFor(() => assert.equal(fromEnd(), 0, "following again once the wheel rests"), { timeout: 5000 });
+		assert.equal(away(), false, "no to-end button");
+
+		// The same small move, this time asked for by a key during a downward wheel's tail.
+		wheel(20);
+		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+		move(-48);
+		await waitFor(() => assert.ok(away(), "the key left the end"), { timeout: 5000 });
+		assert.equal(fromEnd(), 48, "where the reader put it");
+	});
+
 	// WebKit lays out the session view once with the list's viewport taller while the dock's row comes in under it, and
 	// clamps the position to that layout's end; the scroll event comes once the viewport is back and the row's room at
 	// the list's end is in, short of the end. Read as the reader leaving, the list stayed there with its to-end button.

@@ -933,7 +933,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// Only a move up leaves the end: a scroll down short of an end that grows meanwhile still follows.
 		// Without the reader's input too (find in page, a focused row brought into view), past the browser's clamp of a
 		// pixel or so as the end comes up, but not a layout's move: the end is pinned back.
-		const moved = !ours && !reader && laidOut;
+		// In WebKit a block swap can move the position up before the last downward wheel settles.
+		// Its tail holds the pin back, but it didn't ask to leave the end. Pin once it settles.
+		const moved = !ours && laidOut && (!reader || (s.fallback && latest.current.growing && s.gesture?.wheelingDown));
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
