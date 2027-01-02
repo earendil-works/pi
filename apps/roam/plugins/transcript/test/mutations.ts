@@ -23,6 +23,21 @@ const COMPOSER_COMPONENT = [`${T}/test/composer.component.test.tsx`];
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "a going run's comet stands in the place of its steps' icons",
+		file: `${T}/rows/activity-row.tsx`,
+		find: "className={going ? styles.comet : undefined}",
+		replace: "",
+		tests: [`${T}/test/activity-row.test.tsx`],
+	},
+	{
+		rule: "no rule of the rows has WebKit style every row anew for a row drawn above them",
+		file: `${T}/rows/rows.module.css`,
+		find: ".comet :where([data-semantic]) > svg",
+		replace: ".working + * :where([data-semantic]) > svg",
+		tests: ["test/selector-reach.test.ts"],
+		fails: "stylesheets has one",
+	},
+	{
 		rule: "an unchanged row is the same object (the row cache)",
 		file: `${T}/row-cache.ts`,
 		find: "kept.inputs.every((input, i) => input === inputs[i])",
