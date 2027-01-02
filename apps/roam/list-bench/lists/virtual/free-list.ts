@@ -84,7 +84,8 @@ const MOST_ROWS = 110;
 const STRAIGHT_MS = 400;
 /** A turn of the wheel is one until it rests this long. */
 const GESTURE_MS = 200;
-/** How much of the way past an end the rows give, and how much of it a frame leaves. */
+/** How far rows can be pulled past an end, in px; how much of the way they give at first; and how much of it a frame leaves. */
+const OVER = 90;
 const PULL = 0.35;
 const BACK = 0.86;
 
@@ -238,6 +239,10 @@ export class FreeList {
 	/** How many pixels of rows are above the view; below 0 where it shows room before the first one. */
 	get rowsAbove(): number {
 		return this.#at - this.#view - this.#base + this.#before;
+	}
+	/** The rows lie in the page in another order than in the chat, until rest. */
+	get turned(): boolean {
+		return this.#turned;
 	}
 	get base(): number {
 		return this.#base;
@@ -833,6 +838,11 @@ export class FreeList {
 		this.#pending -= by;
 		const now = performance.now();
 		const past = now - this.#lastTime;
+		// Rows came in past the end he was pulling at: he goes on from where the rows stand.
+		if (this.#over < 0 ? this.#exact > this.start + 1 : this.#over > 0 && this.#exact < this.#below - 1) {
+			this.#exact += this.#over;
+			this.#over = 0;
+		}
 		const aim = Math.max(this.start, Math.min(this.#below, this.#exact + by));
 		this.#pull(this.#exact + by - aim);
 		if (aim !== this.#exact) {
@@ -852,9 +862,10 @@ export class FreeList {
 		if (this.#pending !== 0 || this.#over !== 0) this.#wake();
 	}
 
-	/** Pulls the rows past an end by `by` more, less and less the further they are, and always lets them back a little. */
+	/** Pulls the rows past an end by `by` more, the less the further they are, and always lets them back a little. */
 	#pull(by: number): void {
-		const out = by === 0 ? 0 : (by * PULL) / (1 + Math.abs(this.#over) / (this.#view / 8));
+		const room = Math.max(0, 1 - Math.abs(this.#over) / OVER);
+		const out = Math.max(-OVER * room, Math.min(OVER * room, by * PULL * room));
 		this.#over = (this.#over + out) * BACK;
 		if (Math.abs(this.#over) < 0.5) this.#over = 0;
 	}

@@ -11,6 +11,7 @@ function Native<R extends { readonly key: string }>(props: ListProps<R>) {
 export default {
 	about: "Virtual, free range: only rows near the view in the page; wrong heights, older rows and a growing answer move nothing, with no scroll write",
 	List: Native,
+	round: () => shown.list?.turned ?? false,
 	following: () => shown.list?.following ?? true,
 	layers: () => shown.list?.drawn ?? 0,
 } satisfies ListPlug;
