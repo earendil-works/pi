@@ -380,9 +380,11 @@ export const CASES = {
 			return { tries };
 		},
 	},
+	// Every version so far leaves the reader where he is: whether the page should go to his message is Mario's to say (asked on 2 January).
 	"sending a message": {
 		row: "2.2",
 		only: "app",
+		says: "open: Mario decides",
 		chat: { ...LONG, stream: false, mid: undefined },
 		run: async ({ page }) => {
 			const tries = [];

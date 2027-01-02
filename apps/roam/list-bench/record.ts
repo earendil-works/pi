@@ -116,7 +116,7 @@ function recordWrites(scroller: () => HTMLElement | null): void {
 
 /** Rows drawn and let go of, and blocks inside them exchanged. */
 function recordRows(rowsBox: () => Element | null): void {
-	const keyOf = (node: Node) => (node instanceof HTMLElement ? node.dataset.rowKey : undefined);
+	const keyOf = (node: Node) => (node instanceof HTMLElement ? (node.dataset.blockKey ?? node.dataset.rowKey) : undefined);
 	const changes = new MutationObserver((records) => {
 		const drawn: string[] = [];
 		const gone: string[] = [];

@@ -1,7 +1,7 @@
 // `window.bench`: what any list says when asked, measured the same way for all of them, from its rows' elements.
 
 import { eachFrame } from "./each-frame.ts";
-import { area, atEnd, firstVisible, following, measure, missing, rows, topOf, track, uncoloured } from "./measure.ts";
+import { area, atEnd, firstVisible, following, keyOf, measure, missing, rows, topOf, track, uncoloured } from "./measure.ts";
 import { painting } from "./painting.ts";
 import { PARAMS } from "./params.ts";
 import { COMMIT, MARKS, mark, RUN } from "./record.ts";
@@ -87,6 +87,8 @@ export const BENCH = {
 	uncoloured,
 	missing,
 	eachFrame,
+	/** The rows' elements, in order. */
+	units: rows,
 	/** The rows the page holds for the list, drawn or not. */
 	get loaded() {
 		return GIVEN.rows.length;
@@ -98,11 +100,11 @@ export const BENCH = {
 		return rows().length;
 	},
 	get firstKey() {
-		return rows()[0]?.dataset.rowKey;
+		return rows()[0] === undefined ? undefined : keyOf(rows()[0]!);
 	},
 	get lastKey() {
 		const all = rows();
-		return all[all.length - 1]?.dataset.rowKey;
+		return all.length === 0 ? undefined : keyOf(all[all.length - 1]!);
 	},
 	get elements() {
 		return document.querySelectorAll("#root *").length;

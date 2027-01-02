@@ -286,6 +286,11 @@ html[data-bounce="auto"] #root [data-transcript-scroller] {
 	margin-block-start: calc(var(--bench-gap) - 2 * var(--semantic-dimension-space-gap-small));
 }
 
+/* An answer's foot, tight under its last block. */
+.bench-block[data-gap="none"] {
+	--bench-gap: 0px;
+}
+
 .bench-block[data-gap="x-small"] {
 	--bench-gap: var(--semantic-dimension-space-flow-x-small);
 }

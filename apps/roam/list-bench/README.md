@@ -42,7 +42,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, 7142f5fb77); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
 | `prose` | `plain`; `scope` with `rows=today` | `plain`: Prose's spacing rules without their `@scope`, as light-rows' page rewrites them at its start; `scope`: as Elanor writes them |
 | `siblings` | `new`, `old` | `old`: with the rule for a going run's icons that had WebKit style every row below one drawn or taken away anew (before 2b1f4bfa1b) |
-| `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
+| `answerRows` | `one`, `blocks`, `inside` | an answer is one row; one per Markdown block (key `a:<time>#n`); or one row's element, as in the app, whose blocks inside it the list draws, layers and lets sleep (`data-block-key`; raft, sail, hush and sail-held) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
 | `tickers` | `off`, `on` | a run's line takes the wheel while the pointer rests on it |

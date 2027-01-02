@@ -244,7 +244,7 @@ function endpoint(node: Node | null | undefined, offset: number | undefined) {
 	if (!node || offset === undefined) return;
 	const row = node.parentElement;
 	return {
-		changed: () => !node.isConnected && row?.isConnected && row.dataset.rowKey !== undefined,
+		changed: () => !node.isConnected && row?.isConnected && (row.dataset.rowKey ?? row.dataset.blockKey) !== undefined,
 		read(): [Node, number] {
 			if (node.isConnected || !row) return [node, offset];
 			const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);

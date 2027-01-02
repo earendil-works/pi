@@ -66,8 +66,11 @@ export const PARAMS = {
 	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
 	/** `old`: with the rule for a going run's icons that had WebKit style rows anew for any row drawn above them (before 2b1f4bfa1b). */
 	siblings: text("siblings", ["new", "old"], "new"),
-	/** `blocks`: an answer is one row per Markdown block. */
-	answerRows: text("answerRows", ["one", "blocks"], "one"),
+	/**
+	 * `blocks`: an answer is one row per Markdown block. `inside`: it stays one row's element, and its blocks in it are what the list draws, layers
+	 * and lets sleep (raft, sail and sail-held).
+	 */
+	answerRows: text("answerRows", ["one", "blocks", "inside"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),
 	bounce: text("bounce", ["app", "contain", "none", "auto"], "app"),
 	tickers: on("tickers", false),

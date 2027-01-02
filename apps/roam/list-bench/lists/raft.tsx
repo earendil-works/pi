@@ -30,7 +30,9 @@
 
 import type { ListPlug } from "../plug.ts";
 import { RowsAtRest, type Spare, rowElements, visibleRows } from "./raft-rows.ts";
-import { groupRows, type Batches } from "./raft-groups.ts";
+import { AnswerElement, type BlockRow } from "../blocks.tsx";
+import { answerOf, type Batches, footOf, groupRows } from "./raft-groups.ts";
+import "./inside.module.css";
 import "./raft.module.css";
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
@@ -1089,15 +1091,35 @@ function PlainList<R extends { readonly key: string }>(props: PlainListProps<R>)
 			/>
 		);
 	};
-	const drawnRows = batches.bundles.map((bundle) => (
-		<div key={bundle.id} data-bundle="">
-			{bundle.items.map((sheet) => (
-				<div key={sheet.id} data-sheet="" ref={rest.sheet}>
-					{sheet.items.map(drawRow)}
-				</div>
-			))}
-		</div>
-	));
+	// The bench always supplies these rows (raft-groups.ts).
+	const actual = rows as unknown as readonly BlockRow[];
+	const drawnRows = batches.bundles.map((bundle) => {
+		const inBundle: ReactNode[] = [];
+		for (let n = 0; n < bundle.items.length; ) {
+			const first = actual[bundle.items[n]!.items[0]!]!;
+			const answer = answerOf(first);
+			const body: ReactNode[] = [];
+			const foot: ReactNode[] = [];
+			// An answer's sheets in the answer's one element; any other sheet by itself.
+			do {
+				const sheet = bundle.items[n]!;
+				(footOf(actual[sheet.items[0]!]!) ? foot : body).push(
+					<div key={sheet.id} data-sheet="" ref={rest.sheet}>
+						{sheet.items.map(drawRow)}
+					</div>,
+				);
+				n++;
+			} while (answer !== undefined && n < bundle.items.length && answerOf(actual[bundle.items[n]!.items[0]!]!) === answer);
+			inBundle.push(
+				answer === undefined ? body : <AnswerElement key={answer} box={first.inside!} body={body} foot={foot} />,
+			);
+		}
+		return (
+			<div key={bundle.id} data-bundle="">
+				{inBundle.flat()}
+			</div>
+		);
+	});
 
 	return (
 		<div className={`${styles.list} ${column.host}`}>
@@ -1144,6 +1166,11 @@ function PlainList<R extends { readonly key: string }>(props: PlainListProps<R>)
 	);
 }
 
+/** Whether `row` is a block in an answer's one element (`?answerRows=inside`): the element has the row's key, the block its own. */
+function inAnswer(row: object): boolean {
+	return answerOf(row as BlockRow) !== undefined;
+}
+
 /** What `ListRow` takes. */
 type ListRowProps<R extends { readonly key: string }> = {
 	readonly row: R;
@@ -1172,7 +1199,8 @@ const ListRow = memo(
 		const kept = spare?.row === row && alias === undefined && visit === undefined ? spare : undefined;
 		return (
 			<div
-				data-row-key={row.key}
+				data-row-key={inAnswer(row) ? undefined : row.key}
+				data-block-key={inAnswer(row) ? row.key : undefined}
 				data-reveal-entry={visit?.entry}
 				data-scroll-anchor={anchor}
 				ref={register}
@@ -1218,7 +1246,7 @@ function selected(
 	const selection = document.getSelection();
 	if (rowsBox === null || selection === null || selection.rangeCount === 0 || selection.isCollapsed) return undefined;
 	for (let node: Node | null = selection.getRangeAt(0).startContainer; node !== null; node = node.parentNode) {
-		if (node.nodeType === Node.ELEMENT_NODE && (node as Element).hasAttribute("data-row-key")) {
+		if (node.nodeType === Node.ELEMENT_NODE && ((node as Element).hasAttribute("data-row-key") || (node as Element).hasAttribute("data-block-key"))) {
 			const child = Array.prototype.indexOf.call(rowElements(rowsBox), node);
 			if (drawn.edge && child === 0) return 0;
 			return drawn.start + child - (drawn.edge ? 1 : 0);
@@ -1240,6 +1268,7 @@ function foundHere(element: HTMLElement) {
 export default {
 	about: "Level with small rows sharing a measured layer and no paint on the scroller or column, also with over 200 rows. Use answerRows=blocks.",
 	List: PlainList,
+	inside: true,
 	layers: () =>
 		document.querySelectorAll(
 			"[data-bundle], [data-sheet], [data-sheet][data-split] > [data-row-key], [data-row-key=edge], [data-code-piece]:not(:only-child)",

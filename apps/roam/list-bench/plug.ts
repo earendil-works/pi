@@ -35,6 +35,8 @@ export type ListPlug = {
 	readonly page?: true;
 	/** Whether the list follows its end now; without it the bench goes by the button to the end. */
 	readonly following?: () => boolean;
+	/** It draws an answer's blocks inside the answer's one element (`?answerRows=inside`, `AnswerElement` in `blocks.tsx`). */
+	readonly inside?: true;
 	/** How many layers of its own the list has now, if it makes any. */
 	readonly layers?: () => number;
 };

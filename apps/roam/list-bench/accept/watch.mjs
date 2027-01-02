@@ -89,7 +89,7 @@ export function watchRow() {
 		way = 0;
 	};
 	watch.settle = settle;
-	const rows = () => document.querySelectorAll("[data-transcript-scroller] [data-row-key], html[data-scrolls] #root [data-row-key]");
+	const rows = () => bench.units();
 	const end = bench.eachFrame((at) => {
 		if (watch.stop) return end();
 		watch.frames += 1;

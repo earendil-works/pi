@@ -22,9 +22,17 @@ export function measure(page: Measured): void {
 	PAGE = page;
 }
 
-/** Every row's wrapper that is in the page, top to bottom. */
+/**
+ * Every row's wrapper that is in the page, top to bottom; of an answer that is one element with its blocks in it (`?answerRows=inside`), the
+ * blocks': they are what the list draws and what a reader sees move.
+ */
 export function rows(): NodeListOf<HTMLElement> {
-	return document.querySelectorAll<HTMLElement>(`${PAGE.root} [data-row-key]`);
+	return document.querySelectorAll<HTMLElement>(`${PAGE.root} :is([data-row-key]:not([data-blocks]), [data-block-key])`);
+}
+
+/** A row's key, or a block's. */
+export function keyOf(row: HTMLElement): string | undefined {
+	return row.dataset.rowKey ?? row.dataset.blockKey;
 }
 
 /** Where rows can be seen. */
@@ -51,7 +59,7 @@ export function firstVisible(): { readonly key: string; readonly top: number } |
 	const { top } = area();
 	const all = rows();
 	const row = all[firstAt(all, top)];
-	return row === undefined ? undefined : { key: row.dataset.rowKey!, top: row.getBoundingClientRect().top - top };
+	return row === undefined ? undefined : { key: keyOf(row)!, top: row.getBoundingClientRect().top - top };
 }
 
 /** The first of `all` whose lower edge is below `top`. */
@@ -68,7 +76,7 @@ export function firstAt(all: NodeListOf<HTMLElement>, top: number): number {
 
 /** Where row `key` is now, from the area's top; `undefined` once it isn't drawn. */
 export function topOf(key: string): number | undefined {
-	const row = document.querySelector(`${PAGE.root} [data-row-key="${CSS.escape(key)}"]`);
+	const row = document.querySelector(`${PAGE.root} :is([data-row-key="${CSS.escape(key)}"], [data-block-key="${CSS.escape(key)}"])`);
 	return row === null ? undefined : row.getBoundingClientRect().top - area().top;
 }
 
@@ -82,7 +90,7 @@ export function track(): () => number | undefined {
 	return () => {
 		const view = area();
 		const from = view.top;
-		const still = kept.find(({ row, key }) => row.isConnected && row.dataset.rowKey === key);
+		const still = kept.find(({ row, key }) => row.isConnected && keyOf(row) === key);
 		const went = still === undefined ? undefined : still.row.getBoundingClientRect().top - from - still.top;
 		const all = rows();
 		kept = [];
@@ -92,7 +100,7 @@ export function track(): () => number | undefined {
 			if (top >= view.bottom) break;
 			// The chat's upper edge stays first as older rows come in below it: no one reads it.
 			if (row.dataset.rowKey === "edge") continue;
-			kept.push({ row, key: row.dataset.rowKey, top: top - from });
+			kept.push({ row, key: keyOf(row), top: top - from });
 		}
 		return went;
 	};
@@ -150,12 +158,13 @@ export function missing(): { readonly none: number; readonly asleep: number } {
 		seen = Math.max(seen, bottom);
 		last = row;
 	}
-	if (last === undefined || last.dataset.rowKey !== PAGE.lastKey()) none += Math.max(0, view.bottom - seen);
+	if (last === undefined || keyOf(last) !== PAGE.lastKey()) none += Math.max(0, view.bottom - seen);
 	return { none: Math.round(none), asleep: Math.round(asleep) };
 }
 
 /** Whether `code` is the last thing in `row`'s Markdown. */
 export function endsIn(row: HTMLElement, code: Element): boolean {
-	const text = row.querySelector("[data-transcript-markdown]")?.textContent?.trimEnd() ?? "";
+	// A block inside an answer's one element is all Markdown itself.
+	const text = (row.querySelector("[data-transcript-markdown]") ?? row).textContent!.trimEnd();
 	return text.endsWith(code.textContent!.trimEnd());
 }
