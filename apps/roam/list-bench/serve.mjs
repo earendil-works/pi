@@ -1,5 +1,5 @@
 // Serves `out/` over plain http, nothing kept by the browser, and writes what the pages report into `reports/`.
-// `PORT=4950 node serve.mjs`
+// `PORT=4950 node serve.mjs`. On this machine alone (`HOST` for more): a tunnel or Pi's port forward brings it elsewhere.
 
 import { appendFile, mkdir, readFile } from "node:fs/promises";
 import { createServer } from "node:http";
@@ -50,4 +50,4 @@ createServer(async (request, response) => {
 	} catch {
 		response.writeHead(404).end("not here");
 	}
-}).listen(PORT, process.env.HOST ?? "0.0.0.0", () => console.log(`bench on http://127.0.0.1:${PORT}/`));
+}).listen(PORT, process.env.HOST ?? "127.0.0.1", () => console.log(`bench on http://127.0.0.1:${PORT}/`));

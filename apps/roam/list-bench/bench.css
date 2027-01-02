@@ -31,6 +31,12 @@
 	border-bottom: 1px solid #8884;
 }
 
+#elements {
+	flex: none;
+	font-size: 17px;
+	font-variant-numeric: tabular-nums;
+}
+
 #says {
 	overflow: hidden;
 	white-space: nowrap;
@@ -237,4 +243,29 @@ html[data-bounce="auto"] #root [data-transcript-scroller] {
 .bench-steps {
 	margin: 0;
 	opacity: 0.6;
+}
+
+/* A block's room above it as Elanor's Prose leaves it, less what two rows leave between them. */
+.bench-block[data-gap] {
+	margin-block-start: calc(var(--bench-gap) - 2 * var(--semantic-dimension-space-gap-small));
+}
+
+.bench-block[data-gap="x-small"] {
+	--bench-gap: var(--semantic-dimension-space-flow-x-small);
+}
+
+.bench-block[data-gap="small"] {
+	--bench-gap: var(--semantic-dimension-space-flow-small);
+}
+
+.bench-block[data-gap="medium"] {
+	--bench-gap: var(--semantic-dimension-space-flow-medium);
+}
+
+.bench-block[data-gap="large"] {
+	--bench-gap: var(--semantic-dimension-space-flow-large);
+}
+
+.bench-block[data-gap="x-large"] {
+	--bench-gap: var(--semantic-dimension-space-flow-x-large);
 }

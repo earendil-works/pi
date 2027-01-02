@@ -24,7 +24,7 @@ import { PageCommandScope } from "../src/api/v1/web/command-scope.ts";
 import { RemountAtApplies } from "../src/api/v1/web/remount.ts";
 import { startPageHistory } from "../src/api/v1/web/route.ts";
 import { thingsPageFacet } from "../src/things/page-registries.ts";
-import { pageEngines } from "../src/web/engines.ts";
+import { type PageEngines, pageEngines } from "../src/web/engines.ts";
 import { pageFacet } from "../src/web/page-facet.ts";
 import { bars } from "./bars.ts";
 import { installBench, rowsBox, scroller } from "./bench.ts";
@@ -41,7 +41,7 @@ if (PARAMS.ground !== undefined) {
 }
 for (const name of ["fades", "touch", "layers", "bounce"] as const)
 	if (PARAMS[name] !== "app") html.dataset[name] = PARAMS[name];
-document.title = `${PARAMS.list} · ${document.title}`;
+document.title = `${PARAMS.list} · ${PARAMS.tokens} · ${document.title}`;
 
 const root = document.getElementById("root")!;
 if (PLUG === undefined) {
@@ -52,6 +52,12 @@ if (PLUG === undefined) {
 	bars(SERVER);
 	void start();
 }
+
+/** No colouring: Markdown's code stays one text, and so does a step's. */
+const PLAIN: PageEngines = {
+	markdown: {},
+	code: { grammar: () => ({ kind: "plain" }), load: async () => ({ kind: "plain" }), warm: async () => {} },
+};
 
 async function start(): Promise<void> {
 	startPageHistory();
@@ -71,7 +77,7 @@ async function start(): Promise<void> {
 		BACKGROUND_CONTEXT,
 	);
 	for (const each of failed) console.error("bench:", each);
-	const engines = pageEngines();
+	const engines = PARAMS.code === "plain" ? PLAIN : pageEngines();
 	const parts = { models: new ConversationModels(FRAMES), visits: new Map() };
 	createRoot(root).render(
 		<CSPProvider disableStyleElements>

@@ -25,13 +25,26 @@ export function bars(server: FakeServer): void {
 	document.getElementById("says")!.textContent = [
 		`${PARAMS.chat} entries`,
 		`answers ${PARAMS.answer}`,
+		PARAMS.mix === "mixed" ? "" : PARAMS.mix,
+		PARAMS.code === "spans" ? "" : `code ${PARAMS.code}`,
 		PARAMS.after > 0 ? `+${PARAMS.after} min` : "",
 		PARAMS.tokens,
-		...(["fades", "touch", "rows", "layers"] as const).map((each) => (PARAMS[each] === "app" || PARAMS[each] === "off" && each === "layers" ? "" : `${each} ${PARAMS[each]}`)),
+		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
+		...(["fades", "touch", "rows"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		PARAMS.layers === "off" ? "" : "row layers",
+		PARAMS.answerRows === "one" ? "" : "a row per block",
 		COMMIT,
 	]
 		.filter(Boolean)
 		.join(" · ");
+	const elements = document.getElementById("elements")!;
+	const count = () => {
+		elements.textContent = `${BENCH.elements.toLocaleString("en")} el · ${BENCH.rows} rows`;
+	};
+	// Counting walks the whole page: seldom, and never while it is filmed or recorded.
+	if (!PARAMS.blink && PARAMS.record === "off") setInterval(count, 3000);
+	setTimeout(count, 1500);
+	elements.onclick = count;
 	button("stream", (self) => {
 		if (server.on) server.stop();
 		else server.start();

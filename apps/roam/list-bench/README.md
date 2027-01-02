@@ -14,7 +14,7 @@ answers come from the page itself. Made on 2 January 2027; nothing of it ships.
 ## A list
 
 A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a React component with the props of the app's own list, or a
-plain `mount` without React. The build finds it. The bench measures by two attributes: `data-transcript-scroller` on what scrolls,
+`mount` function without React (`withoutReact`, `without-react.tsx`; example `lists/bare.tsx`). The build finds it. The bench measures by two attributes: `data-transcript-scroller` on what scrolls,
 `data-row-key` on each row's wrapper.
 
 ## The address
@@ -32,11 +32,15 @@ plain `mount` without React. The build finds it. The bench measures by two attri
 | `speed` | 1 | how much faster than life |
 | `delay` | 30 | ms from the first rows until inline paths turn into chips |
 | `older` | 100 | ms an older page takes |
+| `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
+| `code` | `spans`, `plain` | every coloured word of code an element of its own, as in the app, or no colouring at all |
 | `ids` | `unique`, `repeat` | tool call ids that come back |
-| `tokens` | `oklch`, `hex` | the colours' form |
+| `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
+| `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
 | `fades` | `app`, `off` | Elanor's fades on wide code and tables |
 | `touch` | `app`, `off` | `touch-action` inside the rows |
 | `rows` | `app`, `light` | the app's rows, or static HTML |
+| `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
 | `tickers` | `off`, `on` | a run's line takes the wheel while the pointer rests on it |
