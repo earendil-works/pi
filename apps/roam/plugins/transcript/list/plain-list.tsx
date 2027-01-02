@@ -63,6 +63,22 @@ function anchors(): boolean {
 	return CSS.supports("overflow-anchor", "auto") && !CSS.supports("font", "-apple-system-body");
 }
 
+/**
+ * Where the browser anchors, keep the same number of messages as before answers became many rows.
+ * Thirty paragraphs alone can be less than the three views that bring in more rows: even a two-pixel
+ * step would already move the scroll bar by the next batch. Never open a whole book for one answer.
+ * In Safari a block counts in its own right: the list draws further ahead there by height.
+ */
+function batchStart(rows: readonly { readonly key: string }[], end: number, count: number): number {
+	const limit = Math.max(0, end - 3 * count);
+	while (end > limit && count > 0) {
+		const { key } = rows[--end]!;
+		// Only the first block takes the answer's own key (`answer-blocks.ts`).
+		if (!key.startsWith("a:") || !key.includes("#")) count--;
+	}
+	return end;
+}
+
 /** Rows drawn as a conversation opens at its end, and what stays drawn back at the end and at rest. */
 export const KEEP_ROWS = 30;
 /** Back at the end and at rest, a conversation drawn past this many rows goes back to its newest `KEEP_ROWS`. */
@@ -246,9 +262,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const shown = away || staying;
 	// Opened at its end (not a visit's message), however many rows its model holds (shown again after its reader went up
 	// to its start): its newest rows only, as a first visit.
-	const [opening] = useState(() =>
-		props.reveal === undefined && rows.length > KEEP_ROWS ? anchorOf(rows[rows.length - KEEP_ROWS]!) : undefined,
+	const [fallback] = useState(() => !anchors());
+	const newest = useMemo(
+		() => (fallback ? Math.max(0, rows.length - KEEP_ROWS) : batchStart(rows, rows.length, KEEP_ROWS)),
+		[rows, fallback],
 	);
+	const [opening] = useState(() => (props.reveal === undefined && newest > 1 ? anchorOf(rows[newest]!) : undefined));
 	const state = useRef({
 		owner: END as Owner,
 		effects: undefined as ReturnType<typeof watchRowEffects>,
@@ -260,6 +279,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		 * at a time; none: every row (a cut whose row went).
 		 */
 		cut: opening,
+		newest,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
 		/** Whether the edge is drawn, and the first row drawn after it. */
@@ -267,7 +287,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		start: 1,
 		first: undefined as string | undefined,
 		/** Whether the list doesn't count on the browser to keep a row (`anchors`): its fallback (`keep-row.ts`) does. */
-		fallback: false,
+		fallback,
 		/** The reader's first visible rows as read at rest, for the fallback. */
 		kept: [] as readonly KeptRow[],
 		/** The scroll position at the last scroll event or write: a gesture whose list still moves goes on. */
@@ -334,7 +354,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const cutAt = s.cut === undefined ? undefined : index.of(s.cut);
 	// A cut whose row went (a gap filled, a run's row anchored anew) keeps about where the list was, not every row the
 	// model holds; no cut: every row.
-	const from = cutAt ?? (s.cut === undefined ? 0 : Math.max(0, Math.min(s.from, rows.length - KEEP_ROWS)));
+	const from = cutAt ?? (s.cut === undefined ? 0 : Math.min(s.from, newest));
 	const start = Math.max(from, 1);
 	// The top edge is always drawn (it says there is more while rows above wait): its going would move a reader at the
 	// top, where no scroll position is left to keep them by.
@@ -346,6 +366,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.start = start;
 		s.edge = edge;
 		s.first = index.anchors[start];
+		s.newest = newest;
 		// Pinned to the first row drawn: an earlier page arriving above it waits for the reader's steps up.
 		s.cut = s.first;
 	});
@@ -527,7 +548,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				stock();
 			if (s.owner.kind === "end") {
 				// Leave room between filling and trimming, even as the run adds rows.
-				const keep = stocking ? STOCK_ROWS : KEEP_ROWS;
+				const keep = stocking ? STOCK_ROWS : length - s.newest;
 				if (!gestured() && length - s.from > TRIM_PAST + keep - KEEP_ROWS)
 					drawFrom(Math.min(length - keep, selected(content.current, s) ?? length));
 				else if (room < view && above && length - s.from + STEP_ROWS <= TRIM_PAST) drawFrom(s.from - STEP_ROWS);
@@ -545,8 +566,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			} else if (above) {
 				const rows = STEP_ROWS * 2 ** Math.max(0, s.steps - EVEN_STEPS);
 				s.steps += 1;
-				drawFrom(s.from - rows);
-				if (s.from - rows <= AHEAD_ROWS && latest.current.earlier) asks();
+				const first = s.fallback ? s.from - rows : batchStart(latest.current.rows, s.from, rows);
+				drawFrom(first);
+				if (first <= AHEAD_ROWS && latest.current.earlier) asks();
 				return true;
 			} else asks();
 		},
@@ -893,7 +915,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const s = state.current;
 			// A pane hidden from its start: its observer reports no first size of 0, only the size it shows at.
 			s.hidden = element.clientHeight === 0;
-			s.fallback = !anchors();
 			// One of the two keeps the reader's row, never both.
 			if (s.fallback) {
 				element.style.overflowAnchor = "none";

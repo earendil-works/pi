@@ -1744,14 +1744,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-in-place-${look.name}-${look.scheme}.png`);
 			});
 
-			// The DOM's one bound (`TRIM_PAST` in `list/plain-list.tsx`, 100): back at the end and at rest, the list goes back
-			// to its newest `KEEP_ROWS` (30), never letting go of the rows a selection holds, and scrolling up draws them again.
+			// Back at the end and at rest, the list keeps its newest 30 messages or 90 blocks, whichever
+			// comes first. This chat reaches 90 blocks first. Never let go of rows a selection holds.
 			it("back at the end lets go of the oldest rows but those selected, and draws them again scrolling up", async () => {
 				const big = await w.session("Two thousand");
 				await w.writer(big, (probe) => probe.seed({ from: w.reader, count: 2000 }, context));
 				await w.show(big);
 				await loadAll(w.page.browser);
-				const all = (await scrolled(w.page.browser)).rows.length;
+				const rows = (await scrolled(w.page.browser)).rows;
+				const all = rows.length;
 				assert.ok(all > 500, `every loaded row drawn: ${all}`);
 				// A selection in a row near the start: it stays drawn, and the rows after it.
 				const held = await read<string>(
@@ -1772,10 +1773,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// The next rest at the end lets go.
 				await wheel(w.page.browser, 50);
 				await w.page.browser.wait(
-					`document.querySelectorAll('[data-transcript-scroller] [data-row-key]:not([data-row-key="edge"])').length <= 30`,
+					`document.querySelectorAll('[data-transcript-scroller] [data-row-key]:not([data-row-key="edge"])').length <= 90`,
 				);
 				const end = await scrolled(w.page.browser);
 				assert.ok(end.atEnd, "still at the end");
+				assert.deepEqual(
+					end.rows.map((row) => row.key),
+					["edge", ...rows.slice(-90).map((row) => row.key)],
+					"the newest 90 blocks",
+				);
 				assert.equal(
 					await read(w, `document.querySelector('[data-row-key="${held}"]') === null`),
 					true,

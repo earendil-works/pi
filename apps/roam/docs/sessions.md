@@ -477,9 +477,13 @@ scroll position only to follow the end, keep a row, glide to the end, reveal a m
 the reader's gesture (a finger or the mouse down, a fling's, wheel's or key's scroll still going). What is drawn: a conversation opens with its
 newest 30 rows (`KEEP_ROWS`), however many its model holds; within three viewports of the top (ten in Safari) the list draws 10 more
 rows above (`STEP_ROWS`: one row can be screens high, and each step moves the scroll bar; after eight steps with no scroll between them each is twice the one before, short of React's limit of nested commits), from the model, and once every
-row it holds is drawn asks for an earlier page, which is drawn 10 rows at a time too. Back at the end and at rest, a
-conversation drawn past 100 rows (`TRIM_PAST`) goes back to its newest 30, never cutting a row a selection holds (the
-rows' data stays in the model). In Safari during a run, a long wheel gesture can keep the list from drawing above
+row it holds is drawn asks for an earlier page, which is drawn 10 rows at a time too.
+Where the browser keeps the reader's row, the list counts the blocks of an answer together for these batches
+(`batchStart`), at most 90 actual rows on opening and 30 per step. Otherwise a move of even two pixels could
+already draw the next batch. Safari counts each block: it draws further ahead by height. Back at the end and at
+rest, the list trims to its opening batch once it has more than 70 rows beyond it (`TRIM_PAST - KEEP_ROWS`).
+It never cuts a row a selection holds; the rows' data stays in the model.
+In Safari during a run, a long wheel gesture can keep the list from drawing above
 the reader for seconds. After a quarter of a second of quiet, it draws ahead up to 30 viewports, two rows per frame
 (`STOCK_VIEWS`, `STOCK_STEP`), checking for new input before each step. While following the end it stocks at most
 150 rows and trims back to 150 past 220. This extra work skips addressed visits. The top edge says earlier messages
