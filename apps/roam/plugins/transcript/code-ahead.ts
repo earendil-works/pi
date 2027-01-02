@@ -7,11 +7,34 @@
 // frames can show doesn't wait for its turn.
 
 import { reportError } from "@earendil-works/pi-roam/v1";
-import type { CodeColors, CodeTokenizer } from "@earendil-works/pi-roam/v1/web";
+import { type CodeColors, namedContext } from "@earendil-works/pi-roam/v1/web";
 import styles from "./answer-code.module.css";
 
-/** Lines colored as one: the unit of the work, and of the text React draws. */
-export const PIECE_LINES = 16;
+/**
+ * The page's Shiki (`src/api/v1/web/code-colors.ts`, which says what each does). Ours only: no plugin is promised it, and
+ * it changes with the base, in both places.
+ */
+export const CodeTokenizerContext = namedContext<CodeTokenizer | undefined>("pi-roam.code-tokenizer", undefined);
+
+type CodeTokenizer = {
+	readonly grammar: (language: string) => Grammar;
+	readonly load: (language: string) => Promise<Grammar>;
+};
+
+type Grammar = { readonly kind: "ready"; readonly tokenize: Tokenize } | { readonly kind: "loading" | "plain" };
+
+type Tokenize = (
+	code: string,
+	state: unknown,
+) =>
+	| { readonly kind: "tokens"; readonly lines: CodeColors["lines"]; readonly state: unknown }
+	| { readonly kind: "replaced" };
+
+/**
+ * Lines colored as one: the unit of the work, and of the text React draws. A piece of a longer code is a block, of which
+ * a list may make a layer of its own where the code is too tall for one (Safari paints up to 1,280 px whole on a phone).
+ */
+export const PIECE_LINES = 32;
 
 /**
  * How many views ahead of what shows the code is colored, up and down. Safari scrolls on without the page: a throw of
@@ -295,6 +318,7 @@ class CodeAhead {
 			if (html === undefined || held(block, index)) continue;
 			const piece = block.pieces[index]!;
 			piece.innerHTML = html;
+			if (html.includes(OTHER)) colorOthers(piece);
 			words += piece.childElementCount;
 			block.colored.add(index);
 		}
@@ -377,8 +401,8 @@ class CodeAhead {
 				this.#wake();
 			},
 			(error: unknown) => {
-				reportError("transcript: the code colors could not load", error);
-				// The next code in it asks again.
+				// The error itself, as Elanor reports its engines' failures; the next code in it asks again.
+				window.reportError(error);
 				this.#loading.delete(language);
 				for (const known of this.#unknown) if (known.language === language) this.#giveUp(known);
 			},
@@ -406,6 +430,13 @@ const CLASSES = new Map(
 /** The color of code that is no token: the block's own, so it needs no element. */
 const OWN = "var(--semantic-color-text-code)";
 
+/** Names a color that is none of the theme's: the page's policy refuses a style written in HTML. */
+const OTHER = "data-code-color";
+
+function colorOthers(piece: HTMLElement): void {
+	for (const word of piece.querySelectorAll<HTMLElement>(`[${OTHER}]`)) word.style.color = word.getAttribute(OTHER)!;
+}
+
 /**
  * `colors` of the lines `lines` as HTML with few elements: words of one color in a row are one, blanks go with the word
  * before them. `broken`: a line break follows the last line.
@@ -419,7 +450,7 @@ function htmlOf(colors: CodeColors["lines"], lines: readonly string[], broken: b
 		const kind = color === undefined ? undefined : CLASSES.get(color);
 		if (color === undefined) html += text;
 		else if (kind !== undefined) html += `<span class="${kind}">${text}</span>`;
-		else html += `<span style="color:${color.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${text}</span>`;
+		else html += `<span ${OTHER}="${color.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${text}</span>`;
 		run = "";
 	};
 	const add = (text: string, next: string | undefined) => {
