@@ -11,14 +11,19 @@
 <link rel="stylesheet" href="fonts/niphra-mono.css">
 <script>{
 	const asked = new URLSearchParams(location.search);
-	const own = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
-	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : own;
+	const released = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
+	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : released;
 	document.documentElement.dataset.tokens = tokens;
 	const code = %SPANS%.includes(asked.get("list") ?? "1.12") ? "spans" : "ahead";
 	document.documentElement.dataset.code = ["spans", "ahead", "plain"].includes(asked.get("code")) ? asked.get("code") : code;
-	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css">`);
+	const own = %TODAY%.includes(asked.get("list") ?? "1.12") ? "today" : "light";
+	const rows = ["light", "today", "static"].includes(asked.get("rows")) ? asked.get("rows") : own;
+	document.documentElement.dataset.rows = rows;
+	// The rows are a bundle each; static HTML stands in for the settled ones of the light.
+	const bundle = %BUNDLES%[rows === "today" ? "today" : "light"];
+	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css"><link rel="stylesheet" href="${bundle.css}">`);
+	document.write(`<script type="module" src="${bundle.js}"><\/script>`);
 }</script>
-<link rel="stylesheet" href="%CSS%">
 </head>
 <body>
 <div id="bench">
@@ -36,6 +41,5 @@
 <textarea id="said" rows="3" placeholder="In your own words"></textarea>
 <div><button type="button" id="unsaid">Close</button><button type="submit">Send</button></div>
 </form>
-<script type="module" src="%JS%"></script>
 </body>
 </html>
