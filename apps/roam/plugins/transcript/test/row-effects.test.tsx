@@ -11,8 +11,23 @@ import { waitFor } from "@testing-library/dom";
 import { transcriptPage } from "./transcript-page.tsx";
 
 describe("the transcript's edge fades", () => {
+	it("leaves Elanor's animations alone in Chromium, even on a block that fits", async () => {
+		const { show, page, probe } = await transcriptPage({ name: "Code", viewport: PHONE }, async () => ({}));
+		await (await probe()).stream({ text: "~~~\nshort\n~~~", deltas: 1 }, context);
+		show();
+		await page.loaded();
+		const box = document.querySelector("[data-transcript-markdown] pre")!.parentElement!;
+		assert.equal(box.scrollWidth, box.clientWidth);
+		assert.ok(box.getAnimations().length > 0, "Elanor's own scroll timelines");
+		assert.equal(document.querySelector("[data-transcript-fades], [data-transcript-fade]"), null);
+	});
+
 	for (const viewport of [DESKTOP, PHONE]) {
-		it(`keeps only the ones near the reader on a ${viewport.phone ? "phone" : "desktop"}`, async () => {
+		it(`in WebKit keeps only the ones near the reader on a ${viewport.phone ? "phone" : "desktop"}`, async (t) => {
+			const supports = CSS.supports.bind(CSS);
+			t.mock.method(CSS, "supports", (key: string, value?: string) =>
+				value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+			);
 			const { show, page, reader, probe } = await transcriptPage({ name: "Long chat", viewport }, async () => ({}));
 			const writer = await probe();
 			await writer.seed({ from: reader, count: 48 }, context);

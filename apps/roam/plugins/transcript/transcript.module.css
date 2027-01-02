@@ -11,7 +11,7 @@
 }
 
 /* Elanor's scroll timelines only where they can show an edge (row-effects.ts). */
-.transcript [data-transcript-markdown] [data-fade]:not([data-transcript-fade]) {
+.transcript [data-transcript-fades] [data-transcript-markdown] [data-fade]:not([data-transcript-fade]) {
 	animation: none;
 	mask: none;
 }
