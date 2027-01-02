@@ -261,6 +261,12 @@ export class Scrollers {
  */
 function atEnd(scroller: HTMLElement): boolean {
 	const top = scroller.scrollTop;
+	if (scroller.dataset.transcriptScroller !== undefined && scroller.dataset.capped !== undefined) {
+		// The transcript's column overflows a box whose bottom marks zero. What grew past it
+		// also counts: saving zero as the end would make Back follow that growth.
+		const box = scroller.firstElementChild as HTMLElement;
+		return (box.firstElementChild as HTMLElement).offsetHeight - box.offsetHeight - top <= AT_END;
+	}
 	const style = getComputedStyle(scroller);
 	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;
 	return top > 0 && scroller.scrollHeight - scroller.clientHeight - top <= AT_END;

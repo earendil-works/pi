@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { Scrollers } from "../../chrome/scrollers.ts";
+import { SETTLE_MS } from "../list/gesture.ts";
 import { PlainList } from "../list/plain-list.tsx";
 
 /** A row of the list. */
@@ -143,6 +145,199 @@ describe("the transcript's list", () => {
 		frame();
 		frame();
 		assert.deepEqual(seen(), ["edge", "b", "c", "d"]);
+	});
+
+	// WebKit reports a scroll position past the top, then the top while the trackpad still sends momentum.
+	// An immediate second wheel must find the same row, even with three ten-row steps drawn above it.
+	it("draws above a bounce during a run and keeps the row without a write through the next wheel", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const rows = ["edge", ...Array.from({ length: 60 }, (_, i) => String(i))].map((key) => ({ key }));
+		let asked = false;
+		let resumedAt: number | undefined;
+		const wheel = () => scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+		const earlier = () => {
+			if (asked) return;
+			asked = true;
+			queueMicrotask(() => {
+				wheel();
+				resumedAt = row.getBoundingClientRect().top;
+			});
+		};
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={rows}
+					renderRow={({ key }) => <div style={{ height: 150.046875 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier
+					growing
+					onEarlier={earlier}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		assert.equal(getComputedStyle(scroller).overflowAnchor, "none");
+		const row = scroller.querySelector<HTMLElement>('[data-row-key="30"]')!;
+		const count = () => scroller.querySelectorAll("[data-row-key]").length;
+		assert.equal(count(), 31);
+		// Chromium has no rubber band. Report its position ourselves, and count only the list's writes.
+		const own = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!;
+		let rubber = 0;
+		let writes = 0;
+		Object.defineProperty(scroller, "scrollTop", {
+			get: () => own.get!.call(scroller) + rubber,
+			set: (top: number) => {
+				writes++;
+				own.set!.call(scroller, top);
+			},
+		});
+		// Fire the quiet timer once, with the position stationary but still past the edge.
+		const start = window.setTimeout;
+		let quiet: (() => void) | undefined;
+		t.mock.method(window, "setTimeout", (run: () => void, ms?: number, ...args: unknown[]) => {
+			if (ms === SETTLE_MS) quiet = run;
+			return start(run, ms, ...args);
+		});
+		wheel();
+		own.set!.call(scroller, scroller.clientHeight - scroller.scrollHeight);
+		const before = row.getBoundingClientRect().top;
+		rubber = -82;
+		scroller.dispatchEvent(new Event("scroll"));
+		const first = quiet;
+		assert.ok(first);
+		first();
+		assert.notEqual(quiet, first, "still in the rubber band, the quiet starts again");
+		rubber = 0;
+		scroller.dispatchEvent(new Event("scroll"));
+		await waitFor(() => assert.ok(resumedAt !== undefined && count() === 61, "next wheel and all three steps"));
+		assert.equal(writes, 0, "no position to undo in the rubber band");
+		assert.ok(Math.abs(resumedAt! - before) <= 0.5, "same row at the next wheel");
+		assert.ok(Math.abs(row.getBoundingClientRect().top - before) <= 0.5, "no accumulated rounding");
+	});
+
+	it("holds the reader when a run starts during a flick, even as history arrives above", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const list = (earlier: number, answer: number) => (
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[
+						{ key: "edge" },
+						...Array.from({ length: 20 + earlier }, (_, i) => ({ key: String(i - earlier) })),
+						...(answer === 0 ? [] : [{ key: "answer" }]),
+					]}
+					renderRow={({ key }) => <div style={{ height: key === "answer" ? answer : 100 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={answer > 0}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>
+		);
+		page.render(list(0, 0));
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const row = scroller.querySelector<HTMLElement>('[data-row-key="12"]')!;
+		const back = new Scrollers(scroller.parentElement!.parentElement!);
+		t.after(() => back.close());
+		const y = () => row.getBoundingClientRect().top;
+		scroller.dispatchEvent(new Event("touchstart"));
+		scroller.dispatchEvent(Object.assign(new Event("touchmove"), { touches: [{ clientY: 100 }] }));
+		scroller.scrollTop = -600;
+		scroller.dispatchEvent(new Event("scroll"));
+		const before = y();
+		assert.ok(before > 0 && before < 400);
+		page.render(list(0, 40));
+		await waitFor(() => assert.ok(scroller.querySelector('[data-row-key="answer"]')));
+		assert.equal(y(), before, "the first line didn't push");
+		page.render(list(5, 340));
+		await waitFor(() => assert.ok(scroller.querySelector('[data-row-key="-5"]')));
+		assert.equal(scroller.scrollTop, -600, "no write");
+		assert.equal(y(), before, "growth on both sides");
+		// Scroll down to the old end. There is more now, so the list must not start following it there.
+		scroller.scrollTop = 0;
+		scroller.dispatchEvent(new Event("scroll"));
+		assert.equal(y(), before - 600);
+		assert.equal(back.take()[0]?.[3], false, "Back keeps a row at the old end, not the new end");
+		scroller.dispatchEvent(new Event("touchend"));
+		scroller.dispatchEvent(new Event("scrollend"));
+		// Before the 5 s fallback for a lost scrollend.
+		await waitFor(() => assert.ok(!scroller.hasAttribute("data-capped"), "the old end released at scrollend"), {
+			timeout: 3000,
+		});
+		assert.ok(scroller.scrollTop < -300, "the new bottom is reachable in Chromium");
+		assert.equal(y(), before - 600, "same place after the release");
+	});
+
+	it("keeps a row under a finger through a fold, a resize and a tail shrinking, with no blank on the way down", async (t) => {
+		const page = await componentPage({ builtIns: [] });
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		page.render(
+			<div data-pane="" style={{ height: 600, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={["edge", ...Array.from({ length: 20 }, (_, i) => String(i)), "answer"].map((key) => ({ key }))}
+					renderRow={({ key }) => <div style={{ height: key === "answer" ? 2600 : 134 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const scroller = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
+		const part = (key: string) => scroller.querySelector<HTMLElement>(`[data-row-key="${key}"] > div`)!;
+		const row = part("12");
+		const y = () => row.getBoundingClientRect().top;
+		const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		scroller.dispatchEvent(new Event("touchstart"));
+		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -3300 }));
+		scroller.scrollTop = -3300;
+		scroller.dispatchEvent(new Event("scroll"));
+		const before = y();
+		assert.ok(before > 0 && before < 600);
+		part("2").style.height = "600px";
+		await frame();
+		assert.equal(y(), before, "the fold above it");
+		document.querySelector<HTMLElement>("[data-pane]")!.style.height = "390px";
+		await frame();
+		assert.equal(y(), before, "the keyboard came up");
+		part("answer").style.height = "80px";
+		await frame();
+		assert.equal(scroller.scrollTop, -3300);
+		assert.equal(y(), before, "the tail shrank");
+		const gap = () =>
+			part("answer").parentElement!.getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
+		scroller.scrollTop = -870;
+		scroller.dispatchEvent(new Event("scroll"));
+		await frame();
+		assert.ok(Math.abs(gap()) <= 1, "no blank when the flick reaches the end");
+		scroller.dispatchEvent(new Event("touchend"));
+		await waitFor(() => assert.equal(scroller.scrollTop, 0, "back to following at rest"));
+		assert.ok(Math.abs(gap()) <= 1);
 	});
 
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list

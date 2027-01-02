@@ -202,6 +202,31 @@ describe("the reader's gesture on the list", () => {
 		g.gesture.dispose();
 	});
 
+	it("a trackpad still sends wheel steps against the top: the quiet starts at the last one, even without a scroll", (t) => {
+		t.mock.timers.enable({ apis: ["setTimeout"] });
+		const g = gesture({ tellsEnd: true });
+		const advance = (ms: number) => {
+			g.time += ms;
+			t.mock.timers.tick(ms);
+		};
+		g.gesture.wheel();
+		g.gesture.scrolled();
+		for (let i = 0; i < 40; i++) {
+			advance(16);
+			g.gesture.wheel();
+			g.frame();
+		}
+		g.gesture.ended();
+		advance(SETTLE_MS - 1);
+		g.frame();
+		g.frame();
+		assert.equal(g.settled(), 0, "still holding after the last wheel step");
+		advance(1);
+		g.frame();
+		g.frame();
+		assert.equal(g.settled(), 1);
+	});
+
 	it("keeps the tail open for a scroll heard in the frames after it, and settles once they pass without one", async () => {
 		const g = gesture();
 		g.gesture.wheel();

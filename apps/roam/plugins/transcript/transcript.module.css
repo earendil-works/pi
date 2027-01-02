@@ -11,14 +11,15 @@
 }
 
 /* Elanor's scroll timelines only where they can show an edge (row-effects.ts). */
-.transcript [data-transcript-markdown] [data-fade]:not([data-transcript-fade]) {
+.transcript [data-transcript-fades] [data-transcript-markdown] [data-fade]:not([data-transcript-fade]) {
 	animation: none;
 	mask: none;
 }
 
 /* Leave Elanor's tap and swipe rules alone near a finger (any coarse pointer, not just the primary
    one). Elsewhere WebKit need not keep a touch region for every button and ticker in history. */
-.transcript [data-row-key]:not([data-transcript-touch])
+.transcript [data-transcript-fades]
+	[data-row-key]:not([data-transcript-touch])
 	:is(
 		[data-density][data-hierarchy],
 		[data-transcript-activity],

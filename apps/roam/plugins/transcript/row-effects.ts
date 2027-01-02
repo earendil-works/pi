@@ -3,8 +3,14 @@
 // the last answer then costs work for every block the reader has passed. The same goes for the
 // regions WebKit tracks for every button and ticker with a touch-action, even without a touchscreen.
 
-/** Watch the conversation's scrolling blocks and touch targets until its scroller leaves. */
-export function watchRowEffects(root: HTMLElement): () => void {
+/** In WebKit, watch the conversation's scrolling blocks and touch targets until its scroller leaves. */
+export function watchRowEffects(root: HTMLElement): (() => void) | undefined {
+	// The same WebKit font as the list checks. Only WebKit needs the saving. In Chromium 140
+	// switching fades during a scroll with a selection can crash the renderer. Leave both the
+	// animations and their masks alone elsewhere: the CSS override depends on this mark.
+	if (!CSS.supports("font", "-apple-system-body")) return undefined;
+	root.setAttribute("data-transcript-fades", "");
+
 	// Both the viewport and what fills it can change width (a pane resized, a line still being written).
 	// Take all the measurements before changing a style.
 	const sizes = new ResizeObserver((entries) => {
@@ -75,6 +81,7 @@ export function watchRowEffects(root: HTMLElement): () => void {
 		changes.disconnect();
 		near.disconnect();
 		sizes.disconnect();
+		root.removeAttribute("data-transcript-fades");
 	};
 }
 

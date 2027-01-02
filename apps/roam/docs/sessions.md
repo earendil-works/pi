@@ -484,11 +484,19 @@ anchoring: before 27 it has none, and from 27 on it keeps no row while a flick g
 which the page hears nothing, puts back the position from before it, which threw the reader up by every step drawn above.
 Safari also drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
 from where it was): there no row is skipped, the browser's anchoring is off on the scroller, and it
-stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
-position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
-earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide (`list/gesture.ts`). It
-turns at rest, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
+stands on its end (`flex-direction: column-reverse`, its scroll position 0 at the end and negative above).
+Rows coming or changing above the reader move nothing, even during a flick. While the reader is away and an
+answer grows or something below changes, the column grows past that end without moving it (`data-capped`):
+the flex item keeps its height, the rows inside it keep their own, and Safari lets the reader scroll past zero
+into the new text. A row changing above, or a resize, adjusts the box by what moved the reader, less the reader's
+own scroll. If a tail shrinks, the box gives back that room as the reader comes down. Back and the to-end
+button count the real end (`list/edges.ts`). Back at the end at rest the box goes back to its natural height.
+A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
+rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
+bounced back (`list/gesture.ts`). A compaction's scroll anchor
+follows its entry, not its render key. A run's names its last step and the entry it came from: two answers can
+use the same tool call id. An earlier page changing the render key leaves the list cut at the same row.
+Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):

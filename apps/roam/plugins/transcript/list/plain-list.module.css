@@ -45,14 +45,15 @@
 /*
  * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
- * (`edges.ts`).
+ * (`edges.ts`). Give the flex item a fixed height only when what is below the reader changes.
+ * Its child keeps its natural height, so the list can observe changes on either side of the reader.
  */
 .scroller[data-reversed] {
 	display: flex;
 	flex-direction: column-reverse;
 }
 
-.scroller[data-reversed] > .content {
+.origin {
 	flex: none;
 }
 

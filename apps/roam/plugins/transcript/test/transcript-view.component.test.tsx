@@ -351,6 +351,42 @@ describe("the transcript", () => {
 		assert.match(time?.textContent ?? "", /^\d{2}:\d{2}$/);
 	});
 
+	// WebKit: a foot appears a few frames after the run ends, once the last letter shows.
+	it("keeps the reader's row through the last letter and the answer's foot", async (t) => {
+		const w = await world();
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		await w.write.seed({ count: 48, from: w.reader }, context);
+		await w.write.say({ text: "What moved?", from: w.reader }, context);
+		w.show();
+		const list = await present("[data-transcript-scroller][data-reversed]");
+		const startedAt = ids.epochMs(Date.now());
+		await w.write.stream({ text: "The theme", startedAt, deltas: 1, commit: false }, context);
+		await present("[data-transcript-answer] [data-revealing]");
+		list.dispatchEvent(new Event("touchstart"));
+		list.dispatchEvent(new WheelEvent("wheel", { deltaY: -600 }));
+		list.scrollTop = -600;
+		list.dispatchEvent(new Event("scroll"));
+		const row = [...list.querySelectorAll("[data-row-key]")].find(
+			(element) => element.getBoundingClientRect().bottom > list.getBoundingClientRect().top,
+		)!;
+		const before = row.getBoundingClientRect().top;
+		const text = "The theme moved to src/ui/, so I pointed the import there. ".repeat(12);
+		await w.write.stream({ text, startedAt, deltas: 1 }, context);
+		await waitFor(() => {
+			const last = [...list.querySelectorAll("[data-transcript-answer]")].at(-1);
+			assert.ok(
+				last?.textContent?.includes("pointed the import") && last.querySelector("[data-transcript-answer-foot]"),
+			);
+		});
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(list.scrollTop, -600);
+		assert.ok(Math.abs(row.getBoundingClientRect().top - before) < 1, "still reading the same row");
+		list.dispatchEvent(new Event("touchend"));
+	});
+
 	it("draws a plugin's answer foot where it replaces AnswerFoot: the row its own, from the data and the copy piece", async () => {
 		const w = await world({ foot: true });
 		await w.write.stream({ text: "Both builds pass now.", deltas: 1 }, context);
