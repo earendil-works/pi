@@ -88,7 +88,7 @@ describe("Back to a list that drew too few rows yet", () => {
 	});
 
 	for (const growing of [false, true])
-		it(`goes on where a piece of a row swapped for another let the position slip${growing ? ", an answer growing below" : ""}`, async () => {
+		it(`goes on where a piece of a row swapped for another or a height passing by let the position slip${growing ? ", an answer growing below" : ""}`, async () => {
 			const { list, scrollers, kept, seen, draw, top, at } = await listOf(7);
 			try {
 				// The list says where its end is now: below zero's, as an answer grows (`data-scroll-end`).
@@ -112,7 +112,7 @@ describe("Back to a list that drew too few rows yet", () => {
 		});
 
 	for (const [what, act] of [
-		["a view's scroll", (list: HTMLElement) => list.scrollBy(0, 60)],
+		["their wheel", (list: HTMLElement) => void list.dispatchEvent(new WheelEvent("wheel", { deltaY: 60 }))],
 		[
 			"a list going to its end as it changes",
 			(list: HTMLElement) => {
@@ -134,20 +134,21 @@ describe("Back to a list that drew too few rows yet", () => {
 			}
 		});
 
-	it("follows a clamp to shorter content, which the list standing on its end has above", async () => {
-		const { list, scrollers, kept, seen, draw, top, at } = await listOf(6);
-		try {
-			scrollers.restore(kept);
-			draw(7);
-			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-			assert.equal(list.dataset.restoring, "", "goes on waiting");
-			draw(0);
-			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "reached"));
-			assert.ok(Math.abs(top(seen[0]!) - at) < 1, `${top(seen[0]!)} for ${at}`);
-		} finally {
-			scrollers.close();
-		}
-	});
+	for (const byRow of [true, false])
+		it(`follows a clamp to shorter content, above in a list on its end (${byRow ? "by its rows" : "by the position"})`, async () => {
+			const { list, scrollers, kept, seen, draw, top, at } = await listOf(6);
+			try {
+				scrollers.restore(byRow ? kept : kept.map(([place, y, x, end]) => [place, y, x, end, []]));
+				draw(7);
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				assert.equal(list.dataset.restoring, "", "goes on waiting");
+				draw(0);
+				await waitFor(() => assert.equal(list.dataset.restoring, undefined, "reached"));
+				assert.ok(Math.abs(top(seen[0]!) - at) < 1, `${top(seen[0]!)} for ${at}`);
+			} finally {
+				scrollers.close();
+			}
+		});
 
 	for (const [what, act] of [
 		["a row below grows", (list: HTMLElement) => grow(list)],
@@ -176,14 +177,135 @@ describe("Back to a list that drew too few rows yet", () => {
 			}
 		});
 
+	it("paints no frame with the row elsewhere as a row below grows late in one", async () => {
+		const { list, scrollers, kept, seen, top, at } = await listOf(0);
+		const painted: number[] = [];
+		// After the frame's layout: a size observer made last runs last.
+		const look = new ResizeObserver(() => painted.push(top(seen[0]!) - at));
+		const probe = document.body.appendChild(document.createElement("div"));
+		try {
+			scrollers.restore(kept);
+			let frames = 0;
+			await new Promise<void>((done) => {
+				const frame = () => {
+					// After the restore's own look in this frame.
+					probe.style.height = `${++frames}px`;
+					if (frames === 1) {
+						look.observe(probe);
+						requestAnimationFrame(() => requestAnimationFrame(frame));
+						grow(list);
+					} else done();
+				};
+				requestAnimationFrame(frame);
+			});
+			assert.ok(painted.length > 0);
+			assert.deepEqual(
+				painted.filter((off) => Math.abs(off) >= 1),
+				[],
+				"no frame painted it elsewhere",
+			);
+		} finally {
+			look.disconnect();
+			probe.remove();
+			scrollers.close();
+		}
+	});
+
 	it("leaves a list somebody scrolled before the next frame where they did", async () => {
 		const { list, scrollers, kept } = await listOf(0);
 		try {
 			scrollers.restore(kept);
-			list.scrollBy(0, 60);
+			list.scrollBy(0, -60);
 			const there = list.scrollTop;
 			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "done"));
 			assert.equal(list.scrollTop, there);
+		} finally {
+			scrollers.close();
+		}
+	});
+
+	const frames = async (count: number) => {
+		for (let at = 0; at < count; at++) await new Promise((resolve) => requestAnimationFrame(resolve));
+	};
+
+	it("holds the row, by the name it had too, as what came while they were away is drawn later", async () => {
+		const { list, scrollers, kept, seen, top, at } = await listOf(0);
+		try {
+			// One long answer fills the view: no other row to go by.
+			scrollers.restore(kept.map(([place, y, x, end, rows]) => [place, y, x, end, rows.slice(0, 1)]));
+			// The list drew what it knew when they left. Now the answer they read in is whole: a message of its own, longer.
+			await frames(8);
+			const row = list.querySelector<HTMLElement>(`[data-scroll-anchor="${seen[0]}"]`)!;
+			row.dataset.scrollAnchor = "entry:ended";
+			grow(list);
+			// As the transcript's list does (`plain-list.tsx`): the old name on an empty element filling the row, while asked for.
+			if (list.dataset.scrollWanted === seen[0]) {
+				row.style.position = "relative";
+				const alias = row.appendChild(document.createElement("span"));
+				alias.ariaHidden = "true";
+				alias.style.cssText = "position: absolute; inset: 0";
+				alias.dataset.scrollAnchor = seen[0];
+			}
+			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "let go of once it is quiet"));
+			assert.ok(Math.abs(top("entry:ended") - at) < 1, `by the name it had: ${top("entry:ended")} for ${at}`);
+			assert.equal(list.dataset.scrollWanted, undefined);
+		} finally {
+			scrollers.close();
+		}
+	});
+
+	it("lets go of the row at their first input, and where the list never gets quiet", async () => {
+		const { list, scrollers, kept } = await listOf(0);
+		const last = list.querySelector<HTMLElement>('[data-scroll-anchor="entry:9"]')!;
+		const writing = setInterval(() => {
+			last.style.height = `${last.offsetHeight + 1}px`;
+		}, 50);
+		try {
+			scrollers.restore(kept);
+			await frames(8);
+			assert.equal(list.dataset.restoring, "");
+			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+			assert.equal(list.dataset.restoring, undefined, "their wheel");
+			scrollers.restore(kept);
+			document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+			assert.equal(list.dataset.restoring, undefined, "a press beside the list: its button to the end");
+			scrollers.restore(kept);
+			assert.equal(list.dataset.restoring, "");
+			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "a list goes on by itself"), {
+				timeout: 4500,
+			});
+		} finally {
+			clearInterval(writing);
+			scrollers.close();
+		}
+	});
+
+	it("puts them back at the paragraph they read in a long row, whatever is above it in there now", async () => {
+		const { list, scrollers } = await listOf(0);
+		try {
+			const draw = (first: number) => {
+				const article = document.createElement("article");
+				for (let at = 0; at < 12; at++) {
+					const paragraph = article.appendChild(document.createElement("p"));
+					paragraph.style.cssText = `margin: 0; height: ${at === 0 ? first : 60}px`;
+					paragraph.textContent = `Paragraph ${at}`;
+				}
+				const row = document.createElement("div");
+				row.dataset.scrollAnchor = "entry:long";
+				row.append(article);
+				list.firstElementChild!.replaceChildren(row);
+			};
+			const read = () =>
+				list.querySelectorAll("p")[6]!.getBoundingClientRect().top - list.getBoundingClientRect().top;
+			draw(300);
+			list.scrollTop += read() + 25;
+			await new Promise((resolve) => list.addEventListener("scroll", resolve, { once: true }));
+			assert.equal(Math.round(read()), -25);
+			const kept = scrollers.take();
+			draw(120);
+			list.scrollTop = 0;
+			scrollers.restore(kept);
+			assert.equal(Math.round(read()), -25, "by what was read in it");
 		} finally {
 			scrollers.close();
 		}

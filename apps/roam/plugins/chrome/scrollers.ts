@@ -14,16 +14,23 @@
 
 import { EntryRecord, type EntryStorage } from "./entry-positions.ts";
 import { chromePlugin } from "./plugin.ts";
-import { type Aim, PERSON, restore, type Waiting } from "./restore.ts";
+import { type Aim, type Held, PERSON, QUIET_MS, restore, type Waiting } from "./restore.ts";
 
 /** An element's place below the main area: per element from the main area down, its tag, class and index among both. */
 export type Place = readonly (readonly [tag: string, className: string, index: number])[];
 
 /**
  * A row a scroller is put back by: its `data-scroll-anchor` key, and its top's distance below the scroller's top edge
- * (less than 0: it starts above it).
+ * (less than 0: it starts above it). One that starts above it also has what stood at the edge inside it (`within`).
  */
-export type ScrollAnchor = readonly [key: string, offset: number];
+export type ScrollAnchor = readonly [key: string, offset: number, within?: readonly Within[]];
+
+/**
+ * A step from a row down to the paragraph at the scroller's top edge: which of its parent's children, its tag, and its
+ * top's distance below the edge. What is above it in a long row may measure otherwise once drawn anew: an answer
+ * finished meanwhile, a page at another width.
+ */
+export type Within = readonly [index: number, tag: string, offset: number];
 
 /**
  * A scroller kept: its place, its position, whether it was at its content's end, and the rows with a
@@ -49,19 +56,10 @@ export function scrollerRecord(storage: EntryStorage | undefined): EntryRecord<r
 const AT_END = 4;
 
 /**
- * A scroller put back at once: what it was put back by, where that put it, whether its scroll event came, and how many
- * frames looked at it. The element held weakly: a background tab draws no frame, and it may not stay for one.
+ * How long a list is held at its reader's row (`restore`): its rows come from a server, one answer of a slow one after
+ * another, and once he is there, what he missed may still come in below him, or above.
  */
-type Placed = {
-	readonly slot: WeakRef<HTMLElement>;
-	readonly kept: KeptScroller;
-	readonly top: number;
-	told: boolean;
-	readonly frames: number;
-};
-
-/** The most frames a scroller put back keeps its mark for: one whose content never rests is its list's to hold. */
-const SETTLE_FRAMES = 10;
+const ROWS: Held = { quiet: 3000, settled: QUIET_MS, most: 3000 };
 
 /** The scrollers inside `main`: the ones the page scrolled, and the restore of an entry's. */
 export class Scrollers {
@@ -86,14 +84,16 @@ export class Scrollers {
 	/** The main area's changes, observed while a restore waits or a pending scroller has no element yet (`#watch`). */
 	readonly #changes = new MutationObserver((records) => this.#changed(records));
 	#watching = false;
-	/** The scrollers put back at once whose mark still stands (`#settle`), and the one frame that looks at them next. */
-	#settling: { readonly frame: number; readonly placed: Placed[] } | undefined;
+	/**
+	 * The elements whose restore mark comes off at the next frame (restores that reached their position at once), held
+	 * weakly, and that one frame, cancelled at `close`: a background tab draws no frame, and neither the elements nor
+	 * this code may stay for it.
+	 */
+	#unmark: { readonly frame: number; readonly elements: WeakRef<HTMLElement>[] } | undefined;
 	readonly #acted = () => this.#endSearch();
 	readonly #heard = (event: Event) => {
 		const target = event.target;
-		if (target === this.#main || !(target instanceof HTMLElement)) return;
-		this.#note(target);
-		for (const placed of this.#settling?.placed ?? []) if (placed.slot.deref() === target) placed.told = true;
+		if (target !== this.#main && target instanceof HTMLElement) this.#note(target);
 	};
 
 	constructor(main: HTMLElement) {
@@ -139,22 +139,21 @@ export class Scrollers {
 		this.#watch();
 	}
 
-	/** Ends the restores and the search of the entry arrived at (the page moved on); the marks still due come off now. */
+	/** Ends the restores and the search of the entry arrived at (the page moved on). */
 	stop(): void {
 		this.#endSearch();
 		for (const { restore } of [...this.#waiting.values()]) restore.stop();
 		this.#waiting.clear();
 		this.#watch();
-		if (this.#settling === undefined) return;
-		cancelAnimationFrame(this.#settling.frame);
-		for (const { slot } of this.#settling.placed) delete slot.deref()?.dataset.restoring;
-		this.#settling = undefined;
 	}
 
-	/** Stops listening, and every restore (the frame unmounts). */
+	/** Stops listening, and every restore (the frame unmounts); the restore marks still due come off now. */
 	close(): void {
 		this.stop();
 		this.#main.removeEventListener("scroll", this.#heard, { capture: true });
+		if (this.#unmark === undefined) return;
+		cancelAnimationFrame(this.#unmark.frame);
+		this.#unmarked();
 	}
 
 	/** Keeps `element` as scrolled, once; a new one first drops the slots of elements gone or out of the main area. */
@@ -216,7 +215,7 @@ export class Scrollers {
 			// the restore checked the layout at every change.
 			if (kept[3] && element.dataset.followsEnd !== undefined) {
 				element.dataset.restoring = "end";
-				this.#settle(element, kept, true);
+				this.#unmarkAtFrame(element);
 				return false;
 			}
 			const aim = aimOf(element, kept);
@@ -225,64 +224,39 @@ export class Scrollers {
 			// the restore's scroll from its own by the mark, and a restore to its end (`"end"`), which it follows anyway,
 			// from one to a place it must stay at (page.md, "Back keeps your own scrollers too").
 			element.dataset.restoring = kept[3] ? "end" : "";
-			const from = element.scrollTop;
-			const restored = restore(element, aim, () => {
+			const first = kept[4][0];
+			const ended = () => {
 				this.#waiting.delete(element);
 				delete element.dataset.scrollWanted;
 				this.#watch();
-				// Reached by a write just now: as one that reached it at once.
-				if (!this.#main.contains(element) || !isReached(element, aim())) return;
-				element.dataset.restoring = kept[3] ? "end" : "";
-				this.#settle(element, kept, false);
-			});
+			};
+			const restored = restore(element, aim, ended, first === undefined ? undefined : ROWS);
 			if (restored.kind === "waiting") {
 				this.#waiting.set(element, { restore: restored, kept });
-				// The first row it showed is missing: a list that draws only some of its rows (a virtual list) brings it in and
-				// says where it lies (page.md, "A list keeps its reader's row"). Also where a later one is drawn, but too little
-				// above it to put it where it was.
-				const first = kept[4][0];
-				const { position, final } = aim();
-				const isShort = !final || position[0] < element.scrollTop;
-				if (first !== undefined && isShort && rowOf(element, first[0]) === null)
-					element.dataset.scrollWanted = first[0];
-			} else this.#settle(element, kept, element.scrollTop === from);
+				// The first row it showed, asked for while it is put back: a list that draws only some of its rows (a virtual
+				// list) brings it in and says where it lies (page.md, "A list keeps its reader's row"), and goes on answering to
+				// it where it gets another name (an answer that ended while the reader was away).
+				if (first !== undefined) element.dataset.scrollWanted = first[0];
+			} else this.#unmarkAtFrame(element);
 			return false;
 		});
 	}
 
-	/**
-	 * Takes `element`'s restore mark off once the scroll that put it back was `told` (its event: the next frame's first
-	 * step) and it still stands there: until then a list keeps no row of its own, and what the page draws meanwhile (a
-	 * path's chip below, the composer's line) moves the reader in one that stands on its end. Put back again then.
-	 */
-	#settle(element: HTMLElement, kept: KeptScroller, told: boolean): void {
-		this.#settleNext([{ slot: new WeakRef(element), kept, top: element.scrollTop, told, frames: 0 }]);
+	/** Takes `element`'s restore mark off at the next frame (`#unmark`). */
+	#unmarkAtFrame(element: HTMLElement): void {
+		this.#unmark ??= { frame: requestAnimationFrame(() => this.#unmarked()), elements: [] };
+		this.#unmark.elements.push(new WeakRef(element));
 	}
 
-	/** Has `placed` looked at in the next frame, with the others due. */
-	#settleNext(placed: readonly Placed[]): void {
-		this.#settling ??= { frame: requestAnimationFrame(() => this.#settled()), placed: [] };
-		this.#settling.placed.push(...placed);
-	}
-
-	/** A frame's look at the scrollers put back: the mark off those that stand, and those somebody scrolled since. */
-	#settled(): void {
-		// Set from the frame's request until here (its frame runs, or `close` cancels it).
-		const { placed } = this.#settling!;
-		this.#settling = undefined;
-		const still: Placed[] = [];
-		for (const each of placed) {
-			const element = each.slot.deref();
-			// One that waits by now keeps its mark for that restore.
-			if (element === undefined || this.#waiting.has(element)) continue;
-			const isScrolled = Math.abs(element.scrollTop - each.top) >= 1;
-			if (isScrolled || each.frames === SETTLE_FRAMES) delete element.dataset.restoring;
-			else if (!each.told) still.push({ ...each, frames: each.frames + 1 });
-			else if (putBack(element, each.kept))
-				still.push({ ...each, top: element.scrollTop, told: false, frames: each.frames + 1 });
-			else delete element.dataset.restoring;
+	/** Takes the restore marks due off, but where a restore of the element waits by now (it keeps its mark). */
+	#unmarked(): void {
+		// Set from the frame's request until here (its frame runs, or `close` cancels it and calls this).
+		const due = this.#unmark!.elements;
+		this.#unmark = undefined;
+		for (const slot of due) {
+			const element = slot.deref();
+			if (element !== undefined && !this.#waiting.has(element)) delete element.dataset.restoring;
 		}
-		if (still.length > 0) this.#settleNext(still);
 	}
 
 	/** Stops looking for the pending scrollers' elements: they stay at their start. */
@@ -311,21 +285,6 @@ function atEnd(scroller: HTMLElement): boolean {
 	const style = getComputedStyle(scroller);
 	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;
 	return top > 0 && scroller.scrollHeight - scroller.clientHeight - top <= AT_END;
-}
-
-/** Whether `aim` is where `element` stands. */
-function isReached(element: HTMLElement, { position, final }: Aim): boolean {
-	return final && Math.abs(position[0] - element.scrollTop) < 1 && Math.abs(position[1] - element.scrollLeft) < 1;
-}
-
-/** Puts `element` back once more where its rows moved since; whether it did. */
-function putBack(element: HTMLElement, kept: KeptScroller): boolean {
-	if (kept[3] || element.clientHeight === 0) return false;
-	const aim = aimOf(element, kept)();
-	if (!aim.final || isReached(element, aim)) return false;
-	const from = element.scrollTop;
-	element.scrollTo({ top: aim.position[0], left: aim.position[1], behavior: "instant" });
-	return element.scrollTop !== from;
 }
 
 /** `element`'s place below `main` (`element` inside it). */
@@ -368,9 +327,46 @@ function anchorsShown(scroller: HTMLElement): readonly ScrollAnchor[] {
 	const anchors: ScrollAnchor[] = [];
 	for (const row of scroller.querySelectorAll<HTMLElement>("[data-scroll-anchor]")) {
 		const { top, bottom: end } = row.getBoundingClientRect();
-		if (end > view && top < bottom) anchors.push([row.dataset.scrollAnchor!, top - view]);
+		if (end <= view || top >= bottom) continue;
+		const within = top < view ? withinAt(row, view) : [];
+		anchors.push(
+			within.length === 0
+				? [row.dataset.scrollAnchor!, top - view]
+				: [row.dataset.scrollAnchor!, top - view, within],
+		);
 	}
 	return anchors;
+}
+
+/** The steps from `row` down to what is at `view`, a place on the page inside it. */
+function withinAt(row: Element, view: number): readonly Within[] {
+	const steps: Within[] = [];
+	for (let at: Element | undefined = row; at !== undefined && !TEXT.has(at.tagName); ) {
+		const children: readonly Element[] = [...at.children];
+		const index = children.findIndex((child) => child.getBoundingClientRect().bottom > view);
+		const child = children[index];
+		const top = child?.getBoundingClientRect().top;
+		if (child === undefined || top === undefined || getComputedStyle(child).display.startsWith("inline")) break;
+		steps.push([index, child.tagName, top - view]);
+		// It begins below the edge: nothing inside it stands there.
+		at = top < view ? child : undefined;
+	}
+	return steps;
+}
+
+/** What holds running text, as Markdown draws it: what is inside it is no place of its own. */
+const TEXT: ReadonlySet<string> = new Set(["P", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "TR"]);
+
+/** How far `row` and what it holds lie below where `anchor` had them: by the innermost of its steps found again. */
+function shiftOf(row: Element, [, offset, within = []]: ScrollAnchor, view: number): number {
+	let at = row;
+	let was = offset;
+	for (const [index, tag, top] of within) {
+		const child = at.children[index];
+		if (child === undefined || child.tagName !== tag || child.getBoundingClientRect().height === 0) break;
+		[at, was] = [child, top];
+	}
+	return at.getBoundingClientRect().top - view - was;
 }
 
 /**
@@ -387,10 +383,10 @@ function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 		final: anchors.length === 0,
 	};
 	return () => {
-		for (const [key, offset] of anchors) {
-			const row = rowOf(scroller, key);
+		for (const anchor of anchors) {
+			const row = rowOf(scroller, anchor[0]);
 			if (row === null) continue;
-			const shift = row.getBoundingClientRect().top - viewTop(scroller) - offset;
+			const shift = shiftOf(row, anchor, viewTop(scroller));
 			return { position: [scroller.scrollTop + shift, left], final: true };
 		}
 		// The list's answer: a number of its own writing, for the row the chrome asked for (`find`).
@@ -400,9 +396,13 @@ function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 	};
 }
 
-/** The row of `scroller` with the `data-scroll-anchor` `key`, where it is drawn. */
+/**
+ * The row of `scroller` with the `data-scroll-anchor` `key`, where it is drawn: also by a name it had before, which the
+ * transcript's list puts on an empty element filling the row while that is asked for (`data-scroll-wanted`).
+ */
 function rowOf(scroller: HTMLElement, key: string): Element | null {
-	return scroller.querySelector(`[data-scroll-anchor="${CSS.escape(key)}"]`);
+	const named = scroller.querySelector(`[data-scroll-anchor="${CSS.escape(key)}"]`);
+	return named?.matches('[aria-hidden="true"]:empty') ? named.parentElement : named;
 }
 
 /** Where `scroller`'s viewport starts on the page: its content's top edge inside its border. */
@@ -427,9 +427,11 @@ function readKept(value: unknown): readonly KeptScroller[] | undefined {
 			return undefined;
 		const anchors: ScrollAnchor[] = [];
 		for (const row of rows as unknown[]) {
-			if (!Array.isArray(row) || row.length !== 2 || typeof row[0] !== "string" || !Number.isFinite(row[1]))
+			if (!Array.isArray(row) || row.length > 3 || typeof row[0] !== "string" || !Number.isFinite(row[1]))
 				return undefined;
-			anchors.push([row[0], row[1] as number]);
+			const within = row.length === 3 ? readWithin(row[2]) : [];
+			if (within === undefined) return undefined;
+			anchors.push(within.length === 0 ? [row[0], row[1] as number] : [row[0], row[1] as number, within]);
 		}
 		const read: [string, string, number][] = [];
 		for (const step of place as unknown[]) {
@@ -441,4 +443,17 @@ function readKept(value: unknown): readonly KeptScroller[] | undefined {
 		kept.push([read, top as number, left as number, end, anchors]);
 	}
 	return kept;
+}
+
+/** A stored row's steps (none for anything broken). */
+function readWithin(value: unknown): readonly Within[] | undefined {
+	if (!Array.isArray(value)) return undefined;
+	const within: Within[] = [];
+	for (const step of value as unknown[]) {
+		if (!Array.isArray(step) || step.length !== 3) return undefined;
+		const [index, tag, offset] = step as unknown[];
+		if (!Number.isInteger(index) || typeof tag !== "string" || !Number.isFinite(offset)) return undefined;
+		within.push([index as number, tag, offset as number]);
+	}
+	return within;
 }
