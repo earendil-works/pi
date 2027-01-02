@@ -105,5 +105,15 @@ describe("an answer's code", () => {
 		assert.equal(selection.toString(), said);
 		selection.removeAllRanges();
 		await waitFor(() => assert.equal(colored(blocks.at(-1)!), 0, "plain once nothing is selected in it"));
+		// Selected as a whole, by its element: its ends are still words of its own.
+		list.scrollTop = list.scrollHeight;
+		await waitFor(() => assert.ok(colored(blocks.at(-1)!) > 0, "colored again"));
+		selection.selectAllChildren(blocks.at(-1)!.querySelector("code")!);
+		const whole = selection.toString();
+		list.scrollTop = 0;
+		await waitFor(() => assert.equal(colored(blocks.at(-3)!), 0, "its neighbour is plain"));
+		assert.ok(colored(blocks.at(-1)!) > 0, "the selected one stays as it is");
+		assert.equal(selection.toString(), whole);
+		selection.removeAllRanges();
 	});
 });
