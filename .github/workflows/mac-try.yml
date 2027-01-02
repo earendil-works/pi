@@ -7,8 +7,8 @@ on:
 permissions: {}
 env:
   DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-  RUN: "53235076997"
-  COMMIT: bcd0f227cdc9f0970605dcaafda94e70050b7a48
+  RUN: "53243144519"
+  COMMIT: 8424baa097f50eb2c3a50adebff26e8634f863d1
   PI_VARIANT: dev
 jobs:
   try:
