@@ -1,6 +1,7 @@
 // The smallest list without React, an example of the other way in: every loaded row, each element made once. Not for judging.
 
 import { LOOK, type Mount, mountedList, withoutReact } from "../without-react.tsx";
+import { byHand } from "./hand.ts";
 import type { ListPlug } from "../plug.ts";
 
 const mount: Mount = (host, chat) => {
@@ -51,7 +52,7 @@ const mount: Mount = (host, chat) => {
 	scroller.addEventListener("scroll", () => {
 		const top = scroller.scrollTop;
 		if (scroller.scrollHeight - scroller.clientHeight - top <= 4) follows = true;
-		else if (top < last) follows = false;
+		else if (top < last && byHand()) follows = false;
 		last = top;
 		ask();
 	});

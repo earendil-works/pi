@@ -1,0 +1,33 @@
+/* The colors of an answer's code (`code-ahead.ts`), by class: the browser shares one style between words of a kind. */
+
+.comment {
+	color: var(--semantic-color-text-code-comment);
+}
+
+.punctuation {
+	color: var(--semantic-color-text-code-punctuation);
+}
+
+.keyword {
+	color: var(--semantic-color-text-code-keyword);
+}
+
+.function {
+	color: var(--semantic-color-text-code-function);
+}
+
+.variable {
+	color: var(--semantic-color-text-code-variable);
+}
+
+.string {
+	color: var(--semantic-color-text-code-string);
+}
+
+.number {
+	color: var(--semantic-color-text-code-number);
+}
+
+.type {
+	color: var(--semantic-color-text-code-type);
+}

@@ -242,7 +242,14 @@ export type { InterfaceHeading, InterfaceOffer, InterfaceSortKey } from "../../t
 export { type LockedFields, useFilePolicy, useLockedFields } from "../../things/use-file-policy.ts";
 export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
-export { type CodeColors, type ShownLines, useCodeColors, useWarmCodeColors } from "./web/code-colors.ts";
+export {
+	type CodeColors,
+	type CodeTokenizer,
+	type ShownLines,
+	useCodeColors,
+	useCodeTokenizer,
+	useWarmCodeColors,
+} from "./web/code-colors.ts";
 export { codeLanguage } from "./web/code-language.ts";
 export { CodeLines, CodeText } from "./web/code-lines.ts";
 export { type CollabText, useCollabText } from "./web/collab-text.ts";

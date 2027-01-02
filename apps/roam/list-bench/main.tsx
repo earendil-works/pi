@@ -7,6 +7,7 @@ import "./bench.css";
 import { createHost } from "@earendil-works/chord";
 import { HostProvider } from "@earendil-works/chord/react";
 import { translationsFacet } from "../../../packages/chord/src/surfaces/index.ts";
+import { followLanguage } from "../../../packages/chord/src/web/language.ts";
 import { MarkdownEnginesProvider } from "@earendil-works/elanor-markdown/react";
 import { CSPProvider } from "@earendil-works/elanor-react";
 import { BACKGROUND_CONTEXT, type SessionId } from "@earendil-works/pi-roam/v1";
@@ -27,7 +28,7 @@ import { thingsPageFacet } from "../src/things/page-registries.ts";
 import { type PageEngines, pageEngines } from "../src/web/engines.ts";
 import { pageFacet } from "../src/web/page-facet.ts";
 import { bars } from "./bars.ts";
-import { installBench, rowsBox, scroller } from "./bench.ts";
+import { BENCH, installBench, rowsBox, scroller } from "./bench.ts";
 import { PARAMS } from "./params.ts";
 import { record } from "./record.ts";
 import { LISTS, PLUG, SERVER } from "./start.ts";
@@ -47,7 +48,10 @@ const root = document.getElementById("root")!;
 if (PLUG === undefined) {
 	root.textContent = `No list "${PARAMS.list}". There are: ${Object.keys(LISTS).join(", ")}`;
 } else {
-	record(scroller, rowsBox);
+	record(scroller, rowsBox, () => {
+		const { none, asleep } = BENCH.missing();
+		return [BENCH.uncoloured().px, none, asleep];
+	});
 	installBench();
 	bars(SERVER);
 	void start();
@@ -77,6 +81,7 @@ async function start(): Promise<void> {
 		BACKGROUND_CONTEXT,
 	);
 	for (const each of failed) console.error("bench:", each);
+	await followLanguage(host, (report) => console.info("bench words:", report), BACKGROUND_CONTEXT);
 	const engines = PARAMS.code === "plain" ? PLAIN : pageEngines();
 	const parts = { models: new ConversationModels(FRAMES), visits: new Map() };
 	createRoot(root).render(

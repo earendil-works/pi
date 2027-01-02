@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef } from "react";
 import type { ListPlug, ListProps } from "../plug.ts";
+import { byHand } from "./hand.ts";
 import { Rows } from "./rows.tsx";
 import styles from "./stays.module.css";
 
@@ -19,7 +20,7 @@ function Page<R extends { readonly key: string }>(props: ListProps<R>) {
 		const onScroll = () => {
 			const top = page.scrollTop;
 			if (page.scrollHeight - page.clientHeight - top <= 4) follows = true;
-			else if (top < last) follows = false;
+			else if (top < last && byHand()) follows = false;
 			last = top;
 		};
 		addEventListener("scroll", onScroll, { passive: true });

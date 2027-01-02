@@ -71,6 +71,11 @@ export class FakeServer {
 		return this.#live.run !== undefined;
 	}
 
+	/** Whether an answer or a thought is being written. */
+	get writing(): boolean {
+		return this.#live.generation !== undefined;
+	}
+
 	get on(): boolean {
 		return this.#on;
 	}

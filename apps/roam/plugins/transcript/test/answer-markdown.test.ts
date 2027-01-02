@@ -168,7 +168,7 @@ describe("an answer's Markdown", { skip: BROWSER_SKIP }, () => {
 			);
 			assert.equal(scrolled, 300, "scrolled sideways while written");
 			await stream(true);
-			await w.world.shows('[data-transcript-answer="final"] pre code span[style]');
+			await w.world.shows('[data-transcript-answer="final"] pre [data-code-piece] > span');
 			const kept = await b.evaluate<{ readonly same: boolean; readonly left: number }>(
 				`({ same: window.codeScroller.contains(document.querySelector('[data-transcript-answer="final"] pre')),
 					left: window.codeScroller.scrollLeft })`,

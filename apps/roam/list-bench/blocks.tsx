@@ -40,9 +40,9 @@ export function useBlockRows(rows: readonly AnyRow[]): readonly (AnyRow | BlockR
 	const writing = useSyncExternalStore(useSliceSubscribe(live, "answer"), () => live.get("answer"));
 	const [blocks] = useState(() => new Blocks());
 	return useMemo(() => {
-		const text = writing === undefined ? "" : answerOf(writing as never).text;
-		const all = rows.flatMap((row) => {
-			if (row.kind === "answer") return blocks.of(row.key, answerOf(row.entry.model![0] as never).text, row.entry.id / 3, false, row.final);
+		const text = writing === undefined ? "" : answerOf(writing as Parameters<typeof answerOf>[0]).text;
+		const all = rows.flatMap((row): readonly (AnyRow | BlockRow)[] => {
+			if (row.kind === "answer") return blocks.of(row.key, answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text, row.entry.id / 3, false, row.final);
 			if (row.kind === "streaming") return blocks.of(row.key, text, undefined, true, false);
 			return [row];
 		});

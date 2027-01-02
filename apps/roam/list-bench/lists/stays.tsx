@@ -3,6 +3,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ListPlug, ListProps } from "../plug.ts";
+import { byHand } from "./hand.ts";
 import { Rows } from "./rows.tsx";
 import styles from "./stays.module.css";
 
@@ -43,7 +44,7 @@ export function Stays<R extends { readonly key: string }>(props: ListProps<R>) {
 		const top = element.scrollTop;
 		const end = element.scrollHeight - element.clientHeight - top;
 		if (end <= 4) follows.current = true;
-		else if (top < last.current) follows.current = false;
+		else if (top < last.current && byHand()) follows.current = false;
 		last.current = top;
 		setAway(!follows.current);
 		ask();
