@@ -2,6 +2,9 @@
 // Each fade runs six scroll animations even when there is no overflow. In Safari a word added to
 // the last answer then costs work for every block the reader has passed.
 
+// A reader can turn the wheel again just after the first short pause.
+const quiet = 350;
+
 /** In WebKit, watch the scrolling blocks and tell the list when inline code gives way to chips. */
 export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, moving: () => boolean) {
 	// The same WebKit font as the list checks. Only WebKit needs the saving. In Chromium 140
@@ -13,10 +16,13 @@ export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, movi
 	// Starting or stopping a block's mask and its six animations can hold up a flick in Safari.
 	// Keep only the switches still needed at rest, not every scroller the reader passed over.
 	const pending = new Map<Element, boolean>();
+	let until = 0;
+	let timer = 0 as ReturnType<typeof setTimeout> | 0;
 	let frame = 0;
 	function fade(box: Element, on: boolean): void {
 		if (box.hasAttribute("data-transcript-fade") === on) pending.delete(box);
-		else if (!pending.size && !moving()) box.toggleAttribute("data-transcript-fade", on);
+		else if (!pending.size && !moving() && performance.now() >= until)
+			box.toggleAttribute("data-transcript-fade", on);
 		else {
 			pending.set(box, on);
 			settled();
@@ -25,17 +31,25 @@ export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, movi
 
 	// Six animations for one fade. Don't restart a whole screenful together.
 	function settled() {
-		if (!pending.size || frame || moving()) return;
-		frame = requestAnimationFrame(() => {
-			frame = 0;
-			if (moving()) return;
-			for (const [box, on] of pending) {
-				pending.delete(box);
-				box.toggleAttribute("data-transcript-fade", on);
-				break;
-			}
-			settled();
-		});
+		if (!pending.size || timer || frame || moving()) return;
+		const wait = until - performance.now();
+		if (wait > 0)
+			timer = setTimeout(() => {
+				timer = 0;
+				settled();
+			}, wait);
+		else
+			frame = requestAnimationFrame(() => {
+				frame = 0;
+				if (!moving() && performance.now() >= until) {
+					for (const [box, on] of pending) {
+						pending.delete(box);
+						box.toggleAttribute("data-transcript-fade", on);
+						break;
+					}
+				}
+				settled();
+			});
 	}
 
 	// Both the viewport and what fills it can change width (a pane resized, a line still being written).
@@ -94,8 +108,12 @@ export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, movi
 	blocks(root, watch);
 	changes.observe(root, { subtree: true, childList: true });
 	return {
+		scrolled() {
+			until = performance.now() + quiet;
+		},
 		settled,
 		stop() {
+			clearTimeout(timer);
 			cancelAnimationFrame(frame);
 			changes.disconnect();
 			near.disconnect();
@@ -122,7 +140,6 @@ export function rowLayers() {
 	// WebKit's cutoff on the Mac is 2,048 layout px. Leave room for 150% zoom.
 	const limit = 1300;
 	const batch = 4;
-	const quiet = 200;
 	// Never release in motion. Bound the extra layers over repeated flicks without
 	// a rest in between (about 128 MiB at 2x), not just the number added per frame.
 	const budget = 8 * 1024 * 1024;

@@ -96,11 +96,16 @@ describe("the transcript's edge fades", () => {
 			// which blocks fade waits, even if the blocks have crossed the observer's edge.
 			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -5000 }));
+			const scrolled = performance.now();
 			list.scrollTop -= list.clientHeight * 4;
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "no switches while moving");
 			const switches: number[] = [];
-			const switched = new MutationObserver((changes) => switches.push(changes.length));
+			let firstSwitch: number | undefined;
+			const switched = new MutationObserver((changes) => {
+				firstSwitch ??= performance.now();
+				switches.push(changes.length);
+			});
 			for (const box of [wide, table])
 				switched.observe(box, { attributes: true, attributeFilter: ["data-transcript-fade"] });
 			t.after(() => switched.disconnect());
@@ -110,6 +115,7 @@ describe("the transcript's edge fades", () => {
 				assert.equal(wide.getAnimations().length + table.getAnimations().length, 0, "both fades stopped");
 			});
 			assert.deepEqual(switches, [1, 1], "the code and table stopped fading separately");
+			assert.ok(firstSwitch !== undefined && firstSwitch - scrolled >= 350, "a short pause is not rest");
 			list.scrollTop = list.scrollHeight;
 			await waitFor(() => {
 				assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "both fades back");

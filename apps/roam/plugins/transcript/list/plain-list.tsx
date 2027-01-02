@@ -942,6 +942,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		if (element === null) return;
 		s.gesture?.scrolled();
+		s.effects?.scrolled();
 		s.steps = 0;
 		if (element.scrollTop > 0) s.edgeAt = 0;
 		const ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
