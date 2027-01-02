@@ -4,6 +4,7 @@
 // reveal was. The turn is not over for the reader until its last letter shows (the list holds its end).
 
 import { TextReveal, type TextRevealFrom, type TextRevealHandle } from "@earendil-works/elanor-react";
+import { AnswerReveal } from "./answer-reveal.ts";
 import type { LiveSlices } from "./live-store.ts";
 import { answerKey, type Row, stepId, thoughtId } from "./rows.ts";
 
@@ -12,11 +13,11 @@ export type Reveal = { readonly handle: TextRevealHandle; readonly from: TextRev
 
 /** The reveals of one shown conversation's texts (see the file's head). */
 export class Reveals {
-	/** A handle whose text shows whole: what a row without a reveal of its own reads. */
-	readonly whole: TextRevealHandle = TextReveal.createHandle({ revealed: true });
 	/** The texts there as the transcript opened (`openedTexts`). */
 	readonly #there: ReadonlySet<string>;
 	readonly #reveals = new Map<string, Reveal>();
+	/** The answers', by their row's key while written (`answer-reveal.ts`). */
+	readonly #answers = new Map<string, AnswerReveal>();
 	/** The texts that started in a run and are still being written on screen, by key. */
 	readonly #writing = new Set<string>();
 	readonly #listeners = new Set<() => void>();
@@ -41,9 +42,19 @@ export class Reveals {
 		return reveal;
 	}
 
-	/** Text `key`'s reveal if it has one: a committed answer is written in only when it came while the transcript showed. */
-	kept(key: string): Reveal | undefined {
-		return this.#reveals.get(key);
+	/** Answer `key`'s reveal, made at its first ask, as a text's. */
+	answer(key: string): AnswerReveal {
+		let reveal = this.#answers.get(key);
+		if (reveal === undefined) {
+			reveal = new AnswerReveal(this.#there.has(key) ? "now" : "start");
+			this.#answers.set(key, reveal);
+		}
+		return reveal;
+	}
+
+	/** Answer `key`'s reveal if it has one: a committed answer is written in only when it came while the transcript showed. */
+	kept(key: string): AnswerReveal | undefined {
+		return this.#answers.get(key);
 	}
 
 	/**
@@ -58,7 +69,7 @@ export class Reveals {
 		let from = rows.length - 1;
 		while (from >= 0 && rows[from]!.key !== last) from--;
 		if (from < 0) return;
-		for (const row of rows.slice(from + 1)) if (row.kind === "answer") this.of(row.key);
+		for (const row of rows.slice(from + 1)) if (row.kind === "answer") this.answer(row.key);
 	}
 
 	/** Text `key` on screen is being written, or no longer (`writing`). */

@@ -3,8 +3,11 @@
 // Far from the reader, keep just a settled row's measured box and searchable text. Restore its contents
 // before it shows. No estimates or scroll writes. Selection, focus and open controls keep the real row.
 
+import { createContext, type RefObject, use, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { rowElements } from "./keep-row.ts";
+import styles from "./plain-list.module.css";
+import { holdsPluginPart } from "./plugin-parts.ts";
 import { watchRowPopups } from "./row-popups.ts";
 
 export type Spare = { readonly row: object; readonly height: number; readonly text: string };
@@ -19,6 +22,36 @@ const AHEAD = 5.25;
 const BATCH = 8;
 const RETIRE = 12;
 const WAIT = 240;
+
+/** Those of the WebKit list around; none in a list without. */
+export const LayeredRowsContext = createContext<LayeredRows | undefined>(undefined);
+
+/** The class that gives an element a layer of its own in a list whose rows have some. */
+export function useLayerClass(): string | undefined {
+	return use(LayeredRowsContext) === undefined ? undefined : styles.layer;
+}
+
+/**
+ * For a part of a row too long to be one picture: its layer, and its words alone while it is `far` from the reader and
+ * may go (`what` it shows; another ends it). The element at `root` stays, with the class and the text given here.
+ */
+export function useFarAway(
+	root: RefObject<HTMLElement | null>,
+	what: object,
+	{ layered, far }: { readonly layered: boolean; readonly far: boolean },
+): { readonly className: string; readonly text: string | undefined } {
+	const layers = use(LayeredRowsContext);
+	const [spare, draw] = useState<Spare>();
+	const mayGo = far && layers !== undefined;
+	const kept = mayGo && spare?.row === what ? spare : undefined;
+	if (spare !== undefined && kept === undefined) draw(undefined);
+	useLayoutEffect(
+		() => (mayGo ? layers.register(root.current!, { row: what, draw }) : undefined),
+		[layers, mayGo, root, what],
+	);
+	if (kept !== undefined) return { className: styles.spare!, text: kept.text };
+	return { className: layered && layers !== undefined ? styles.layer! : "", text: undefined };
+}
 
 /** A WebKit list's measured rows and their paint groups. */
 export class LayeredRows {
@@ -189,6 +222,7 @@ export class LayeredRows {
 				continue;
 			// A code block or table scrolled sideways must keep that position.
 			if ([...element.querySelectorAll("[data-fade]")].some((box) => box.scrollLeft !== 0)) continue;
+			if (holdsPluginPart(element)) continue;
 			const slot = this.#slots.get(element)!;
 			retire.push({
 				slot,
@@ -240,37 +274,37 @@ export class LayeredRows {
 		if (reason !== "selection" && reason !== "rest") this.#frame = 0;
 		const root = this.#root;
 		if (this.#asleep === 0 || root === undefined || !root.clientHeight) return;
-		const rows = rowElements(root.firstElementChild!);
+		// Those let go of: rows, and parts of long ones. A live collection, in the page's order.
+		const spares = [...root.getElementsByClassName(styles.spare!)] as HTMLElement[];
 		const view = root.getBoundingClientRect();
 		const throwing = reason === "scroll" && this.#travel > 350 && performance.now() - this.#lastMove < 150;
 		const margin = view.height * (reason === "rest" ? STOCK : throwing ? AHEAD : REACH);
 		const behind = throwing ? view.height * 1.5 : margin;
 		let lo = 0;
-		let hi = rows.length;
+		let hi = spares.length;
 		while (!all && lo < hi) {
 			const mid = (lo + hi) >> 1;
-			if (rows[mid]!.getBoundingClientRect().bottom < view.top - (this.#way > 0 ? behind : margin)) lo = mid + 1;
+			if (spares[mid]!.getBoundingClientRect().bottom < view.top - (this.#way > 0 ? behind : margin)) lo = mid + 1;
 			else hi = mid;
 		}
 		const range = reason === "selection" ? selected() : undefined;
 		const near: { element: HTMLElement; gap: number }[] = [];
-		for (let i = lo; i < rows.length; i++) {
-			const element = rows[i]!;
+		for (let i = lo; i < spares.length; i++) {
+			const element = spares[i]!;
 			if (all) {
-				if (element.hasAttribute("data-spare") && (!range || range.intersectsNode(element)))
-					near.push({ element, gap: 0 });
+				if (!range || range.intersectsNode(element)) near.push({ element, gap: 0 });
 				continue;
 			}
 			const rect = element.getBoundingClientRect();
 			if (rect.top > view.bottom + (this.#way < 0 ? behind : margin)) break;
-			if (element.hasAttribute("data-spare"))
-				near.push({ element, gap: Math.max(view.top - rect.bottom, rect.top - view.bottom) });
+			near.push({ element, gap: Math.max(view.top - rect.bottom, rect.top - view.bottom) });
 		}
 		if (!near.length) return;
 		if (!all) near.sort((a, b) => a.gap - b.gap);
 		const selection = document.getSelection();
-		const anchor = endpoint(selection?.anchorNode, selection?.anchorOffset);
-		const focus = endpoint(selection?.focusNode, selection?.focusOffset);
+		const registered = (element: HTMLElement) => this.#slots.has(element);
+		const anchor = endpoint(selection?.anchorNode, selection?.anchorOffset, registered);
+		const focus = endpoint(selection?.focusNode, selection?.focusOffset, registered);
 		flushSync(() => {
 			for (let i = 0; i < near.length; i++) {
 				const { element, gap } = near[i]!;
@@ -294,11 +328,15 @@ export class LayeredRows {
 	}
 }
 
-function endpoint(node: Node | null | undefined, offset: number | undefined) {
+function endpoint(
+	node: Node | null | undefined,
+	offset: number | undefined,
+	registered: (element: HTMLElement) => boolean,
+) {
 	if (!node || offset === undefined) return;
 	const row = node.parentElement;
 	return {
-		changed: () => !node.isConnected && row?.isConnected && row.dataset.rowKey !== undefined,
+		changed: () => !node.isConnected && row?.isConnected && registered(row),
 		read(): [Node, number] {
 			if (node.isConnected || !row) return [node, offset];
 			const walker = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);

@@ -113,12 +113,13 @@
 .sheet:not([data-row-popup]),
 .sheet[data-split] > .row:not([data-row-popup]),
 .content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
-.row[data-spare] {
+.layer:not([data-row-popup]),
+.spare {
 	will-change: opacity;
 }
 
 /* Measured and still searchable. Waking restores its contents, not a new wrapper. */
-.row[data-spare] {
+.spare {
 	overflow: clip;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

@@ -19,10 +19,17 @@ export function watchRowPopups(root: HTMLElement): () => void {
 	// Look only in the row the reader used, and only after a press or a focus.
 	// A :has() on the column makes WebKit check every row as an answer grows.
 	function check(row: HTMLElement, left: number) {
-		if (root.contains(row) && row.querySelector(POPUP)) {
+		const popup = root.contains(row) ? row.querySelector(POPUP) : null;
+		if (popup !== null) {
 			if (row !== held) {
 				release();
 				held = row;
+				// The part of a long answer it is in, or that answer's foot, has a layer of its own.
+				const part = popup.closest<HTMLElement>(`.${styles.layer}`);
+				if (part !== null) {
+					part.dataset.rowPopup = "";
+					path.push(part);
+				}
 				for (let element: HTMLElement | null = row; element && element !== root; element = element.parentElement) {
 					element.dataset.rowPopup = "";
 					path.push(element);

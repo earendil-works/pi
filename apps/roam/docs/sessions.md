@@ -443,9 +443,9 @@ is a named region, never a live region (`role="log"` would have them read twice)
 **Written in, kept room, an answer in its place** (Max's [Text reveal](https://radius.earendil.com/artifact/01m8rftzv7f6y8d4qr0y7sg74s)
 and Ticker specs): text that arrives while the reader watches, the streaming answer, an answer committed whole at the
 end, the newest thought below a running line (plain words: `thoughtWords` takes Markdown's markers and blank lines
-out), is written in letter by letter by Elanor's `TextReveal` (`written-in.tsx`), which paints over what React
-rendered and never renders, so a token still renders only the component showing its text. Each text's handle is kept
-by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
+out), is written in letter by letter, painted over what React rendered with no render of its own, so a token still
+renders only the component showing its text: a thought by Elanor's `TextReveal` (`written-in.tsx`), an answer by
+`answer-reveal.ts`, which reads only the parts of it that still wait. Each text's handle is kept by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
 handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, text appears
 as it arrives and the foot appears without a fade once the answer is complete.
@@ -529,6 +529,13 @@ a tool card drawn in a row has to keep in mind. The top edge is always drawn: wh
 says there is more (`list/rows-above.ts`), and its going would move a reader at the top, where no scroll position is
 left to keep them by.
 
+**A long answer in parts** (`answer-parts.ts`): an answer stays one row with one `[data-transcript-markdown]` that holds
+its whole text, as published plugins count on it (`test/published-plugins.test.tsx`). From some 30 lines on, as wide as a
+phone's, its Markdown blocks stand in several elements there, each of some 800 px at most unless one block is taller. While
+it is written only the last one changes. The cut depends only on the blocks before it, so nothing is drawn anew once all of
+it is there. Elanor's Prose and plugins space the blocks by what stands beside each: a part begins with an empty element
+like the block above it, never drawn, so those rules hold from part to part.
+
 **Drawing inside a row.** In Safari, on phones too, the list asks WebKit to paint short groups of rows as
 separate layers. It paints one of those whole as soon as the first pixel is needed. A long layer gets tiles
 instead, and a flick can outrun them. Even a single loose row can put the whole scroller back on tiles, so
@@ -543,8 +550,12 @@ own, put the trigger in the row and the popup outside it with
 `Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md), "Commands and keys").
 
 A settled row the transcript marks safe to set aside (`mayRest`), far from the reader, keeps its measured
-height and searchable text but lets go of its elements. Not a tool card or gap, nor a row with focus,
-a selection, an open fold or a block scrolled sideways. The list puts the elements back ahead of the
+height and searchable text but lets go of its elements. A long answer's parts do so one by one, its own row never
+(`useFarAway`); each has a layer of its own, and so has its foot. Not a tool card or gap, nor a row with focus,
+a selection, an open fold or a block scrolled sideways. And nothing of a plugin's: no entry of a renderer or tool's card,
+no row with a part a plugin replaced (`AnswerFoot`, `RunLine`, `SenderLine`) or filled (`MessageFoot`), no row or part
+holding the chip of a plugin's mention type or an element somebody else put there (`list/plugin-parts.ts`,
+`test/far-rows.test.tsx`). The list puts the elements back ahead of the
 reader and keeps them through the flick. At rest it keeps ten views ready on either side. A selection
 or a Tab that moves focus brings the elements back too. The list sets the height **before** the elements
 go and keeps it through their return until the scroll rests. Even one shorter layout can move the reader.

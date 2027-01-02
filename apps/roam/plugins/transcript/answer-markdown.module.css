@@ -6,3 +6,31 @@
 	-webkit-user-select: text;
 	user-select: text;
 }
+
+/* A long answer's part after its first: the room above its first block lies inside it, also while the list let it go. */
+.further {
+	display: flow-root;
+}
+
+/*
+ * A part being written in (`answer-reveal.ts`), Elanor's Text reveal rules for it: what shows whole or with its next
+ * letter (a code block's ground, a list's marker, a picture) waits unseen and fades in as the letters get there.
+ */
+.markdown > [data-revealing] :is([data-reveal="whole"], [data-reveal="with-next"]):not([data-reveal-shown]) {
+	opacity: 0;
+}
+
+.markdown > [data-revealing] tr[data-reveal="whole"]:not([data-reveal-shown]) {
+	visibility: collapse;
+}
+
+.markdown > [data-revealing] [data-reveal-shown="fade"] {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) both;
+}
+
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+}
