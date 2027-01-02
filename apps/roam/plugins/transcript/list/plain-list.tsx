@@ -1404,7 +1404,9 @@ const ListRow = memo(
 			<div
 				data-row-key={row.key}
 				data-reveal-entry={visit?.entry}
-				data-scroll-anchor={anchor}
+				// Not the upper edge: it is there whatever is drawn, so a page loaded anew would put the reader back at it, screens from
+				// where they were.
+				data-scroll-anchor={row.key === "edge" ? undefined : anchor}
 				data-spare={kept ? "" : undefined}
 				ref={layers ? register : mounted}
 				className={`${styles.row}${alias === undefined ? "" : ` ${styles.rowWithAlias}`}${kept ? ` ${styles.spare}` : ""}`}
