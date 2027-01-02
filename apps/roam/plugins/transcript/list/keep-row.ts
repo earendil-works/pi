@@ -1,8 +1,7 @@
-// The list's fallback where it doesn't count on scroll anchoring (Safari; `plain-list.tsx`): the reader's
-// first visible row, and the one scroll position that puts it back where it was once rows around it changed. The
-// scroller stands on its end there, so only rows below the reader (an answer streaming) move it. Only ever written at
-// rest: iOS undoes a position written under a finger or a fling and stops the fling, and macOS draws it for a frame
-// and goes on from where it was.
+// The list's reader where it doesn't count on scroll anchoring (Safari; `plain-list.tsx`): their first visible rows, how
+// much came or went below them since (the list holds it out of their way, with no write), and the one scroll position that
+// puts a row back where it was should it have moved all the same. That one is written only at rest: iOS undoes a position
+// written under a finger or a fling and stops the fling, and macOS draws it for a frame and goes on from where it was.
 
 /**
  * A row the reader sees: its element, its anchor and its top in the scroller's viewport, from the viewport's top. The
@@ -13,7 +12,7 @@ export type KeptRow = {
 	readonly element: HTMLElement;
 	readonly anchor: string;
 	readonly top: number;
-	/** How far the rows box goes on below the viewport of the row at the viewport's top: its top down to the end, less the viewport. */
+	/** From its top down to the rows box's end, less the viewport's height: how much would lie below with the row at the top. */
 	readonly below: number;
 };
 

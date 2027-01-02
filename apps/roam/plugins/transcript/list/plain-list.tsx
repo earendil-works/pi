@@ -20,12 +20,12 @@
 // all, so there no earlier page is asked for: the list steps a pixel down first (once no finger is down).
 //
 // In Safari the list doesn't count on scroll anchoring (`ANCHORS`): before 27 it has none, and from 27 on a finger undoes
-// it. So nothing keeps the reader's row on its own there, and Safari drops a write while its scroll moves (iOS stops the
-// fling, macOS draws it for a frame and goes on from where it was). So the scroller stands on the side that doesn't change (`edges.ts`): on its end while nothing grows there
-// (`flex-direction: column-reverse`: rows coming or changing above the reader, an earlier page, rows drawn again, a
-// message folding, move nothing, with no write, also during a flick), on its top while a run goes on (an answer growing
-// below the reader moves nothing; rows above are drawn only at rest then). It turns at rest. What still moves the
-// reader is put back at rest by a small fallback (`keep-row.ts`), with one write.
+// it. Nor on writes: near the reader's touch Safari drops one, or shows the old position for a frame or two after it. So
+// nothing that changes around the reader is made up for by a write. The scroller stands on its end (`edges.ts`:
+// `flex-direction: column-reverse`), so what comes or changes above them (an earlier page, rows drawn again, a message
+// folding) moves nothing; what comes below them (an answer growing, a row, a keyboard taking the viewport's lower part)
+// hangs past that end by a negative margin (`hold`), and what gets shorter there leaves room in its place. Back at the
+// end and idle there, positions count from 0 again (`settleEnd`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
@@ -75,8 +75,7 @@ const EVEN_STEPS = 8;
 const AHEAD_ROWS = 3 * STEP_ROWS;
 /**
  * Within this many viewports of the top, rows let go of are drawn again, or earlier entries load. More in Safari,
- * where they wait for the list's rest while an answer is written, and a flick already going as one starts should seldom
- * reach the top of the drawn rows.
+ * where drawing them never moves the reader, so a flick seldom reaches the top of the drawn rows.
  */
 const EARLIER_WITHIN = ANCHORS ? 3 : 10;
 /**
@@ -110,8 +109,8 @@ export type PlainListProps<R extends { readonly key: string }> = {
 	/** Whether entries earlier than the loaded ones are left to load. */
 	readonly earlier: boolean;
 	/**
-	 * Whether rows at the end may grow (a run is going on: an answer streaming, a call's output). In Safari
-	 * the scroller stands on its top meanwhile, so the growth below the reader moves nothing (`edges.ts`).
+	 * Whether rows at the end may grow (a run is going on: an answer streaming, a call's output): Safari moves the position
+	 * by itself then (`onScroll`).
 	 */
 	readonly growing: boolean;
 	/** Earlier entries are wanted: the reader is near the loaded start, or there is less than a viewport above. */

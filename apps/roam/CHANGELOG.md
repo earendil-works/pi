@@ -236,7 +236,7 @@
 
 ### Fixed
 
-- On an iPhone, catching a gliding conversation with a finger and dragging on no longer throws the reader up, at worst to the conversation's start (iOS 27; before it, while an answer is written). In Safari, also before 27, the line that appears as the agent starts no longer moves what you read further up
+- In Safari and the Mac app, reading further up in a conversation no longer jumps, at worst to its start: not as older messages load, not while an answer is written below, not when you catch a gliding conversation with a finger on an iPhone ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - In Safari and the Mac app, a conversation keeps following an answer as it is written: it could stop short of the end with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Turning the steps of an activity line with the mouse wheel no longer stops a conversation from following its end ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Scrolling up through many very short messages in Safari and the Mac app no longer draws them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))
