@@ -1696,7 +1696,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: the page's stylesheets offline are the last copy",
 		file: "src/web/public/sw.js",
-		find: "\t\treturn (await (await caches.open(SHELL)).match(request, { ignoreSearch: true })) ?? Response.error();",
+		find: "\t\treturn (await (await caches.open(SHELL)).match(request)) ?? Response.error();",
 		replace: "\t\treturn Response.error();",
 		tests: ["test/service-worker.test.ts"],
 		fails: "the last copy offline",

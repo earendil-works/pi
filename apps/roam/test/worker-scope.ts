@@ -28,26 +28,8 @@ const keyOf = (request: string | WorkerRequest): string =>
 class MemoryCache {
 	readonly entries = new Map<string, Response>();
 
-	async match(
-		request: string | WorkerRequest,
-		options?: { readonly ignoreSearch?: boolean },
-	): Promise<Response | undefined> {
-		const [key] = await this.keys(request, options);
-		return key === undefined ? undefined : this.entries.get(key.url)?.clone();
-	}
-
-	/** The requests kept that `request` names (`ignoreSearch`: whatever follows their `?`). */
-	async keys(
-		request: string | WorkerRequest,
-		options?: { readonly ignoreSearch?: boolean },
-	): Promise<readonly { readonly url: string }[]> {
-		const named = (url: string) => (options?.ignoreSearch === true ? url.replace(/\?.*$/, "") : url);
-		const wanted = named(keyOf(request));
-		return [...this.entries.keys()].filter((url) => named(url) === wanted).map((url) => ({ url }));
-	}
-
-	async delete(request: string | { readonly url: string }): Promise<boolean> {
-		return this.entries.delete(typeof request === "string" ? keyOf(request) : request.url);
+	async match(request: string | WorkerRequest): Promise<Response | undefined> {
+		return this.entries.get(keyOf(request))?.clone();
 	}
 
 	async put(request: string | WorkerRequest, response: Response): Promise<void> {
