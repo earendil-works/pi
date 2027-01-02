@@ -6,6 +6,7 @@
 import { type MarkdownCodeBlockProps, useMarkdownBlockOpen } from "@earendil-works/elanor-markdown/react";
 import { CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
 import { use, useLayoutEffect, useMemo, useRef } from "react";
+import styles from "./answer-code.module.css";
 import { CodeTokenizerContext, colorAhead, PIECE_LINES } from "./code-ahead.ts";
 
 /**
@@ -30,7 +31,7 @@ export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 			{pieces.map((text, index) => (
 				// Its text is React's, its colors aren't: React writes a changed text over whatever is in there.
 				// biome-ignore lint/suspicious/noArrayIndexKey: lines never move.
-				<span data-code-piece="" key={index}>
+				<span className={styles.piece} data-code-piece="" key={index}>
 					{text}
 				</span>
 			))}

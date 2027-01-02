@@ -30,8 +30,11 @@ type Tokenize = (
 	| { readonly kind: "tokens"; readonly lines: CodeColors["lines"]; readonly state: unknown }
 	| { readonly kind: "replaced" };
 
-/** Lines colored as one: the unit of the work, and of the text React draws. */
-export const PIECE_LINES = 16;
+/**
+ * Lines colored as one: the unit of the work, and of the text React draws. A piece of a longer code is a block, of which
+ * a list may make a layer of its own where the code is too tall for one (Safari paints up to 1,280 px whole on a phone).
+ */
+export const PIECE_LINES = 32;
 
 /**
  * How many views ahead of what shows the code is colored, up and down. Safari scrolls on without the page: a throw of
@@ -398,8 +401,8 @@ class CodeAhead {
 				this.#wake();
 			},
 			(error: unknown) => {
-				reportError("transcript: the code colors could not load", error);
-				// The next code in it asks again.
+				// The error itself, as Elanor reports its engines' failures; the next code in it asks again.
+				window.reportError(error);
 				this.#loading.delete(language);
 				for (const known of this.#unknown) if (known.language === language) this.#giveUp(known);
 			},

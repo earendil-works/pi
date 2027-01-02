@@ -384,7 +384,7 @@ which the Markdown holds back while it is written, adds no empty row (`tailRows`
 being written stays plain to avoid running the highlighter on each delta. A closed fence takes its colors as the
 block settles, in the same frame. Code that shows is always colored, also in a hard flick, and code more than ten to
 thirteen views away is plain text (`code-ahead.ts`): every colored word is an element, and with tens of thousands of them whatever
-makes the browser style the page anew stops it for over a second. React draws the code in pieces of 16 lines
+makes the browser style the page anew stops it for over a second. React draws the code in pieces of 32 lines
 (`answer-code.tsx`); their colors are found in the background as the code is drawn, kept as ready HTML with few spans,
 and put in and taken out past React, the nearest first, a few hundred words in a frame, but all a frame can show before
 it paints. Ten views, as Safari scrolls on over what is painted while the page is busy. No size changes, and a piece a selection ends in stays as it is. An answer of only thinking

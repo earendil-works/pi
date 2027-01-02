@@ -1,4 +1,12 @@
-/* The colors of an answer's code (`code-ahead.ts`), by class: the browser shares one style between words of a kind. */
+/*
+ * An answer's code (`answer-code.tsx`): its pieces, each a block where there are more, its last line break the block's
+ * end, so it is as high as one text and copies as it; and its colors (`code-ahead.ts`), by class, as the browser shares
+ * one style between words of a kind.
+ */
+
+.piece:not(:only-child) {
+	display: block;
+}
 
 .comment {
 	color: var(--semantic-color-text-code-comment);
