@@ -61,7 +61,7 @@ const QUIET_MS = 160;
 const FOLDS_MS = 500;
 /** Wheel events no further apart are one move. */
 const GESTURE_MS = 200;
-/** Coming down to an end counts for this long after the answer grew past it. */
+/** Coming down to an end counts for this long after the answer grew past it, or since the reader's last move if that is longer. */
 const LANDS_MS = 500;
 /** As far from the end still counts as at it. */
 const AT_END = 4;
@@ -116,6 +116,8 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	/** The free room above the drawn rows and below them (below 0: they hang past the end). */
 	let top = 0;
 	let below = 0;
+	/** The reader's last wheel step, key or finger: the browser may still be on its way to what was the end then. */
+	let hand = -Infinity;
 	/** Where the end was before it moved down lately, as `below` was then. */
 	const ends: { readonly below: number; readonly at: number }[] = [];
 	let follows = true;
@@ -400,7 +402,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 		// Or down to where the end was a moment ago: the browser stopped them there, and the answer has grown on since.
 		const now = performance.now();
-		while (ends.length > 0 && now - ends[0]!.at > LANDS_MS) ends.shift();
+		while (ends.length > 0 && ends[0]!.at < Math.min(now - LANDS_MS, hand)) ends.shift();
 		const end = speed < 0 ? Math.max(below, ...ends.map((each) => each.below)) : below;
 		if (here <= end + AT_END && (speed < 0 || !moving)) follows = true;
 	}
@@ -690,6 +692,11 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		if (turning === 0) turning = requestAnimationFrame(turn);
 	};
 	if (reach.held) window.addEventListener("wheel", onWheel, { passive: false });
+	const onHand = () => {
+		hand = performance.now();
+	};
+	for (const type of ["wheel", "keydown", "touchmove", "touchend"])
+		scroller.addEventListener(type, onHand, { passive: true, capture: true });
 	scroller.addEventListener("scroll", onScroll, { passive: true });
 	scroller.addEventListener("touchstart", touch, { passive: true });
 	scroller.addEventListener("touchend", lift, { passive: true });
