@@ -52,6 +52,8 @@ export class ScrollGesture {
 	#movedDown = false;
 	/** The last vertical wheel step in this gesture went toward the end. */
 	#wheelDown = false;
+	/** The last move was a key's: the browser scrolls smoothly to a place of its own. */
+	#key = false;
 	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
 	#finger = false;
 	/** The first scroll since the press, then the end told by the browser. */
@@ -88,6 +90,14 @@ export class ScrollGesture {
 		return this.#tail !== undefined && this.#wheelDown;
 	}
 
+	/**
+	 * Whether a key's smooth scroll may run. WebKit counts where it goes from the content's top, so the content may not
+	 * grow above the reader meanwhile.
+	 */
+	get keyed(): boolean {
+		return this.#tail !== undefined && this.#key;
+	}
+
 	/** The browser ended a finger's glide, but the list still waits to write. */
 	get confirmingEnd(): boolean {
 		return this.#tail !== undefined && this.#finger && this.#scroll === "ended";
@@ -97,6 +107,7 @@ export class ScrollGesture {
 	press(): void {
 		this.#close();
 		this.#wheelDown = false;
+		this.#key = false;
 		this.#down = true;
 		this.#movedDown = false;
 		this.#finger = false;
@@ -123,6 +134,7 @@ export class ScrollGesture {
 		if (this.#down) return;
 		// A step with no vertical travel doesn't reverse the wheel. A key starts its own move.
 		if (deltaY !== 0 || this.#tail === undefined) this.#wheelDown = deltaY !== undefined && deltaY > 0;
+		this.#key = deltaY === undefined;
 		this.#finger = false;
 		this.#open();
 	}
