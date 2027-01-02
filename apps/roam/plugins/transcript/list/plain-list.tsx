@@ -176,7 +176,7 @@ function puttingBack(element: HTMLElement): boolean {
 type SeenHeights = {
 	fallback: boolean;
 	gesture: ScrollGesture | undefined;
-	spring: { edge: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
+	spring: { leaveAbove: number; held?: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
 	lastTop: number;
 	lastHeight: number;
 	lastClient: number;
@@ -189,7 +189,7 @@ type SeenHeights = {
 /** Only after leaving the spring can the same gesture run past the end again. */
 function pastEnd(seen: SeenHeights, top: number, edge: number): void {
 	if (top <= edge || top <= seen.lastTop) return;
-	if (!seen.spring || seen.spring.kind === "left") seen.spring = { edge, kind: "past" };
+	if (!seen.spring || seen.spring.kind === "left") seen.spring = { leaveAbove: edge - 2, kind: "past" };
 }
 
 /** A turn away, heard by its input or seen as the reader moves above the old edge. */
@@ -211,7 +211,7 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
 		if (seen.fallback && seen.gesture?.active) pastEnd(seen, top, end);
 		// In Safari even the position may arrive after several resizes. Remember
-		// only actual ends, not the range between them, for the wheel's next move.
+		// only actual ends, not the range between them, for the wheel step in flight.
 		if (seen.fallback && seen.gesture?.wheelingDown && end > seen.lastTop) {
 			if (seen.wheelEnds.length === WHEEL_ENDS) seen.wheelEnds.shift();
 			seen.wheelEnds.push(end);
@@ -283,6 +283,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		/** A flick past the end springs back to the old end. A finger can catch it,
 		 * turn up (one late step down can still come), then leave it above that edge. */
 		spring: undefined as SeenHeights["spring"],
+		springFrame: 0,
 		/** A pending scroll to the end as it was before the rows grew. */
 		reachedTop: undefined as number | undefined,
 		wheelEnds: [] as number[],
@@ -862,6 +863,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			cancelAnimationFrame(s.revealFrame);
 			cancelAnimationFrame(s.seenFrame);
 			s.seenFrame = 0;
+			cancelAnimationFrame(s.springFrame);
 			cancelAnimationFrame(s.stockFrame);
 			s.stockFrame = 0;
 			clearTimeout(s.stockTimer);
@@ -974,12 +976,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const unlisten = listenToReader(element, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
 				started: () => {
+					s.wheelEnds.length = 0;
 					// Before we hear the turn, remember if this press caught the spring.
 					if (gesture.wheelingDown) s.spring = undefined;
-					else {
-						s.wheelEnds.length = 0;
-						if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
-					}
+					else if (s.spring && s.spring.kind !== "left") s.spring.kind = "caught";
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
@@ -1065,11 +1065,32 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// In the reversed column held during a flick, that edge was zero.
 		if (s.fallback && reader && !afterEnd) {
 			pastEnd(s, element.scrollTop, reversed(element) ? 0 : end);
-			// iOS need not tell us a finger caught the fling. A spring returns
-			// to the old edge; only the finger goes farther up the list.
+			// As the answer grows the spring can come to rest *below* that first
+			// edge. A finger catching it there sends no touch event on iOS.
+			// If it held still and the answer grew beyond it, count from there.
+			const spring = s.spring;
+			const top = element.scrollTop;
+			if (spring?.kind === "past" && !reversed(element)) {
+				// A slow spring can pause with a few pixels still to go. Allow six
+				// there, not the two for rounding at the actual edge.
+				if (up > 0 && spring.held === s.lastTop && end >= s.lastTop)
+					spring.leaveAbove = Math.max(spring.leaveAbove, s.lastTop - 6);
+				// A finger can catch the spring coming up or creeping back down.
+				// Count frames, not time: one long frame is no pause in a spring.
+				if (up !== 0 && top > spring.leaveAbove) {
+					cancelAnimationFrame(s.springFrame);
+					let frames = 0;
+					s.springFrame = requestAnimationFrame(function still() {
+						if (s.spring !== spring || element.scrollTop !== top) return;
+						if (++frames < 3) s.springFrame = requestAnimationFrame(still);
+						else spring.held = top;
+					});
+				}
+			}
+			// Only the finger goes farther up the list.
 			// Then the spring is over: that same finger may fling past the end again.
-			if (s.spring && element.scrollTop < s.spring.edge - 2) {
-				s.spring.kind = "left";
+			if (spring && top < spring.leaveAbove) {
+				spring.kind = "left";
 				if (s.owner.kind === "end") own(PLACE);
 			}
 		}
@@ -1077,8 +1098,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.lastTop = element.scrollTop;
 		const reached = up < 0 && (s.lastTop === s.reachedTop || s.wheelEnds.includes(s.lastTop));
 		s.reachedTop = undefined;
-		// A scroll at the same position again is not the wheel's landing.
-		if (up !== 0) s.wheelEnds.length = 0;
+		// A wheel step can take several frames to reach its old end. Keep those
+		// exact pixels until the first crossing, a turn, or another input.
+		if (up > 0 || (s.wheelEnds.length > 0 && s.lastTop >= s.wheelEnds[0]!)) s.wheelEnds.length = 0;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
