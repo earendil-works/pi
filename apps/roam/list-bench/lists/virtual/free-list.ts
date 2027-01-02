@@ -85,6 +85,8 @@ const PLACES_AFTER = 24;
 const MORE_PLACES = 24;
 /** At most this many rows are in the page. */
 const MOST_ROWS = 110;
+/** Catching up with an end that grew on while a throw went there. */
+const CATCH_UP_MS = 200;
 /** A change this soon after a move up belongs to a row that came in with it. */
 const LATE_CHANGE_MS = 500;
 /** A turn of the wheel is one until it rests this long. */
@@ -150,6 +152,8 @@ export class FreeList {
 	/** Pixels a millisecond, down positive. */
 	speed = 0;
 	#movedAt = -1e9;
+	/** The ends the list had during this scroll: a glide aims at the one there was as it began. */
+	readonly #ends = new Set<number>();
 	/** The last move was up. */
 	#rising = false;
 	/** A finger is on the list. */
@@ -479,8 +483,21 @@ export class FreeList {
 			this.room.style.blockSize = `${above + below}px`;
 			if (grew !== 0 && at === this.#at) this.#write(at, above);
 		}
+		if (below !== this.#below) this.#ends.add(this.#below);
 		this.#above = above;
 		this.#below = below;
+	}
+
+	/**
+	 * A throw down onto an answer that grows lands where the end was as it began, or a little later. Who stops exactly there
+	 * wanted the end.
+	 */
+	#landed(): void {
+		if (this.#ends.size === 0) return;
+		const there = !this.following && !this.#rising && this.#glide === undefined;
+		const old = there && [...this.#ends].some((end) => Math.abs(end - this.#at) <= 1);
+		this.#ends.clear();
+		if (old) this.glideToEnd(CATCH_UP_MS);
 	}
 
 	/** Puts the drawn rows where they belong. */
@@ -817,8 +834,9 @@ export class FreeList {
 		this.#trim(this.#at);
 		this.#range();
 		this.#place();
+		if (resting && !this.#gliding()) this.#landed();
 		const waits = resting && !more && this.#prepare(now + SPEND_RESTING_MS);
-		if (more || !resting || waits || (this.#leaps && this.#gliding())) this.#wake();
+		if (more || !resting || waits || this.#gliding() || this.#ends.size > 0) this.#wake();
 		this.#options.stepped?.(this);
 	}
 
