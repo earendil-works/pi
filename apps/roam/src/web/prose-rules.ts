@@ -68,11 +68,17 @@ function tagged(part: string): readonly string[] | undefined {
 /**
  * The block above, as Elanor's rules name it. One with a heading in it by a mark on it (`data-heads`, the transcript's
  * `AnswerHeading`): for a `:has()` with a block after it Safari may ask every element of the page again for each that is
- * put in.
+ * put in. Markdown elsewhere (a file, a comment, a plugin's own) marks nothing and keeps the `:has()`.
  */
 function above(part: string): readonly string[] | undefined {
 	const heads = HEADS.exec(part)?.[1];
-	if (heads !== undefined) return heads.split(/, ?/).map((head) => `[data-heads~="${head}"]`);
+	if (heads !== undefined)
+		return heads
+			.split(/, ?/)
+			.flatMap((head) => [
+				`[data-heads~="${head}"]`,
+				...WRAPS.map((tag) => `${tag}:not([data-transcript-markdown] *):has(> ${head})`),
+			]);
 	if (PICTURE.test(part)) return [];
 	return part === "*" || tagged(part) !== undefined ? [part] : undefined;
 }

@@ -217,11 +217,18 @@ const LEVEL = { 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 6 } as const;
 
 const SIZE = { 1: 4, 2: 5, 3: 6, 4: 6, 5: 6, 6: 6 } as const;
 
-/** Tells the block a heading stands in which one it holds, for the room around that block (`src/web/prose-rules.ts`). */
-function markHolder(heading: HTMLElement | null): void {
+/** Tells the block a heading stands in which ones it holds, for the room around that block (`src/web/prose-rules.ts`). */
+function markHolder(heading: HTMLElement | null): (() => void) | undefined {
 	const holder = heading?.parentElement;
-	if (holder == null || holder.matches(`[data-heads~="${heading!.localName}"]`)) return;
-	holder.dataset.heads = `${holder.dataset.heads ?? ""} ${heading!.localName}`;
+	if (heading === null || holder == null) return undefined;
+	const mark = (but?: HTMLElement) => {
+		const held = [...holder.children].filter((child) => child !== but && /^h[1-6]$/.test(child.localName));
+		if (held.length === 0) delete holder.dataset.heads;
+		else holder.dataset.heads = [...new Set(held.map((child) => child.localName))].join(" ");
+	};
+	mark();
+	// What looks like a heading while it is written (`- ` under a line) can become something else.
+	return () => mark(heading);
 }
 
 function AnswerHeading({ depth, children }: MarkdownHeadingProps) {
