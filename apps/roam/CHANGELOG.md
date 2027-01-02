@@ -236,7 +236,10 @@
 
 ### Fixed
 
-- On an iPhone, catching a gliding conversation with a finger and dragging on no longer throws the reader up, at worst to the conversation's start (iOS 27; before it, while an answer is written). In Safari, also before 27, the line that appears as the agent starts no longer moves what you read further up
+- Reduced jumps when catching a gliding conversation with a finger on an iPhone and dragging on, or scrolling up with a trackpad while an answer is written in Safari or the Mac app. The list could load earlier messages in the middle of a scroll after a bounce at the top ([#13531](https://github.com/earendil-works/pi/issues/13531))
+- Fixed the buttons appearing under a finished answer moving what you read further up in Safari and the Mac app
+- Fixed losing your place as earlier messages load at a compaction, or at an activity line when two answers used the same tool call id
+- Reduced the pause in long conversations in Safari and the Mac app as an answer starts and ends
 - In Safari and the Mac app, a conversation keeps following an answer as it is written: it could stop short of the end with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Turning the steps of an activity line with the mouse wheel no longer stops a conversation from following its end ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Scrolling up through many very short messages in Safari and the Mac app no longer draws them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))

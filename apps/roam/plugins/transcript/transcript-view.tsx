@@ -406,6 +406,9 @@ function Conversation(
 	const tail = useTail(model.live, keys, last, standalone, detail);
 	useArrivals(model, session, committed, cards);
 	const busy = useSyncExternalStore(useSliceSubscribe(model.live, "busy"), () => model.live.get("busy"));
+	// The answer's foot comes with its last letter, often after the run ends. Standing on its end before
+	// then, the list would move a reader further up by the height of the foot.
+	const writing = useSyncExternalStore(reveals.subscribe, reveals.anyWriting);
 	// Whether the streaming answer has words: a boolean, so a token renders nothing here.
 	const answering = useSyncExternalStore(useSliceSubscribe(model.live, "answer"), () => {
 		const answer = model.live.get("answer");
@@ -526,7 +529,7 @@ function Conversation(
 										reveal={reveal}
 										deferEarlier={deferEarlier}
 										earlier={committed[0]?.kind === "edge" && committed[0].more}
-										growing={busy}
+										growing={busy || writing}
 										onEarlier={onEarlier}
 										toEndLabel={t("toEnd")}
 										scrollerRef={(element) => {

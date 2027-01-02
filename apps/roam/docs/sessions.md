@@ -487,8 +487,17 @@ from where it was): there no row is skipped, the browser's anchoring is off on t
 stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
 position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
 earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide (`list/gesture.ts`). It
-turns at rest, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
+run goes on and until the last letter of its text shows and the answer's foot is drawn (`growing`), so the answer
+growing below the reader moves nothing, rows above then drawn only at rest. A text that starts to appear outside a
+run doesn't turn the list (`written-in.tsx`).
+A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
+rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
+bounced back (`list/gesture.ts`). The list turns at rest, a flex container on both sides (`data-turns`: a changed
+`display` has WebKit build every row anew). The steps drawn above at rest are committed together with one write to
+put the reader back, before the next wheel event can intervene (`list/keep-row.ts`). A compaction's scroll anchor
+follows its entry, not its render key. A run's names its last step and the entry it came from: two answers can
+use the same tool call id. An earlier page changing the render key leaves the list cut at the same row.
+Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):

@@ -5,10 +5,11 @@
 // undoes it (its scrolling thread goes on from the position it had: the rows jump by the write and back), and a write
 // cancels a wheel's smooth scroll. Writes wait (`plain-list.tsx`) until the scroll settles.
 //
-// After the input ends a tail stays open while scroll events come: momentum sends scroll events but no touch events,
-// so each one opens the tail again, which closes `SETTLE_MS` after the last one. The slow end of a fling can move less
-// than a pixel per event: a tail whose list still moved since the last event stays open. A long task on the page (an
-// earlier page's rows drawn) holds back the input and the scroll events of the gesture going on meanwhile, and a timer
+// A tail stays open while scroll or wheel events come. A trackpad can send wheel steps without scrolling another
+// pixel against the top, even after the rubber band came back: only the quiet after the last one counts. The slow end
+// of a fling can move less than a pixel per event: a tail whose list still moved since the last event stays open.
+// A long task on the page (an earlier page's rows drawn) holds back the input and the scroll events of the gesture
+// going on meanwhile, and a timer
 // firing right after it would take a fling still going for one that ended: a timer or a frame held back that long
 // waits again. On a slow device every frame can be that late: after a quiet second even slow frames count. Two frames
 // without a scroll must still pass (a frame's scroll events are dispatched before its frame callbacks).
@@ -20,7 +21,7 @@
 // holds still looks like one that ran out. What tells them apart is `scrollend`, which waits for that finger to lift. So
 // there (`tellsEnd`) the tail after a finger's scroll closes with `scrollend`, not with the quiet.
 
-/** A scroll rests once no scroll event came for this many milliseconds (and two frames after them). */
+/** A scroll rests once no wheel or scroll event came for this many milliseconds (and two frames after them). */
 export const SETTLE_MS = 150;
 
 /** A tail's timer or frame this many milliseconds late was held back by a long task: it waits again. */
@@ -132,16 +133,6 @@ export class ScrollGesture {
 		// Two frames on: a write in the first ones after the lift was still undone once (iOS 27).
 		const now = this.#clock.now();
 		this.#confirm(2, now, now);
-	}
-
-	/**
-	 * The scroll came back to rest at the list's top after its bounce (Safari's rubber band): over at once, unless a
-	 * finger is down. Nothing moves the list after its bounce, and the tail would wait out timers a busy page delays.
-	 */
-	rested(): void {
-		if (this.#down || this.#tail === undefined) return;
-		this.#close();
-		this.#settled();
 	}
 
 	/** The list is gone: nothing waits. */

@@ -45,15 +45,20 @@
 /*
  * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
- * (`edges.ts`).
+ * (`edges.ts`). There (`data-turns`, the list's) it is a flex container on its top too: it turns as a run starts and
+ * ends, and a changed `display` has WebKit style and build every row anew.
  */
-.scroller[data-reversed] {
+.scroller[data-turns] {
 	display: flex;
-	flex-direction: column-reverse;
+	flex-direction: column;
 }
 
-.scroller[data-reversed] > .content {
+.scroller[data-turns] > .content {
 	flex: none;
+}
+
+.scroller[data-reversed] {
+	flex-direction: column-reverse;
 }
 
 /*
