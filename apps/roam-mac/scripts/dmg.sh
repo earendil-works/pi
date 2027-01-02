@@ -38,8 +38,18 @@ scripts/bounded 600 codesign --verify --deep --strict "$work/stage/$app_name" ||
 	fail "$app is not validly signed (scripts/sign-app.sh)"
 ln -s /Applications "$work/stage/Applications"
 # Not -quiet: that hides hdiutil's own error too, and a failed create then fails the job without a word (2026-12-16).
-scripts/bounded 900 hdiutil create -volname "$product_name" -srcfolder "$work/stage" -fs HFS+ -format ULFO \
-	"$work/out.dmg"
+# Tried 3 times: macOS at times still holds a file of the volume hdiutil has just filled, and the create then fails with
+# "Resource busy" (2027-01-02).
+for attempt in 1 2 3; do
+	rm -f "$work/out.dmg"
+	if scripts/bounded 900 hdiutil create -volname "$product_name" -srcfolder "$work/stage" -fs HFS+ -format ULFO \
+		"$work/out.dmg"; then
+		break
+	fi
+	[ "$attempt" != 3 ] || fail "hdiutil made no image in 3 tries"
+	echo "dmg: hdiutil made no image; again" >&2
+	sleep 20
+done
 # With an identity the signature asks Apple's timestamp service.
 if [ "$identity" != "-" ]; then
 	scripts/bounded 300 codesign --force --sign "$identity" --timestamp --identifier "$bundle_id.dmg" "$work/out.dmg"
