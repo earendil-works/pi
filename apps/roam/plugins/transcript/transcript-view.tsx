@@ -351,6 +351,26 @@ function handedRow(shown: HandedShown): TailRow {
 	return { kind: "handed", key: `h:${shown.id}`, id: shown.id };
 }
 
+/** The growing answer, run and tool outputs stay off the settled rows' layers. */
+function settled(row: AnyRow): boolean {
+	switch (row.kind) {
+		case "streaming":
+		case "working":
+		case "compacting":
+		case "live-nested":
+			return false;
+		case "activity":
+			return row.state === "settled";
+		case "call":
+		case "step":
+			return row.call.result !== undefined;
+		case "results":
+			return row.results[0]?.call.result !== undefined;
+		default:
+			return true;
+	}
+}
+
 /** A held conversation's rows in the list, with the feed's `withdraw` (with Send). */
 function Conversation(
 	props: HeldProps & {
@@ -523,6 +543,7 @@ function Conversation(
 									<PlainList
 										rows={rows}
 										renderRow={renderRow}
+										settled={settled}
 										anchorOf={scrollAnchor}
 										anchorAliasOf={scrollAnchorAlias}
 										restoreAnchor={restoreAnchor}

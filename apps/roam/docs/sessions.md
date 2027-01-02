@@ -515,6 +515,19 @@ a tool card drawn in a row has to keep in mind. The top edge is always drawn: wh
 says there is more (`list/rows-above.ts`), and its going would move a reader at the top, where no scroll position is
 left to keep them by.
 
+**Drawing inside a row.** In Safari on a Mac and in the Mac app, the list asks WebKit to paint nearby settled
+rows on separate layers, so a fast flick can show a whole row without waiting for the next piece of the scroller
+(`row-effects.ts`). A layer clips at the row's edge (`overflow: clip`) and a `position: fixed` inside it counts from
+the row, not the window (`will-change: transform`). A row can gain or lose its layer as the reader scrolls. Keep
+what a tool card or a message foot draws inside the row, including focus rings. For a popup, put the trigger in
+the row and the popup outside it with `Menu.Portal` or `Popover.Portal` from `/v1/web` ([page.md](page.md),
+"Commands and keys").
+
+The list leaves the layers alone during a slow scroll or a selection across rows. A flick can add up to four
+ahead per frame; the list releases those left behind at rest. No such layers on a touch device or where the
+row has less than 4 px of padding on any side. In WebKit, also on a phone, changes to the edge fades of wide
+code, tables and formulas wait for 350 ms of quiet after a scroll, then take effect one per frame.
+
 **Components** (the transcript's tokens, `/v1/web/transcript`, swappable one by one):
 - `Transcript { session, conversation, revealEntry?, onShown?, onQuote? }`: the rows only. No Read: it says so. The reader's own
   queued messages (with Send) have Edit and Cancel (`rows/live-rows.tsx` `OwnQueued`): small dimmed icons under the
