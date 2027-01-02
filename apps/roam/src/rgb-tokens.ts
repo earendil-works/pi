@@ -1,19 +1,21 @@
-// The brand's tokens as the base serves them (`/tokens.css`): the package's file with its colours written as `rgb()`.
-// The package writes them as `oklch()`. Safari keeps a colour in the space it was written in, and the Mac converts it
-// anew for every piece of text it paints, which held a fast scroll up for a second and more.
+// The brand's tokens as the base serves them (`/tokens.css`): the package's file with its colours written in hex. The
+// package writes them as `oklch()`, which Safari keeps: every colour it doesn't hold as 8 bits of sRGB it hands to macOS in
+// another colour space, which converts it at each piece of text it paints. Hex stays 8-bit sRGB also inside another
+// function (`light-dark()`), where `rgb()` doesn't.
 
 /** `oklch(L C H)` or `oklch(L C H / A)` in numbers and percents, as the package writes them. */
 const OKLCH = /oklch\(\s*([\d.]+%?)\s+([\d.]+%?)\s+([\d.]+)(?:deg)?\s*(?:\/\s*([\d.]+%?)\s*)?\)/g;
 
 /**
- * `css` with every `oklch()` inside sRGB written as the same colour in `rgb()`, its channels rounded as a screen of 8
- * bits rounds them. One outside sRGB, or written in another way (`none`, a `calc()`), stays as it is.
+ * `css` with every `oklch()` inside sRGB written as the same colour in hex (`#rrggbb`, with an alpha `#rrggbbaa`), rounded to 8
+ * bits. One outside sRGB, or written in another way (`none`, a `calc()`), stays as it is.
  */
 export function rgbTokens(css: string): string {
 	return css.replace(OKLCH, (written: string, l: string, c: string, h: string, alpha: string | undefined) => {
 		const rgb = srgb(part(l, 1), part(c, 0.4), (Number(h) * Math.PI) / 180);
 		if (rgb === undefined) return written;
-		return `rgb(${rgb.join(" ")}${alpha === undefined ? "" : ` / ${alpha}`})`;
+		const channels = alpha === undefined ? rgb : [...rgb, Math.round(255 * Math.min(1, part(alpha, 1)))];
+		return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 	});
 }
 
