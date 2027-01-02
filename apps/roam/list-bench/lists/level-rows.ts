@@ -171,8 +171,7 @@ export class RowsAtRest {
 		this.#layers.delete(element);
 		element.removeAttribute("data-row-layer");
 		element.style.removeProperty("will-change");
-		if (element.dataset.codePiece !== undefined) element.style.removeProperty("display");
-		else if (!this.#touch) element.style.removeProperty("overflow");
+		if (!this.#touch && element.dataset.codePiece === undefined) element.style.removeProperty("overflow");
 	}
 
 	// Spend the area on rows ahead, not the whole distance covered since the last rest.
@@ -185,8 +184,8 @@ export class RowsAtRest {
 		const wanted: { owner: HTMLElement; element: HTMLElement; distance: number; size: number }[] = [];
 		const limit = this.#touch ? 1240 : 1600;
 		const max = (this.#touch ? 18 : 30) * 1024 * 1024 / Math.max(2, devicePixelRatio) ** 2;
-		const consider = (owner: HTMLElement, element: HTMLElement, rect: DOMRect, width = rect.width) => {
-			if (width > limit || rect.height > limit || rect.height <= 0) return;
+		const consider = (owner: HTMLElement, element: HTMLElement, rect: DOMRect) => {
+			if (rect.width > limit || rect.height > limit || rect.height <= 0) return;
 			const up = view.top - rect.bottom;
 			const down = rect.top - view.bottom;
 			const gap = Math.max(up, down);
@@ -198,9 +197,7 @@ export class RowsAtRest {
 				if ([s.paddingTop, s.paddingLeft, s.paddingBottom, s.paddingRight].some(x => parseFloat(x) < 4)) return;
 			}
 			const distance = gap > 0 && !ahead ? gap + view.height * AHEAD : gap;
-			// A code piece is a block when painted on its own; its full line, not just
-			// what fits the phone, counts. Inline bounds are a couple of pixels shorter.
-			const size = Math.ceil(width) * Math.ceil(rect.height + (owner === element ? 0 : 3));
+			const size = Math.ceil(rect.width) * Math.ceil(rect.height);
 			wanted.push({ owner, element, distance, size });
 		};
 		for (const row of this.#awake) {
@@ -208,9 +205,10 @@ export class RowsAtRest {
 			const rect = row.getBoundingClientRect();
 			if (rect.height <= limit) consider(row, row, rect);
 			else if (rect.top < view.bottom + AHEAD * view.height && rect.bottom > view.top - AHEAD * view.height) {
-				// Code longer than a layer already has a span per 16 lines; paint those.
-				for (const piece of row.querySelectorAll<HTMLElement>("[data-code-piece]")) {
-					consider(row, piece, piece.getBoundingClientRect(), piece.parentElement!.getBoundingClientRect().width);
+				// Match answer-code.module.css: only these pieces are blocks. Their
+				// measured width includes the whole line, not just what fits the phone.
+				for (const piece of row.querySelectorAll<HTMLElement>("[data-code-piece]:not(:only-child)")) {
+					consider(row, piece, piece.getBoundingClientRect());
 				}
 			}
 		}
@@ -225,8 +223,7 @@ export class RowsAtRest {
 			this.#layers.set(element, owner);
 			element.dataset.rowLayer = "";
 			element.style.willChange = "transform";
-			if (element !== owner) element.style.display = "block";
-			else if (!this.#touch) element.style.overflow = "clip";
+			if (!this.#touch && element === owner) element.style.overflow = "clip";
 		}
 		for (const element of this.#layers.keys()) if (!keep.has(element)) this.#undo(element);
 	}

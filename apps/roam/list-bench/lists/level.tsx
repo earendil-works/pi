@@ -1228,7 +1228,7 @@ function Level<R extends { readonly key: string }>(props: ListProps<R>) {
 }
 
 export default {
-	about: "Swell + measured frames through wake, far rows and text, full rows and layers 5.25 views ahead of a flick, also on a phone; long code paints in 16-line pieces. Try answerRows=blocks.",
+	about: "Swell + measured frames through wake, far rows and text, full rows and layers 5.25 views ahead of a flick, also on a phone; long code paints in pieces. Try answerRows=blocks.",
 	List: Level,
 	layers: () => document.querySelectorAll("[data-row-layer]").length,
 } satisfies ListPlug;
