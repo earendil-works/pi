@@ -1,7 +1,8 @@
 // A run's line (`rows/activity-row.tsx`, `ActivityRow`) in a page, counting renders: while the answer streams
 // the arguments of 20 calls, a token of one call's arguments renders that call's words alone, never its 19 siblings';
 // a going run of 30 done steps renders only the step that joins it, and only it again when its result comes; the steps
-// view showing another run renders only the lines of the run it left and the run it shows.
+// view showing another run renders only the lines of the run it left and the run it shows. And its comet, in the icons'
+// place.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -145,6 +146,41 @@ describe("a run's line", () => {
 		assert.equal(page.rendered("CallParts").length, 1, "the joining step's words alone");
 		page.render(view([...thirty, callStep(30, true)]));
 		await waitFor(() => assert.equal(page.rendered("CallParts").length, 1));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("a going run's comet stands in the place of its steps' icons, which are back once the run is over", async () => {
+		const { live, flush } = liveStore();
+		live.set({ "pi.live": { run: { taskId: 1, inputs: [], turns: 1 } } });
+		flush();
+		const shared = {
+			model: { live },
+			session: ids.session("session"),
+			conversation: ids.conversation("1"),
+		} as unknown as TranscriptShared;
+		const page = await componentPage({ builtIns: [] });
+		const view = (state: "going" | "settled") => (
+			<TranscriptContext value={shared}>
+				<ActivityRow
+					line="act"
+					steps={[callStep(0, true), callStep(1, true)]}
+					state={state}
+					after={false}
+					answeredAt={undefined}
+				/>
+			</TranscriptContext>
+		);
+		/** Whether the comet is there, and how each step's icon is displayed. */
+		const line = () => ({
+			comet: document.querySelectorAll("[data-transcript-working]").length,
+			icons: [...document.querySelectorAll("[data-transcript-activity] [data-semantic] > svg")].map(
+				(icon) => getComputedStyle(icon).display !== "none",
+			),
+		});
+		page.render(view("going"));
+		await waitFor(() => assert.deepEqual(line(), { comet: 1, icons: [false, false] }));
+		page.render(view("settled"));
+		await waitFor(() => assert.deepEqual(line(), { comet: 0, icons: [true, true] }));
 		assert.deepEqual(page.errors, []);
 	});
 

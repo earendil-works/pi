@@ -161,7 +161,7 @@ export function ActivityRow(props: ActivityRowProps) {
 						<WorkingMarkView working />
 					</span>
 				) : null}
-				<Ticker.Viewport>{items}</Ticker.Viewport>
+				<Ticker.Viewport className={going ? styles.comet : undefined}>{items}</Ticker.Viewport>
 				<Ticker.End aria-hidden>
 					<RunTime from={startOf(steps, streaming)} to={going ? undefined : endOf(steps, streaming)} />
 					{press === undefined ? null : <ChevronRightIcon />}

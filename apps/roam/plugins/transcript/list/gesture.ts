@@ -1,16 +1,14 @@
 // The reader's input on the list (`listenToReader`) and whether the reader moves the list right now:
 // a finger or the mouse is down on it, or the
-// scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list sets no
-// absolute scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
+// scroll it started (a fling's momentum, a wheel's or a key's smooth scroll) still runs. Meanwhile the list writes no
+// scroll position: iOS ignores a write under a finger and stops a fling's momentum on one, Safari's next scroll step
 // undoes it (its scrolling thread goes on from the position it had: the rows jump by the write and back), and a write
-// cancels a wheel's smooth scroll. Absolute writes wait until the scroll settles. A wheel still asking at the loaded
-// top can get a relative step (`wheelAtTop` in `plain-list.tsx`). A touch never can, even after one of two fingers lifts.
+// cancels a wheel's smooth scroll. Writes wait (`plain-list.tsx`) until the scroll settles.
 //
-// A tail stays open while scroll or wheel events come. A trackpad can send wheel steps without scrolling another
-// pixel against the top, even after the rubber band came back: only the quiet after the last one counts. The slow end
-// of a fling can move less than a pixel per event: a tail whose list still moved since the last event stays open.
-// A long task on the page (an earlier page's rows drawn) holds back the input and the scroll events of the gesture
-// going on meanwhile, and a timer
+// After the input ends a tail stays open while scroll events come: momentum sends scroll events but no touch events,
+// so each one opens the tail again, which closes `SETTLE_MS` after the last one. The slow end of a fling can move less
+// than a pixel per event: a tail whose list still moved since the last event stays open. A long task on the page (an
+// earlier page's rows drawn) holds back the input and the scroll events of the gesture going on meanwhile, and a timer
 // firing right after it would take a fling still going for one that ended: a timer or a frame held back that long
 // waits again. On a slow device every frame can be that late: after a quiet second even slow frames count. Two frames
 // without a scroll must still pass (a frame's scroll events are dispatched before its frame callbacks).
@@ -22,7 +20,7 @@
 // holds still looks like one that ran out. What tells them apart is `scrollend`, which waits for that finger to lift. So
 // there (`tellsEnd`) the tail after a finger's scroll closes with `scrollend`, not with the quiet.
 
-/** A scroll rests once no wheel or scroll event came for this many milliseconds (and two frames after them). */
+/** A scroll rests once no scroll event came for this many milliseconds (and two frames after them). */
 export const SETTLE_MS = 150;
 
 /** A tail's timer or frame this many milliseconds late was held back by a long task: it waits again. */
@@ -50,8 +48,6 @@ export class ScrollGesture {
 	#down = false;
 	/** The list scrolled, or the finger moved, since the finger or the mouse went down. */
 	#movedDown = false;
-	/** The last vertical wheel step in this gesture went toward the end. */
-	#wheelDown = false;
 	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
 	#finger = false;
 	/** The list scrolled since that press, and the browser hasn't said that it ended. */
@@ -83,15 +79,9 @@ export class ScrollGesture {
 		return this.#down;
 	}
 
-	/** A wheel turned toward the end can still have an open tail as WebKit moves the position back up. */
-	get wheelingDown(): boolean {
-		return this.#tail !== undefined && this.#wheelDown;
-	}
-
 	/** A finger or the mouse went down on the list. */
 	press(): void {
 		this.#close();
-		this.#wheelDown = false;
 		this.#down = true;
 		this.#movedDown = false;
 		this.#finger = false;
@@ -113,11 +103,9 @@ export class ScrollGesture {
 		else this.#settled();
 	}
 
-	/** A wheel step or a scrolling key (no delta): its scroll runs in the tail. */
-	wheel(deltaY?: number): void {
+	/** A wheel step or a scrolling key: its scroll runs in the tail. */
+	wheel(): void {
 		if (this.#down) return;
-		// A step with no vertical travel doesn't reverse the wheel. A key starts its own move.
-		if (deltaY !== 0 || this.#tail === undefined) this.#wheelDown = deltaY !== undefined && deltaY > 0;
 		this.#finger = false;
 		this.#open();
 	}
@@ -144,6 +132,16 @@ export class ScrollGesture {
 		// Two frames on: a write in the first ones after the lift was still undone once (iOS 27).
 		const now = this.#clock.now();
 		this.#confirm(2, now, now);
+	}
+
+	/**
+	 * The scroll came back to rest at the list's top after its bounce (Safari's rubber band): over at once, unless a
+	 * finger is down. Nothing moves the list after its bounce, and the tail would wait out timers a busy page delays.
+	 */
+	rested(): void {
+		if (this.#down || this.#tail === undefined) return;
+		this.#close();
+		this.#settled();
 	}
 
 	/** The list is gone: nothing waits. */
@@ -196,7 +194,7 @@ export type ReaderInput = {
 	/** A wheel turn or a finger's move: the reader moves the list. */
 	readonly moved: () => void;
 	/** The reader moves the list up, away from its end: heard before the scroll it makes. */
-	readonly up: (source: "wheel" | "touch") => void;
+	readonly up: () => void;
 	/** A finger or the mouse lifted. */
 	readonly lifted: () => void;
 };
@@ -230,10 +228,10 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 			(event) => {
 				// A row took the wheel for itself (an activity line turns its steps): the list doesn't scroll.
 				if (event.defaultPrevented) return;
-				gesture.wheel((event as WheelEvent).deltaY);
+				gesture.wheel();
 				on.started();
 				on.moved();
-				if ((event as WheelEvent).deltaY < 0) on.up("wheel");
+				if ((event as WheelEvent).deltaY < 0) on.up();
 			},
 		],
 		[
@@ -273,7 +271,7 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 				const y = fingerY(event);
 				if (y === undefined) return;
 				if (Math.abs(y - touchY) > 4) gesture.dragged();
-				if (y > touchY + 4) on.up("touch");
+				if (y > touchY + 4) on.up();
 			},
 		],
 		["touchend", lifted],

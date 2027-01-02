@@ -45,20 +45,15 @@
 /*
  * Where the list doesn't count on scroll anchoring (Safari), the scroller stands on its end: its scroll position
  * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
- * (`edges.ts`). There (`data-turns`, the list's) it is a flex container on its top too: it turns as a run starts and
- * ends, and a changed `display` has WebKit style and build every row anew.
+ * (`edges.ts`).
  */
-.scroller[data-turns] {
-	display: flex;
-	flex-direction: column;
-}
-
-.scroller[data-turns] > .content {
-	flex: none;
-}
-
 .scroller[data-reversed] {
+	display: flex;
 	flex-direction: column-reverse;
+}
+
+.scroller[data-reversed] > .content {
+	flex: none;
 }
 
 /*
@@ -124,6 +119,17 @@
 .row[data-row-key="edge"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]),
 .row[data-row-key^="gap:"] + .row:is([data-row-key^="act:"], [data-row-key^="cmp:"]) {
 	overflow-anchor: none;
+}
+
+/* The newest rows while those before them are let go of: a text being written goes on, out of sight and of no height. */
+.tail {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	block-size: 0;
+	overflow: clip;
+	visibility: hidden;
+	contain: strict;
 }
 
 /* WebKit builds a layer for a clipped SVG and another for a positioned chip. The kit's

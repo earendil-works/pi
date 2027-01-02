@@ -23,6 +23,21 @@ const COMPOSER_COMPONENT = [`${T}/test/composer.component.test.tsx`];
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "a going run's comet stands in the place of its steps' icons",
+		file: `${T}/rows/activity-row.tsx`,
+		find: "className={going ? styles.comet : undefined}",
+		replace: "",
+		tests: [`${T}/test/activity-row.test.tsx`],
+	},
+	{
+		rule: "no rule of the rows has WebKit style every row anew for a row drawn above them",
+		file: `${T}/rows/rows.module.css`,
+		find: ".comet :where([data-semantic]) > svg",
+		replace: ".working + * :where([data-semantic]) > svg",
+		tests: ["test/selector-reach.test.ts"],
+		fails: "stylesheets has one",
+	},
+	{
 		rule: "an unchanged row is the same object (the row cache)",
 		file: `${T}/row-cache.ts`,
 		find: "kept.inputs.every((input, i) => input === inputs[i])",
@@ -78,7 +93,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a wheel turned up stops following at once, before its scroll",
 		file: `${T}/list/gesture.ts`,
-		find: 'if ((event as WheelEvent).deltaY < 0) on.up("wheel");',
+		find: "if ((event as WheelEvent).deltaY < 0) on.up();",
 		replace: "",
 		tests: PAGE,
 		fails: "the reader's late wheel turn left the end",
@@ -116,8 +131,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "following, each layout pins the end",
 		file: `${T}/list/plain-list.tsx`,
-		find: '\t\t\t\tif (s.owner.kind === "end") pin();\n\t\t\t}\n\t\t\tkeepRow(check);',
-		replace: "\t\t\t}\n\t\t\tkeepRow(check);",
+		find: '\t\t\t\tif (s.owner.kind === "end") pin();\n\t\t\t\telse keepRow();\n\t\t\t}',
+		replace: "\t\t\t\tkeepRow();\n\t\t\t}",
 		tests: PAGE,
 		fails: "frames short of the end",
 	},
@@ -974,12 +989,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "at the end again",
 	},
 	{
-		rule: "the browser's scrollend reaches the gesture (WebKit)",
+		rule: "in Safari what an answer adds below the reader hangs past the end, with no write",
 		file: `${T}/list/plain-list.tsx`,
-		find: "if (state.current.fallback) state.current.gesture?.ended();",
+		find: "setHeld(held(element) + grown);",
 		replace: "",
 		tests: PAGE,
-		fails: "rows came once the scroll ended",
+		fails: "kept its place as an answer grew below",
+	},
+	{
+		rule: "in Safari rows far from the reader are let go of, on both sides",
+		file: `${T}/list/plain-list.tsx`,
+		find: "const LET_GO_PAST = 26;",
+		replace: "const LET_GO_PAST = 26_000;",
+		tests: PAGE,
+		fails: "never more than the rows around the reader",
 	},
 	{
 		rule: "a wheel a row took for itself doesn't scroll the list",
@@ -988,14 +1011,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: [`${T}/test/plain-list.test.tsx`],
 		fails: "still at the end",
-	},
-	{
-		rule: "turning for a run puts back what the run's first layout moved",
-		file: `${T}/list/plain-list.tsx`,
-		find: "\t\tkeepRow();\n\t}, [gestured, keepRow, write]);",
-		replace: "\t\treadKept();\n\t}, [gestured, keepRow, write]);",
-		tests: PAGE,
-		fails: "kept its place as a row arrived with the run",
 	},
 	{
 		rule: "a finger that moved is no tap: a quick flick's glide holds the writes",

@@ -155,55 +155,6 @@ count itself seen, act on an answer that came in for a press (a lookup, an open)
 another group (a drag, a split's collapse) moves its element, and a browser reloads an iframe that moves, so a kept
 frame starts over then.
 
-## Your own elements only
-
-**A plugin looks up, styles, moves and listens to its own elements, never to Pi's or another plugin's.** No
-`document.querySelector("[data-…]")` for a part of Pi's page, no `closest` or `matches` against one, no `MutationObserver` on
-`document` or `body` that waits for one, no stylesheet whose selectors name one, no node put into one. What Pi draws, with
-which elements, attributes and classes, changes with every release, and nothing says so to your plugin: it finds nothing, or
-the wrong thing. React draws a moved or changed node anew, and two plugins at the same element undo each other.
-
-What a shipped doc or a contract file names is a promise, for the use it is named for: on your own elements
-`data-selectable`, `data-scroll-anchor` and `data-scroll-wanted`, for example; in a view that places the composer its
-`data-composer`, `data-composer-field`, `data-composer-footer` and `data-keyboard-up`; Elanor's variables. None is a way to
-find something elsewhere in the page, and anything else you can see in the page's inspector is no promise.
-
-There is a way for most things people reach in for. Import paths and details:
-[ui-extension-points.md](ui-extension-points.md).
-
-| You want | Use |
-| --- | --- |
-| to know where the page is, or that it went somewhere | `useRoute()`, outside a component `currentAddress()` ("The address and links") |
-| the session or conversation your part is in | its props: `SessionParts`, `MessageFoot`, `RunHead` and `RunLine` get both, a tool's card its `call.session`, a composer's part `where` (none outside a session) |
-| what a conversation says | `AgentConversation` (`/v1/sessions`); an answer's text: `AnswerFoot`'s `answer.markdown` |
-| something at a message, an answer or a run of the agent | `MessageFoot`, `AnswerFoot`, `RunHead`, `RunLine` |
-| another look for a tool's call, an entry or a file | `toolCard`, `entryRenderer`, `fileViewer` |
-| to lead to a message | `TranscriptEntryLink`; in a view that places `Transcript`, its `revealEntry` |
-| a button at the composer, or text put into it | `composerPart`, whose button gets `insert` and `focus`; a view that places the composer gets its handle (`fill`, `insert`, `quote`, `attach`) by `ref` |
-| another footer under the composer | `ComposerFooterView` |
-| something in the sidebar, or another look for rows of your kind | `CodingRailSections`, `CodingRailRows`, `RailFootView` |
-| an item in the menu of a sidebar's row, also of one row alone | `CodingRailActions`, with `appliesTo` |
-| something in a tab's menu, other tabs, the tabs of the session your part is in | `TabMenuActions`, `PaneTab` (on a phone `SessionStripView`), `useSessionTabs()` |
-| to know whether your own sheet or menu is open | `useSheet().isOpen`, `usePopup().open` |
-| to know whether your pane shows | `usePaneShown()` |
-| something in the title bar, or another one | `TitleBarItem`, `TitleBarTitle`, `TitleBarView` |
-| settings of yours | your kind's Settings part, `PiSettings`, `profileRow`, `MachineSettingsParts` |
-| a key, an entry in the command menu | a command ("Commands and keys"); on a page of its menu `CommandGroup` and `CommandItem` |
-| another look for what `@` names | `mentionType` with its `chip` for a type of yours |
-| a whole screen of your own | `appView`, or a replacement of `PaneLayout`, `Transcript` or `SessionComposer` |
-| other colours, spaces or fonts everywhere | Elanor's variables set on `:root` in a stylesheet of yours (`--semantic-color-background-canvas: light-dark(#fff, #111);`); no rule names an element of Pi's |
-| something that stays while your plugin is applied anew | a page slot ("State that outlives a component") |
-
-**Not possible yet:** to find the session, a message, a file's or a diff's line on the page from outside; to scroll a
-transcript that Pi's own view draws, or mark text in it; to put something at the text a person selected; to hold the
-composer's editor or its caret, or press or move one of its buttons; to size the sidebar or a pane from outside; to draw
-something into a sidebar's row that isn't of your kind; to know whether any menu or dialog of Pi's is open; to read or type
-into a terminal; to change the window's name, icon or theme colour. Leave such a thing out, or draw the part yourself
-through its token: a way around it breaks.
-
-Your own elements you reach by a `ref`, and style in your CSS module. Listening on `window` or `document` for what is
-nobody's element (a key's release, a resize, `visibilitychange`) is fine, in an effect with its cleanup.
-
 ## Holds: read, data, can
 
 A hold answers a `Hold`: `loading`, `unavailable` (denied, revoked, gone; `why`, the refusal's words where the host
@@ -935,7 +886,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   its content grows, by the main area's rules above (500 ms of quiet, the person's act or another scroll ends it). So
   draw the same tree at the same entry: a scroller whose ancestors' classes changed (a state class on a wrapper) or that
   sits among a varying number of like siblings is not found and starts at its start. Keep state in data attributes, not
-  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then (in a `flex-direction: column-reverse` scroller the end is position 0); one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
+  classes, on a scroller's ancestors. A scroller left at its content's end is put at its end, where it is then (in a `flex-direction: column-reverse` scroller the end is position 0, or as many pixels past it as its `data-held` says hang there); one that follows its end itself (a transcript) marks itself `data-follows-end`, and is only told so for a frame (`data-restoring="end"`): it owns its position and puts itself there, unless a message it reveals for this visit takes the place (followed by the chrome as its content grows, a running turn would keep it restoring). A
   scroller in a sheet or a popup (a portal outside the main area) is not kept: Back closes it.
 - **A list keeps its reader's row, not the pixel**: rows whose heights may come out otherwise when the list is drawn
   again (a list's rows drawn anew, or loaded anew) carry `data-scroll-anchor="<a key stable for
@@ -1284,9 +1235,6 @@ modalRouteView(self, { id: MeModalRoute, component: MeModalRoutePart, route: meR
 </SideNavigation.Link>
 <Modal.Popup initialFocus={active}>…</Modal.Popup>
 ```
-
-A link of another plugin to a place in it takes the piece from `useRegistry(MeAddress)` (`/v1/web/chrome`:
-`address.format({ kind: "profile" })`, `undefined` until the chrome is there).
 
 An id no plugin registers shows a dismissible "Not available"; a modal route that throws (its component or its piece's
 parse: the modal route's boundary holds both) shows its failure in a frame that closes as it would, another section
@@ -1720,7 +1668,7 @@ const keepFocus = (event: { preventDefault(): void }) => event.preventDefault();
 | A row's act asked in place, its focus handed on once the act took the row away: a popover refusing to close while the act is out, Back aborting it; the owner focusing the next row and announcing (Elanor's `announce`) | `plugins/things/confirm-popover.tsx` (`ConfirmPopover`, `backTo`), `plugins/chrome/me-sign-ins.tsx` (`Groups`, `OtherRow`) |
 | A menu from `/v1/web`'s wrapper on the caller's `usePopup`; a context menu noting its change in the same event (a copy of the answer, its link kept) | `plugins/chrome/corner-button.tsx` (`DesktopCorner`), `plugins/things/rows.tsx` (`PickMenuRow`), `plugins/transcript/send-menu.tsx` |
 | A sheet's frame as a modal command scope on its popup's element | `plugins/things/sheet-frame.tsx` (`FramedSheet`: `useOverlayCommandScope`) |
-| A modal route: its registration and piece, its two frames by the viewport, each popup a modal command scope (`useOverlayCommandScope`), sections chosen in place; its host in the frame | `plugins/chrome/contract.web.ts` (`MeModalRoute`), `plugins/chrome/me-route.ts` (`meRoute`), `plugins/chrome/me-modal-route.tsx` (`MeModalRoutePart`, `DesktopMe`, `PhoneMe`), `plugins/chrome/modal-route-host.tsx` (`ModalRouteHost`, `Hosted`); the base's `src/things/modal-route-view.ts`, `src/api/v1/web/route.ts` (`navigate`, `modalRoutePath`, `replaceModalRoute`, `closeModalRoute`) |
+| A modal route: its registration and piece, its two frames by the viewport, each popup a modal command scope (`useOverlayCommandScope`), sections chosen in place; its host in the frame | `plugins/chrome/contract.web.ts` (`MeModalRoute`, `meRoute`), `plugins/chrome/me-modal-route.tsx` (`MeModalRoutePart`, `DesktopMe`, `PhoneMe`), `plugins/chrome/modal-route-host.tsx` (`ModalRouteHost`, `Hosted`); the base's `src/things/modal-route-view.ts`, `src/api/v1/web/route.ts` (`navigate`, `modalRoutePath`, `replaceModalRoute`, `closeModalRoute`) |
 | A preference's row in the person's own modal route, drawn from its title and line: a choice, saved at once, its failure under the row | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`; `PreferenceControlProps`, `PreferenceChoice`), `plugins/preferences/choice.tsx` |
 | A field at a kit row's end, saved as it is left, Escape taking the edit back | `plugins/chrome/me-profile.tsx` (`NameRow`), `plugins/chrome/me-preferences.tsx` (`PreferenceRow`) |
 | A section of its own in the person's settings, its own segments in the modal route's piece, opened from a command | `plugins/commands/keys-section.tsx` (`KeysSection`, `openKeysFor`); `plugins/preferences/contract.web.ts` (`preferenceSection`) |
