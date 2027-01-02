@@ -139,7 +139,9 @@
 	animation: none;
 }
 
-/* Round just the corners with two strips, not a mask the height of the code. */
+/* Round just the corners with two strips, not a mask the height of the code.
+ * The shadow fills what's outside the arc with the canvas colour. Clip it
+ * to the strip itself, never the scroller or its buttons. */
 .content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) {
 	--rim: var(--semantic-dimension-radius-small);
 	--outside: var(--semantic-color-background-canvas);
@@ -154,22 +156,16 @@
 	z-index: 3;
 	pointer-events: none;
 	will-change: transform;
-	background:
-		radial-gradient(
-			circle at 100% 100%,
-			transparent calc(var(--rim) - 0.5px),
-			var(--outside) calc(var(--rim) + 0.5px)
-		)
-		left / var(--rim) 100% no-repeat,
-		radial-gradient(circle at 0% 100%, transparent calc(var(--rim) - 0.5px), var(--outside) calc(var(--rim) + 0.5px))
-		right / var(--rim) 100% no-repeat;
+	box-shadow: 0 0 0 var(--rim) var(--outside);
+	clip-path: inset(0);
 }
 .content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::before {
 	top: 0;
+	border-radius: var(--rim) var(--rim) 0 0;
 }
 .content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child))::after {
 	bottom: 0;
-	transform: scaleY(-1);
+	border-radius: 0 0 var(--rim) var(--rim);
 }
 
 /* Fade the text instead of masking the scroller. The two sticky gradients
@@ -177,6 +173,20 @@
  * The nearest horizontal scroll drives their width as in Elanor. */
 @supports (animation-timeline: scroll(nearest inline)) {
 	@media (forced-colors: none) {
+		/* Sticky starts at the edge of the pre's content, inside its padding.
+		 * Start at the viewport edge instead or the first 8px of a sideways
+		 * scroll obscure the first letters. On hover devices Elanor leaves
+		 * extra space on the side with Copy, even though the code reads LTR. */
+		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) {
+			--rim-gap: var(--semantic-dimension-space-padding-x-large);
+			--rim-copy: var(--code-snippet-copy-clearance, var(--rim-gap));
+			--rim-left: var(--rim-gap);
+			--rim-right: var(--rim-copy);
+		}
+		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)):dir(rtl) {
+			--rim-left: var(--rim-copy);
+			--rim-right: var(--rim-gap);
+		}
 		.content[data-layered] [data-code-snippet]:has([data-code-piece]:not(:only-child)) pre {
 			display: grid;
 			grid-template: "code";
@@ -211,6 +221,7 @@
 			[data-transcript-fade]
 			pre::before {
 			left: 0;
+			margin-left: calc(-1 * var(--rim-left));
 			justify-self: start;
 			transform-origin: left top;
 			background: linear-gradient(to right, var(--semantic-color-background-fill-secondary), transparent);
@@ -222,6 +233,7 @@
 			[data-transcript-fade]
 			pre::after {
 			right: 0;
+			margin-right: calc(-1 * var(--rim-right));
 			justify-self: end;
 			transform-origin: right top;
 			background: linear-gradient(to left, var(--semantic-color-background-fill-secondary), transparent);

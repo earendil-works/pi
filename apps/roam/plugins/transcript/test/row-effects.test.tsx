@@ -261,8 +261,23 @@ describe("the transcript's row layers", () => {
 		const height = snippet.offsetHeight;
 		await waitFor(() => assert.ok(viewport.hasAttribute("data-transcript-fade")), { timeout: 5000 });
 		assert.equal(getComputedStyle(viewport).maskImage, "none", "no mask on the tall scroller");
-		assert.ok(Number.parseFloat(getComputedStyle(snippet, "::before").height) > 0, "round corners");
+		const rim = getComputedStyle(snippet, "::before");
+		assert.ok(Number.parseFloat(rim.height) > 0);
+		assert.equal(rim.borderTopLeftRadius, rim.height, "round upper corner");
+		assert.equal(getComputedStyle(snippet, "::after").borderBottomRightRadius, rim.height, "round lower corner");
+		assert.equal(getComputedStyle(snippet).clipPath, "none", "the button's target remains whole");
 		assert.equal(getComputedStyle(pre, "::before").position, "sticky", "fade stays at the edge");
+		// In the first and last few pixels of a sideways scroll, the fade
+		// must be at the edge, not over the first or last letters.
+		const edges = () => {
+			const style = getComputedStyle(pre);
+			assert.equal(getComputedStyle(pre, "::before").marginLeft, `-${style.paddingLeft}`, "left fade");
+			assert.equal(getComputedStyle(pre, "::after").marginRight, `-${style.paddingRight}`, "right fade");
+		};
+		edges();
+		snippet.dir = "rtl";
+		edges();
+		snippet.removeAttribute("dir");
 		assert.ok(viewport.scrollWidth > viewport.clientWidth);
 		viewport.scrollLeft = 100;
 		assert.equal(viewport.scrollLeft, 100, "still scrolls horizontally");
