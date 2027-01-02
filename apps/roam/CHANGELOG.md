@@ -393,6 +393,7 @@
 - Fixed losing your place as earlier messages load at a compaction, or at an activity line when two answers used the same tool call id
 - Fixed part of the pause in long conversations in Safari and the Mac app as an answer starts and ends
 - Fixed a conversation in Safari and the Mac app stopping short of its end while an answer is written, with nobody touching it ([#13888](https://github.com/earendil-works/pi/issues/13888))
+- Fixed a conversation in Safari and the Mac app not following the answer being written when you opened it in the middle of one, or right after you scrolled to its end with a trackpad
 - Fixed a conversation no longer following its end once the mouse wheel turned the steps of an activity line ([#13888](https://github.com/earendil-works/pi/issues/13888))
 - Fixed scrolling up through many very short messages in Safari and the Mac app drawing them in so many steps that an error could replace the conversation ([#13531](https://github.com/earendil-works/pi/issues/13531))
 - Fixed Pi opened from an iPhone's home screen asking for a sign-in link that could only open in Safari: add it again by the new page, and delete the old icon
