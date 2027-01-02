@@ -428,7 +428,7 @@ describe("the transcript's list", () => {
 
 	// A key's smooth scroll in WebKit counts the place it goes to from the content's top: rows drawn above meanwhile made
 	// one press of the up arrow go 2,400 to 7,200 px in a chat just opened (WebKit 27.2 on Linux).
-	it("in WebKit draws no rows above while a key's smooth scroll runs", async (t) => {
+	it("in WebKit draws no rows above while a key's smooth scroll runs, except for Home", async (t) => {
 		const page = await componentPage({ builtIns: [] });
 		const supports = CSS.supports.bind(CSS);
 		t.mock.method(CSS, "supports", (key: string, value?: string) =>
@@ -455,8 +455,12 @@ describe("the transcript's list", () => {
 		const drawn = () => scroller.querySelectorAll("[data-row-key]").length;
 		const before = drawn();
 		const frame = () => new Promise((done) => requestAnimationFrame(done));
-		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+		const press = (key: string) =>
+			scroller.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey: key === " ", bubbles: true }));
+		press("ArrowUp");
 		for (let n = 1; n <= 10; n++) {
+			if (n === 4) press("PageUp");
+			if (n === 7) press(" ");
 			scroller.scrollTop = -6 * n;
 			scroller.dispatchEvent(new Event("scroll"));
 			await frame();
@@ -464,6 +468,17 @@ describe("the transcript's list", () => {
 		}
 		// Once it is over they come.
 		await waitFor(() => assert.ok(drawn() > before, "at rest"), { timeout: 3000 });
+
+		// Home is meant to run on into the rows coming above it, not to stop at the old top.
+		const after = drawn();
+		press("Home");
+		const top = scroller.clientHeight - scroller.scrollHeight;
+		for (let n = 0; n < 10 && drawn() === after; n++) {
+			scroller.scrollTop = top + 600 - n * 40;
+			scroller.dispatchEvent(new Event("scroll"));
+			await frame();
+		}
+		assert.ok(drawn() > after, "Home drew older rows before reaching the old top");
 	});
 
 	// Near the start of a chat something below folds: there is less below than the reader was from the end, the browser cuts
