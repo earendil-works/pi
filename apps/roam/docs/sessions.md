@@ -504,7 +504,12 @@ an old absolute position). A finger never takes this step. A text that starts to
 list (`written-in.tsx`).
 A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
 rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
-bounced back (`list/gesture.ts`). The list turns at rest, a flex container on both sides (`data-turns`: a changed
+bounced back (`list/gesture.ts`). On a Mac the page can hold the wheel (`list/held-wheel.ts`; off, on with
+`localStorage["pi.transcript.held-wheel"] = "on"` and a reload): it takes the wheel's events, a glide's too, and moves
+the list in the frame that paints it, so a hard throw shows no ground Safari hasn't painted. A busy page stands still for
+that long instead, and moves come at the page's 60 frames a second. To the rest of the list such a move is a scroll of
+the reader's. Keys, the scroll bar, a pinch, a sideways turn, and a turn begun over something in a row that scrolls by
+itself or takes the wheel stay as they are. The list turns at rest, a flex container on both sides (`data-turns`: a changed
 `display` has WebKit build every row anew). The steps due at rest are committed together with one write to
 put the reader back, before the next wheel event can intervene (`list/keep-row.ts`). Further steps drawn ahead
 keep measuring from the same row so that rounding each write doesn't add up to a drift. A compaction's scroll anchor
