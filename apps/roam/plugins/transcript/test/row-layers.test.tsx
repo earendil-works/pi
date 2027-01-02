@@ -51,6 +51,7 @@ describe("a settled row's layers", () => {
 		await page.loaded();
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-transcript-answer="final"]').length, 3));
 		const line = "[data-transcript-activity]";
+		const mouse = matchMedia("(hover: hover)").matches;
 		assert.deepEqual(layers(rowOf(line)), ["span: clips"], "the line: its words, cut where they are too long");
 		const [words, list, code] = [...document.querySelectorAll('[data-transcript-answer="final"]')].map(
 			(block) => block.closest("[data-row-key]")!,
@@ -58,7 +59,9 @@ describe("a settled row's layers", () => {
 		assert.deepEqual([layers(words!), layers(list!)], [[], []], "words, a list and their foot");
 		assert.deepEqual(
 			layers(code!).filter((each) => !each.startsWith("article")),
-			["div: relative", "div: clips, mask", "span: absolute, see-through"],
+			// With a mouse the copy button waits unseen over the code; without one (a headless Chromium may say it has none)
+			// it stands beside it.
+			["div: relative", "div: clips, mask", ...(mouse ? ["span: absolute, see-through"] : [])],
 			"code: its block, its scroller, its copy button",
 		);
 		await page.user.hover(document.querySelector(line)!);

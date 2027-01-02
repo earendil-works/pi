@@ -759,6 +759,12 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   the middle: the browser mixes them in sRGB by default. Name the space for a gradient where it matters
   (`linear-gradient(in oklab, var(--semantic-color-background-canvas), var(--semantic-color-text-link))`).
   A `color-mix(in oklch, …)` with a grey can also look different: the grey in hex carries no hue.
+||||||| a57bf50214
+- **Every rule is tried on many elements.** A browser files a rule by the last part of its selector: a class, an
+  attribute, a tag, and what names none (`.list > *`, `:is(h1, h2)`, `:where(.a, .b)`) it tries on every element of the
+  page, each time it styles one. Name a class there, or write `h1, h2` out. Elanor's Prose had fourteen such selectors in
+  an `@scope`, a third to half of what Safari took to style the page anew: there the page rewrites them as it starts
+  (`src/web/prose-rules.ts`).
 - **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link
   or a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
   iOS) reads only the prefixed one. Set no cursor for it: the page keeps the initial `cursor: auto`, which shows the
