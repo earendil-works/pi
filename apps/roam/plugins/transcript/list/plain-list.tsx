@@ -106,6 +106,8 @@ const REST_ROWS = 6;
 const SLOW_ROWS = 2;
 /** Rows drawn at once where a flick stands at the edge of the stock: nothing moves there, so a long frame shows nothing. */
 const EDGE_ROWS = 8;
+/** More for keys and smooth wheels: none can come before the next edge (`ScrollGesture.gliding`). */
+const GLIDE_ROWS = 24;
 /** They come once it has stood there this many milliseconds: rows in a flick still going would be passed unpainted. */
 const EDGE_WAIT_MS = 120;
 /** With fewer rows than this left above the drawn ones, the next earlier page is asked for. */
@@ -253,6 +255,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		/** Since when a flick stands at an edge of the stock; 0: it doesn't. */
 		edgeSince: 0,
 		scrolledAt: 0,
+		/** Where the end stood at the last scroll event. */
+		endWas: 0,
+		/** Where it stood at their last wheel step or key. */
+		endAsked: Infinity,
 		/** The index of the first row drawn, as the last render drew it (0: the edge). */
 		from: 0,
 		/** Whether the edge is drawn, and the first row drawn after it. */
@@ -520,8 +526,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					return;
 				}
 			}
-			if (!edge && gestured() && s.speed > FAST) return;
-			const step = edge ? EDGE_ROWS : gestured() ? SLOW_ROWS : REST_ROWS;
+			if (!edge && gestured() && (s.speed > FAST || s.gesture?.gliding)) return;
+			const step = edge ? (s.gesture?.gliding ? GLIDE_ROWS : EDGE_ROWS) : gestured() ? SLOW_ROWS : REST_ROWS;
 			let from = s.from;
 			let to = s.to;
 			const above = s.upward ? DRAWN_AHEAD : DRAWN_BEHIND;
@@ -931,10 +937,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
 				started: () => {
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
+					s.endAsked = Infinity;
+				},
+				stepped: () => {
+					s.endAsked = endTop(element);
+					// At an edge of the stock no scroll event comes: the turn of the wheel or the key asks.
+					if (s.fallback && s.owner.kind === "place") check(true);
 				},
 				moved: () => {
 					readerTakes();
-					// At an edge of the stock no scroll event comes: the turn of the wheel asks.
 					if (s.fallback && s.owner.kind === "place") check(true);
 				},
 				// Away from the end at once, before a layout could pin the end back under their move.
@@ -1012,6 +1023,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			(s.fallback && latest.current.growing && up < element.clientHeight / 2) ||
 			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
 		const now = performance.now();
+		// Down to where the end stood a moment ago: the browser stopped them there, and an answer grew on before this event.
+		const was = now - s.scrolledAt < SETTLE_MS ? Math.min(s.endWas, s.endAsked) : s.endAsked;
+		const caughtUp = up < 0 && element.scrollTop >= was - AT_END;
+		s.endWas = endTop(element);
 		s.speed = Math.abs(up) / Math.max(8, now - s.scrolledAt);
 		s.scrolledAt = now;
 		if (Math.abs(up) > 2) s.upward = up > 0;
@@ -1020,7 +1035,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd =
-			(up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END) &&
+			(up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END || caughtUp) &&
 			s.to >= indexRef.current.anchors.length;
 		const reader = gestured() && !ours;
 		if (reader) readerTakes();

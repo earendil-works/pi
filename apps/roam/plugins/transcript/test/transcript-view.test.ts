@@ -2388,6 +2388,34 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
+			// WebKit counts the position a key glides to from the content's top: rows drawn above meanwhile moved the reader
+			// by their height. They come once the glide is over.
+			it("in WebKit, no rows are drawn above while a key's glide runs", async () => {
+				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
+				try {
+					const long = await w.session("Paged by keys");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 300 }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					const rows = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length`;
+					await wheel(w.page.browser, -300);
+					await rested(w);
+					const drawn = await read<number>(w, rows);
+					// A glide's first steps: a key, and a scroll a frame, far from the edge.
+					const during = await read<number>(
+						w,
+						`new Promise((done) => { const s = document.querySelector("[data-transcript-scroller]"); let n = 0;
+							s.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+							const step = () => { if (n++ === 12) return done(${rows}); s.scrollTop -= 4; requestAnimationFrame(step); }; step(); })`,
+					);
+					assert.equal(during, drawn, "none while it runs");
+					await w.page.browser.wait(`${rows} > ${drawn}`);
+				} finally {
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
 			// The button draws the newest rows where those between were let go of: a selection made further up stays whole, its
 			// rows drawn down to the end with it.
 			it("in WebKit, the to-end button keeps a selection made far up, and the rows go once it is taken away", async () => {

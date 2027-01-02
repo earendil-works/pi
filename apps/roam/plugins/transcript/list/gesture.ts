@@ -49,6 +49,7 @@ export class ScrollGesture {
 	/** The list scrolled, or the finger moved, since the finger or the mouse went down. */
 	#movedDown = false;
 	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
+	#glides = false;
 	#finger = false;
 	/** The list scrolled since that press, and the browser hasn't said that it ended. */
 	#scrolling = false;
@@ -79,9 +80,18 @@ export class ScrollGesture {
 		return this.#down;
 	}
 
+	/**
+	 * Whether the browser glides to a position of its own on the last input (`glide`). WebKit counts that position from
+	 * the content's top, so rows coming or going above while it runs move the reader by their height.
+	 */
+	get gliding(): boolean {
+		return this.#glides && this.active;
+	}
+
 	/** A finger or the mouse went down on the list. */
 	press(): void {
 		this.#close();
+		this.#glides = false;
 		this.#down = true;
 		this.#movedDown = false;
 		this.#finger = false;
@@ -103,9 +113,18 @@ export class ScrollGesture {
 		else this.#settled();
 	}
 
-	/** A wheel step or a scrolling key: its scroll runs in the tail. */
+	/** A wheel step that moves the list by itself: its scroll runs in the tail. */
 	wheel(): void {
 		if (this.#down) return;
+		this.#glides = false;
+		this.#finger = false;
+		this.#open();
+	}
+
+	/** A scrolling key, or a wheel step the browser makes smooth: a glide of the browser's own runs in the tail. */
+	glide(): void {
+		if (this.#down) return;
+		this.#glides = true;
 		this.#finger = false;
 		this.#open();
 	}
@@ -187,10 +206,15 @@ export class ScrollGesture {
 	}
 }
 
+/** Safari moves the list by each wheel event as it comes; other WebKit browsers (GNOME Web) glide to where it leads. */
+const WHEEL_GLIDES = !/Mac OS X/.test(navigator.userAgent);
+
 /** What the list does at the reader's input (`listenToReader`). */
 export type ReaderInput = {
 	/** A wheel, a press, a key or a finger down: the reader takes the list. */
 	readonly started: () => void;
+	/** That was a wheel or a key: the browser goes no further than where the end is now. */
+	readonly stepped: () => void;
 	/** A wheel turn or a finger's move: the reader moves the list. */
 	readonly moved: () => void;
 	/** The reader moves the list up, away from its end: heard before the scroll it makes. */
@@ -228,8 +252,10 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 			(event) => {
 				// A row took the wheel for itself (an activity line turns its steps): the list doesn't scroll.
 				if (event.defaultPrevented) return;
-				gesture.wheel();
+				if (WHEEL_GLIDES) gesture.glide();
+				else gesture.wheel();
 				on.started();
+				on.stepped();
 				on.moved();
 				if ((event as WheelEvent).deltaY < 0) on.up();
 			},
@@ -246,8 +272,9 @@ export function listenToReader(element: HTMLElement, gesture: ScrollGesture, on:
 		[
 			"keydown",
 			() => {
-				gesture.wheel();
+				gesture.glide();
 				on.started();
+				on.stepped();
 			},
 		],
 		[
