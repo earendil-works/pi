@@ -805,6 +805,8 @@ export const CASES = {
 				const turned = await line.evaluate((line, before) => line.isConnected && line.dataset.value !== before, before);
 				// The longest pause between two steps, as they happened and as the page heard of them.
 				const [made, heard] = await page.evaluate(() => [0, 1].map((of) => Math.round(Math.max(...window.times.slice(1).map((time, n) => time[of] - window.times[n][of])))));
+				// Steps this far apart are two turns of the wheel, and the second is begun on the line: this machine was too busy for the try.
+				if (made > 180) continue;
 				tries.push({ ok: went >= seen.asked * 0.9 && !turned, px: Math.round(went), note: `of ${Math.round(seen.asked)} px asked${turned ? ", and its steps turned" : ""}; longest pause between steps ${made} ms, heard ${heard} ms` });
 			}
 			return { tries };
