@@ -64,6 +64,8 @@ export const PARAMS = {
 	rows: document.documentElement.dataset.rows as "light" | "today" | "static",
 	/** How Prose spaces its blocks: `plain`, without an `@scope` (light-rows; what light and static rows come with), or `scope`, as Elanor writes it. */
 	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
+	/** `old`: with the rule for a going run's icons that had WebKit style rows anew for any row drawn above them (before 2b1f4bfa1b). */
+	siblings: text("siblings", ["new", "old"], "new"),
 	/** `blocks`: an answer is one row per Markdown block. */
 	answerRows: text("answerRows", ["one", "blocks"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),
