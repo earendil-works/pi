@@ -295,6 +295,7 @@ class CodeAhead {
 			if (html === undefined || held(block, index)) continue;
 			const piece = block.pieces[index]!;
 			piece.innerHTML = html;
+			if (html.includes(OTHER)) colorOthers(piece);
 			words += piece.childElementCount;
 			block.colored.add(index);
 		}
@@ -406,6 +407,13 @@ const CLASSES = new Map(
 /** The color of code that is no token: the block's own, so it needs no element. */
 const OWN = "var(--semantic-color-text-code)";
 
+/** Names a color that is none of the theme's: the page's policy refuses a style written in HTML. */
+const OTHER = "data-code-color";
+
+function colorOthers(piece: HTMLElement): void {
+	for (const word of piece.querySelectorAll<HTMLElement>(`[${OTHER}]`)) word.style.color = word.getAttribute(OTHER)!;
+}
+
 /**
  * `colors` of the lines `lines` as HTML with few elements: words of one color in a row are one, blanks go with the word
  * before them. `broken`: a line break follows the last line.
@@ -419,7 +427,7 @@ function htmlOf(colors: CodeColors["lines"], lines: readonly string[], broken: b
 		const kind = color === undefined ? undefined : CLASSES.get(color);
 		if (color === undefined) html += text;
 		else if (kind !== undefined) html += `<span class="${kind}">${text}</span>`;
-		else html += `<span style="color:${color.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${text}</span>`;
+		else html += `<span ${OTHER}="${color.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}">${text}</span>`;
 		run = "";
 	};
 	const add = (text: string, next: string | undefined) => {
