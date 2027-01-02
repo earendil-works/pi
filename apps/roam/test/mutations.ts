@@ -2932,8 +2932,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the page's address follows a Back told by popstate alone (page audit)",
 		file: "src/api/v1/web/route.ts",
-		find: '\twindow.addEventListener("popstate", changed);\n\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
-		replace: '\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
+		find: '\t\twindow.addEventListener("popstate", tellReaders);\n',
+		replace: "",
 		tests: ["test/popstate-back.test.tsx"],
 		fails: "the address follows the Back",
 	},

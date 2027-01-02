@@ -791,16 +791,31 @@ function keyed(state: unknown): object {
 	return { ...kept, [ENTRY]: keyOf(state) || crypto.randomUUID() };
 }
 
+/** Who reads the route (`subscribe`). */
+const readers = new Set<() => void>();
+
 /**
  * Subscribes `changed` to the route's changes: the page's current entry (a move, Back, Forward), told by the
  * Navigation API, or by `popstate` alone where the browser withholds the entry change (WebKit's Back in a cross-origin
  * frame); told twice, the second read finds the same route.
+ *
+ * One listener for all of them: WebKit runs the microtasks after each listener of a Back, so React drew the page once
+ * for every reader, the first times with the new address in some components and the old one in the rest.
  */
 function subscribe(changed: () => void): () => void {
-	navigation.addEventListener("currententrychange", changed);
-	window.addEventListener("popstate", changed);
+	if (readers.size === 0) {
+		navigation.addEventListener("currententrychange", tellReaders);
+		window.addEventListener("popstate", tellReaders);
+	}
+	readers.add(changed);
 	return () => {
-		navigation.removeEventListener("currententrychange", changed);
-		window.removeEventListener("popstate", changed);
+		readers.delete(changed);
+		if (readers.size > 0) return;
+		navigation.removeEventListener("currententrychange", tellReaders);
+		window.removeEventListener("popstate", tellReaders);
 	};
+}
+
+function tellReaders(): void {
+	for (const changed of readers) changed();
 }

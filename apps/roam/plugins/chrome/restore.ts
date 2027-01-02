@@ -149,6 +149,8 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void)
 				if (node instanceof Element && node.parentNode !== record.target) unwatch(node);
 			for (const node of record.addedNodes) if (node instanceof Element) watch(node);
 		}
+		if (slipped(element, made) && records.some((record) => record.removedNodes.length > 0))
+			made = [element.scrollTop, made[1]];
 		check();
 	});
 	const stop = () => {
@@ -203,11 +205,22 @@ function below(node: Element): number {
 }
 
 /**
+ * Whether `element`, a list standing on its end, lies lower than `made`, where the restore put it, but not at its end
+ * (a list following that went there). With a piece of the content swapped for another (a path's code for its chip) it
+ * slipped, nobody scrolled it: WebKit lays such a list out in steps, in between it is shorter and the position is
+ * clamped to it, and by the time anyone looks the content is as long as before, so `moved` can't tell.
+ */
+function slipped(element: HTMLElement, made: Position): boolean {
+	return element.scrollTop < 0 && element.scrollTop - made[0] >= 1;
+}
+
+/**
  * Whether a scroll offset is no longer `made`, where the restore put it, by something else's scroll: not a clamp to
  * `end`, the content's end, as content shrank (the browser's, which the restore follows). A clamp is told apart only
- * while it lasts (content that shrank and grew back within one task leaves an offset no view's scroll differs from),
- * and for offsets that grow from 0 (a right-to-left page's sideways offset runs below 0).
+ * while it lasts (content that shrank and grew back within one task leaves an offset no view's scroll differs from).
+ * An offset below 0 runs down to `-end` (a list standing on its end, a right-to-left page's sideways one).
  */
 function moved(at: number, made: number, end: number): boolean {
-	return Math.abs(at - made) >= 1 && !(at < made && Math.abs(at - end) < 1);
+	const clamped = made < 0 ? at > made && Math.abs(at + end) < 1 : at < made && Math.abs(at - end) < 1;
+	return Math.abs(at - made) >= 1 && !clamped;
 }

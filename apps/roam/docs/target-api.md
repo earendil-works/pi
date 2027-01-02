@@ -10152,7 +10152,8 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   same rules, once an element at that place is drawn (however late, until the person acts or the page moves on); one
   left at its content's end goes to its end. A list's rows carrying `data-scroll-anchor` (a key stable for the row) put
   it back by the row the reader saw, at its offset, however the rows above measure now (estimated, or loaded anew), not
-  by the pixel; while none is drawn, the scroller carries `data-scroll-wanted` (the row's key), and a list loading its
+  by the pixel; while none is drawn (or too little above it), the scroller carries `data-scroll-wanted` (the key of the
+  first the reader saw), and a list loading its
   rows in pages loads until the row is in and answers where it lies (`data-scroll-wanted-at`), so the chrome scrolls
   there and places it. While it puts one back, the scroller carries `data-restoring` (`"end"` to its end): a scroller
   placing itself (a list following its end) takes a scroll then for the reader's. A view does nothing for it (page.md,

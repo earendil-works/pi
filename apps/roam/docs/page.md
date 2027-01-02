@@ -951,8 +951,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   transcript's list, `plugins/transcript/list/plain-list.tsx`, does both). First, yield while the chrome puts it back:
   the scroller carries `data-restoring` meanwhile (`"end"` while it goes to its end, which such a list follows anyway);
   otherwise it neither follows its end nor keeps its rows in place by hand, and a scroll then is the reader's place, not
-  one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, the scroller carries
-  `data-scroll-wanted="<key>"` (the first row it showed). The list loads until that row is among its rows (earlier pages
+  one to undo. Second, bring in the row it is put back by: while none of the rows is drawn, or too little above the first
+  that is, the scroller carries `data-scroll-wanted="<key>"` (the first row it showed). The list loads until that row is among its rows (earlier pages
   one after another), then sets `data-scroll-wanted-at` on the scroller to where the row's top lies in its content (in
   pixels as `scrollTop` counts: from the content's top, or from its end, negative, in a `column-reverse` scroller), again as its layout changes, and drops it once
   `data-scroll-wanted` goes. The chrome scrolls there, so the list draws the row, and then places the row at its offset.
