@@ -27,7 +27,13 @@ export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 		[growing, pieces, language, tokenizer],
 	);
 	return (
-		<CodeSnippet actions={<CopyButton value={code} />} data-reveal="with-next" fade ref={root}>
+		<CodeSnippet
+			actions={<CopyButton value={code} />}
+			className={styles.block}
+			data-reveal="with-next"
+			fade
+			ref={root}
+		>
 			{pieces.map((text, index) => (
 				// Its text is React's, its colors aren't: React writes a changed text over whatever is in there.
 				// biome-ignore lint/suspicious/noArrayIndexKey: lines never move.
