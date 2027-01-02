@@ -563,6 +563,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// Standing on its top, rows drawn above would move the reader while they scroll: they wait for rest (under a
 			// finger its next move would undo the write that puts the reader's row back).
 			if (s.fallback && !reversed(element) && (gestured() || element.scrollTop < 0)) return;
+			// Nor may they come under a key's smooth scroll, but where it has run into the top.
+			if (s.fallback && s.gesture?.keyed && top >= 1) return;
 			// No browser keeps a row at the first pixel: a step down first. A scroller standing on its end needs none.
 			if (top < 1 && !s.fallback) {
 				// At the first pixel a flick has ended (it ran into the top): only a finger still down holds the step back.
