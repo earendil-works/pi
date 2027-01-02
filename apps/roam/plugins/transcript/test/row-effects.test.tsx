@@ -99,11 +99,17 @@ describe("the transcript's edge fades", () => {
 			list.scrollTop -= list.clientHeight * 4;
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "no switches while moving");
+			const switches: number[] = [];
+			const switched = new MutationObserver((changes) => switches.push(changes.length));
+			for (const box of [wide, table])
+				switched.observe(box, { attributes: true, attributeFilter: ["data-transcript-fade"] });
+			t.after(() => switched.disconnect());
 			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await waitFor(() => {
 				assert.ok(answer.getBoundingClientRect().top > list.getBoundingClientRect().bottom + list.clientHeight);
 				assert.equal(wide.getAnimations().length + table.getAnimations().length, 0, "both fades stopped");
 			});
+			assert.deepEqual(switches, [1, 1], "the code and table stopped fading separately");
 			list.scrollTop = list.scrollHeight;
 			await waitFor(() => {
 				assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "both fades back");

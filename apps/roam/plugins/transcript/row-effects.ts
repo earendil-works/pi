@@ -13,12 +13,29 @@ export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, movi
 	// Starting or stopping a block's mask and its six animations can hold up a flick in Safari.
 	// Keep only the switches still needed at rest, not every scroller the reader passed over.
 	const pending = new Map<Element, boolean>();
+	let frame = 0;
 	function fade(box: Element, on: boolean): void {
-		if (!moving()) {
-			pending.delete(box);
-			box.toggleAttribute("data-transcript-fade", on);
-		} else if (box.hasAttribute("data-transcript-fade") === on) pending.delete(box);
-		else pending.set(box, on);
+		if (box.hasAttribute("data-transcript-fade") === on) pending.delete(box);
+		else if (!pending.size && !moving()) box.toggleAttribute("data-transcript-fade", on);
+		else {
+			pending.set(box, on);
+			settled();
+		}
+	}
+
+	// Six animations for one fade. Don't restart a whole screenful together.
+	function settled() {
+		if (!pending.size || frame || moving()) return;
+		frame = requestAnimationFrame(() => {
+			frame = 0;
+			if (moving()) return;
+			for (const [box, on] of pending) {
+				pending.delete(box);
+				box.toggleAttribute("data-transcript-fade", on);
+				break;
+			}
+			settled();
+		});
 	}
 
 	// Both the viewport and what fills it can change width (a pane resized, a line still being written).
@@ -77,12 +94,9 @@ export function watchRowEffects(root: HTMLElement, codeRemoved: () => void, movi
 	blocks(root, watch);
 	changes.observe(root, { subtree: true, childList: true });
 	return {
-		settled() {
-			if (pending.size === 0 || moving()) return;
-			for (const [box, on] of pending) box.toggleAttribute("data-transcript-fade", on);
-			pending.clear();
-		},
+		settled,
 		stop() {
+			cancelAnimationFrame(frame);
 			changes.disconnect();
 			near.disconnect();
 			sizes.disconnect();
