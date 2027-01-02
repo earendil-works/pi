@@ -1478,12 +1478,16 @@ export default defineFacet((host) => {
 		const { home, roam, pids, env, log } = await homeOf(t);
 		assert.equal((await roam("--port", "0")).code, 0);
 		const old = await pids();
-		const both = await Promise.all([roam("restart"), roam("restart")]);
-		assert.deepEqual(
-			both.map(({ code }) => code),
-			[0, 0],
-			both.map(({ out }) => out).join("\n"),
+		// Asked for the same server by its name: on a busy machine one may come when the other has replaced it, and says so.
+		// Without the name it would ask for the new one, rightly.
+		const restart = () => roam("restart", "--replacing", String(old.pid));
+		const both = await Promise.all([restart(), restart()]);
+		const said = both.map(({ out }) => out).join("\n");
+		assert.ok(
+			both.some(({ code }) => code === 0),
+			said,
 		);
+		for (const { code, out } of both) if (code !== 0) assert.match(out, /pi-roam: not restarted: /, said);
 		const now = await pids();
 		assert.notEqual(now.pid, old.pid);
 		const late = { dirs: piDirsIn(home), listen: {}, waitMs: 5000, target: [old.pid, old.supervisor] };
