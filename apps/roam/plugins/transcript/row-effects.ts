@@ -125,6 +125,19 @@ export function rowLayers() {
 	let travel = 0;
 	let ahead: { root: Element; first: Element; by: number } | undefined;
 
+	// A plugin can replace the padding with margins. Clipping there cuts
+	// the keyboard focus ring off the controls at the edge of a message.
+	function fits(row: Element, width: number, height: number) {
+		if (height <= 0 || height > limit || width > limit) return false;
+		const style = getComputedStyle(row);
+		return (
+			Number.parseFloat(style.paddingTop) >= 4 &&
+			Number.parseFloat(style.paddingBottom) >= 4 &&
+			Number.parseFloat(style.paddingLeft) >= 4 &&
+			Number.parseFloat(style.paddingRight) >= 4
+		);
+	}
+
 	function mark(row: Element) {
 		marked.add(row);
 		row.setAttribute("data-row-layer", "");
@@ -196,9 +209,7 @@ export function rowLayers() {
 				distance + box.height >= skip &&
 				rows.has(row) &&
 				!marked.has(row) &&
-				box.height > 0 &&
-				box.height <= limit &&
-				box.width <= limit
+				fits(row, box.width, box.height)
 			) {
 				extra += box.width * box.height;
 				add.push(row);
@@ -211,7 +222,7 @@ export function rowLayers() {
 	const sizes = new ResizeObserver((entries) => {
 		for (const { target, borderBoxSize } of entries) {
 			const { blockSize, inlineSize } = borderBoxSize[0]!;
-			if (blockSize > 0 && blockSize <= limit && inlineSize <= limit) wanted.add(target);
+			if (fits(target, inlineSize, blockSize)) wanted.add(target);
 			else wanted.delete(target);
 		}
 		schedule();

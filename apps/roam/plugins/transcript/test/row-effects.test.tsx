@@ -236,6 +236,15 @@ describe("the transcript's row layers", () => {
 		last.style.removeProperty("min-height");
 		await waitFor(() => assert.ok(layer(last), "small again"), { timeout: 5000 });
 
+		// A plugin can put the gap between messages in a margin instead. A clip
+		// at the button's edge would lose the focus ring on Copy and Quote.
+		last.style.paddingBlockEnd = "0";
+		await waitFor(() => assert.equal(getComputedStyle(last).overflow, "visible", "room for focus"), {
+			timeout: 5000,
+		});
+		last.style.removeProperty("padding-block-end");
+		await waitFor(() => assert.ok(layer(last), "padding restored"), { timeout: 5000 });
+
 		const top = list.getBoundingClientRect().top;
 		const earlier = [...list.querySelectorAll<HTMLElement>("[data-row-key]")]
 			.reverse()
