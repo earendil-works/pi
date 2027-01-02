@@ -301,6 +301,53 @@ describe("the transcript's row layers", () => {
 		assert.equal(row.getBoundingClientRect().top, y, "still where the reader was");
 	});
 
+	it("adds and removes a bundle without changing the shadow root's own children", async (t) => {
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const page = await componentPage({ builtIns: [] });
+		// With one sheet per row, adding the 97th needs a second bundle.
+		const rows = Array.from({ length: 98 }, (_, i) => ({ key: i === 0 ? "edge" : String(i) }));
+		const draw = async (count: number) => {
+			page.render(
+				<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+					<PlainList
+						rows={rows.slice(0, count + 1)}
+						renderRow={({ key }) => <p>Message {key}</p>}
+						anchorOf={(row) => row.key}
+						anchorAliasOf={() => undefined}
+						restoreAnchor={() => false}
+						ownLayer={() => true}
+						deferEarlier
+						earlier={false}
+						growing={false}
+						onEarlier={() => {}}
+						toEndLabel="Scroll to the end"
+					/>
+				</div>,
+			);
+			await page.loaded();
+			await waitFor(() => assert.equal(document.querySelectorAll("[data-row-key]").length, count + 1));
+		};
+		await draw(1);
+		const first = document.querySelector<HTMLElement>('[data-row-key="1"]')!;
+		const shadow = first.parentElement!.shadowRoot!;
+		let changes = 0;
+		const observer = new MutationObserver((records) => {
+			changes += records.length;
+		});
+		observer.observe(shadow, { childList: true });
+		t.after(() => observer.disconnect());
+		await draw(97);
+		const last = document.querySelector<HTMLElement>('[data-row-key="97"]')!;
+		const bundle = last.assignedSlot!.parentElement!.parentElement!;
+		assert.ok(bundle !== first.assignedSlot!.parentElement!.parentElement && last.offsetHeight > 0, "a new bundle");
+		await draw(1);
+		assert.ok(!bundle.isConnected, "the new bundle left");
+		assert.equal(changes + observer.takeRecords().length, 0, "the shadow root's own children never changed");
+	});
+
 	it("keeps a streaming answer in the same layer through commit and a change of size", async (t) => {
 		const supports = CSS.supports.bind(CSS);
 		t.mock.method(CSS, "supports", (key: string, value?: string) =>
