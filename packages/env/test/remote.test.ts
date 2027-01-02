@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/chord/context";
 import { getOrThrow, type ShellOutputInfo } from "@earendil-works/pi-durable/env";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { Connection, nodePlatform } from "../src/connection.ts";
+import { Connection, type ConnectionOptions, nodePlatform } from "../src/connection.ts";
 import { RemoteExecutionEnv } from "../src/remote-env.ts";
 import { daemon } from "./daemon.ts";
 
@@ -17,10 +17,13 @@ afterAll(() => {
 	for (const dir of dirs) rmSync(dir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 });
 });
 
-function environment(): { env: RemoteExecutionEnv; connection: Connection } {
+function environment(command: NonNullable<ConnectionOptions["command"]> = [daemon]): {
+	env: RemoteExecutionEnv;
+	connection: Connection;
+} {
 	const cwd = mkdtempSync(join(tmpdir(), "pi-env-remote-"));
 	dirs.push(cwd);
-	const connection = new Connection({ command: [daemon] });
+	const connection = new Connection({ command });
 	connections.push(connection);
 	return { env: new RemoteExecutionEnv({ connection, id: "pi-env:test", cwd }), connection };
 }
@@ -204,7 +207,11 @@ describe("RemoteExecutionEnv", () => {
 	});
 
 	it("fails requests on handles of a lost connection instead of reaching the new daemon", async () => {
-		const { env, connection } = environment();
+		let starts = 0;
+		const { env, connection } = environment(async () => {
+			starts++;
+			return [daemon];
+		});
 		getOrThrow(await env.writeFile("a.txt", "AAA", context));
 		getOrThrow(await env.writeFile("b.txt", "BBB", context));
 		const a = getOrThrow(await env.openBinaryReader("a.txt", undefined, context));
@@ -213,7 +220,8 @@ describe("RemoteExecutionEnv", () => {
 		await new Promise((done) => setTimeout(done, 300));
 		// The new daemon numbers its handles from 1 again.
 		const b = getOrThrow(await env.openBinaryReader("b.txt", undefined, context));
-		expect((await connection.info()).pid).not.toBe(pid);
+		// Counted, not told by its pid: Windows may give the new one the old one's.
+		expect(starts).toBe(2);
 		const stale = await a.read(0, 3, context);
 		expect(stale.ok ? new TextDecoder().decode(stale.value) : stale.error.code).toBe("unknown");
 		expect(new TextDecoder().decode(getOrThrow(await b.read(0, 3, context)))).toBe("BBB");
