@@ -106,7 +106,9 @@ export class AnswerReveal {
 			attributes: true,
 			attributeFilter: ["data-state", "data-reveal"],
 		});
-		root.dataset.revealing = "";
+		// What shows at once hides nothing, not even until the microtask below: a table's hidden rows take no room, and the
+		// page may measure it before then (Back puts a reader above it at their place).
+		if (this.#begun || this.#from === "start") root.dataset.revealing = "";
 		// All the parts of this commit at once, still before the frame paints.
 		if (!this.#queued) queueMicrotask(() => this.#changed());
 		this.#queued = true;
@@ -167,6 +169,7 @@ export class AnswerReveal {
 			this.#begun = true;
 			if (this.#from === "now" || this.#reduced.matches) this.#cursor = this.#total;
 			this.#showMarks("instant");
+			for (const { root } of this.#ahead) root.dataset.revealing = "";
 		} else if (this.#reduced.matches) this.#catchUp();
 		else {
 			this.#passMarks();
