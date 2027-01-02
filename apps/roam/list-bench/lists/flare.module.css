@@ -1,0 +1,15 @@
+/* A running transform in depth has no 2D extent for WebKit to clip to.
+ * Ask it to paint the layer now, not only once the view reaches it.
+ * Only depth changes, not a row's position or scale on screen. */
+html[data-list="flare"] [data-transcript-scroller] [data-row-layer] {
+	animation: back-ahead 800ms linear;
+}
+
+@keyframes back-ahead {
+	from {
+		transform: scaleZ(1);
+	}
+	to {
+		transform: scaleZ(2);
+	}
+}

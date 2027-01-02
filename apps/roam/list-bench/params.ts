@@ -62,6 +62,8 @@ export const PARAMS = {
 	 * `today`, as before it; `static`, settled rows as bare HTML.
 	 */
 	rows: document.documentElement.dataset.rows as "light" | "today" | "static",
+	/** How Prose spaces its blocks: `plain`, without an `@scope` (light-rows; what light and static rows come with), or `scope`, as Elanor writes it. */
+	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
 	/** `blocks`: an answer is one row per Markdown block. */
 	answerRows: text("answerRows", ["one", "blocks"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),
