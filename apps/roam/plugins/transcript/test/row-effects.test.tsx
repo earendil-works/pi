@@ -1,4 +1,4 @@
-// Count the animations in a long transcript in Chromium. A code block's six scroll
+// Count the animations and touch targets in a long transcript in Chromium. A code block's six scroll
 // timelines used to outlive its trip through the viewport, even if its code never overflowed.
 
 // roam-test: plugins test/plugins/transcript-probe
@@ -18,6 +18,10 @@ describe("the transcript's edge fades", () => {
 		await page.loaded();
 		const box = document.querySelector("[data-transcript-markdown] pre")!.parentElement!;
 		assert.equal(box.scrollWidth, box.clientWidth);
+		assert.equal(
+			getComputedStyle(box.closest("[data-code-snippet]")!.querySelector("button")!).touchAction,
+			"manipulation",
+		);
 		assert.ok(box.getAnimations().length > 0, "Elanor's own scroll timelines");
 		assert.ok(
 			document.querySelector("[data-transcript-fades], [data-transcript-fade]") === null,
@@ -69,6 +73,20 @@ describe("the transcript's edge fades", () => {
 			await waitFor(() => assert.ok(short.getAnimations().length > 0, "wide now"));
 			code[0]!.style.removeProperty("min-width");
 			await waitFor(() => assert.equal(short.getAnimations().length, 0, "fits again"));
+
+			// One button left with a touch-action keeps WebKit tracking touch regions.
+			const copy = answer.querySelector("[data-code-snippet] button")!;
+			const ticker = list.querySelector("[data-transcript-activity][data-turnable]")!;
+			assert.equal(getComputedStyle(copy).touchAction, viewport.phone ? "manipulation" : "auto", "tap on Copy");
+			assert.equal(getComputedStyle(ticker).touchAction, viewport.phone ? "pan-x pinch-zoom" : "auto", "turn steps");
+			if (!viewport.phone) {
+				const targets = [...list.querySelectorAll("*")].filter((el) => getComputedStyle(el).touchAction !== "auto");
+				assert.deepEqual(
+					targets.map((el) => el.className),
+					[],
+					"no touch regions anywhere in the list",
+				);
+			}
 
 			// Leave these wide scrollers behind, then return to them.
 			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -5000 }));

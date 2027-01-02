@@ -74,6 +74,16 @@
 	padding-inline: var(--transcript-column-padding, 0px);
 }
 
+/* Safari tracks touch regions for the whole layer even for a single button with a touch-action.
+ * The fade mark is WebKit's (row-effects.ts). Leave every tap and swipe rule on touch devices,
+ * also with a mouse connected. A plugin's own inline rule still wins. */
+@media not (any-pointer: coarse) {
+	.scroller[data-transcript-fades] .row,
+	.scroller[data-transcript-fades] .row * {
+		touch-action: auto;
+	}
+}
+
 /* A plugin that draws nothing above a run (`RunHead` answering null) leaves no gap there. */
 .row[data-row-key^="head:"]:empty {
 	padding-block: 0;
