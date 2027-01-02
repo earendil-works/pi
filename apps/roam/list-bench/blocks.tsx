@@ -37,18 +37,47 @@ export type BlockRow = {
 export type AnswerBox = { readonly key: string; readonly anchor: string; readonly final: boolean };
 
 type Gap = "x-small" | "small" | "medium" | "large" | "x-large";
-type Piece = { readonly text: string; readonly type: string };
+/** A block, or several in one part: `type` is the first one's, `end` the last one's. */
+type Piece = { readonly text: string; readonly type: string; readonly end?: string };
+
+/** How answers are cut (`PARAMS.answerRows`). */
+type Cut = "blocks" | "inside" | "parts";
+
+/** From this many lines of a phone's width on a part is full, and an answer long (light-rows' `answer-parts.ts`, a89205f790). */
+const FULL = 30;
+const LINE = 45;
+
+function linesOf(text: string): number {
+	let lines = 0;
+	for (const line of text.split("\n")) lines += Math.ceil(line.length / LINE);
+	return lines;
+}
+
+/** `pieces` put together until each part is full: by what stands in it, never by what comes, so text to come moves no block. */
+function inParts(pieces: readonly Piece[]): readonly Piece[] {
+	const parts: Piece[] = [];
+	let lines = FULL;
+	for (const piece of pieces) {
+		const last = parts.at(-1);
+		if (last === undefined || lines >= FULL) {
+			parts.push(piece);
+			lines = 0;
+		} else parts[parts.length - 1] = { text: last.text + piece.text, type: last.type, end: piece.type };
+		lines += linesOf(piece.text);
+	}
+	return parts;
+}
 
 /** `rows` with each answer's row exchanged for its blocks', a block that didn't change the same object as before. */
-export function useBlockRows(rows: readonly AnyRow[], inside: boolean): readonly (AnyRow | BlockRow)[] {
+export function useBlockRows(rows: readonly AnyRow[], cut: Cut): readonly (AnyRow | BlockRow)[] {
 	const { live } = useTranscript().model;
 	const writing = useSyncExternalStore(useSliceSubscribe(live, "answer"), () => live.get("answer"));
-	const [blocks] = useState(() => new Blocks(inside));
+	const [blocks] = useState(() => new Blocks(cut));
 	return useMemo(() => {
 		const text = writing === undefined ? "" : answerOf(writing as Parameters<typeof answerOf>[0]).text;
 		const all = rows.flatMap((row): readonly (AnyRow | BlockRow)[] => {
-			if (row.kind === "answer") return blocks.of(row.key, answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text, row.entry.id / 3, false, row.final, scrollAnchor(row));
-			if (row.kind === "streaming") return blocks.of(row.key, text, undefined, true, false, scrollAnchor(row));
+			if (row.kind === "answer" && blocks.cuts(answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text)) return blocks.of(row.key, answerOf(row.entry.model![0] as Parameters<typeof answerOf>[0]).text, row.entry.id / 3, false, row.final, scrollAnchor(row));
+			if (row.kind === "streaming" && blocks.cuts(text)) return blocks.of(row.key, text, undefined, true, false, scrollAnchor(row));
 			return [row];
 		});
 		blocks.opened = true;
@@ -60,20 +89,26 @@ export function useBlockRows(rows: readonly AnyRow[], inside: boolean): readonly
 class Blocks {
 	/** The first rows are there: what comes now is written while the reader watches. */
 	opened = false;
-	readonly #inside: boolean;
+	readonly #cut: Cut;
 	readonly #boxes = new Map<string, AnswerBox>();
 	readonly #held = new Map<string, { readonly text: string; readonly pieces: readonly Piece[]; readonly rows: readonly BlockRow[] }>();
 
-	constructor(inside: boolean) {
-		this.#inside = inside;
+	constructor(cut: Cut) {
+		this.#cut = cut;
+	}
+
+	/** Whether an answer of `text` is cut at all. */
+	cuts(text: string): boolean {
+		return this.#cut !== "parts" || linesOf(text) >= FULL;
 	}
 
 	of(key: string, text: string, entry: number | undefined, open: boolean, final: boolean, anchor: string): readonly BlockRow[] {
-		const box = this.#inside ? this.#box(key, anchor, final) : undefined;
+		const box = this.#cut === "blocks" ? undefined : this.#box(key, anchor, final);
 		const held = this.#held.get(key);
 		const pieces = held?.text === text ? held.pieces : cut(text, held);
-		const rows = pieces.map((piece, n): BlockRow => {
-			const last = n === pieces.length - 1;
+		const drawn = this.#cut === "parts" ? inParts(pieces) : pieces;
+		const rows = drawn.map((piece, n): BlockRow => {
+			const last = n === drawn.length - 1;
 			const before = held?.rows[n];
 			const row: BlockRow = {
 				kind: "block",
@@ -83,7 +118,7 @@ class Blocks {
 				text: piece.text,
 				open: open && last,
 				foot: final && last && box === undefined ? text : undefined,
-				gap: n === 0 ? undefined : gapBetween(pieces[n - 1]!.type, piece.type),
+				gap: n === 0 ? undefined : gapBetween(drawn[n - 1]!.end ?? drawn[n - 1]!.type, piece.type),
 				arrives: before?.arrives ?? (this.opened && open),
 				inside: box,
 			};

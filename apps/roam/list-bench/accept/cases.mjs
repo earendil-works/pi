@@ -9,6 +9,9 @@ const MIDDLE = { chat: 450, mix: "mixed" };
 const LONG = { chat: 2250, mix: "mixed" };
 const CODE = { chat: 2250, mix: "code" };
 
+/** An agent's line of several steps, which turns with the wheel. */
+const STEPS = "[data-transcript-activity][data-turnable]";
+
 /** Numbers that are the same in every run. */
 function numbers(seed) {
 	let a = seed;
@@ -162,6 +165,15 @@ const moved = (page, before) =>
 
 /** A try that holds while the row under the eye stays within 2 px. */
 const stays = (by) => ({ ok: by !== undefined && Math.abs(by) <= 2, px: by });
+
+/** Writes `text` into the page's message field, sends it and gives the page time; whether it is in the chat then. */
+async function send(page, text) {
+	await page.locator('[role="textbox"][contenteditable="true"]').last().click();
+	await page.keyboard.type(text);
+	await page.keyboard.press("Enter");
+	await page.waitForTimeout(2500);
+	return page.evaluate((text) => [...document.querySelectorAll("[data-row-key]")].some((row) => row.textContent.includes(text)), text);
+}
 
 const WIDE = { width: 1280, height: 900 };
 
@@ -380,26 +392,36 @@ export const CASES = {
 			return { tries };
 		},
 	},
-	// Every version so far leaves the reader where he is: whether the page should go to his message is Mario's to say (asked on 2 January).
-	"sending a message": {
+	"sending a message at the end": {
 		row: "2.2",
 		only: "app",
-		says: "open: Mario decides",
+		chat: { ...LONG, stream: false, mid: undefined },
+		run: async ({ page }) => {
+			const tries = [];
+			for (let n = 0; n < 5; n++) {
+				const sent = await send(page, `Message ${n} of the acceptance run`);
+				const now = await at(page);
+				tries.push({ ok: sent && follows(now), px: now.end, note: sent ? undefined : "the message isn't there" });
+				if (!follows(now)) await backToEnd(page);
+			}
+			return { tries };
+		},
+	},
+	// Mario, 2 January: who reads above stays there, his own message is no reason to move him.
+	"sending a message while reading above": {
+		row: "2.2b",
+		only: "app",
 		chat: { ...LONG, stream: false, mid: undefined },
 		run: async ({ page }) => {
 			const tries = [];
 			await aside(page);
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, -900, 4 + 6 * n);
-				await page.waitForTimeout(700);
-				const field = page.locator('[role="textbox"][contenteditable="true"]').last();
-				await field.click();
-				await page.keyboard.type(`Message ${n} of the acceptance run`);
-				await page.keyboard.press("Enter");
-				await page.waitForTimeout(2500);
-				const now = await at(page);
-				const there = await page.evaluate((n) => [...document.querySelectorAll("[data-row-key]")].some((row) => row.textContent.includes(`Message ${n} of the acceptance run`)), n);
-				tries.push({ ok: there && follows(now), px: now.end, note: there ? undefined : "the message isn't there" });
+				await page.waitForTimeout(1200);
+				const before = await mark(page);
+				const sent = await send(page, `Message ${n} of the acceptance run`);
+				const by = await moved(page, before);
+				tries.push({ ...stays(by), ...(sent ? {} : { ok: false, note: "the message isn't there" }) });
 			}
 			return { tries };
 		},
@@ -535,7 +557,6 @@ export const CASES = {
 	...Object.fromEntries(
 		Object.entries({
 			"a file chip": "[data-mention-open], [data-chip-kind]",
-			"an activity line": "[data-transcript-activity]",
 			"wide code": "pre",
 			"a table": "table",
 			"a message": '[data-row-key^="e:"] p',
@@ -573,6 +594,70 @@ export const CASES = {
 			},
 		]),
 	),
+	// Mario, 2 January: a wheel begun on an agent's line of steps turns its steps; only what was begun elsewhere goes on over it.
+	"the wheel begun on a line of steps": {
+		row: "6.1c",
+		chat: MIDDLE,
+		run: async ({ page }) => {
+			const tries = [];
+			await aside(page);
+			await wheel(page, -900, 6);
+			await page.waitForTimeout(600);
+			for (let n = 0; n < 12 && tries.length < 6; n++) {
+				const spot = await spotOf(page, STEPS, n % 2 === 0 ? 0.3 : 0.6);
+				if (spot === undefined) break;
+				await page.mouse.move(spot.x, spot.y);
+				await page.waitForTimeout(400);
+				const line = await page.evaluateHandle(([x, y, steps]) => document.elementFromPoint(x, y).closest(steps), [spot.x, spot.y, STEPS]);
+				const before = await line.evaluate((line) => ({ value: line.dataset.value, top: line.getBoundingClientRect().top }));
+				// A settled line shows its summary, the last of its items: up turns to the steps.
+				await wheel(page, -60, 2, 30);
+				await page.waitForTimeout(900);
+				const after = await line.evaluate((line) => ({ value: line.dataset.value, top: line.getBoundingClientRect().top }));
+				const by = Math.round(after.top - before.top);
+				tries.push({ ok: after.value !== before.value && Math.abs(by) <= 2, px: by, note: after.value === before.value ? "its step stayed" : undefined });
+				await aside(page);
+				await wheel(page, -700, 3);
+				await page.waitForTimeout(600);
+			}
+			return { tries };
+		},
+	},
+	"a throw begun elsewhere over lines of steps": {
+		row: "6.1",
+		chat: MIDDLE,
+		run: async ({ page }) => {
+			const tries = [];
+			await aside(page);
+			await wheel(page, -900, 6);
+			await page.waitForTimeout(600);
+			for (let n = 0; n < 24 && tries.length < 12; n++) {
+				const spot = await spotOf(page, STEPS, n % 2 === 0 ? 0.3 : 0.6);
+				if (spot === undefined) break;
+				const line = await page.evaluateHandle(([x, y, steps]) => document.elementFromPoint(x, y).closest(steps), [spot.x, spot.y, STEPS]);
+				const before = await line.evaluate((line) => line.dataset.value);
+				await aside(page);
+				await page.waitForTimeout(400);
+				await page.evaluate(watchRow);
+				// Begun beside the column; the pointer is on the line from the second step on, and the steps come closer than one gesture's pause.
+				await page.mouse.wheel(0, -4);
+				await page.mouse.move(spot.x, spot.y);
+				await wheel(page, -200, 5, 30);
+				await rest(page);
+				const seen = await watched(page);
+				const went = seen.asked - seen.lost;
+				if (seen.waits.length > 0 || seen.atTop) {
+					await aside(page);
+					await wheel(page, 900, 3);
+					await page.waitForTimeout(500);
+					continue;
+				}
+				const turned = await line.evaluate((line, before) => line.isConnected && line.dataset.value !== before, before);
+				tries.push({ ok: went >= seen.asked * 0.9 && !turned, px: Math.round(went), note: `of ${Math.round(seen.asked)} px asked${turned ? ", and its steps turned" : ""}` });
+			}
+			return { tries };
+		},
+	},
 	"the pointer on the button to the end": {
 		row: "6.1b",
 		chat: MIDDLE,
@@ -898,7 +983,8 @@ export const ROWS = [
 	["1.4", "Height, width, a message above opened", { tries: 15, must: true, limit: "within 2 px" }],
 	["1.5", "Back from another chat", { tries: 5, must: true, limit: "the same row, within 2 px" }],
 	["2.1", "Hard down onto the growing answer", { tries: 40, must: true, limit: "all follow" }],
-	["2.2", "The button, End, sending a message", { tries: 15, must: true, limit: "all follow" }],
+	["2.2", "The button, End, sending a message at the end", { tries: 15, must: true, limit: "all follow" }],
+	["2.2b", "Sending a message while reading above", { tries: 5, must: true, limit: "0 px" }],
 	["2.3", "Away and back to the end in one go", { tries: 12, must: true, limit: "all follow" }],
 	["2.4", "A clear turn upward at the end, 60 to 600 px", { tries: 20, must: true, limit: "0 taken back" }],
 	["2.5", "A small turn, 7 to 60 px", { tries: 20, must: true, limit: "0 taken back" }],
@@ -918,6 +1004,7 @@ export const ROWS = [
 	["5.1", "Memory, WebKit's own releases", { not: "another system's memory" }],
 	["5.4", "The page loads itself again", { every: "loads", must: true, limit: "never" }],
 	["6.1", "The wheel with the pointer on things", { tries: 30, limit: "always moves the list" }],
+	["6.1c", "A wheel begun on a line of steps", { tries: 6, limit: "turns them, the list stands" }],
 	["6.1b", "The same on the button to the end (not in the judge's list)", { tries: 6, limit: "told" }],
 	["6.2", "Sideways in code, then up", { tries: 5, limit: "both" }],
 	["6.3", "The scrolling keys", { tries: 40, limit: "right way, right distance" }],

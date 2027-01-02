@@ -9,7 +9,7 @@ import type { ListProps } from "./plug.ts";
 import { GIVEN, PLUG } from "./start.ts";
 
 /** Whether an answer is one row and nothing else; a list that can't draw its blocks inside it draws it so too. */
-const AS_ONE = PARAMS.answerRows === "one" || (PARAMS.answerRows === "inside" && PLUG?.inside !== true);
+const AS_ONE = PARAMS.answerRows === "one" || (PARAMS.answerRows !== "blocks" && PLUG?.inside !== true);
 
 /** Whether rows are drawn as the app draws them, with nothing of the bench's around them. */
 const AS_THEY_ARE = !PARAMS.numbers && PARAMS.rows !== "static" && AS_ONE;
@@ -21,7 +21,7 @@ export function PlainList<R extends { readonly key: string }>(props: ListProps<R
 /** The rows with every answer cut into its blocks. */
 function Cut<R extends { readonly key: string }>(props: ListProps<R>) {
 	// The transcript's rows: the switch knows its one caller.
-	const rows = useBlockRows(props.rows as unknown as readonly AnyRow[], PARAMS.answerRows === "inside");
+	const rows = useBlockRows(props.rows as unknown as readonly AnyRow[], PARAMS.answerRows === "one" ? "blocks" : PARAMS.answerRows);
 	return <Drawn {...props} rows={rows as unknown as readonly R[]} />;
 }
 

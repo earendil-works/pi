@@ -12,7 +12,9 @@ function scroller(): HTMLElement | null {
 measure({
 	root: "[data-transcript-scroller]",
 	area: () => {
-		const element = scroller()!;
+		const element = scroller();
+		// Between two chats none shows.
+		if (element === null) return { top: 0, bottom: 0, left: 0, width: 0 };
 		const { top, bottom, left, width } = element.getBoundingClientRect();
 		// What the dock stands over below the last row (`--transcript-dock-overlap`).
 		const room = Number.parseFloat(getComputedStyle(element.querySelector("[data-selectable]") ?? element).paddingBottom) || 0;

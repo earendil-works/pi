@@ -68,9 +68,10 @@ export const PARAMS = {
 	siblings: text("siblings", ["new", "old"], "new"),
 	/**
 	 * `blocks`: an answer is one row per Markdown block. `inside`: it stays one row's element, and its blocks in it are what the list draws, layers
-	 * and lets sleep (raft, sail and sail-held).
+	 * and lets sleep (raft, sail and sail-held). `parts`: the same, but only a long answer is cut, and into parts of some blocks each, as light-rows
+	 * does it for the app (`answer-parts.ts`): a short one is a row like any other and shares a group with its neighbours.
 	 */
-	answerRows: text("answerRows", ["one", "blocks", "inside"], "one"),
+	answerRows: text("answerRows", ["one", "blocks", "inside", "parts"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),
 	bounce: text("bounce", ["app", "contain", "none", "auto"], "app"),
 	tickers: on("tickers", false),

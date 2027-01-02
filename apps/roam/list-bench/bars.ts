@@ -34,7 +34,7 @@ export function bars(server: FakeServer): void {
 		...(["fades", "touch"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
 		PARAMS.siblings === "new" ? "" : "old sibling rule",
 		PARAMS.layers === "off" ? "" : "row layers",
-		PARAMS.answerRows === "one" ? "" : PARAMS.answerRows === "blocks" ? "a row per block" : PLUG?.inside ? "blocks inside an answer" : "AN ANSWER IS ONE ROW: this list draws no blocks inside",
+		PARAMS.answerRows === "one" ? "" : PARAMS.answerRows === "blocks" ? "a row per block" : PLUG?.inside ? (PARAMS.answerRows === "parts" ? "long answers in parts" : "blocks inside an answer") : "AN ANSWER IS ONE ROW: this list draws no blocks inside",
 		COMMIT,
 	]
 		.filter(Boolean)
