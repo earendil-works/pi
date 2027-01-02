@@ -539,6 +539,8 @@ describe("the transcript's list", () => {
 		"touch",
 		"unheard",
 		"rounding",
+		"returned",
+		"shrunk",
 	] as const) {
 		it(`follows a growing answer through the rubber band past the old end (${first} first)`, async (t) => {
 			const page = await componentPage({ builtIns: [] });
@@ -632,6 +634,34 @@ describe("the transcript's list", () => {
 					scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 140 }));
 					scroll(end());
 					await waitFor(() => assert.ok(!away(), "a fresh downward wheel rejoins"), { timeout: 5000 });
+					return;
+				}
+				if (first === "returned" || first === "shrunk") {
+					scroll(oldEnd + 176);
+					scroll(oldEnd + 90);
+					if (first === "returned") {
+						// One finger catches the spring, goes up, and comes back down to the end before it lifts.
+						touch("touchstart", 120);
+						touch("touchmove", 240);
+						scroll(oldEnd - 60);
+						touch("touchmove", 100);
+						scroll(end());
+						scroller.dispatchEvent(new Event("touchend"));
+					} else {
+						// The answer gets shorter than it was at the flick: the spring rests above the end it ran past.
+						answer.style.height = "1180px";
+						await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+						scroll(oldEnd + 30);
+						scroll(end());
+					}
+					scroller.dispatchEvent(new Event("scrollend"));
+					await new Promise((resolve) => setTimeout(resolve, SETTLE_MS + 100));
+					const rested = end();
+					answer.style.height = "1300px";
+					await waitFor(() => assert.ok(end() > rested && end() - top === 0, "followed from the end"), {
+						timeout: 5000,
+					});
+					assert.ok(!away(), "no to-end button");
 					return;
 				}
 				scroll(oldEnd + 176);
