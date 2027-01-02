@@ -9,7 +9,7 @@ type Order = { readonly groups: Batches; readonly edge: boolean };
 
 // Walk the column once in document order. Only rows count towards a sheet; a plugin's own
 // element stays beside the row before it, or with the edge if it comes before every row.
-type Cursor = { next: Element | null; readonly mixed: boolean };
+type Cursor = { next: Element | null; readonly mixed: boolean; readonly added: Element[] };
 
 function pluginChild(cursor: Cursor): boolean {
 	return cursor.mixed && cursor.next !== null && !cursor.next.classList.contains(styles.row!);
@@ -91,8 +91,9 @@ export class RowSheets {
 		this.#children.takeRecords();
 		const { groups, edge } = this.#order;
 		const root = box.shadowRoot!;
-		const cursor = {
+		const cursor: Cursor = {
 			next: box.firstElementChild,
+			added: [],
 			mixed: box.childElementCount > groups.sheets.of.size + (edge ? 1 : 0),
 		};
 		const head = edge || pluginChild(cursor);
@@ -136,6 +137,14 @@ export class RowSheets {
 			if (bundle !== next) root.insertBefore(bundle, next);
 			next = bundle.nextElementSibling;
 		}
+		// Older engines can miss an assignment made before the first sheet went in. Repeating
+		// the same assign() is a no-op there. Clear and retry only a missing one, never a live one.
+		for (const row of cursor.added) {
+			const slot = this.#slots.get(row)!;
+			if (row.assignedSlot === slot) continue;
+			slot.assign();
+			slot.assign(row);
+		}
 	}
 
 	#sheet(id: number, count: number, cursor: Cursor) {
@@ -160,6 +169,7 @@ export class RowSheets {
 				slot = document.createElement("slot");
 				slot.assign(row);
 				this.#slots.set(row, slot);
+				cursor.added.push(row);
 			}
 			if (slot !== next) sheet.insertBefore(slot, next);
 			next = slot.nextElementSibling;

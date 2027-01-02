@@ -545,7 +545,8 @@ direct children of the column, so a plugin can walk from one to the next. Only t
 in its shadow root, with one slot per row (`list/row-sheets.ts`). An element a plugin adds to the
 column, like the starters in an empty chat, gets a slot too but doesn't count as a row. Assign a slot once, **before** it
 joins the shadow root: even a single assignment afterwards can make WebKit rebuild the column and
-reset its scroll position. A group that grows too tall gives its rows separate layers without moving
+reset its scroll position. Only where a new slot failed to take its row is its assignment retried.
+A group that grows too tall gives its rows separate layers without moving
 them or changing layers under a selection. Nothing clips the
 buttons' touch targets or focus rings. The layers (`will-change: opacity`) let a plugin's fixed part
 count from the window. A layer can put that part behind a later row. For a dialog or menu opened

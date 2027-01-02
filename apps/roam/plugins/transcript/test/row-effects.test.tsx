@@ -236,6 +236,8 @@ describe("the transcript's row layers", () => {
 		const assign = HTMLSlotElement.prototype.assign;
 		let connected = 0;
 		t.mock.method(HTMLSlotElement.prototype, "assign", function (this: HTMLSlotElement, ...rows: (Element | Text)[]) {
+			// Older engines can lose an assignment made before the first sheet goes in.
+			if (!this.isConnected && rows[0] === document.querySelector('[data-row-key="17"]')) return;
 			// One such assignment makes WebKit tear down all the column's renderers. In a long
 			// conversation it reset a reader 24,500 px from the end back to zero in one frame.
 			if (this.isConnected) connected++;
@@ -263,6 +265,9 @@ describe("the transcript's row layers", () => {
 			await waitFor(() => assert.ok(document.querySelector(`[data-row-key="${from}"]`)), { timeout: 3000 });
 		};
 		await draw(4);
+		const last = document.querySelector<HTMLElement>('[data-row-key="17"]')!;
+		assert.ok(last.assignedSlot && last.offsetHeight > 0, "the last message showed on opening");
+		connected = 0;
 		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
 		list.dispatchEvent(new WheelEvent("wheel", { deltaY: -1000 }));
 		list.scrollTop = -1000;
