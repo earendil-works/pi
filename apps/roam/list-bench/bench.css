@@ -193,6 +193,15 @@ html[data-ground] #root [data-transcript-scroller] {
 	background: var(--bench-ground);
 }
 
+/* A list whose scroller paints nothing keeps it so, the colour lies behind it: a background of its own would change how WebKit paints ahead. */
+html[data-ground] #root:has([data-paints-nothing]) {
+	background: var(--bench-ground);
+}
+
+html[data-ground] #root [data-transcript-scroller][data-paints-nothing] {
+	background: none;
+}
+
 html[data-ground] #root [data-row-key] {
 	background: var(--semantic-color-background-canvas);
 }

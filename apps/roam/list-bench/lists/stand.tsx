@@ -22,8 +22,9 @@ export type Reach = {
 	/** The page takes the wheel and moves the list itself, so that no frame shows what isn't painted yet; a finger scrolls as ever. */
 	readonly held: boolean;
 	/**
-	 * Each row in the page is a layer of its own. WebKit paints a layer up to a certain height whole as it comes in, also far
-	 * outside the view, and only a strip ahead of everything else: so what a throw gets to is painted before.
+	 * Each group of rows is a layer, so the scroller itself paints nothing. WebKit (Safari 27) then readies layers twice the way
+	 * of the last frame ahead, each whole up to a certain height; as soon as the scroller paints anything of its own, it has tiles,
+	 * and those come 256 px ahead at any speed and stay in memory for seconds after.
 	 */
 	readonly layers: boolean;
 };
@@ -41,11 +42,18 @@ const UNKNOWN = 200_000;
 const QUIET_MS = 160;
 /** A row may still fold itself for this long after it came in. */
 const FOLDS_MS = 500;
+/** Wheel events no further apart are one move. */
+const GESTURE_MS = 200;
 /** As far from the end still counts as at it. */
 const AT_END = 4;
 const WEBKIT = CSS.supports("font", "-apple-system-body");
 
 /** `frame` is as high as the list says, whatever the row in it (`element`) does: the two change together, with the free room. */
+/**
+ * Rows in a row, together as high as WebKit paints a layer whole, or one that is higher or still grows. It comes and goes as one:
+ * touched by what the scroller is about to show, all of it is painted.
+ */
+type Group = { readonly element: HTMLElement; readonly keys: string[]; height: number };
 type Row = { readonly key: string; readonly frame: HTMLElement; readonly element: HTMLElement; readonly undo: () => void };
 
 /** The list with that reach. */
@@ -53,6 +61,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	const scroller = host.appendChild(document.createElement("div"));
 	scroller.dataset.transcriptScroller = "";
 	scroller.dataset.codeKept = "";
+	scroller.dataset.paintsNothing = "";
 	scroller.tabIndex = 0;
 	scroller.style.cssText =
 		"flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; position: relative; display: flex; flex-direction: column-reverse; outline: none";
@@ -114,13 +123,112 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		box.style.marginBlockEnd = `${below}px`;
 	};
 
-	/** A row's layer, or, where it is too tall for one, its code's: every 32 lines are an element (`code-ahead.ts`). */
-	function layer({ frame, element }: Row, height: number): void {
+	/** The groups made, in the page or ready outside it, by each of their rows. */
+	const groups = new Map<string, Group>();
+
+	/** Rows whose text is still written stay alone: what they paint anew is no other's. The chat's upper edge too, as older rows come in below it. */
+	const alone = (n: number) => n === 0 || (n >= keys.length - 2 && chat.growing());
+
+	/** The group that begins (`way` 1) or ends (`way` -1) with row `n`. */
+	function group(n: number, way: 1 | -1): Group {
+		const made = groups.get(keys[n]!);
+		if (made !== undefined) {
+			const start = way === 1 ? n : n - made.keys.length + 1;
+			if (made.keys.every((key, i) => keys[start + i] === key)) return made;
+			disband(made);
+		}
+		const members: string[] = [];
+		let height = 0;
+		for (let m = n; m >= 0 && m < keys.length && !groups.has(keys[m]!); m += way) {
+			if (members.length > 0 && alone(m)) break;
+			if (!heights.has(keys[m]!)) measure(m, way, WHOLE - height);
+			const more = heights.get(keys[m]!)!;
+			if (members.length > 0 && height + more > WHOLE) break;
+			members.push(keys[m]!);
+			height += more;
+			row(m);
+			if (alone(m)) break;
+		}
+		if (way === -1) members.reverse();
+		const element = document.createElement("div");
+		element.className = styles.frame!;
+		if (reach.layers) element.style.willChange = "transform";
+		const one: Group = { element, keys: members, height };
+		for (const key of members) {
+			const { element: content, frame } = held.get(key)!;
+			frame.style.height = `${heights.get(key)!}px`;
+			colorNow(content);
+			element.append(frame);
+			groups.set(key, one);
+		}
+		sized(one);
+		return one;
+	}
+
+	/** Takes `one` apart; its rows stay ready. */
+	function disband(one: Group): void {
+		one.element.remove();
+		for (const key of one.keys) {
+			groups.delete(key);
+			const row = held.get(key);
+			if (row === undefined) continue;
+			sizes.unobserve(row.element);
+			row.frame.remove();
+		}
+	}
+
+	/** `one` as high as its rows; where that is too high to be painted whole, its code's pieces of 32 lines are layers in it. */
+	function sized(one: Group): void {
+		one.element.style.height = `${one.height}px`;
 		if (!reach.layers) return;
-		const whole = height <= WHOLE;
-		frame.style.willChange = whole ? "transform" : "";
-		for (const piece of element.querySelectorAll<HTMLElement>("[data-code-piece]"))
+		const whole = one.height <= WHOLE;
+		if (whole && one.element.dataset.tall === undefined) return;
+		one.element.toggleAttribute("data-tall", !whole);
+		for (const piece of one.element.querySelectorAll<HTMLElement>("[data-code-piece]"))
 			piece.style.willChange = whole ? "" : "transform";
+	}
+
+	/**
+	 * The heights of row `n` and the ones after it that fill `pixels`, as far as they aren't known. Off to the side: a layout with
+	 * the rows in their place and their room not yet taken back would be one of another height, and WebKit then puts the
+	 * scroll back to where this thread last saw it.
+	 */
+	function measure(n: number, way: 1 | -1, pixels: number): void {
+		const unknown: number[] = [];
+		for (let m = n, sum = 0; m >= 0 && m < keys.length && (unknown.length === 0 || sum < pixels) && !groups.has(keys[m]!); m += way) {
+			if (!heights.has(keys[m]!)) unknown.push(m);
+			sum += heightOf(m);
+		}
+		chat.batch(() => {
+			for (const m of unknown) row(m);
+		});
+		aside.append(...unknown.map((m) => row(m).frame));
+		for (const m of unknown) heights.set(keys[m]!, row(m).element.getBoundingClientRect().height);
+		aside.replaceChildren();
+	}
+
+	/** At rest: small groups side by side, as rows written one by one leave them, become one. */
+	function join(): void {
+		const selection = document.getSelection();
+		if (selection !== null && !selection.isCollapsed) return;
+		for (let n = from; n < to - 3; ) {
+			const one = groups.get(keys[n]!)!;
+			const end = n + one.keys.length;
+			const next = end < to - 3 ? groups.get(keys[end]!) : undefined;
+			if (next === undefined) return;
+			if (n === 0 || end + next.keys.length > to - 3 || one.height + next.height > WHOLE) {
+				n = end;
+				continue;
+			}
+			for (const key of next.keys) {
+				one.element.append(held.get(key)!.frame);
+				one.keys.push(key);
+				groups.set(key, one);
+			}
+			one.height += next.height;
+			next.element.remove();
+			sized(one);
+		}
 	}
 
 	function row(n: number): Row {
@@ -139,8 +247,8 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	function drop(key: string): void {
 		const one = held.get(key);
 		if (one === undefined) return;
-		sizes.unobserve(one.element);
-		one.frame.remove();
+		const its = groups.get(key);
+		if (its !== undefined) disband(its);
 		one.undo();
 		held.delete(key);
 	}
@@ -152,72 +260,64 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		return selection !== null && !selection.isCollapsed && selection.containsNode(element, true);
 	}
 
-	/** Takes the drawn rows to `a` up to `b`, the ones that stay where they are on the screen. */
+	/** Takes the drawn rows to `a` up to `b` at least, by whole groups; the ones that stay are where they were on the screen. */
 	function draw(a: number, b: number): void {
 		if (a === from && b === to) return;
-		const apart = a >= to || b <= from;
-		if (apart) {
+		if (a >= to || b <= from) {
 			// Passed over faster than rows came: where the new ones are goes by the heights of all between.
+			const its = groups.get(keys[b - 1]!);
+			if (its !== undefined) b = Math.max(b, (at.get(its.keys.at(-1)!) ?? b - 1) + 1);
+			const whole = top + sum(from, to) + below;
 			below = b <= from ? below + sum(b, to) : below - sum(to, b);
-			const whole = top + sum(from, to);
-			for (let n = from; n < to; n++) put(n);
-			top = b <= from ? whole - sum(b, to) : whole + sum(to, b);
+			while (from < to) from = out(from);
+			top = whole - below;
 			from = b;
 			to = b;
 		}
-		for (; from < a; from++) {
-			top += heightOf(from);
-			put(from);
+		while (from < a) {
+			const next = from + groups.get(keys[from]!)!.keys.length;
+			if (next > a) break;
+			top += groups.get(keys[from]!)!.height;
+			from = out(from);
 		}
-		for (; to > b; to--) {
-			below += heightOf(to - 1);
-			put(to - 1);
+		while (to > b) {
+			const last = groups.get(keys[to - 1]!)!;
+			const start = to - last.keys.length;
+			if (start < b) break;
+			below += last.height;
+			out(start);
+			to = start;
 		}
-		const added: number[] = [];
-		const head = from;
-		const tail = to;
-		chat.batch(() => {
-			for (let n = a; n < head; n++) added.push(n);
-			for (let n = tail; n < b; n++) added.push(n);
-			for (const n of added) row(n);
-		});
-		// Heights first, off to the side: a layout with the rows in and their room not yet taken back would be one of another
-		// height, and WebKit then puts the scroll back to where this thread last saw it.
-		const unknown = added.filter((n) => !heights.has(keys[n]!));
-		if (unknown.length > 0) {
-			aside.append(...unknown.map((n) => held.get(keys[n]!)!.frame));
-			for (const n of unknown) heights.set(keys[n]!, held.get(keys[n]!)!.element.getBoundingClientRect().height);
+		while (from > a) {
+			const one = group(from - 1, -1);
+			box.prepend(one.element);
+			const now = performance.now();
+			for (const key of one.keys) fresh.set(key, now);
+			top -= one.height;
+			from -= one.keys.length;
+			watch(one);
 		}
-		const first = box.firstChild;
-		for (const n of added) {
-			const key = keys[n]!;
-			const { element, frame } = held.get(key)!;
-			const height = heights.get(key)!;
-			colorNow(element);
-			frame.style.height = `${height}px`;
-			layer(held.get(key)!, height);
-			if (n < head) {
-				box.insertBefore(frame, first);
-				fresh.set(key, performance.now());
-				top -= height;
-			} else {
-				box.append(frame);
-				fresh.delete(key);
-				below -= height;
-			}
-			sizes.observe(element);
+		while (to < b) {
+			const one = group(to, 1);
+			box.append(one.element);
+			for (const key of one.keys) fresh.delete(key);
+			below -= one.height;
+			to += one.keys.length;
+			watch(one);
 		}
-		from = a;
-		to = b;
 		room();
 	}
 
-	/** Row `n` out of the page; it stands ready outside it. */
-	function put(n: number): void {
-		const one = held.get(keys[n]!);
-		if (one === undefined) return;
-		sizes.unobserve(one.element);
-		one.frame.remove();
+	function watch(one: Group): void {
+		for (const key of one.keys) sizes.observe(held.get(key)!.element);
+	}
+
+	/** The group that begins with row `n` out of the page, where it stands ready; the row after it. */
+	function out(n: number): number {
+		const one = groups.get(keys[n]!)!;
+		one.element.remove();
+		for (const key of one.keys) sizes.unobserve(held.get(key)!.element);
+		return n + one.keys.length;
 	}
 
 	/** Draws what the reader sees and is about to see. */
@@ -299,8 +399,25 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 						if (n === undefined || n < from - 1.5 * READY || n > to + 1.5 * READY) drop(key);
 					}
 				});
-			if (more) prepare();
+			if (more || (!moving && ready())) prepare();
 		});
+	}
+
+	/** At rest: makes the next group not made yet, of the three on each side; whether it did. */
+	function ready(): boolean {
+		let n = from - 1;
+		for (let count = 0; count < 3 && n > 0; count++) {
+			const made = groups.has(keys[n]!);
+			n -= group(n, -1).keys.length;
+			if (!made) return true;
+		}
+		n = to;
+		for (let count = 0; count < 3 && n < keys.length; count++) {
+			const made = groups.has(keys[n]!);
+			n += group(n, 1).keys.length;
+			if (!made) return true;
+		}
+		return false;
 	}
 
 	/** The first row with a part of it in the view: what is below its upper edge changes downward, the rest upward. */
@@ -326,7 +443,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			if (grown === 0) continue;
 			heights.set(key, height);
 			held.get(key)!.frame.style.height = `${height}px`;
-			layer(held.get(key)!, height);
+			const its = groups.get(key)!;
+			its.height += grown;
+			sized(its);
 			changed = true;
 			// One that just came in from above and folds itself in view does so at its upper edge, as they come up to it.
 			const comes = speed > 0 && performance.now() - (fresh.get(key) ?? -Infinity) < FOLDS_MS;
@@ -357,13 +476,13 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			// What came in above takes of the room kept for it, as far as that goes.
 			from = a!;
 			to = b! + 1;
-			if (!moving) settle();
+			if (!moving) {
+				settle();
+				join();
+			}
 		} else {
 			const line = anchor(before);
-			for (const { element, frame } of held.values()) {
-				sizes.unobserve(element);
-				frame.remove();
-			}
+			for (const one of new Set(groups.values())) disband(one);
 			const n = line === undefined ? keys.length : at.get(line.key)!;
 			from = n;
 			to = n;
@@ -432,6 +551,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		moving = false;
 		speed = 0;
 		settle();
+		join();
 		update();
 	}
 
@@ -495,16 +615,30 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		scroller.scrollTop += by;
 		onScroll();
 	};
+	let wheeled = -Infinity;
+	/**
+	 * A wheel the page takes has no gesture to the browser: each event goes to what lies under the pointer then. So a move begun
+	 * on the list stays the list's until the wheel rests, whatever opens under the pointer meanwhile, and a hint over the list
+	 * (a path's whole name) is no place to scroll either.
+	 */
 	const onWheel = (event: WheelEvent) => {
+		const target = event.target as Element;
+		const now = performance.now();
+		const inside = scroller.contains(target);
+		const ours = now - wheeled < GESTURE_MS;
+		if (!inside && !ours && target.closest('[role="tooltip"], [class*="tooltip-module"]') === null) return;
 		// Zooming, a row that took it, and what scrolls sideways or in a box of its own stay the browser's.
-		if (event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
-		for (let each = event.target as Element | null; each !== null && each !== scroller; each = each.parentElement)
-			if (each.scrollHeight > each.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(each).overflowY)) return;
+		if (!event.cancelable || event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+		for (let each: Element | null = target; !ours && inside && each !== null && each !== scroller; each = each.parentElement) {
+			const left = event.deltaY < 0 ? each.scrollTop : each.scrollHeight - each.clientHeight - each.scrollTop;
+			if (left > 4 && /auto|scroll/.test(getComputedStyle(each).overflowY)) return;
+		}
 		event.preventDefault();
+		wheeled = now;
 		asked += event.deltaMode === 1 ? event.deltaY * 20 : event.deltaMode === 2 ? event.deltaY * view : event.deltaY;
 		if (turning === 0) turning = requestAnimationFrame(turn);
 	};
-	if (reach.held) scroller.addEventListener("wheel", onWheel, { passive: false });
+	if (reach.held) window.addEventListener("wheel", onWheel, { passive: false });
 	scroller.addEventListener("scroll", onScroll, { passive: true });
 	scroller.addEventListener("touchstart", touch, { passive: true });
 	scroller.addEventListener("touchend", lift, { passive: true });
@@ -543,6 +677,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			cancelAnimationFrame(frame);
 			cancelAnimationFrame(preparing);
 			cancelAnimationFrame(turning);
+			window.removeEventListener("wheel", onWheel);
 			clearTimeout(quiet);
 			chat.batch(() => {
 				for (const { undo } of held.values()) undo();
