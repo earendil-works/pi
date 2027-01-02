@@ -9,7 +9,7 @@ answers come from the page itself. Made on 2 January 2027; nothing of it ships.
     node build.mjs            # into out/: static files (--dev: React's development build, readable names)
     PORT=4950 node serve.mjs  # plain http, no-store, writes reports/<run>.jsonl
 
-`/` lists every list with ready-made chats; `/bench.html?list=…&…` is the bench.
+`/` lists every list with ready-made chats (`/?only=swell,1.12`: just these, for someone who is to try a few); `/bench.html?list=…&…` is the bench.
 
 ## A list
 

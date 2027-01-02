@@ -45,6 +45,7 @@ function watchRow() {
 			const now = Math.sign(-event.deltaY);
 			if (now !== way) turned = performance.now();
 			way = now;
+			watch.quiet = 0;
 		},
 		{ passive: true, capture: true },
 	);
@@ -67,6 +68,12 @@ function watchRow() {
 			if (way !== 0 && performance.now() - turned > 500 && by * way < -2) watch.back = Math.max(watch.back, Math.abs(Math.round(by)));
 			quiet = Math.abs(by) < 0.5 ? quiet + 1 : 0;
 			if (quiet === 12) settle();
+			// At the end, following, the list moves the rows as it should, and a wheel further down has nowhere to go.
+			if (way <= 0 && bench.following) {
+				asked = 0;
+				went = 0;
+			}
+			watch.quiet = quiet;
 		}
 		const { px } = bench.uncoloured();
 		if (px > 0) watch.bare += 1;
@@ -154,7 +161,7 @@ const CASES = {
 			await page.evaluate(watchRow);
 			for (const [by, times] of [[-900, 40], [-900, 40], [900, 30], [900, 20], [-900, 20], [900, 20]]) {
 				await wheel(page, by, times, 16);
-				await page.waitForTimeout(900);
+				await rest(page);
 			}
 			const { ok, says } = await still(page, 20);
 			return { ok: ok && !/ [1-9]\d* px at most; no or/.test(says), says };
@@ -185,6 +192,15 @@ async function wheel(page, by, times, every) {
 		await page.mouse.wheel(0, by);
 		await page.waitForTimeout(every);
 	}
+}
+
+/**
+ * Waits until nothing moved for a while, or the list follows its end: two ways asked for without a rest between them would be set
+ * off against each other, and what an edge swallowed of one would look like a jump.
+ */
+async function rest(page) {
+	await page.waitForTimeout(250);
+	await page.waitForFunction(() => window.watch.quiet >= 14 || window.bench.following, null, { timeout: 10_000 }).catch(() => {});
 }
 
 async function still(page, allowed) {

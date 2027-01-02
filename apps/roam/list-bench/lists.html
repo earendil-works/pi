@@ -38,7 +38,10 @@ const HOW = {
 	"Start": [["at the end", ""], ["in the middle", "start=mid"]],
 	"Film": [["no", ""], ["yes", "film=on&record=light"]],
 };
-const lists = %LISTS%;
+// `?only=swell,1.12`: just these, in this order, for someone who is to try a few.
+const only = new URLSearchParams(location.search).get("only")?.split(",");
+const all = %LISTS%;
+const lists = only === undefined ? all : only.flatMap((name) => all.filter((each) => each.name === name));
 const form = document.getElementById("how");
 let kept = {};
 try { kept = JSON.parse(localStorage.getItem("how") ?? "{}"); } catch {}
@@ -55,10 +58,10 @@ for (const [name, choices] of Object.entries(HOW)) {
 }
 function draw() {
 	const how = [...new FormData(form).values()].filter(Boolean).join("&");
-	document.getElementById("lists").replaceChildren(...lists.map(({ name, about }) => {
-		const link = Object.assign(document.createElement("a"), { href: `bench.html?list=${encodeURIComponent(name)}&${how}` });
+	document.getElementById("lists").replaceChildren(...lists.map(({ name, about, blocks }) => {
+		const link = Object.assign(document.createElement("a"), { href: `bench.html?list=${encodeURIComponent(name)}${blocks ? "&answerRows=blocks" : ""}&${how}` });
 		link.appendChild(document.createElement("b")).textContent = name;
-		link.appendChild(document.createElement("small")).textContent = about;
+		link.appendChild(document.createElement("small")).textContent = about.replace(/\s*Try answerRows=blocks\.$/, "");
 		return link;
 	}));
 }

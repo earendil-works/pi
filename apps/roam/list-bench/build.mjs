@@ -95,15 +95,17 @@ const { metafile } = await build({
 	logLevel: "warning",
 });
 /** The lists as their files say them: as released or as tried first, the controls last. */
-const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef"];
+const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef", "swell"];
 const CONTROLS = ["stays", "all", "page", "bare"];
+/** Made for an answer cut into its blocks: the start page's links say so in the address. */
+const BLOCKS = new Set(["rest", "crest", "reef", "swell"]);
 const place = ({ name }) => (ORDER.includes(name) ? ORDER.indexOf(name) : CONTROLS.includes(name) ? 200 + CONTROLS.indexOf(name) : 100);
 const lists = readdirSync(join(HERE, "lists"))
 	.filter((name) => name.endsWith(".tsx"))
 	.flatMap((name) => {
 		const source = readFileSync(join(HERE, "lists", name), "utf8");
 		const about = /about:\s*"([^"]+)"/.exec(source)?.[1];
-		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source), spans: /code:\s*"spans"/.test(source) }];
+		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source), spans: /code:\s*"spans"/.test(source), blocks: BLOCKS.has(basename(name, ".tsx")) }];
 	})
 	.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
 const oklch = JSON.stringify(lists.filter((each) => each.oklch).map(({ name }) => name));
