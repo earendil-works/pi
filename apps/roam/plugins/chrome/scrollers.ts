@@ -261,6 +261,12 @@ export class Scrollers {
  */
 function atEnd(scroller: HTMLElement): boolean {
 	const top = scroller.scrollTop;
+	// A list that follows its own end may stand on an old end while an answer
+	// grows. Ask for the new end before taking a reader past zero for a follower.
+	if (scroller.dataset.followsEnd !== undefined && scroller.dataset.scrollEnd !== undefined) {
+		const end = Number(scroller.dataset.scrollEnd);
+		if (Number.isFinite(end)) return end - top <= AT_END;
+	}
 	const style = getComputedStyle(scroller);
 	if (style.display.endsWith("flex") && style.flexDirection === "column-reverse") return -top <= AT_END;
 	return top > 0 && scroller.scrollHeight - scroller.clientHeight - top <= AT_END;
