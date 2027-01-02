@@ -135,6 +135,23 @@ describe("the wheel held by the page", () => {
 		assert.equal(scroller.scrollTop, 0);
 	});
 
+	it("takes a turn over what lies on the list (the button to the end) as one on it, once", async () => {
+		const overlay = document.body.appendChild(document.createElement("div"));
+		overlay.innerHTML = "<button>To the end</button>";
+		const button = overlay.firstElementChild!;
+		assert.equal(turn(button, { deltaY: 8 }), false, "nothing of the list's that it doesn't know of");
+		await rest();
+		wheel.stop();
+		const go = (at: number) => {
+			scroller.scrollTop = at;
+		};
+		wheel = new HeldWheel(scroller, { at: () => scroller.scrollTop, range: () => [0, 4700], go }, overlay);
+		assert.equal(turn(button, { deltaY: 3 }), true);
+		turn(row, { deltaY: 5 });
+		await frames(2);
+		assert.equal(scroller.scrollTop, 1008);
+	});
+
 	it("lets go of the wheel once it is stopped", () => {
 		wheel.stop();
 		assert.equal(turn(row, { deltaY: 8 }), false);

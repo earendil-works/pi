@@ -50,9 +50,10 @@ export function holdsWheel(): boolean {
 	}
 }
 
-/** Holds the wheel over `scroller` and moves `list` by it until `stop`. */
+/** Holds the wheel over `scroller`, and over `overlay` where something lies on it, and moves `list` by it until `stop`. */
 export class HeldWheel {
 	readonly #scroller: HTMLElement;
+	readonly #overlay: HTMLElement | null;
 	readonly #list: Wheeled;
 	/** The last event's time, and whether the turn it belongs to is the list's. */
 	#turn = { at: Number.NEGATIVE_INFINITY, held: false };
@@ -63,8 +64,9 @@ export class HeldWheel {
 	#frame = 0;
 	#stepped = Number.NEGATIVE_INFINITY;
 
-	constructor(scroller: HTMLElement, list: Wheeled) {
+	constructor(scroller: HTMLElement, list: Wheeled, overlay: HTMLElement | null = null) {
 		this.#scroller = scroller;
+		this.#overlay = overlay;
 		this.#list = list;
 		window.addEventListener("wheel", this.#onWheel, { passive: false });
 		for (const type of OTHERS) window.addEventListener(type, this.#cancel, { capture: true, passive: true });
@@ -90,7 +92,7 @@ export class HeldWheel {
 		if (since > TURN_MS) {
 			this.#turn.held =
 				!event.defaultPrevented &&
-				this.#scroller.contains(event.target as Node | null) &&
+				this.#covers(event.target as Node | null) &&
 				Math.abs(event.deltaY) >= Math.abs(event.deltaX) &&
 				!scrollsItself(event, this.#scroller);
 			this.#notched = Math.abs(event.deltaY) >= NOTCH_PX;
@@ -104,6 +106,10 @@ export class HeldWheel {
 		if (performance.now() - this.#stepped > IDLE_MS) this.#step();
 		else this.#frame = requestAnimationFrame(this.#step);
 	};
+
+	#covers(target: Node | null): boolean {
+		return this.#scroller.contains(target) || (this.#overlay?.contains(target) ?? false);
+	}
 
 	readonly #step = (): void => {
 		this.#frame = 0;
