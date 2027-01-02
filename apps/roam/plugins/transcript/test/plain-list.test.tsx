@@ -623,6 +623,7 @@ describe("the transcript's list", () => {
 		"later growth",
 		"late scroll",
 		"spring alone",
+		"slow spring",
 		"rounding",
 		"returned",
 		"past again",
@@ -698,7 +699,8 @@ describe("the transcript's list", () => {
 				first === "small pull" ||
 				first === "later growth" ||
 				first === "late scroll" ||
-				first === "spring alone"
+				first === "spring alone" ||
+				first === "slow spring"
 			) {
 				// iOS 27.2: positions from frames, relative to the first end.
 				// No touch event after the lift, even when a finger caught the spring.
@@ -707,7 +709,7 @@ describe("the transcript's list", () => {
 					answer.style.height = `${1200 + growth}px`;
 					scroll(oldEnd + offset);
 				};
-				if (first !== "spring alone") {
+				if (first !== "spring alone" && first !== "slow spring") {
 					// Edge 39297. At 414 ms the position came to rest at 39327. At 434 ms
 					// the answer grew beyond it. At 670 ms the finger began to drag.
 					for (const past of [15, 44, 63, 75, 80, 82, 81, 78, 74, 69, 64, 58, 53, 47]) move(past, 0);
@@ -735,7 +737,11 @@ describe("the transcript's list", () => {
 					// crept toward the new end until scrollend at 1047 ms.
 					move(16, 0);
 					for (const past of [41, 60, 72, 79, 83, 84, 83, 80, 73, 69, 65]) move(past, 24);
-					for (const past of [61, 60, 59]) move(past, 48);
+					move(61, 48);
+					// The same spring with three still frames at 32139, and
+					// the answer growing past it just before the last 3 px.
+					if (first === "slow spring") for (let i = 0; i < 4; i++) await frame();
+					for (const past of [60, 59]) move(past, first === "slow spring" ? 88 : 48);
 					move(58, 88);
 					for (let i = 0; i < 6; i++) await frame();
 					for (const past of [59, 60, 61, 62, 63, 64]) move(past, 88);

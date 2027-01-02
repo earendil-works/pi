@@ -166,7 +166,7 @@ function puttingBack(element: HTMLElement): boolean {
 type SeenHeights = {
 	fallback: boolean;
 	gesture: ScrollGesture | undefined;
-	spring: { edge: number; held?: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
+	spring: { leaveAbove: number; held?: number; kind: "past" | "caught" | "turned" | "left" } | undefined;
 	lastTop: number;
 	lastHeight: number;
 	lastClient: number;
@@ -179,7 +179,7 @@ type SeenHeights = {
 /** Only after leaving the spring can the same gesture run past the end again. */
 function pastEnd(seen: SeenHeights, top: number, edge: number): void {
 	if (top <= edge || top <= seen.lastTop) return;
-	if (!seen.spring || seen.spring.kind === "left") seen.spring = { edge, kind: "past" };
+	if (!seen.spring || seen.spring.kind === "left") seen.spring = { leaveAbove: edge - 2, kind: "past" };
 }
 
 /** A turn away, heard by its input or seen as the reader moves above the old edge. */
@@ -1036,8 +1036,11 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			// If it held still and the answer grew beyond it, count from there.
 			const spring = s.spring;
 			const top = element.scrollTop;
-			if (spring?.kind === "past" && up > 0 && s.lastTop > spring.edge && !reversed(element)) {
-				if (spring.held === s.lastTop && end >= s.lastTop) spring.edge = s.lastTop;
+			if (spring?.kind === "past" && up > 0 && s.lastTop > spring.leaveAbove && !reversed(element)) {
+				// A slow spring can pause with a few pixels still to go. Allow six
+				// there, not the two for rounding at the actual edge.
+				if (spring.held === s.lastTop && end >= s.lastTop)
+					spring.leaveAbove = Math.max(spring.leaveAbove, s.lastTop - 6);
 				// Count frames, not time: one long frame is no pause in a spring.
 				cancelAnimationFrame(s.springFrame);
 				let frames = 0;
@@ -1049,8 +1052,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			}
 			// Only the finger goes farther up the list.
 			// Then the spring is over: that same finger may fling past the end again.
-			if (s.spring && element.scrollTop < s.spring.edge - 2) {
-				s.spring.kind = "left";
+			if (spring && top < spring.leaveAbove) {
+				spring.kind = "left";
 				if (s.owner.kind === "end") own(PLACE);
 			}
 		}
