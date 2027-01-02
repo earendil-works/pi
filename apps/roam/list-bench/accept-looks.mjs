@@ -121,7 +121,8 @@ async function shot(page, n) {
 		return { x: Math.round(left), y: Math.round(top), width: Math.round(width), bottom: Math.floor(window.bench.area.bottom), of: row.textContent.slice(0, 40), part: top - Math.round(top) };
 	}, n);
 	const clip = { x: Math.max(0, box.x), y: Math.max(0, box.y), width: box.width, height: Math.min(560, box.bottom - box.y - 4) };
-	return { png: await page.screenshot({ clip, animations: "disabled", caret: "hide" }), of: box.of, part: box.part };
+	// Animations stay: at rest none runs but those a scroll drives (the fades at the edges of code), and "disabled" would end them.
+	return { png: await page.screenshot({ clip, animations: "allow", caret: "hide" }), of: box.of, part: box.part };
 }
 
 await yardstick.start();
