@@ -185,7 +185,7 @@ describe("the transcript's list", () => {
 			tiny.disconnect();
 			scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -0.1 }));
 		});
-		tiny.observe(box, { childList: true });
+		tiny.observe(box, { childList: true, subtree: true });
 		page.render(list(true));
 		try {
 			await stocked();
@@ -197,27 +197,28 @@ describe("the transcript's list", () => {
 			"no jump after the tiny wheel",
 		);
 
-		const before = box.childElementCount;
+		const drawn = () => box.querySelectorAll("[data-row-key]");
+		const before = drawn().length;
 		scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -4000 }));
 		scroller.scrollTop = 12 * scroller.clientHeight;
 		scroller.dispatchEvent(new Event("scroll"));
-		const row = [...box.children].find(
+		const row = [...drawn()].find(
 			(item) => item.getBoundingClientRect().bottom > scroller.getBoundingClientRect().top,
 		)!;
 		const top = row.getBoundingClientRect().top;
 		let last = before;
 		let largest = 0;
 		const sizes = new MutationObserver(() => {
-			largest = Math.max(largest, box.childElementCount - last);
-			last = box.childElementCount;
+			largest = Math.max(largest, drawn().length - last);
+			last = drawn().length;
 		});
-		sizes.observe(box, { childList: true });
+		sizes.observe(box, { childList: true, subtree: true });
 		try {
 			await stocked();
 		} finally {
 			sizes.disconnect();
 		}
-		assert.ok(box.childElementCount > before, "more rows drawn");
+		assert.ok(drawn().length > before, "more rows drawn");
 		assert.equal(largest, 2, "two at a time");
 		assert.ok(Math.abs(row.getBoundingClientRect().top - top) <= 1, "the reader did not drift");
 	});

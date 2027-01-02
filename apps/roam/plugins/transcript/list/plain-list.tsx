@@ -26,30 +26,24 @@
 // (`flex-direction: column-reverse`: rows coming or changing above the reader, an earlier page, rows drawn again, a
 // message folding, move nothing, with no write, also during a flick), on its top while a run goes on (an answer growing
 // below the reader moves nothing; rows above wait for rest or a wheel stopped at the edge). It turns at rest. What still moves the
-// reader is put back at rest by a small fallback (`keep-row.ts`), with one write.
+// reader is put back at rest by a small fallback (`keep-row.ts`), with one write. There only, groups of rows
+// paint on their own layers (`row-groups.ts`); far from the reader a settled row keeps its height and text
+// but lets its contents go (`layered-rows.ts`).
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
-import {
-	memo,
-	type ReactNode,
-	type RefCallback,
-	useCallback,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { memo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import column from "../column.module.css";
-import { rowLayers, watchRowEffects } from "../row-effects.ts";
+import { watchRowEffects } from "../row-effects.ts";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
-import { type KeptRow, keptAt, visibleRows } from "./keep-row.ts";
+import { type KeptRow, keptAt, rowElements, visibleRows } from "./keep-row.ts";
+import { LayeredRows, type Spare } from "./layered-rows.ts";
 import { listNearness, NearContext } from "./near.ts";
 import styles from "./plain-list.module.css";
+import { type Batches, groupRows } from "./row-groups.ts";
 import { RowIndex } from "./row-index.ts";
 import { RowsAbove } from "./rows-above.ts";
 
@@ -118,8 +112,12 @@ export type PlainListProps<R extends { readonly key: string }> = {
 	readonly rows: readonly R[];
 	/** Draws a row (memoized by the row: an unchanged row is the same object). */
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
-	/** Whether this row is settled enough to paint separately (never the live answer). */
+	/** Whether this row can share a layer with others (never the live answer). */
 	readonly settled?: (row: R) => boolean;
+	/** A settled row that can give up its contents far from the reader (not a gap, a card or a plugin's entry). */
+	readonly mayRest?: (row: R) => boolean;
+	/** A large block that should start on its own layer, even once settled. */
+	readonly ownLayer?: (row: R) => boolean;
 	/** The row's identity for scroll restoration, separate from a live row's render key. */
 	readonly anchorOf: (row: R) => string;
 	/** A previous anchor that still names the row, such as a streaming answer's key after commit. */
@@ -244,7 +242,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const [staying, setStaying] = useState(false);
 	// Defined from the first render: a gap drawn before the scroller is attached waits to be near too.
 	const [near] = useState(() => (typeof IntersectionObserver === "undefined" ? undefined : listNearness()));
-	const [layers] = useState(rowLayers);
+	const [layers] = useState(() => (CSS.supports("font", "-apple-system-body") ? new LayeredRows() : undefined));
 	const shown = away || staying;
 	// Opened at its end (not a visit's message), however many rows its model holds (shown again after its reader went up
 	// to its start): its newest rows only, as a first visit.
@@ -411,6 +409,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (element === null || gestured()) return;
 		const end = endTop(element);
 		if (element.scrollTop === end) return;
+		// A Find match can wake its row before WebKit delivers the scroll event.
+		if (
+			state.current.fallback &&
+			state.current.lastTop - element.scrollTop > element.clientHeight / 2 &&
+			foundHere(element)
+		)
+			return;
 		state.current.pinnedFrom = element.scrollTop;
 		write(end);
 	}, [gestured, write]);
@@ -562,7 +567,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	/** The drawn row at index `at` (its wrapper). */
 	const rowAt = useCallback((at: number) => {
 		const { edge, start } = state.current;
-		return content.current?.children[at === 0 ? 0 : (edge ? 1 : 0) + at - start] as HTMLElement | undefined;
+		const box = content.current;
+		return box === null ? undefined : rowElements(box)[at === 0 ? 0 : (edge ? 1 : 0) + at - start];
 	}, []);
 
 	/**
@@ -795,14 +801,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		if (element !== null) state.current.fresh.push(element);
 	}, []);
 
-	const mountedSettled = useCallback(
-		(element: HTMLDivElement) => {
-			mounted(element);
-			return layers?.mount(element);
-		},
-		[mounted, layers],
-	);
-
 	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or a step): the end followed,
 	// rows drawn or let go of, the chrome answered. Not after every commit: each reads the layout, which forces one. A
 	// row growing and the viewport's size come by the observer, the reader's scroll by its event.
@@ -920,7 +918,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				},
 				moving,
 			);
-			const stopLayers = layers?.attach(element, moving);
+			const stopLayers = layers?.attach(
+				element,
+				() => moving() || s.owner.kind === "restore" || s.owner.kind === "reveal",
+			);
 			const gesture = new ScrollGesture(
 				settled,
 				// WebKit can stand still past the top while the rubber band holds it there.
@@ -1114,7 +1115,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// In WebKit a block swap can move the position up before the last downward wheel settles.
 		// Its tail holds the pin back, but it didn't ask to leave the end. Pin once it settles.
 		const moved =
-			!ours && laidOut && (!reader || afterEnd || (s.fallback && latest.current.growing && s.gesture?.wheelingDown));
+			!ours &&
+			laidOut &&
+			(!reader || afterEnd || (s.fallback && latest.current.growing && s.gesture?.wheelingDown)) &&
+			!(s.fallback && up > element.clientHeight / 2 && foundHere(element));
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
@@ -1125,7 +1129,6 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 			readKept();
 		}
-		layers?.scrolled(element, s.kept[0]?.element, up);
 		if (reader && element.dataset.restoring === undefined && s.owner.kind !== "glide") s.readerScrolled = true;
 		check();
 	};
@@ -1163,12 +1166,18 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 
 	const wantedAlias = s.wantedAlias;
 	const aliasAt = wantedAlias === undefined ? undefined : index.of(wantedAlias);
-	const drawnRows: ReactNode[] = [];
-	for (let at = edge ? 0 : start; at < rows.length; at = at === 0 ? start : at + 1) {
+	const before = useRef<Batches | undefined>(undefined);
+	const groups =
+		layers &&
+		groupRows(rows, start, (row) => props.settled?.(row) === false || props.ownLayer?.(row) === true, before.current);
+	useLayoutEffect(() => {
+		before.current = groups;
+	});
+	const drawRow = (at: number) => {
 		const row = rows[at]!;
 		const anchor = index.anchors[at]!;
 		const reveal = props.reveal?.key === anchor ? props.reveal : undefined;
-		drawnRows.push(
+		return (
 			<ListRow
 				key={row.key}
 				row={row}
@@ -1176,9 +1185,30 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				alias={at === aliasAt ? wantedAlias : undefined}
 				visit={reveal?.visit}
 				renderRow={props.renderRow}
-				mounted={layers !== undefined && props.settled?.(row) ? mountedSettled : mounted}
-			/>,
+				mounted={mounted}
+				layers={
+					layers && at > 0 && at !== aliasAt && !reveal && props.settled?.(row) && props.mayRest?.(row)
+						? layers
+						: undefined
+				}
+			/>
 		);
+	};
+	const drawnRows: ReactNode[] = [];
+	if (edge && rows.length) drawnRows.push(drawRow(0));
+	if (groups && layers) {
+		for (const bundle of groups.bundles)
+			drawnRows.push(
+				<div key={`bundle:${bundle.id}`} className={styles.bundle}>
+					{bundle.items.map((sheet) => (
+						<div key={sheet.id} className={styles.sheet} ref={layers.sheet}>
+							{sheet.items.map(drawRow)}
+						</div>
+					))}
+				</div>,
+			);
+	} else {
+		for (let at = start; at < rows.length; at++) drawnRows.push(drawRow(at));
 	}
 
 	return (
@@ -1196,7 +1226,12 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				}}
 			>
 				{/* Select all's region (`data-selectable`): every row drawn. */}
-				<div ref={observeContent} className={`${styles.content} ${column.column}`} data-selectable="">
+				<div
+					ref={observeContent}
+					className={`${styles.content} ${column.column}`}
+					data-selectable=""
+					data-layered={layers ? "" : undefined}
+				>
 					<NearContext value={near?.nearness}>
 						<RowsAbove value={start > 1}>{drawnRows}</RowsAbove>
 					</NearContext>
@@ -1230,25 +1265,38 @@ type ListRowProps<R extends { readonly key: string }> = {
 	readonly alias: string | undefined;
 	readonly visit: Visit | undefined;
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
-	readonly mounted: RefCallback<HTMLDivElement>;
+	readonly mounted: (element: HTMLDivElement | null) => void;
+	readonly layers: LayeredRows | undefined;
 };
 
 /** One row's wrapper: its keys for the page and the chrome. Drawn again only when what it shows changes. */
 const ListRow = memo(
 	function ListRow<R extends { readonly key: string }>(props: ListRowProps<R>) {
-		const { row, anchor, alias, visit } = props;
+		const { row, anchor, alias, visit, layers, mounted } = props;
+		const [spare, draw] = useState<Spare>();
+		// A row can change while away, or be asked for by a reveal or a saved anchor.
+		const kept = spare?.row === row && layers ? spare : undefined;
+		if (spare && !kept) draw(undefined);
+		const register = useCallback(
+			(element: HTMLDivElement) => {
+				mounted(element);
+				return layers?.register(element, { row, draw });
+			},
+			[layers, mounted, row],
+		);
 		return (
 			<div
 				data-row-key={row.key}
 				data-reveal-entry={visit?.entry}
 				data-scroll-anchor={anchor}
-				ref={props.mounted}
+				data-spare={kept ? "" : undefined}
+				ref={layers ? register : mounted}
 				className={alias === undefined ? styles.row : `${styles.row} ${styles.rowWithAlias}`}
 			>
 				{alias === undefined ? null : (
 					<span aria-hidden="true" className={styles.anchorAlias} data-scroll-anchor={alias} />
 				)}
-				{props.renderRow(row, visit)}
+				{kept ? kept.text : props.renderRow(row, visit)}
 			</div>
 		);
 	},
@@ -1258,6 +1306,7 @@ const ListRow = memo(
 		before.alias === after.alias &&
 		before.visit === after.visit &&
 		before.renderRow === after.renderRow &&
+		before.layers === after.layers &&
 		before.mounted === after.mounted,
 ) as <R extends { readonly key: string }>(props: ListRowProps<R>) => ReactNode;
 
@@ -1272,13 +1321,23 @@ function selected(
 	const selection = document.getSelection();
 	if (rowsBox === null || selection === null || selection.rangeCount === 0 || selection.isCollapsed) return undefined;
 	for (let node: Node | null = selection.getRangeAt(0).startContainer; node !== null; node = node.parentNode) {
-		if (node.parentNode === rowsBox) {
-			const child = Array.prototype.indexOf.call(rowsBox.children, node);
+		if (node instanceof Element && node.classList.contains(styles.row)) {
+			const child = Array.prototype.indexOf.call(rowElements(rowsBox), node);
+			if (child < 0) return undefined;
 			if (drawn.edge && child === 0) return 0;
 			return drawn.start + child - (drawn.edge ? 1 : 0);
 		}
 		// A selection starting above the rows (Select all of the region): it holds every row.
 		if (node === rowsBox) return drawn.edge ? 0 : drawn.start;
 	}
-	return undefined;
+	return selection.getRangeAt(0).intersectsNode(rowsBox) ? (drawn.edge ? 0 : drawn.start) : undefined;
+}
+
+/** Find just brought the selected words into view, not a selection left behind by a reader at the end. */
+function foundHere(element: HTMLElement): boolean {
+	const selection = document.getSelection();
+	if (!selection || selection.isCollapsed || !element.contains(selection.anchorNode)) return false;
+	const match = selection.getRangeAt(0).getBoundingClientRect();
+	const view = element.getBoundingClientRect();
+	return match.top < view.bottom && match.bottom > view.top;
 }
