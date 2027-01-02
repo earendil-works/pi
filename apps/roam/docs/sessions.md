@@ -467,7 +467,9 @@ Elanor `IconButton` (secondary, "Scroll to the end"), always mounted so it fades
 scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it, in
 `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a press
 and a release once there. A press on the rows, or the button fading out while it has the focus, focuses the
-scroller, so the scrolling keys scroll it; it is no control and shows no outline.
+scroller, so the scrolling keys scroll it; it is no control and shows no outline. The browser takes End to
+the end it saw at the key press. Landing there follows the answer even if it has grown since. The to-end
+button stands outside the scroller: a vertical wheel turn over it goes to the list too (`list/gesture.ts`).
 Every row drawn is plain DOM, laid out by the browser; no row is placed by hand, and no height is estimated. A row is
 laid out whole as it is drawn; from the next frame on (`data-seen`) it is skipped while off screen
 (`content-visibility: auto`) at the height the browser remembered from that layout (`contain-intrinsic-block-size: auto
