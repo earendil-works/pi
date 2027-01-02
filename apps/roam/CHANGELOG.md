@@ -417,3 +417,5 @@
 - Fixed part of the delay of each key typed into a session's composer in Safari and in Pi's Mac app, the longer the conversation the more: two rules of the session's frame and the composer made the browser check the whole conversation again for every key ([#13943](https://github.com/earendil-works/pi/issues/13943))
 - Fixed part of the stutter in Safari and the Mac app while you read back through a long conversation as an answer is written: every code block, table and formula kept animating its edges, even far off screen or with nothing to scroll
 - Fixed a copy of text that starts outside a conversation giving the words of a file mention in it in place of its full path, as a copy inside the conversation does
+- Fixed a conversation going to its end while it stood behind another tab of its pane: it keeps your place
+- Fixed code in a conversation showing without its colours for a moment as a page opens
