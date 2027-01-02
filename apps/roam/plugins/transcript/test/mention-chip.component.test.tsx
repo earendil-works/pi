@@ -102,6 +102,22 @@ describe("a mention's chip", () => {
 		assert.equal(getComputedStyle(chip.querySelector("svg")!).maxInlineSize, "none");
 	});
 
+	it("in an answer's table ends in an ellipsis where its column is narrower than its words", async () => {
+		const { page, session, reader, show, card, probe } = await opened();
+		const writes = await written(page, session);
+		await writes.input({ author: reader, ...sent([card]) }, context);
+		const words = "A cell that takes all the room there is beside it. ".repeat(6);
+		const rows = [`| ${"One | ".repeat(9)}`, `| ${"--- | ".repeat(9)}`, `| \`@Card\` | ${`${words} | `.repeat(8)}`];
+		await (await probe()).stream({ text: rows.join("\n"), deltas: 1 }, context);
+		show();
+		const chip = await present("[data-transcript-answer] td [data-mention-open]");
+		const label = chip.lastElementChild as HTMLElement;
+		assert.ok(label.scrollWidth > label.clientWidth, `cut: ${label.scrollWidth} in ${label.clientWidth} px`);
+		const { overflowX, textOverflow } = getComputedStyle(label);
+		assert.deepEqual([overflowX, textOverflow], ["clip", "ellipsis"]);
+		assert.ok(label.getBoundingClientRect().right <= chip.getBoundingClientRect().right);
+	});
+
 	// Astra, ERNDL-1496 review round 1 (must 11): `> ` and a chip stored a mention but drew plain quoted words.
 	it("typed after `> ` and sent shows as its chip in the quote", async () => {
 		const { page, show } = await opened();

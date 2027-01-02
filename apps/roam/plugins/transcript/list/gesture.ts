@@ -52,7 +52,7 @@ export class ScrollGesture {
 	#movedDown = false;
 	/** The last vertical wheel step in this gesture went toward the end. */
 	#wheelDown = false;
-	/** The last move was a key's: the browser scrolls smoothly to a place of its own. */
+	/** A key is scrolling to a place that must not move as rows come in. */
 	#key = false;
 	/** The last press was a finger's that moved: scrolls after it are its glide's, or a finger's nobody heard. */
 	#finger = false;
@@ -91,8 +91,8 @@ export class ScrollGesture {
 	}
 
 	/**
-	 * Whether a key's smooth scroll may run. WebKit counts where it goes from the content's top, so the content may not
-	 * grow above the reader meanwhile.
+	 * Whether a key's smooth scroll holds back rows above. WebKit counts its target from the content's top.
+	 * Home and Command-Up want the top, however far up it goes; other keys must not go farther as rows come in.
 	 */
 	get keyed(): boolean {
 		return this.#tail !== undefined && this.#key;
@@ -129,12 +129,21 @@ export class ScrollGesture {
 		else this.#settled();
 	}
 
-	/** A wheel step or a scrolling key (no delta): its scroll runs in the tail. */
+	/** A wheel step: its scroll runs in the tail. */
 	wheel(deltaY?: number): void {
 		if (this.#down) return;
-		// A step with no vertical travel doesn't reverse the wheel. A key starts its own move.
+		// A step with no vertical travel doesn't reverse the wheel.
 		if (deltaY !== 0 || this.#tail === undefined) this.#wheelDown = deltaY !== undefined && deltaY > 0;
-		this.#key = deltaY === undefined;
+		this.#key = false;
+		this.#finger = false;
+		this.#open();
+	}
+
+	/** A key starts its own move, even during a wheel's tail. */
+	key({ key, metaKey }: KeyboardEvent): void {
+		if (this.#down) return;
+		this.#wheelDown = false;
+		this.#key = key !== "Home" && !(metaKey && key === "ArrowUp");
 		this.#finger = false;
 		this.#open();
 	}
@@ -293,7 +302,7 @@ export function listenToReader(
 			"keydown",
 			(event) => {
 				if (!event.defaultPrevented) {
-					gesture.wheel();
+					gesture.key(event as KeyboardEvent);
 					on.started("key");
 				}
 			},

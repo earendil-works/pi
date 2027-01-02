@@ -111,6 +111,8 @@ const EDGE_WAIT_MS = 700;
 const AT_END = 4;
 /** A wheel's last step came a 134 ms frame late on Safari. Keep up to eight growths, not an entire wheel gesture. */
 const WHEEL_ENDS = 8;
+/** The keys a browser scrolls the focused list by. */
+const SCROLLS = new Set(["ArrowUp", "ArrowDown", " ", "Home", "End", "PageUp", "PageDown"]);
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
 const STEER_FRAMES = 60;
 
@@ -1022,7 +1024,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			s.lastClient = element.clientHeight;
 			s.lastEnd = endTop(element);
 			s.lastStart = startTop(element);
-			const atEnd = () => fromEnd(element) <= AT_END;
+			// Never while hidden: every position reads 0 then, and the press that opened another tab is let go of here too.
+			const atEnd = () => element.clientHeight > 0 && fromEnd(element) <= AT_END;
 			// A trackpad can send wheel steps against the loaded edge for seconds without
 			// moving another pixel. Once the rubber band is over, give it one step above.
 			const wheelAtTop = () => {
@@ -1090,12 +1093,26 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					if (s.owner.kind === "place" && !turned(s) && atEnd()) own(END);
 				},
 			});
+			// A press beside the text gives the list the focus, but in Safari leaves the caret in the composer, where a
+			// conversation opens with it: the arrows, Space, Home and End go there and scroll nothing. They are the list's as
+			// it has the focus; letters still go where the caret is.
+			const keyed = (event: KeyboardEvent) => {
+				if (event.target !== element || event.defaultPrevented || !SCROLLS.has(event.key)) return;
+				if (event.ctrlKey || event.altKey || event.metaKey) return;
+				const selection = document.getSelection();
+				const at = selection?.anchorNode;
+				const held = at instanceof Element ? at : at?.parentElement;
+				if (held instanceof HTMLElement && held.isContentEditable && !element.contains(held))
+					selection!.removeAllRanges();
+			};
+			if (s.fallback) element.addEventListener("keydown", keyed);
 			// The chrome starting to put the list back, or asking for a row: heard at once, and the row it asks for drawn
 			// before the frame paints (the chrome puts it back as soon as it is drawn).
 			const marks = new MutationObserver(() => flushSync(() => afterLayout(true)));
 			marks.observe(element, { attributes: true, attributeFilter: ["data-restoring", "data-scroll-wanted"] });
 			return () => {
 				marks.disconnect();
+				element.removeEventListener("keydown", keyed);
 				stopNear?.();
 				s.effects?.stop();
 				s.effects = undefined;
@@ -1404,7 +1421,9 @@ const ListRow = memo(
 			<div
 				data-row-key={row.key}
 				data-reveal-entry={visit?.entry}
-				data-scroll-anchor={anchor}
+				// Not the upper edge: it is there whatever is drawn, so a page loaded anew would put the reader back at it, screens from
+				// where they were.
+				data-scroll-anchor={row.key === "edge" ? undefined : anchor}
 				data-spare={kept ? "" : undefined}
 				ref={layers ? register : mounted}
 				className={`${styles.row}${alias === undefined ? "" : ` ${styles.rowWithAlias}`}${kept ? ` ${styles.spare}` : ""}`}

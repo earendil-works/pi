@@ -137,7 +137,17 @@ describe("the transcript's row layers", () => {
 						renderRow={({ key }) => (
 							<div style={{ height: 284, userSelect: "text" }}>
 								Message {key}
-								{key === "19" ? <button type="button">Focus</button> : null}
+								{key === "19" || key === "26" ? <button type="button">Focus</button> : null}
+								{key === "20" ? (
+									<button type="button" disabled>
+										Off
+									</button>
+								) : null}
+								{key === "21" ? (
+									<button type="button" tabIndex={-1}>
+										Passed over
+									</button>
+								) : null}
 							</div>
 						)}
 						anchorOf={(row) => row.key}
@@ -210,13 +220,17 @@ describe("the transcript's row layers", () => {
 				timeout: 5000,
 			});
 			selection.removeAllRanges();
-			await waitFor(() => assert.ok(spare(rows[20]!)), { timeout: 5000 });
+			await waitFor(() => assert.ok(spare(rows[20]!) && spare(rows[26]!)), { timeout: 5000 });
 			// A terminal and the composer's suggestions consume Tab, without moving focus.
 			button.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
 			button.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-			assert.ok(spare(rows[20]!), "a consumed Tab left the rows alone");
+			assert.ok(spare(rows[20]!) && spare(rows[26]!), "a consumed Tab left the rows alone");
 			list.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-			assert.ok(!rows.some(spare), "Tab can reach the controls in document order");
+			assert.deepEqual(
+				[20, 21, 26].map((at) => spare(rows[at]!)),
+				[true, true, false],
+				"only the row where the next Tab stops",
+			);
 			// Chromium's non-standard Find selects (the actual scroll is tested on WebKit).
 			selection.removeAllRanges();
 			const finder = window as typeof window & {
@@ -236,6 +250,8 @@ describe("the transcript's row layers", () => {
 		const assign = HTMLSlotElement.prototype.assign;
 		let connected = 0;
 		t.mock.method(HTMLSlotElement.prototype, "assign", function (this: HTMLSlotElement, ...rows: (Element | Text)[]) {
+			// Older engines can lose an assignment made before the first sheet goes in.
+			if (!this.isConnected && rows[0] === document.querySelector('[data-row-key="17"]')) return;
 			// One such assignment makes WebKit tear down all the column's renderers. In a long
 			// conversation it reset a reader 24,500 px from the end back to zero in one frame.
 			if (this.isConnected) connected++;
@@ -263,6 +279,9 @@ describe("the transcript's row layers", () => {
 			await waitFor(() => assert.ok(document.querySelector(`[data-row-key="${from}"]`)), { timeout: 3000 });
 		};
 		await draw(4);
+		const last = document.querySelector<HTMLElement>('[data-row-key="17"]')!;
+		assert.ok(last.assignedSlot && last.offsetHeight > 0, "the last message showed on opening");
+		connected = 0;
 		const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
 		list.dispatchEvent(new WheelEvent("wheel", { deltaY: -1000 }));
 		list.scrollTop = -1000;

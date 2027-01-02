@@ -99,6 +99,76 @@ describe("a row far above the reader, in WebKit", () => {
 		assert.ok(text!.startsWith("Paragraph 0") && text!.includes("export const answer = 42;"));
 	});
 
+	it("keeps what Find brought up where Find put it, as the part it is in is drawn again", async (t) => {
+		await farAbove(t, async () => {});
+		const hit = () => getSelection()!.getRangeAt(0).getBoundingClientRect().top;
+		for (const word of ["Paragraph 9", "Paragraph 23"]) {
+			const part = parts().find((part) => part.textContent!.includes(word))!;
+			assert.ok(asleep(part));
+			// As Find does in WebKit, all in one go.
+			const at = part.textContent!.indexOf(word);
+			getSelection()!.setBaseAndExtent(part.firstChild!, at, part.firstChild!, at + word.length);
+			scroller().scrollTop += hit() - scroller().getBoundingClientRect().top - 60;
+			const before = hit();
+			await waitFor(() => assert.ok(!asleep(part), "drawn again"));
+			assert.equal(getSelection()!.toString(), word);
+			assert.ok(Math.abs(hit() - before) <= 1, `${word} moved ${hit() - before} px`);
+		}
+	});
+
+	it("measures anew as the text gets bigger and the list no narrower", async (t) => {
+		await farAbove(t, async () => {});
+		const root = document.documentElement;
+		t.after(() => root.style.removeProperty("font-size"));
+		const [width, height] = [scroller().clientWidth, longAnswer().offsetHeight];
+		root.style.fontSize = "150%";
+		await waitFor(() => assert.ok(!parts().some(asleep), "drawn again"));
+		assert.equal(scroller().clientWidth, width);
+		assert.ok(longAnswer().offsetHeight > height * 1.2, "taller");
+		for (const part of parts()) assert.ok(part.scrollHeight - part.clientHeight <= 1, "no words over the next part");
+	});
+
+	it("gives Tab the next button its way, and draws nothing else for it", async (t) => {
+		await farAbove(t, async () => {});
+		const code = parts().find((part) => part.textContent!.includes("export const answer"))!;
+		const press = (on: HTMLElement, shiftKey: boolean) => {
+			on.focus();
+			assert.ok(document.activeElement === on, "the focus stands where Tab starts");
+			on.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true }));
+			return parts().filter((part) => !asleep(part));
+		};
+		const [before, after] = [document.createElement("button"), document.createElement("button")];
+		t.after(() => {
+			before.remove();
+			after.remove();
+		});
+		scroller().before(before);
+		scroller().after(after);
+		assert.deepEqual(press(after, false), [], "the way out of the list");
+		assert.deepEqual(press(before, false), [code], "the first button from above");
+		await waitFor(() => assert.ok(asleep(code), "let go again"), { timeout: 5_000 });
+		assert.deepEqual(press(after, true), [code], "and from below");
+	});
+
+	it("prose beside a tall code has a picture of its own, never one as tall as the code; far away they go together", async (t) => {
+		const code = Array.from({ length: 60 }, (_, at) => `line(${at});`).join("\n");
+		await farAbove(t, async ({ probe }) => {
+			const text = `Look:\n\n\`\`\`ts\n${code}\n\`\`\``;
+			await (await probe()).stream({ text, deltas: 1, startedAt: ids.epochMs(1_000) }, context);
+		});
+		const [part, ...others] = row("a:1000").querySelector("[data-transcript-markdown]")!.children;
+		assert.equal(others.length, 0, "one part");
+		assert.ok(asleep(part!) && !asleep(row("a:1000")), "the part went, its row stays");
+		const text = part!.textContent;
+		row("a:1000").scrollIntoView();
+		await waitFor(() => assert.ok(!asleep(part!), "drawn again"));
+		assert.equal(part!.textContent, text);
+		const own = (element: Element) => getComputedStyle(element).willChange !== "auto";
+		assert.ok(!own(part!), "the part itself has none");
+		assert.deepEqual([...part!.children].map(own), [true, true], "the words and the code");
+		assert.ok(own(row("a:1000").querySelector("[data-transcript-answer-foot]")!.parentElement!), "the foot");
+	});
+
 	it("keeps a plugin's entry and the card of a plugin's tool", async (t) => {
 		await farAbove(t, async ({ probe }) => {
 			const writer = await probe();

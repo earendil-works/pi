@@ -7,6 +7,7 @@ import { MarkdownBlocks } from "@earendil-works/elanor-markdown/core";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
+import { useLayoutEffect, useRef } from "react";
 import { AnswerMarkdown, AnswerParts } from "../answer-markdown.tsx";
 import { isLong, partsOf } from "../answer-parts.ts";
 import { AnswerReveal } from "../answer-reveal.ts";
@@ -157,6 +158,34 @@ describe("a long answer in parts", () => {
 		await waitFor(() => assert.equal(document.querySelector("[data-transcript-markdown]")?.textContent, "Words."));
 		reveal.complete();
 		assert.ok(!reveal.revealing(), "its foot comes");
+	});
+
+	it("has its height in the commit that draws it, where its words are there already: Back puts a reader above it", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const table = ["| a | b |", "| --- | --- |", ...Array.from({ length: 12 }, (_, at) => `| ${at} | row |`)].join(
+			"\n",
+		);
+		const words = Array.from({ length: 20 }, (_, at) => `Paragraph ${at}, said in ${"a few more words ".repeat(9)}.`);
+		const heights: number[] = [];
+		function Measured() {
+			const root = useRef<HTMLDivElement>(null);
+			useLayoutEffect(() => {
+				heights.push(root.current!.offsetHeight);
+			});
+			return (
+				<div ref={root}>
+					<AnswerParts
+						text={[...words, table, ...words].join("\n\n")}
+						writing={true}
+						reveal={new AnswerReveal("now")}
+					/>
+				</div>
+			);
+		}
+		page.render(<Measured />);
+		await waitFor(() => assert.ok(document.querySelector("[data-revealing]") !== null, "more of it may come"));
+		assert.ok(document.querySelectorAll("tr").length === 13 && heights[0]! > 1_000);
+		assert.deepEqual(heights, [document.querySelector<HTMLElement>("[data-transcript-markdown]")!.offsetHeight]);
 	});
 
 	it("is long by what may be more than one part", () => {

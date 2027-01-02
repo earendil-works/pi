@@ -4,6 +4,7 @@
 // (`list/layered-rows.ts`). A short answer is one part: what Elanor's Markdown draws by itself.
 
 import { type BlockNode, type MarkdownBlock, parseBlock } from "@earendil-works/elanor-markdown/core";
+import { PIECE_LINES } from "./code-ahead.ts";
 import { ANSWER_TAGS } from "./rows.ts";
 
 /** Consecutive blocks of an answer. */
@@ -29,6 +30,10 @@ function linesOf(source: string): number {
 
 /** Whether an answer of `text` may be in several parts. */
 export const isLong = (text: string): boolean => linesOf(text) >= FULL;
+
+/** Whether `block` is code of more than one piece (`code-ahead.ts`, `PIECE_LINES`), its two fences beside it. */
+export const isTallCode = ({ source }: MarkdownBlock): boolean =>
+	/^ {0,3}(?:```|~~~)/.test(source) && source.split("\n").length > PIECE_LINES + 2;
 
 const known = new WeakMap<MarkdownBlock, number>();
 

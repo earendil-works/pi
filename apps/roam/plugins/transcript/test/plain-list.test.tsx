@@ -428,7 +428,7 @@ describe("the transcript's list", () => {
 
 	// A key's smooth scroll in WebKit counts the place it goes to from the content's top: rows drawn above meanwhile made
 	// one press of the up arrow go 2,400 to 7,200 px in a chat just opened (WebKit 27.2 on Linux).
-	it("in WebKit draws no rows above while a key's smooth scroll runs", async (t) => {
+	it("in WebKit draws no rows above while a key's smooth scroll runs, except for Home and Command-Up", async (t) => {
 		const page = await componentPage({ builtIns: [] });
 		const supports = CSS.supports.bind(CSS);
 		t.mock.method(CSS, "supports", (key: string, value?: string) =>
@@ -455,8 +455,12 @@ describe("the transcript's list", () => {
 		const drawn = () => scroller.querySelectorAll("[data-row-key]").length;
 		const before = drawn();
 		const frame = () => new Promise((done) => requestAnimationFrame(done));
-		scroller.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+		const press = (key: KeyboardEventInit) =>
+			scroller.dispatchEvent(new KeyboardEvent("keydown", { ...key, bubbles: true }));
+		press({ key: "ArrowUp" });
 		for (let n = 1; n <= 10; n++) {
+			if (n === 4) press({ key: "PageUp" });
+			if (n === 7) press({ key: " ", shiftKey: true });
 			scroller.scrollTop = -6 * n;
 			scroller.dispatchEvent(new Event("scroll"));
 			await frame();
@@ -464,6 +468,22 @@ describe("the transcript's list", () => {
 		}
 		// Once it is over they come.
 		await waitFor(() => assert.ok(drawn() > before, "at rest"), { timeout: 3000 });
+
+		// Both keys are meant to run on into the rows coming above them, not to stop at the old top.
+		for (const key of [{ key: "Home" }, { key: "ArrowUp", metaKey: true }]) {
+			const after = drawn();
+			press(key);
+			const top = scroller.clientHeight - scroller.scrollHeight;
+			for (let n = 0; n < 10 && drawn() === after; n++) {
+				scroller.scrollTop = top + 600 - n * 40;
+				scroller.dispatchEvent(new Event("scroll"));
+				await frame();
+			}
+			assert.ok(
+				drawn() > after,
+				`${key.metaKey ? "Command-Up" : "Home"} drew older rows before reaching the old top`,
+			);
+		}
 	});
 
 	// Near the start of a chat something below folds: there is less below than the reader was from the end, the browser cuts
@@ -508,6 +528,33 @@ describe("the transcript's list", () => {
 			Math.abs(row.getBoundingClientRect().top - before) < 2,
 			`moved ${row.getBoundingClientRect().top - before} px`,
 		);
+	});
+
+	// The page keeps a place by the rows in view, the first one still drawn. The upper edge always is: a reload with it in view
+	// put the reader at the edge of the newest rows, near the chat's end.
+	it("gives its upper edge no name to put a reader back by", async () => {
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<div style={{ height: 400, display: "flex", flexDirection: "column" }}>
+				<PlainList<Row>
+					rows={[{ key: "edge" }, { key: "1" }, { key: "2" }]}
+					renderRow={({ key }) => <div style={{ height: 100 }}>{key}</div>}
+					anchorOf={(row) => row.key}
+					anchorAliasOf={() => undefined}
+					restoreAnchor={() => false}
+					deferEarlier={false}
+					earlier={false}
+					growing={false}
+					onEarlier={() => {}}
+					toEndLabel="Scroll to the end"
+				/>
+			</div>,
+		);
+		await page.loaded();
+		const names = [...document.querySelectorAll<HTMLElement>("[data-row-key]")].map(
+			(row) => row.dataset.scrollAnchor,
+		);
+		assert.deepEqual(names, [undefined, "1", "2"]);
 	});
 
 	// The activity line turns its steps by the wheel and cancels it (#13888): read as the reader scrolling up, the list

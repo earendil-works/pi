@@ -110,6 +110,7 @@
 .content[data-layered]:not([data-row-popup]),
 .content[data-layered] .row:not([data-row-popup]):has([data-code-piece]:not(:only-child)),
 .layer:not([data-row-popup]),
+.layers > :is(p, h2, h3, h4, h5, h6, ul, ol, blockquote, details, figure, div, span):not([data-row-popup]),
 .spare {
 	will-change: opacity;
 }

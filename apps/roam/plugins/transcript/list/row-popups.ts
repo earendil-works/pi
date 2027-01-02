@@ -30,8 +30,8 @@ export function watchRowPopups(root: HTMLElement): () => void {
 			if (popup !== held) {
 				release();
 				held = popup;
-				// The part of a long answer it is in, or that answer's foot, has a layer of its own.
-				const part = popup.closest<HTMLElement>(`.${styles.layer}`);
+				// The part of a long answer it is in, or a block of it, or that answer's foot, has a layer of its own.
+				const part = popup.closest<HTMLElement>(`.${styles.layer}, .${styles.layers} > *`);
 				if (part !== null) path.push(part);
 				// The paint groups stand in the column's shadow; the row itself is its direct child.
 				const sheet = row.assignedSlot?.parentElement;
