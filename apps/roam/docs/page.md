@@ -703,6 +703,13 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Styles: a CSS module beside the component, Elanor's tokens only (`var(--semantic-color-text-secondary)`,
   `var(--semantic-dimension-space-gap-small)`, `--semantic-font-family-ui`/`-prose`), never a fixed colour or size.
   Safe areas with a fallback: `var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))`.
+- **Colour tokens** (`--semantic-color-…`): the page serves the design's colours in hex (`#rrggbb`, or
+  `#rrggbbaa` with an alpha) rather than `oklch()`, so Safari needn't convert them each time it paints text
+  (`src/rgb-tokens.ts`). Use the token as a CSS colour, never parse its spelling. Both `color-mix()` and
+  `oklch(from …)` take it as before. A gradient or transition between two hex colours can look different in
+  the middle: the browser mixes them in sRGB by default. Name the space for a gradient where it matters
+  (`linear-gradient(in oklab, var(--semantic-color-background-canvas), var(--semantic-color-text-link))`).
+  A `color-mix(in oklch, …)` with a grey can also look different: the grey in hex carries no hue.
 - **Selection is off by default** (`src/web/reset.css`); fields and code (`pre`, `code`, `samp`, but not inside a link
   or a button) are selectable there. Content opts in in its own CSS module with both properties, as Safari (macOS and
   iOS) reads only the prefixed one. Set no cursor for it: the page keeps the initial `cursor: auto`, which shows the
@@ -1075,8 +1082,13 @@ stylesheets and fonts the page links outside the bundle. What it keeps, by reque
 | --- | --- |
 | a top-level navigation to an app address: `/`, `/-/…`, `/w/<id>/…`, an arrival address `/at/w/<id>…`, as `routeOf` reads them (paths only: a modal route rides in the query); on Android each under `/pwa` too | the network; the kept page when it fails or has not answered in 3 s. Only an ok, basic HTML page naming its base bundle is kept, with the web surface's files it names: one page, the same at every address. A framed page (in the Radius shell's frame) is the network's |
 | `/_chord/web/…` but the base hash | the cache, then the network (kept in the kept page's version's cache): named by content, never stale. The newest two base versions are kept |
-| `/tokens.css`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
+| `/tokens.css?v=…`, `/fonts/…` | the network, the last copy kept in the shell cache (a failed write changes no answer); that copy when the network fails. The install keeps the stylesheets the page links (each settled on its own: a failed one, or a failed page file, ends no wait for the others), so one visit starts offline with its colours and layout; a font file is kept once a page loaded it through the worker, from the second load on |
 | everything else: `/_pi-roam/…` (and the old `/_p4/…`), a plugin's `/x/…`, `/_chord/web/base`, non-GET, other origins | the network, untouched (on Android a plugin's page loaded by a page: above) |
+
+The browser keeps the tokens for a day. The page links `/tokens.css?v=<hash>` (`pageStylesheets` in
+`src/server.ts`): the hash changes with the served file, so an update gets its own colours at once. The worker keeps
+one copy for offline use, answering even a request for another version with it. An old page's plain `/tokens.css`
+never replaces a versioned copy.
 
 No data is kept: offline, the page starts from the worker, its holds wait, and the chrome's connection says offline.
 A plugin's web script and assets, and a lazy chunk of the base, are kept as the page loads them (content-named): a

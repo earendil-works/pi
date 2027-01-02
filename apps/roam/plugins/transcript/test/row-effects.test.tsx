@@ -96,14 +96,26 @@ describe("the transcript's edge fades", () => {
 			// which blocks fade waits, even if the blocks have crossed the observer's edge.
 			list.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
 			list.dispatchEvent(new WheelEvent("wheel", { deltaY: -5000 }));
+			const scrolled = performance.now();
 			list.scrollTop -= list.clientHeight * 4;
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "no switches while moving");
+			const switches: number[] = [];
+			let firstSwitch: number | undefined;
+			const switched = new MutationObserver((changes) => {
+				firstSwitch ??= performance.now();
+				switches.push(changes.length);
+			});
+			for (const box of [wide, table])
+				switched.observe(box, { attributes: true, attributeFilter: ["data-transcript-fade"] });
+			t.after(() => switched.disconnect());
 			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await waitFor(() => {
 				assert.ok(answer.getBoundingClientRect().top > list.getBoundingClientRect().bottom + list.clientHeight);
 				assert.equal(wide.getAnimations().length + table.getAnimations().length, 0, "both fades stopped");
 			});
+			assert.deepEqual(switches, [1, 1], "the code and table stopped fading separately");
+			assert.ok(firstSwitch !== undefined && firstSwitch - scrolled >= 350, "a short pause is not rest");
 			list.scrollTop = list.scrollHeight;
 			await waitFor(() => {
 				assert.ok(wide.getAnimations().length > 0 && table.getAnimations().length > 0, "both fades back");
@@ -120,10 +132,10 @@ describe("the transcript's row layers", () => {
 			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
 		);
 		page.render(
-			<div style={{ height: 400, width: 400, display: "flex", flexDirection: "column" }}>
+			<div style={{ height: 400, width: 800, display: "flex", flexDirection: "column" }}>
 				<PlainList
 					rows={Array.from({ length: 30 }, (_, i) => ({ key: String(i) }))}
-					renderRow={({ key }) => <div style={{ height: 100 }}>Message {key}</div>}
+					renderRow={({ key }) => <div style={{ height: 160 }}>Message {key}</div>}
 					anchorOf={(row) => row.key}
 					anchorAliasOf={() => undefined}
 					restoreAnchor={() => false}
@@ -192,6 +204,18 @@ describe("the transcript's row layers", () => {
 			await up(500);
 			assert.ok(marked().length > flick.length, "promotions resumed with just one row selected");
 
+			// A 2x display at 200% page zoom. The layers already added cost four times as much too.
+			const ratio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio")!;
+			Object.defineProperty(window, "devicePixelRatio", { value: 4, configurable: true });
+			t.after(() => {
+				Object.defineProperty(window, "devicePixelRatio", ratio);
+			});
+			for (let i = 0; i < 5; i++) await up(500);
+			const box = rows[0]!.getBoundingClientRect();
+			const pixels = box.width * box.height * 4 ** 2;
+			const count = marked().length - initial.length;
+			assert.equal(count, Math.ceil((32 * 1024 * 1024) / pixels), "at most one row past 32 megapixels");
+
 			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await atRest();
 			assert.ok(peak <= 4, `switched ${peak} layers at once`);
@@ -236,6 +260,15 @@ describe("the transcript's row layers", () => {
 		last.style.removeProperty("min-height");
 		await waitFor(() => assert.ok(layer(last), "small again"), { timeout: 5000 });
 
+		// A plugin can put the gap between messages in a margin instead. A clip
+		// at the button's edge would lose the focus ring on Copy and Quote.
+		last.style.paddingBlockEnd = "0";
+		await waitFor(() => assert.equal(getComputedStyle(last).overflow, "visible", "room for focus"), {
+			timeout: 5000,
+		});
+		last.style.removeProperty("padding-block-end");
+		await waitFor(() => assert.ok(layer(last), "padding restored"), { timeout: 5000 });
+
 		const top = list.getBoundingClientRect().top;
 		const earlier = [...list.querySelectorAll<HTMLElement>("[data-row-key]")]
 			.reverse()
@@ -262,5 +295,64 @@ describe("the transcript's row layers", () => {
 			},
 			{ timeout: 5000 },
 		);
+	});
+
+	// One tall row has no layer of its own: a hard flick down onto a long answer being written showed it empty.
+	it("in WebKit gives the finished blocks of an answer being written, or too tall, a layer each", async (t) => {
+		const supports = CSS.supports.bind(CSS);
+		t.mock.method(CSS, "supports", (key: string, value?: string) =>
+			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+		);
+		const { show, page, reader, probe } = await transcriptPage(
+			{ name: "Blocks", viewport: DESKTOP },
+			async () => ({}),
+		);
+		const writer = await probe();
+		await writer.say({ from: reader, text: "What moved?" }, context);
+		const paragraphs = (count: number) =>
+			Array.from(
+				{ length: count },
+				(_, i) => `Paragraph ${i}: the theme moved to src/ui/, two scripts imported it.`,
+			);
+		const answer = (count: number) => ({
+			text: paragraphs(count).join("\n\n"),
+			startedAt: ids.epochMs(777),
+			deltas: 1,
+		});
+		await writer.stream({ ...answer(6), commit: false }, context);
+		show();
+		await page.loaded();
+		const row = () => document.querySelector<HTMLElement>('[data-row-key="a:777"]')!;
+		const blocks = () => [...row().querySelectorAll("[data-transcript-markdown] > * > *")];
+		const layered = () => blocks().filter((block) => getComputedStyle(block).willChange === "transform").length;
+		await waitFor(() => assert.equal(blocks().length, 6), { timeout: 5000 });
+		await waitFor(() => assert.equal(layered(), 4, "all but the two still changing"), { timeout: 5000 });
+		await writer.stream({ ...answer(9), commit: false }, context);
+		await waitFor(() => assert.equal(blocks().length, 9), { timeout: 5000 });
+		await waitFor(() => assert.equal(layered(), 7, "the ones done since too"), { timeout: 5000 });
+		assert.ok(!row().hasAttribute("data-row-layer"), "the row itself has none");
+
+		// Selected from one paragraph into another: nothing switches under it.
+		const selection = document.getSelection()!;
+		selection.setBaseAndExtent(blocks()[1]!, 0, blocks()[3]!, 1);
+		await new Promise((done) => setTimeout(done, 50));
+		await writer.stream({ ...answer(12), commit: false }, context);
+		await waitFor(() => assert.equal(blocks().length, 12), { timeout: 5000 });
+		await new Promise((done) => setTimeout(done, 600));
+		assert.equal(layered(), 7, "held under a selection");
+		selection.removeAllRanges();
+		await waitFor(() => assert.equal(layered(), 10, "once it is gone"), { timeout: 5000 });
+
+		// Done and short enough: one layer for all of it.
+		await writer.stream(answer(12), context);
+		await waitFor(() => assert.ok(row().hasAttribute("data-row-layer"), "one for the row"), { timeout: 5000 });
+		assert.equal(layered(), 0, "none within it");
+		// Too tall: its blocks again, and back.
+		blocks()[0]!.setAttribute("style", "min-height: 1250px");
+		await waitFor(() => assert.ok(!row().hasAttribute("data-row-layer"), "too tall for one"), { timeout: 5000 });
+		await waitFor(() => assert.equal(layered(), 12, "a layer for each block"), { timeout: 5000 });
+		blocks()[0]!.removeAttribute("style");
+		await waitFor(() => assert.ok(row().hasAttribute("data-row-layer"), "one again"), { timeout: 5000 });
+		assert.equal(layered(), 0);
 	});
 });

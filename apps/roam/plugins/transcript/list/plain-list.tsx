@@ -808,6 +808,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		},
 		[mounted, layers],
 	);
+	const mountedLive = useCallback(
+		(element: HTMLDivElement) => {
+			mounted(element);
+			return layers?.mountLive(element);
+		},
+		[mounted, layers],
+	);
 
 	// After a commit that changed what it reads (the rows, the rows drawn, the reveal or a step): the end followed,
 	// rows drawn or let go of, the chrome answered. Not after every commit: each reads the layout, which forces one. A
@@ -972,6 +979,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		if (element === null) return;
 		s.gesture?.scrolled();
+		s.effects?.scrolled();
 		s.steps = 0;
 		const ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
 		if (!ours) {
@@ -1037,7 +1045,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			else readKept();
 			reachOn();
 		}
-		layers?.scrolled(element, s.kept[0]?.element, up);
+		// Following a growing answer isn't the reader's scroll: what is done of it gets its layers meanwhile.
+		if (!ours || s.owner.kind === "glide") layers?.scrolled(element, s.kept[0]?.element, up);
 		if (bouncedBack) s.gesture?.rested();
 		check(reader && element.dataset.restoring === undefined && s.owner.kind !== "glide");
 	};
@@ -1096,7 +1105,13 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				alias={at === aliasAt ? wantedAlias : undefined}
 				visit={reveal?.visit}
 				renderRow={props.renderRow}
-				mounted={layers !== undefined && props.settled?.(row) ? mountedSettled : mounted}
+				mounted={
+					layers === undefined || props.settled === undefined
+						? mounted
+						: props.settled(row)
+							? mountedSettled
+							: mountedLive
+				}
 			/>,
 		);
 	}

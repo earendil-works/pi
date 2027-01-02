@@ -103,6 +103,11 @@
 	overflow: clip;
 }
 
+/* A finished block of an answer that is too tall for a layer of its own, or still being written (row-effects.ts). */
+.row [data-block-layer] {
+	will-change: transform;
+}
+
 /*
  * The top edge is never the row the browser keeps in place: it stays first as an earlier page arrives below it, and a
  * reader kept by it would stay at the top of each new page, which asks for the next one.
