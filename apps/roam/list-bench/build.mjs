@@ -127,7 +127,7 @@ async function bundle(name, plugins) {
 
 const [light, today] = await Promise.all([bundle("light", [bench]), bundle("today", [bench, todaysRows])]);
 /** The lists as their files say them: as released or as tried first, the controls last. */
-const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail", "hush"];
+const ORDER = ["1.12", "1.13", "1.13.1", "smooth", "glide", "return", "settle", "flat", "rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail", "hush"];
 const CONTROLS = ["stays", "all", "page", "bare"];
 /** Made for an answer cut into its blocks: the start page's links say so in the address. */
 const BLOCKS = new Set(["rest", "crest", "reef", "swell", "level", "flare", "air", "raft", "sail", "hush"]);
