@@ -33,7 +33,7 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `delay` | 30 | ms from the first rows until inline paths turn into chips |
 | `older` | 100 | ms an older page takes |
 | `mix` | `mixed`, `ordinary`, `code` | what answers are made of: some of everything, mostly words with short code, mostly long code |
-| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, a6bb4ab6c6); `plain`: never coloured |
+| `code` | `ahead`; `spans` for 1.12, 1.13 and smooth | `spans`: every coloured word of an answer's code an element, as up to 1.13.0; `ahead`: plain far from the reader, coloured before it shows (branch code-plain, a5c62b72e1); `plain`: never coloured |
 | `ids` | `unique`, `repeat` | tool call ids that come back |
 | `tokens` | `hex`; `oklch` for 1.12 and 1.13 | the colours' form, as each was released |
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
