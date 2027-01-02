@@ -9,8 +9,8 @@
 // - the web surface's files (`/_chord/web/…`: the base bundle, the combined plugins file, plugin scripts, stylesheets and
 //   assets): named by their content, so a kept file is never stale; from the cache first. The files of the newest two
 //   base versions are kept. Not `/_chord/web/base`, the server's current base hash, which an outdated page asks.
-// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`: stable names): from the network, the
-//   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links
+// - the page's own stylesheets and fonts (`/tokens.css?v=…`, `/fonts/…`): from the network, the last copy
+//   kept in the shell cache for when the network fails. The install keeps the stylesheets the page links
 //   (each settled on its own, beside the page's files), so one visit starts offline with its colours and layout; a font
 //   file is kept once a page loaded it through the worker (from the second load on).
 // - on Android, where the installed app lives under a prefix (`src/api/v1/shared/app-prefix.ts`): the page under it as at
@@ -122,21 +122,34 @@ async function pageStyle(request) {
 	try {
 		response = await fetch(request);
 	} catch {
-		return (await (await caches.open(SHELL)).match(request)) ?? Response.error();
+		// Another version of it (`?v=`, the tokens') is better than none.
+		return (await (await caches.open(SHELL)).match(request, { ignoreSearch: true })) ?? Response.error();
 	}
 	if (response.ok) await keepStyle(request, response.clone()).catch(() => {});
 	return response;
 }
 
 // Keeps `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
-const keepStyle = async (request, response) => (await caches.open(SHELL)).put(request, response);
+// Its versions before (`?v=`) go once it is kept.
+async function keepStyle(request, response) {
+	const shell = await caches.open(SHELL);
+	await shell.put(request, response);
+	const address = new URL(typeof request === "string" ? request : request.url, self.location.href);
+	const kept = await shell.keys(request, { ignoreSearch: true });
+	// An old page can still get yesterday's /tokens.css from the browser. Keep the last
+	// versioned copy in cache order even when the plain one came in after it.
+	const versioned =
+		address.pathname === "/tokens.css" ? kept.findLast(({ url }) => new URL(url).searchParams.has("v")) : undefined;
+	const keep = versioned?.url ?? address.href;
+	await Promise.all(kept.filter(({ url }) => url !== keep).map((old) => shell.delete(old)));
+}
 
 // The stylesheets an app page links outside the bundle (the first page loads them before the worker
 // controls it), kept with the install; each settles on its own, so a failed one never ends the install's wait for the
 // rest.
 async function keepStyles(response) {
 	const html = await response.clone().text();
-	const styles = [...html.matchAll(/href="(\/tokens\.css|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
+	const styles = [...html.matchAll(/href="(\/tokens\.css(?:\?v=\w+)?|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
 	await Promise.allSettled(
 		styles.map(async (style) => {
 			const fetched = await fetch(style, { credentials: "same-origin" });

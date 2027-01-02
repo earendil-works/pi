@@ -61,7 +61,9 @@ describe("the page's fonts and tokens", () => {
 			const tokens = await get(`${at}tokens.css`);
 			assert.equal(tokens.status, 200, at);
 			assert.equal(tokens.headers.get("content-type"), "text/css; charset=utf-8");
-			assert.match(await tokens.text(), /--semantic-color-background-canvas:/);
+			const css = await tokens.text();
+			assert.match(css, /--semantic-color-background-canvas:/);
+			assert.doesNotMatch(css, /oklch\(/, "its colours in hex (`rgb-tokens.test.ts`)");
 		}
 	});
 
@@ -70,11 +72,13 @@ describe("the page's fonts and tokens", () => {
 		assert.equal(page.status, 200);
 		const html = await page.text();
 		const links = [...html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((match) => match[1]);
-		assert.deepEqual(links.slice(0, 4), [
+		const [, version] = /^\/tokens\.css\?v=([0-9a-f]{12})$/.exec(links[3] ?? "") ?? [];
+		assert.ok(version !== undefined, `the tokens by what is in them (${links[3]})`);
+		assert.equal((await get(links[3]!)).headers.get("content-type"), "text/css; charset=utf-8");
+		assert.deepEqual(links.slice(0, 3), [
 			"/fonts/elanor/niphra-sans.css",
 			"/fonts/elanor/niphra-serif.css",
 			"/fonts/elanor/niphra-mono.css",
-			"/tokens.css",
 		]);
 		assert.ok(links.length > 4, "the page's own stylesheets follow");
 		assert.ok(html.includes('<div id="root"></div>'));

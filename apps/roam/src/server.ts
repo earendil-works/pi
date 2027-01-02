@@ -3,6 +3,7 @@
 // store (`storage_failed`) ends the server: the host closed itself, so it exits non-zero for the supervisor to start it
 // again. The base's facet and the route's admission are exported for the test topology (`test/topology.ts`).
 
+import { createHash } from "node:crypto";
 import { chmod, lstat, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { homedir, hostname, userInfo } from "node:os";
@@ -153,6 +154,7 @@ import { type CandidateCheck, SourcesBase } from "./plugin-sources/plugin-source
 import { pluginStateReport } from "./plugin-state-report.ts";
 import { fileSwitchesOf, requiredOfRows, switchOf } from "./plugin-switches.ts";
 import { requiredFailed, requiredPlugins, requiredVerdict } from "./required-plugins.ts";
+import { rgbTokens } from "./rgb-tokens.ts";
 import { ownRootsOf, rootSetOf, type ShippedRoot } from "./root-set.ts";
 import { RouteRecovery } from "./route-recovery.ts";
 import { SelectionHook } from "./selection-hook.ts";
@@ -612,6 +614,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The server's own work after the start (the page's build, the bases' scans): it ends at the close.
 		const own = withCancel(withoutAbortSignal(context));
 		closers.push(() => own.cancel(new Error("pi-roam: the server closed")));
+		const stable = await pageAssets();
+		const stylesheets = pageStylesheets(stable);
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
 		const web = webSurface<PiRoamPrincipal>(
 			{
@@ -619,7 +623,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				memo: options.memo,
 				entry: WEB_ENTRY,
 				paths: ["/", "/*"],
-				page: async (request, assets) => pageHtml(request.nonce, assets, (await pageHeadScripts.promise).value),
+				page: async (request, assets) =>
+					pageHtml(request.nonce, assets, stylesheets, (await pageHeadScripts.promise).value),
 				// The page, its scripts and assets load signed out: a navigation or a `<script src>` carries no token.
 				// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.
 				public: true,
@@ -814,7 +819,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const core = [
 			{ name: "chord.http", facet: http.facet },
 			{ name: "chord.web", facet: web.facet },
-			{ name: "pi.page", facet: pageFacet(await pageAssets()) },
+			{ name: "pi.page", facet: pageFacet(stable) },
 			{ name: "pi.server", facet: serverCoreFacet(runtime) },
 			// For the pages a plugin makes on the server (the sign-in plugin's for a home screen): in the reader's language.
 			{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
@@ -1372,7 +1377,7 @@ export function admitRoute(principal: PiRoamPrincipal, address: Address<typeof S
  * app's tags (its manifest, icons and colours: `installable.ts`), its fonts and the brand's tokens as stable files
  * (`pageAssets`), then the surface's bootstrap, stylesheets and scripts, and the root the page's entry renders into.
  */
-function pageHtml(nonce: string, assets: PageAssets, head: string): string {
+function pageHtml(nonce: string, assets: PageAssets, stylesheets: readonly string[], head: string): string {
 	return [
 		"<!doctype html>",
 		'<html lang="en">',
@@ -1383,7 +1388,7 @@ function pageHtml(nonce: string, assets: PageAssets, head: string): string {
 		`<script nonce="${nonce}">${head}</script>`,
 		...INSTALLABLE_HEAD,
 		`<script nonce="${nonce}">${INSTALLABLE_SCRIPT}</script>`,
-		...PAGE_STYLESHEETS.map((href) => `<link rel="stylesheet" href="${href}">`),
+		...stylesheets.map((href) => `<link rel="stylesheet" href="${href}">`),
 		pageScripts(assets, nonce),
 		"</head>",
 		'<body><div id="root"></div></body>',
@@ -1436,6 +1441,17 @@ export const PAGE_STYLESHEETS = [
 	"/tokens.css",
 ];
 
+/**
+ * `PAGE_STYLESHEETS` as the page links them: the tokens by what is in them (`/tokens.css?v=…`), as a browser keeps the file
+ * a day, and after an update would draw the new page in the old one's colours.
+ */
+function pageStylesheets(assets: ReadonlyMap<string, PageAsset>): readonly string[] {
+	return PAGE_STYLESHEETS.map((href) => {
+		if (href !== "/tokens.css") return href;
+		return `${href}?v=${createHash("sha256").update(assets.get(href)!.bytes).digest("hex").slice(0, 12)}`;
+	});
+}
+
 /** The content types of the page's files the server serves. */
 const MIME_TYPES: Readonly<Record<string, string>> = {
 	".css": "text/css; charset=utf-8",
@@ -1458,7 +1474,8 @@ export type PageAsset = {
  * The page's stable files, read once at the start: Elanor's Niphra fonts at `/fonts/elanor/` (Sans, Serif and Mono:
  * their stylesheets, files and licenses; each family splits its files by script with `unicode-range`, so a page loads
  * only those its text uses; the package's DepartureMono is not Pi Roam's and stays out), each unchanged so their
- * relative URLs hold, and the `pi` brand's tokens at `/tokens.css`, from the installed packages: stable URLs every page
+ * relative URLs hold, and the `pi` brand's tokens at `/tokens.css`, their colours in hex (`rgb-tokens.ts`), from the
+ * installed packages: stable URLs every page
  * links, the owner link's too, kept a day (they change only with an update of Pi Roam); then the installable app's
  * files (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret. The fonts and the
  * tokens are served under the invite address (`INVITE_PATH`) as well, for the link pages there: a relay may let
@@ -1467,8 +1484,18 @@ export type PageAsset = {
 export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 	const require = createRequire(import.meta.url);
 	const assets = new Map<string, PageAsset>(await installableFiles());
-	const serve = async (path: string, file: string, mime = MIME_TYPES[extname(file)] ?? "application/octet-stream") => {
-		const asset: PageAsset = { mime, bytes: await readFile(file), cacheControl: A_DAY, disposition: "inline" };
+	const serve = async (
+		path: string,
+		file: string,
+		mime = MIME_TYPES[extname(file)] ?? "application/octet-stream",
+		served = (bytes: Buffer) => bytes,
+	) => {
+		const asset: PageAsset = {
+			mime,
+			bytes: served(await readFile(file)),
+			cacheControl: A_DAY,
+			disposition: "inline",
+		};
 		assets.set(path, asset);
 		assets.set(`${INVITE_PATH}${path.slice(1)}`, asset);
 	};
@@ -1480,7 +1507,9 @@ export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 		}
 	}
 	for (const file of files) await serve(`/fonts/elanor/${file}`, join(elanor, file));
-	await serve("/tokens.css", require.resolve("@earendil-works/design-tokens/pi.css"), MIME_TYPES[".css"]);
+	await serve("/tokens.css", require.resolve("@earendil-works/design-tokens/pi.css"), MIME_TYPES[".css"], (bytes) =>
+		Buffer.from(rgbTokens(bytes.toString("utf8"))),
+	);
 	return assets;
 }
 
