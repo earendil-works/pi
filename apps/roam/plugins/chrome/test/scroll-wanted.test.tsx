@@ -259,7 +259,7 @@ describe("Back to a list that drew too few rows yet", () => {
 		const last = list.querySelector<HTMLElement>('[data-scroll-anchor="entry:9"]')!;
 		const writing = setInterval(() => {
 			last.style.height = `${last.offsetHeight + 1}px`;
-		}, 50);
+		}, 4);
 		try {
 			scrollers.restore(kept);
 			await frames(8);
@@ -271,9 +271,16 @@ describe("Back to a list that drew too few rows yet", () => {
 			assert.equal(list.dataset.restoring, undefined, "a press beside the list: its button to the end");
 			scrollers.restore(kept);
 			assert.equal(list.dataset.restoring, "");
+			// Its list takes over knowing where it stands: no scroll of the restore's is still to be told.
+			let after = 0;
+			const marks = new MutationObserver(() => list.addEventListener("scroll", () => after++));
+			marks.observe(list, { attributes: true, attributeFilter: ["data-restoring"] });
 			await waitFor(() => assert.equal(list.dataset.restoring, undefined, "a list goes on by itself"), {
 				timeout: 4500,
 			});
+			await frames(3);
+			marks.disconnect();
+			assert.equal(after, 0, "scrolls told after it let go");
 		} finally {
 			clearInterval(writing);
 			scrollers.close();

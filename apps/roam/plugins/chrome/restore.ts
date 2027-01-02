@@ -55,6 +55,8 @@ export type Held = { readonly quiet: number; readonly settled: number; readonly 
 export function restore(element: HTMLElement, aim: () => Aim, ended: () => void, held?: Held): Restored {
 	// Where the restore put the main area last: a scroll to anywhere else was not the restore's.
 	let made: Position = [0, 0];
+	// Whether the last scroll's event came: a list learns only by it where it stands.
+	let told = true;
 	const again = () => {
 		const { position, final } = aim();
 		const [top, left] = position;
@@ -65,8 +67,10 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void,
 			Math.min(left, element.scrollWidth - element.clientWidth),
 		] as const;
 		// To where it can come, not `top`: a scroll to an infinite offset (the end) goes to 0.
+		const from = element.scrollTop;
 		if (Math.abs(closer[0] - element.scrollTop) >= 1 || Math.abs(closer[1] - element.scrollLeft) >= 1)
 			element.scrollTo({ top: closer[0], left: closer[1], behavior: "instant" });
+		if (element.scrollTop !== from) told = false;
 		made = [element.scrollTop, element.scrollLeft];
 		return final && Math.abs(made[0] - top) < 1 && Math.abs(made[1] - left) < 1;
 	};
@@ -107,15 +111,22 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void,
 	const extended = () => element.scrollHeight > height || element.scrollWidth > width;
 	const grown = (end: number) => extended() || end > reached;
 	let quiet: ReturnType<typeof setTimeout> | undefined;
+	// The frame it waits for: the first one, or one to hand over in.
+	let first = 0;
 	const settle = () => {
 		clearTimeout(quiet);
 		quiet = setTimeout(quieted, held === undefined ? QUIET_MS : there ? held.settled : held.quiet);
 	};
 	let longest: ReturnType<typeof setTimeout> | undefined;
+	// To its list, once that knows where it stands: in between it would take the last step for the reader's row moving.
+	const handOver = () => {
+		if (told) stop();
+		else first = requestAnimationFrame(handOver);
+	};
 	const reachedNow = () => {
 		there = true;
 		// A turn going on never leaves it quiet: then its list holds the reader.
-		longest ??= setTimeout(() => stop(), held!.most);
+		longest ??= setTimeout(handOver, held!.most);
 		settle();
 	};
 	// The content may have grown with nothing observed (a style sheet moving an element placed absolutely): tried once
@@ -123,6 +134,7 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void,
 	const quieted = () => {
 		// The scroll extent first: grown, it may let the position be reached with no box read. Held there, it alone counts.
 		if (extended() || (!there && reach() > reached)) check();
+		else if (there) handOver();
 		else stop();
 	};
 	const check = () => {
@@ -144,7 +156,10 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void,
 		width = Math.max(width, element.scrollWidth);
 		reached = Math.max(reached, end);
 	};
-	const scrolled = () => void yielded();
+	const scrolled = () => {
+		told = true;
+		yielded();
+	};
 	const sizes = new ResizeObserver(check);
 	// Watch the scroller's direct child boxes. A command scope (`display: contents`) has no box to resize: the
 	// view inside it can shrink and clamp the position before the next scroll event, so watch its children instead,
@@ -193,7 +208,7 @@ export function restore(element: HTMLElement, aim: () => Aim, ended: () => void,
 	// Kept where the caller marked it already (`scrollers.ts`: `"end"` for a restore to the content's end).
 	element.dataset.restoring ??= "";
 	// From the first frame, unless content grew before it (that growth counts from itself).
-	const first = requestAnimationFrame(() => {
+	first = requestAnimationFrame(() => {
 		if (quiet === undefined) settle();
 	});
 	sizes.observe(element);
