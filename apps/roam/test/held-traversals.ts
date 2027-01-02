@@ -1,7 +1,8 @@
 // A page's traversals in a browser test: holding them, so a step that must land while the page's history owner waits
 // behind one of its own traversals (a sheet's close) runs while that traversal is held; and waiting until every
 // traversal the page started has settled, the one thing that can still follow a step now that moves are made when
-// asked (no frame count); and withholding their entry change, as WebKit does in a cross-origin frame. It imports nothing
+// asked (no frame count); withholding their entry change, as WebKit does in a cross-origin frame; and calling their
+// listeners one by one with the microtasks between, as WebKit does everywhere. It imports nothing
 // of Pi Roam, so a built-in plugin's own tests use it too.
 
 /**
@@ -56,3 +57,39 @@ Navigation.prototype.addEventListener = function (type, listener, options) {
 	};
 	return add.call(this, type, heard, options);
 };`;
+
+/**
+ * A script for before the page loads, or for a component test's page: each listener of a traversal is called on its own,
+ * with the microtasks run before the next, as WebKit calls them (Chromium calls all of them first). React draws the page
+ * in such a microtask: with what the listeners called so far told it.
+ */
+export const LISTENERS_APART = `(() => {
+	const { port1, port2 } = new MessageChannel();
+	port2.start();
+	let told;
+	// A message's listeners run like that in Chromium too.
+	for (const [target, type] of [[navigation, "currententrychange"], [window, "popstate"]]) {
+		const isTraversal = (event) => type === "popstate" || event.navigationType === "traverse";
+		const { addEventListener, removeEventListener } = target;
+		const wrapped = new Map();
+		addEventListener.call(target, type, (event) => {
+			if (isTraversal(event)) port1.postMessage({ type, at: (told = [...(told ?? []), event]).length - 1 });
+		});
+		target.addEventListener = (name, listener, options) => {
+			if (name !== type) return addEventListener.call(target, name, listener, options);
+			const call = (event) => (typeof listener === "function" ? listener.call(target, event) : listener.handleEvent(event));
+			const direct = (event) => { if (!isTraversal(event)) call(event); };
+			const apart = ({ data }) => { if (data.type === type) call(told[data.at]); };
+			wrapped.set(listener, [direct, apart]);
+			addEventListener.call(target, type, direct);
+			port2.addEventListener("message", apart);
+		};
+		target.removeEventListener = (name, listener, options) => {
+			const both = name === type ? wrapped.get(listener) : undefined;
+			if (both === undefined) return removeEventListener.call(target, name, listener, options);
+			wrapped.delete(listener);
+			removeEventListener.call(target, type, both[0]);
+			port2.removeEventListener("message", both[1]);
+		};
+	}
+})();`;

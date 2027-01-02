@@ -5,15 +5,17 @@
 // session's ⚙, then Back: the row at the transcript's top is there again at its offset from its first frame on and
 // stays there (it no longer snaps to its end), also where the rows above it lay out otherwise than before (varied
 // heights, estimated where never drawn: put back by the row, not the pixel); a transcript left at its end is at its end
-// again, with what arrived meanwhile. Both also without the browser's scroll anchoring (Safari before 27), where the
+// again, with what arrived meanwhile. From one session to another and back as WebKit tells a Back: the place goes into the
+// transcript Back draws, never into the one being left, which stands at the same place in the page. Both also without the browser's scroll anchoring (Safari before 27), where the
 // transcript stands on its end and counts its position from there.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
+import { LISTENERS_APART, WITHHOLD_TRAVERSALS } from "../../../test/held-traversals.ts";
 import { attributeValues, pathTo, recordAttribute } from "../../../test/page-tools.ts";
 import { TranscriptAnswer } from "../../../test/plugins/transcript-answer/contract.ts";
 import {
@@ -38,13 +40,13 @@ const TRANSCRIPT = "[data-transcript-scroller]";
 const OPENER = "test/plugins/page-opener";
 
 /**
- * Leaves session `w.deployFix` for p3's screen, through the page's host: the way out is no matter here, Back is (a
+ * Leaves session `w.deployFix` for `to`'s screen (p3's), through the page's host: the way out is no matter here, Back is (a
  * session's header has no ⚙ to leave by).
  */
-async function leaveSession(w: CodingWorld): Promise<void> {
+async function leaveSession(w: CodingWorld, to: WorkspaceId = w.p3): Promise<void> {
 	await w.page.browser.wait(`document.documentElement.dataset.pageOpener !== undefined`);
 	await w.page.browser.evaluate(
-		`window.dispatchEvent(new CustomEvent("page-opener.open", { detail: ${JSON.stringify(w.p3)} }))`,
+		`window.dispatchEvent(new CustomEvent("page-opener.open", { detail: ${JSON.stringify(to)} }))`,
 	);
 }
 
@@ -138,10 +140,10 @@ const varied = (at: number) =>
 			? `Answer ${at}.\n\n\`\`\`ts\n${Array.from({ length: 3 + (at % 5) }, (_, line) => `const line${line} = ${line};`).join("\n")}\n\`\`\``
 			: `Answer ${at}.\n\n${"Words. ".repeat(5 + ((at * 37) % 90))}`;
 
-/** Writes `count` questions with answers (`answer` by their number) into Deploy fix's main conversation. */
-async function converse(w: CodingWorld, count: number, from = 0, answer = even): Promise<void> {
+/** Writes `count` questions with answers (`answer` by their number) into `session`'s main conversation (Deploy fix's). */
+async function converse(w: CodingWorld, count: number, from = 0, answer = even, session = w.deployFix): Promise<void> {
 	await w.page.server.host.root(async (ctx) => {
-		const writer = await ctx.get(TranscriptAnswer, { session: w.deployFix });
+		const writer = await ctx.get(TranscriptAnswer, { session });
 		const anna: InputAuthor = { kind: "person", person: w.page.as.person, name: "Anna" };
 		for (let at = from; at < from + count; at++) {
 			await writer.input({ text: `Question ${at}`, author: anna }, ctx);
@@ -203,6 +205,50 @@ describe("Back keeps a screen's scroll position in the coding app", { skip: BROW
 				await leaveSession(w);
 				await browser.wait(`!(${drawn(TRANSCRIPT)})`);
 				heldRow(await back(browser, TRANSCRIPT, TOP_ROW_OF, "history.back"), left);
+				assert.deepEqual(browser.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+	// WebKit has React draw the page after each listener of a Back. The chrome heard of the entry before the page's
+	// address was read: it put the place into the transcript being left, and the one Back drew stood at its end.
+	for (const [told, script] of [
+		["each listener apart", LISTENERS_APART],
+		["each apart, by popstate alone", WITHHOLD_TRAVERSALS + LISTENERS_APART],
+	] as const)
+		it(`two sessions, Back and Forward, as WebKit tells them (${told})`, async () => {
+			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER, OPENER]);
+			try {
+				const { browser } = w.page;
+				await beforeLoad(browser, script);
+				await converse(w, 20);
+				await converse(w, 20, 20, even, w.loose);
+				await w.page.open(pathTo([w.pi, w.p3, w.deployFix], "?app=pi.coding.app"));
+				const shows = (answer: number) =>
+					browser.wait(`document.querySelector("${TRANSCRIPT}")?.textContent.includes("Answer ${answer}.")`);
+				await shows(19);
+				await leaveTheEnd(browser);
+				await scrollTo(browser, TRANSCRIPT, 600);
+				const first = await browser.evaluate<TopRow>(TOP_ROW);
+				await leaveSession(w, w.loose);
+				await shows(39);
+				await leaveTheEnd(browser);
+				await scrollTo(browser, TRANSCRIPT, 900);
+				const second = await browser.evaluate<TopRow>(TOP_ROW);
+				assert.notDeepEqual(first, second);
+				for (const [step, answer, place] of [
+					["back", 19, first],
+					["forward", 39, second],
+					["back", 19, first],
+				] as const) {
+					await browser.evaluate(`void history.${step}()`);
+					await shows(answer);
+					await rest(browser);
+					assert.deepEqual(await browser.evaluate<TopRow>(TOP_ROW), place, `${step}: where it was left`);
+				}
+				const withheld = await browser.evaluate("document.documentElement.dataset.withheld === 'traverse'");
+				assert.equal(withheld, script !== LISTENERS_APART);
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();

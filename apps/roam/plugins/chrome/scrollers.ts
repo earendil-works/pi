@@ -8,9 +8,9 @@
 //
 // A scroller at its end is kept as at its end (`atEnd`): a list that grew meanwhile is put at its new end. Otherwise it
 // is put back by its first drawn row carrying a `data-scroll-anchor` key, at that row's offset, however the rows above it
-// measure now. While no such row is drawn it carries `data-scroll-wanted` (the key), and a list loading in pages loads
-// until it is in and answers `data-scroll-wanted-at`. It carries `data-restoring` meanwhile, so a list placing itself
-// (the transcript, following its end) tells that scroll from its own.
+// measure now. While no such row is drawn, or too little above it, it carries `data-scroll-wanted` (the key of the first
+// it showed), and a list loading in pages loads until that is in and answers `data-scroll-wanted-at`. It carries
+// `data-restoring` meanwhile, so a list placing itself (the transcript, following its end) tells that scroll from its own.
 
 import { EntryRecord, type EntryStorage } from "./entry-positions.ts";
 import { chromePlugin } from "./plugin.ts";
@@ -218,10 +218,14 @@ export class Scrollers {
 			});
 			if (restored.kind === "waiting") {
 				this.#waiting.set(element, { restore: restored, kept });
-				// None of its rows drawn: a list that draws only some of its rows (a virtual list) brings the first in and
-				// says where it lies (page.md, "A list keeps its reader's row").
+				// The first row it showed is missing: a list that draws only some of its rows (a virtual list) brings it in and
+				// says where it lies (page.md, "A list keeps its reader's row"). Also where a later one is drawn, but too little
+				// above it to put it where it was.
 				const first = kept[4][0];
-				if (first !== undefined && !aim().final) element.dataset.scrollWanted = first[0];
+				const { position, final } = aim();
+				const isShort = !final || position[0] < element.scrollTop;
+				if (first !== undefined && isShort && rowOf(element, first[0]) === null)
+					element.dataset.scrollWanted = first[0];
 			} else this.#unmarkAtFrame(element);
 			return false;
 		});
@@ -332,7 +336,7 @@ function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 	};
 	return () => {
 		for (const [key, offset] of anchors) {
-			const row = scroller.querySelector(`[data-scroll-anchor="${CSS.escape(key)}"]`);
+			const row = rowOf(scroller, key);
 			if (row === null) continue;
 			const shift = row.getBoundingClientRect().top - viewTop(scroller) - offset;
 			return { position: [scroller.scrollTop + shift, left], final: true };
@@ -342,6 +346,11 @@ function aimOf(scroller: HTMLElement, kept: KeptScroller): () => Aim {
 		if (scroller.dataset.scrollWantedAt === undefined || !Number.isFinite(at)) return pixels;
 		return { position: [at - anchors[0]![1], left], final: false };
 	};
+}
+
+/** The row of `scroller` with the `data-scroll-anchor` `key`, where it is drawn. */
+function rowOf(scroller: HTMLElement, key: string): Element | null {
+	return scroller.querySelector(`[data-scroll-anchor="${CSS.escape(key)}"]`);
 }
 
 /** Where `scroller`'s viewport starts on the page: its content's top edge inside its border. */
