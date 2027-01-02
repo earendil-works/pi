@@ -2,3 +2,26 @@
 .frame {
 	contain: strict;
 }
+
+/* Over the list's end while the reader is away from it. */
+.toEnd {
+	position: absolute;
+	inset: auto 0 16px;
+	display: none;
+	justify-content: center;
+	pointer-events: none;
+}
+
+.toEnd[data-shown] {
+	display: flex;
+}
+
+.toEnd button {
+	padding: 6px 14px;
+	border: 1px solid #8888;
+	border-radius: 16px;
+	background: var(--semantic-color-background-canvas);
+	color: inherit;
+	font: inherit;
+	pointer-events: auto;
+}

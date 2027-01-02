@@ -67,6 +67,14 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	aside.className = LOOK.column;
 	aside.style.cssText = "position: absolute; inset-inline: 0; top: 0; height: 0; overflow: clip; visibility: hidden; contain: layout paint";
 
+	const button = host.appendChild(document.createElement("span"));
+	button.dataset.transcriptToEnd = "";
+	button.className = styles.toEnd!;
+	const press = button.appendChild(document.createElement("button"));
+	press.type = "button";
+	press.textContent = "To the end";
+	press.addEventListener("click", () => toEnd());
+
 	let keys = chat.keys();
 	let at = new Map(keys.map((key, n) => [key, n]));
 	/** Every row's height as last seen, and what one is taken for until then. */
@@ -247,6 +255,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 				}
 		draw(a, b);
 		ends();
+		button.toggleAttribute("data-shown", !follows && (to < keys.length || here - below > view / 2));
 		if (from < STOCK && chat.more()) chat.loadEarlier();
 		prepare();
 	}
@@ -438,11 +447,29 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		if (frame === 0) frame = requestAnimationFrame(update);
 	}
 
+	function toEnd(): void {
+		follows = true;
+		moving = false;
+		speed = 0;
+		const n = keys.length;
+		// Rows a selection or the focus is in stay, and all from there to the end with them.
+		let first = Math.max(0, n - 12);
+		for (let each = from; each < Math.min(first, to); each++) if (needed(held.get(keys[each]!)!.element)) first = each;
+		draw(first, n);
+		settle();
+		// Also where every height was known, and nothing had to be put right.
+		if (position() !== 0) scroller.scrollTop = 0;
+		seen = { position: position(), at: performance.now() };
+		update();
+	}
+
 	const onScroll = () => {
 		const now = performance.now();
 		const here = position();
 		const went = here - seen.position;
 		if (went === 0) return;
+		// Jumped to the bottom (the End key, the scroll bar), past rows not seen yet: where that is was an estimate, the end isn't.
+		if (here <= AT_END && went < -2 * view && below - sum(to, keys.length) !== here) return toEnd();
 		moving = true;
 		const pace = went / Math.max(8, now - seen.at);
 		// A gap since the last one: this is the first of a new move.
@@ -453,7 +480,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		// The frame being made: the rows are in it.
 		update();
 	};
-	const press = () => {
+	const touch = () => {
 		pressed = true;
 	};
 	const lift = (event: TouchEvent) => {
@@ -482,7 +509,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	};
 	if (reach.held) scroller.addEventListener("wheel", onWheel, { passive: false });
 	scroller.addEventListener("scroll", onScroll, { passive: true });
-	scroller.addEventListener("touchstart", press, { passive: true });
+	scroller.addEventListener("touchstart", touch, { passive: true });
 	scroller.addEventListener("touchend", lift, { passive: true });
 	scroller.addEventListener("touchcancel", lift, { passive: true });
 	const frameSize = new ResizeObserver(() => schedule());
@@ -496,15 +523,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	update();
 	settle();
 	return {
-		toEnd: () => {
-			follows = true;
-			moving = false;
-			speed = 0;
-			const n = keys.length;
-			draw(Math.max(0, n - 12), n);
-			settle();
-			update();
-		},
+		toEnd,
 		place: () => {
 			const n = reading();
 			return follows ? undefined : { key: keys[n], lower: below + sum(n + 1, to) - position() };
