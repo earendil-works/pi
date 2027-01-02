@@ -7,20 +7,26 @@
 /** WebKit's `maxRendererTraversalCount`. */
 const LOOKS = 200;
 
+/** Up to this size a layer is painted whole, not in tiles (`GraphicsLayerCA.cpp`; less on iOS): a group no larger may paint its rows itself. */
+const WHOLE = matchMedia("(any-pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches ? 1280 : 2048;
+
 /** One layer that holds rows (the scroller, its column, a group). */
 export type Level = {
 	readonly what: string;
 	/** Elements WebKit would count in it, up to where it stops. */
 	readonly counted: number;
+	/** Its size, in layout px. */
+	readonly width: number;
+	readonly height: number;
 	/** Its rows, and how many of them have no layer of their own. */
 	readonly rows: number;
 	readonly bare: number;
-	/** Why it paints; `undefined`: it needn't. */
+	/** Why it paints; `undefined`: it needn't. A group small enough to be painted whole may. */
 	readonly paints: string | undefined;
 };
 
 export type Painting = {
-	/** Why the scroller, or a layer in it that holds rows, paints for itself; `undefined`: none does. */
+	/** Why the scroller, or a layer in it that holds rows, paints for itself in tiles; `undefined`: none does. */
 	readonly why: string | undefined;
 	readonly levels: readonly Level[];
 };
@@ -29,7 +35,8 @@ export function painting(scroller: HTMLElement): Painting {
 	const levels: Level[] = [];
 	const open = [scroller];
 	for (let layer = open.shift(); layer !== undefined; layer = open.shift()) levels.push(look(layer, layer === scroller, open));
-	const first = levels.find(({ paints }) => paints !== undefined);
+	// The scroller's own picture is as large as all that is in it, whatever its box.
+	const first = levels.find(({ what, paints, width, height }) => paints !== undefined && (what === "scroller" || width > WHOLE || height > WHOLE));
 	return { why: first === undefined ? undefined : `${first.what}: ${first.paints}`, levels };
 }
 
@@ -69,7 +76,7 @@ function look(layer: HTMLElement, outermost: boolean, inner: HTMLElement[]): Lev
 	};
 	visit(layer);
 	const what = outermost ? "scroller" : layer.dataset.selectable !== undefined ? "column" : "group";
-	return { what, counted: Math.min(counted, LOOKS + 1), rows, bare, paints };
+	return { what, width: layer.offsetWidth, height: layer.offsetHeight, counted: Math.min(counted, LOOKS + 1), rows, bare, paints };
 }
 
 /** Whether an element of this style is a layer with a picture of its own in WebKit, as far as its style says. */
