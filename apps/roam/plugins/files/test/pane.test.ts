@@ -137,7 +137,7 @@ async function chips(w: FilesWorld): Promise<string[]> {
 		`document.querySelectorAll('[data-transcript-markdown] [data-mention-open="pi.files.file"]').length === 2`,
 	);
 	return w.page.browser.evaluate<string[]>(
-		`[...document.querySelectorAll('[data-transcript-markdown] [data-mention-open] [data-file-chip="said"]')].map((each) => each.textContent)`,
+		`[...document.querySelectorAll('[data-transcript-markdown] [data-mention-open]')].map((each) => each.textContent)`,
 	);
 }
 
@@ -330,14 +330,14 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			}, context);
 			await page.open(address(w.path));
 			const chip = `[data-transcript-markdown] [data-mention-open="pi.files.file"]`;
-			await page.browser.wait(`document.querySelector(${JSON.stringify(said(chip))}) !== null`);
+			await page.browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
 			await settledArea(page);
-			assert.equal(await page.browser.text(said(chip)), `@${folder}`, "as written until pressed");
+			assert.equal(await page.browser.text(chip), folder, "as written until pressed");
 			await page.browser.click(chip);
 			await at(page, address(w.path, piece(w, folder)));
 			await showing(w, folder);
 			await lists(w, "app.ts");
-			assert.equal(await page.browser.text(said(chip)), `@${folder}/`, "the machine found a folder");
+			assert.equal(await page.browser.text(chip), `${folder}/`, "the machine found a folder");
 			noErrors(w);
 		} finally {
 			await w.close();
@@ -725,7 +725,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await named(w);
 			await page.open(address(w.path));
-			assert.deepEqual(await chips(w), [`@${join(w.dir, "notes.md")}`, `@${join(w.dir, MEMO)}`]);
+			assert.deepEqual(await chips(w), [join(w.dir, "notes.md"), join(w.dir, MEMO)]);
 			await settledArea(page);
 			await page.browser.screenshot(join(SHOTS, "files-answer-chips.png"));
 			await page.browser.click(SECOND_CHIP);
@@ -1040,7 +1040,7 @@ describe("the Files pane on a phone", { skip: BROWSER_SKIP }, () => {
 			const { page } = w;
 			await named(w);
 			await page.open(address(w.path));
-			assert.deepEqual(await chips(w), [`@${join(w.dir, "notes.md")}`, `@${join(w.dir, MEMO)}`]);
+			assert.deepEqual(await chips(w), [join(w.dir, "notes.md"), join(w.dir, MEMO)]);
 			await settledArea(page);
 			await page.browser.screenshot(join(SHOTS, "files-answer-chips-phone.png"));
 			await page.browser.click(SECOND_CHIP);

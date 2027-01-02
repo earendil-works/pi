@@ -74,7 +74,7 @@ describe("an answer's mentions", () => {
 		);
 		await writer.stream({ text: "`@Card` is done.", deltas: 1 }, context);
 		await waitFor(() => assert.equal(texts(CARD_CHIP).length, 1, "the code span's chip"));
-		assert.deepEqual(texts(CARD_CHIP), ["@Card"], "the card's chip");
+		assert.deepEqual(texts(CARD_CHIP), ["Card"], "the card's chip");
 	});
 
 	it("shows the block still being written as written, a settled one's as chips", async () => {

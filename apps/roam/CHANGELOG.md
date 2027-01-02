@@ -361,6 +361,7 @@
 - Added a warning to `pi-roam plugin check` for page code that reads `location.pathname`, `location.href` or `document.URL`
 - Added room for a plugin's own installed app beside Pi's on an Android phone: a page with a manifest under `/x/<plugin>/` gets its own icon, name and window. Chrome refused it while Pi's app was installed. See [I want my plugin to be an app on a phone, beside Pi](docs/recipes.md#i-want-my-plugin-to-be-an-app-on-a-phone-beside-pi)
 - Added this changelog to the docs the agents read, as `pi:changelog`, a section per version: ask an agent to update a plugin to a newer Pi Roam and it finds there what broke and what to change
+- A mention type can give `useSentChip` (`MentionTypePage`, `/v1/web/mentions`): an icon, a label and a tooltip, from which the transcript draws a sent chip itself, with half the elements. Without it, its `chip` is drawn as before
 
 ### Changed
 
@@ -413,3 +414,4 @@
 - Fixed the browser restyling the whole page for every element added to it, such as each word of a streaming answer, where a plugin's CSS has a `:has()` rule that checks elements high up in the page: two rules of the transcript and the Inbox caused it ([#13948](https://github.com/earendil-works/pi/issues/13948) by [@HazAT](https://github.com/HazAT))
 - Fixed part of the delay of each key typed into a session's composer in Safari and in Pi's Mac app, the longer the conversation the more: two rules of the session's frame and the composer made the browser check the whole conversation again for every key ([#13943](https://github.com/earendil-works/pi/issues/13943))
 - Fixed part of the stutter in Safari and the Mac app while you read back through a long conversation as an answer is written: every code block, table and formula kept animating its edges, even far off screen or with nothing to scroll
+- Fixed a copy of text that starts outside a conversation giving the words of a file mention in it in place of its full path, as a copy inside the conversation does
