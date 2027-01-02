@@ -39,6 +39,7 @@ import { useRunShown } from "../steps-shown.ts";
 import { type StreamingStep, streamingCallPart, streamingId, useStreamingSteps } from "../streaming-steps.ts";
 import { useLiveSelection, useLiveSlice, useTranscript } from "../transcript-context.ts";
 import { WrittenIn } from "../written-in.tsx";
+import { useLineAtRest } from "./line-at-rest.ts";
 import styles from "./rows.module.css";
 import { WorkingMarkView } from "./working-mark.tsx";
 
@@ -132,6 +133,7 @@ export function ActivityRow(props: ActivityRowProps) {
 	const newest =
 		lastStreaming !== undefined ? streamingId(lastStreaming) : last === undefined ? undefined : stepId(last);
 	const open = useRunShown(session, conversation, run);
+	const line = useLineAtRest(going, open);
 	// A line before any step has nothing to show.
 	const press =
 		openSteps === undefined || run === undefined
@@ -146,7 +148,7 @@ export function ActivityRow(props: ActivityRowProps) {
 	return (
 		<Ticker.Root ref={root} active={going} live={watched}>
 			<Ticker.Line
-				className={styles.line}
+				{...line}
 				data-transcript-activity=""
 				render={
 					press === undefined

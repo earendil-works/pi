@@ -3,14 +3,15 @@
 // not the label's shortened one. The machine shows only there: a chip says what it names, not where (the machine as
 // the person's machines list names it; one the list doesn't name, not the person's to use or the list not ready, is
 // left out of the tooltip too). A file right in a place's uploads folder reads "Upload", quieter, then the name the
-// person gave it ("Upload › crash.log"), its path read aloud after them, and its said text, `@<label>`, unseen (the
-// browser's own copy, `mention-copy.ts`).
+// person gave it ("Upload › crash.log"), its path read aloud after them, and its said text, `@<label>`, unseen. A sent
+// one that is no upload the transcript draws itself (`useSentFile`).
 
 import { Chip } from "@earendil-works/elanor-react";
 import { lastName, pathParts } from "@earendil-works/pi-roam/v1";
+import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { DescriptionIcon, FolderIcon, UploadFileIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
-import type { ChipProps } from "@earendil-works/pi-roam/v1/web/mentions";
+import type { ChipProps, SentChip } from "@earendil-works/pi-roam/v1/web/mentions";
 import styles from "./file-chip.module.css";
 import { FileMention, type FileSubject } from "./file-mention.ts";
 import { messages } from "./messages.ts";
@@ -18,10 +19,8 @@ import { messages } from "./messages.ts";
 /** The `file` mention type's chip (see the file's head). */
 export function FileChip({ subject, label, where, place, outcome, WithTooltip }: ChipProps<FileSubject>) {
 	const { t } = useMessages(messages);
-	const machines = useMachines(where.workspace);
+	const tooltip = useFileTooltip(subject, where);
 	const uploaded = landedIn(subject.path, label);
-	const machine =
-		machines.kind === "ready" ? machines.rows.find((row) => row.machine === subject.machine)?.name : undefined;
 	const warning =
 		outcome === "unavailable"
 			? t(place === "composer" ? "unavailable" : "notRead")
@@ -40,7 +39,7 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 					variant="soft"
 				/>
 			}
-			tooltip={warning ?? (machine === undefined ? `@${subject.path}` : `@${machine}:${subject.path}`)}
+			tooltip={warning ?? tooltip}
 		>
 			<Chip.Icon>
 				{uploaded ? <UploadFileIcon /> : label.endsWith("/") ? <FolderIcon /> : <DescriptionIcon />}
@@ -66,6 +65,25 @@ export function FileChip({ subject, label, where, place, outcome, WithTooltip }:
 			<span aria-hidden="true" className={styles.unseen} data-file-chip="said">{`@${label}`}</span>
 		</WithTooltip>
 	);
+}
+
+/** What a sent chip of a file shows; an upload's place and name are `FileChip`'s to draw. */
+export function useSentFile({
+	subject,
+	label,
+	where,
+}: Omit<ChipProps<FileSubject>, "place" | "WithTooltip">): SentChip | undefined {
+	const tooltip = useFileTooltip(subject, where);
+	if (landedIn(subject.path, label)) return undefined;
+	return { icon: label.endsWith("/") ? FolderIcon : DescriptionIcon, label, tooltip };
+}
+
+/** Where a file is: its machine, as the person's list names it, and its full path. */
+function useFileTooltip(subject: FileSubject, where: MentionWhere): string {
+	const machines = useMachines(where.workspace);
+	const machine =
+		machines.kind === "ready" ? machines.rows.find((row) => row.machine === subject.machine)?.name : undefined;
+	return machine === undefined ? `@${subject.path}` : `@${machine}:${subject.path}`;
 }
 
 /**

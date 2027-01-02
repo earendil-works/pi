@@ -216,15 +216,9 @@ describe("a file mention", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('[data-message] [data-mention-type="pi.files.file"]') !== null`);
 				await browser.click("[data-composer-send]");
 				const chip = `[data-transcript-user] [data-mention-open="pi.files.file"]`;
-				await browser.wait(`document.querySelector(${JSON.stringify(`${chip} [data-file-chip="name"]`)}) !== null`);
+				await browser.wait(`document.querySelector(${JSON.stringify(chip)}) !== null`);
 				// Max's File chip: the path as the label says it, no machine (that is the tooltip's).
-				assert.deepEqual(
-					await browser.evaluate<(string | null)[]>(
-						`["place", "name"].map((part) => document.querySelector(${JSON.stringify(chip)}).querySelector('[data-file-chip="' + part + '"]')?.textContent ?? null)`,
-					),
-					[null, "src/app.ts"],
-					"the chip reads its path",
-				);
+				assert.equal(await browser.text(chip), "src/app.ts", "the chip reads its path");
 				// Named by what it shows first (WCAG 2.5.3, "Label in Name"), then what it is.
 				const names = (await buttonNames(w.page)).map((name) => name?.replaceAll(" ,", ","));
 				assert.ok(names.includes("src/app.ts, file"), JSON.stringify(names));
@@ -493,14 +487,14 @@ describe("a path an answer wrote", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelectorAll(${JSON.stringify(CHIPS)}).length === 2`);
 				assert.deepEqual(
 					await browser.evaluate<string[]>(
-						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.querySelector('[data-file-chip="said"]').textContent)`,
+						`[...document.querySelectorAll(${JSON.stringify(CHIPS)})].map((chip) => chip.textContent)`,
 					),
-					["@src/app.ts:1", "@gone.txt"],
+					["src/app.ts:1", "gone.txt"],
 					"the code spans' paths; a link and a path in prose stay words",
 				);
 				const chips = '[data-transcript-answer="final"] [data-mention-open="pi.files.file"]';
 				await browser.evaluate(
-					`[...document.querySelectorAll(${JSON.stringify(chips)})].find((chip) => chip.querySelector('[data-file-chip="said"]').textContent === "@gone.txt").click()`,
+					`[...document.querySelectorAll(${JSON.stringify(chips)})].find((chip) => chip.textContent === "gone.txt").click()`,
 				);
 				// Nothing named gone.txt in the session's folder or below: said in a popover at the chip, the chip as it was.
 				await browser.wait(`document.querySelector("[data-path-none]")?.textContent.includes("gone.txt") === true`);

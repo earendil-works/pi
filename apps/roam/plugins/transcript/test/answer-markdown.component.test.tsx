@@ -119,7 +119,7 @@ describe("an answer's Markdown", () => {
 			"item",
 			"cell",
 			"quote",
-		].map((name) => `@${name === "emphasis" ? "~" : ""}/known/${name}.md`);
+		].map((name) => `${name === "emphasis" ? "~" : ""}/known/${name}.md`);
 		await waitFor(() => assert.equal(texts(PATHS).length, expected.length, "every known path a chip"));
 		assert.deepEqual(texts(PATHS), expected, "the paths in every part");
 		assert.match(
