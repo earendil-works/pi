@@ -164,7 +164,7 @@ function puttingBack(element: HTMLElement): boolean {
 type SeenHeights = {
 	fallback: boolean;
 	gesture: ScrollGesture | undefined;
-	spring: boolean;
+	spring: { edge: number; kind: "past" | "caught" | "left" } | undefined;
 	lastTop: number;
 	lastHeight: number;
 	lastClient: number;
@@ -185,7 +185,8 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 		const top = element.scrollTop;
 		const end = seen.lastHeight - client;
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
-		if (top > seen.lastTop && top > end && seen.fallback && seen.gesture?.active) seen.spring = true;
+		if (top > seen.lastTop && top > end && seen.fallback && seen.gesture?.active && !seen.spring)
+			seen.spring = { edge: end, kind: "past" };
 	}
 	seen.lastHeight = height;
 	seen.lastClient = client;
@@ -248,8 +249,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		lastClient: 0,
 		changedAt: 0,
 		changedBy: 0,
-		/** This flick ran past the end. Its spring returns to the old end even as the answer grows. */
-		spring: false,
+		/** A flick past the end springs back to the old end. New input can catch it, then turn the list up. */
+		spring: undefined as SeenHeights["spring"],
 		/** A pending scroll to the end as it was before the rows grew. */
 		reachedTop: undefined as number | undefined,
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
@@ -772,8 +773,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const s = state.current;
 		s.steps = 0;
 		s.edgeAt = 0;
-		if (s.spring && s.owner.kind === "place") own(END);
-		s.spring = false;
+		if (s.spring?.kind === "past" && s.owner.kind === "place") own(END);
+		s.spring = undefined;
 		turn();
 		if (s.owner.kind === "end") pin();
 		// Commit a prepend and its correction together. Otherwise the next wheel can start between asking React
@@ -918,7 +919,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			const unlisten = listenToReader(element, gesture, {
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
 				started: () => {
-					s.spring = false;
+					// Before we hear the turn, remember if this press caught the spring.
+					if (gesture.wheelingDown) s.spring = undefined;
+					else if (s.spring) s.spring.kind = "caught";
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
@@ -926,7 +929,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				moved: readerTakes,
 				// Away from the end at once, before a layout could pin the end back under their move.
 				up: (source) => {
-					s.spring = false;
+					if (s.spring) s.spring.kind = "left";
 					if (s.owner.kind === "end" && element.scrollHeight - element.clientHeight > AT_END) {
 						own(PLACE);
 						if (reversed(element)) readKept();
@@ -934,7 +937,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					if (source === "wheel" && !gesture.pressed) wheelAtTop();
 				},
 				lifted: () => {
-					if (s.owner.kind === "place" && atEnd()) own(END);
+					if (s.owner.kind === "place" && s.spring?.kind !== "left" && atEnd()) own(END);
 				},
 			});
 			// The chrome starting to put the list back, or asking for a row: heard at once, and the row it asks for drawn
@@ -979,12 +982,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// Not as the chrome puts the list back or a message is steered to: those scrolls are no finger's.
 		if (s.fallback && !ours && s.owner.kind === "place") s.gesture?.unheard();
 		const up = s.lastTop - element.scrollTop;
-		// The spring returns to the end it hit, not the one the answer has grown to.
-		// In the reversed column held during a flick, the scrolling edge was zero.
+		const reader = gestured() && !ours;
 		const end = endTop(element);
-		if (s.fallback && !ours && gestured() && up < 0 && element.scrollTop > (reversed(element) ? 0 : end))
-			s.spring = true;
-		const bounced = s.spring || s.lastTop > end;
 		// A layout moved the position, not a find in page or a row brought into view: the heights changed since the list
 		// last saw them, or the move is no larger than what they changed within `SETTLE_MS`, nor than a viewport. WebKit
 		// scrolls a nested scroller on a thread of its own, which puts back positions it worked out from the layout before
@@ -1001,13 +1000,25 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
 		s.swappedTop = undefined;
 		sawHeights(element, s);
+		// Keep the first edge the flick ran past, not the one the answer grew to.
+		// In the reversed column held during a flick, that edge was zero.
+		if (s.fallback && reader && !afterEnd) {
+			const edge = reversed(element) ? 0 : end;
+			if (!s.spring && up < 0 && element.scrollTop > edge) s.spring = { edge, kind: "past" };
+			// iOS need not tell us a finger caught the fling. A spring returns
+			// to the old edge; only the finger goes farther up the list.
+			if (s.spring && element.scrollTop < s.spring.edge - 2) {
+				s.spring.kind = "left";
+				if (s.owner.kind === "end") own(PLACE);
+			}
+		}
+		const bounced = s.spring?.kind === "past" || s.lastTop > end;
 		s.lastTop = element.scrollTop;
 		const reached = up < 0 && s.lastTop === s.reachedTop;
 		s.reachedTop = undefined;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
-		const reader = gestured() && !ours;
 		if (reader) readerTakes();
 		// A scroll back to where the list's last pin moved from undoes the pin (Safari's rubber band settling at the end
 		// it started from, after a pin moved the end): pinned back, once nothing holds the position.
@@ -1023,7 +1034,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const leaves = !ours && !bounced && !unpinned && (reader ? up > 0 : up >= 2);
 		if (s.owner.kind === "end" && !atEnd && (unpinned || moved)) pin();
 		else if (leaves && s.owner.kind === "end" && !atEnd) own(PLACE);
-		else if (reader && s.owner.kind === "place" && (atEnd || reached)) own(END);
+		else if (reader && s.owner.kind === "place" && s.spring?.kind !== "left" && (atEnd || reached)) own(END);
 		// Not on our own write's scroll: the fallback read the reader's rows as it wrote, and a row above changing height
 		// before this event came (a long message folding under Show more) is what it still has to put back.
 		if (!ours) {
