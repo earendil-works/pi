@@ -10,11 +10,12 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { createPortal } from "@earendil-works/pi-roam/v1/web";
+import { componentOf, createPortal } from "@earendil-works/pi-roam/v1/web";
 import { entryRenderer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import { ProbeNote } from "../../../test/plugins/transcript-probe/contract.ts";
+import { AnswerFoot } from "../contract.web.ts";
 import { transcriptPage } from "./transcript-page.tsx";
 
 /** Says each of its loads to the page. */
@@ -66,15 +67,17 @@ const card = {
 
 const one = (selector: string) => document.querySelector<HTMLElement>(selector);
 
+function safari(t: it.TestContext) {
+	const supports = CSS.supports.bind(CSS);
+	t.mock.method(CSS, "supports", (key: string, value?: string) =>
+		value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
+	);
+}
+
 for (const engine of ["Chromium", "Safari's path"] as const)
 	describe(`a row a plugin draws (${engine})`, () => {
 		async function opened(t: it.TestContext) {
-			if (engine !== "Chromium") {
-				const supports = CSS.supports.bind(CSS);
-				t.mock.method(CSS, "supports", (key: string, value?: string) =>
-					value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
-				);
-			}
+			if (engine !== "Chromium") safari(t);
 			let loads = 0;
 			const heard = (event: MessageEvent) => {
 				if (event.data === "card frame loaded") loads++;
@@ -178,3 +181,75 @@ for (const engine of ["Chromium", "Safari's path"] as const)
 				assert.equal(row.getBoundingClientRect().top, before, "the reader hasn't moved");
 			});
 	});
+
+/** The context menu from a plugin's AnswerFoot in a long answer, in a layer of its own. */
+function Pictures() {
+	const [open, show] = useState(false);
+	return (
+		<div data-pictures="">
+			<div role="menu" aria-label="Pictures">
+				<button
+					type="button"
+					role="menuitem"
+					onContextMenu={(event) => {
+						event.preventDefault();
+						show(true);
+					}}
+				>
+					Image
+				</button>
+			</div>
+			{open ? (
+				<div
+					data-image-menu=""
+					role="menu"
+					style={{ position: "fixed", zIndex: 2000, top: 12, left: 34, width: 220, height: 180 }}
+				>
+					<button type="button" role="menuitem" onClick={() => show(false)}>
+						Close
+					</button>
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+it("keeps a plugin's menu over the other parts of a long answer in Safari", async (t) => {
+	safari(t);
+	const world = await transcriptPage(
+		{
+			name: "Pictures",
+			viewport: { ...DESKTOP, height: 420 },
+			components: [componentOf(AnswerFoot, Pictures, { replaces: true })],
+		},
+		async () => ({}),
+	);
+	const text = Array.from(
+		{ length: 36 },
+		(_, index) => `Section ${index}. A long answer with a menu on its last picture and a block of text before it.`,
+	).join("\n\n");
+	await (await world.probe()).stream({ text, deltas: 1 }, context);
+	world.show();
+	await world.page.loaded();
+	const list = one("[data-transcript-scroller]")!;
+	const foot = one("[data-pictures]")!;
+	const layer = foot.parentElement!;
+	assert.equal(getComputedStyle(layer).willChange, "opacity", "the long answer's foot has its own layer");
+	const answer = one("[data-transcript-markdown]")!;
+	assert.ok(answer.childElementCount > 1, "the answer has several parts");
+	const before = list.scrollTop;
+	foot.querySelector("button")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+	await waitFor(() => assert.equal(getComputedStyle(layer).willChange, "auto", "the foot outside its layer"), {
+		timeout: 3000,
+	});
+	const menu = one("[data-image-menu]")!;
+	const { top, left } = menu.getBoundingClientRect();
+	assert.deepEqual({ top, left }, { top: 12, left: 34 }, "menu at the point in the window");
+	assert.ok(document.elementFromPoint(130, 100) === menu, "above earlier rows");
+	assert.equal(getComputedStyle(answer.lastElementChild!).willChange, "opacity", "the other layers stay");
+	menu.querySelector("button")!.click();
+	await waitFor(() => assert.equal(getComputedStyle(layer).willChange, "opacity", "the foot layered again"), {
+		timeout: 3000,
+	});
+	assert.equal(list.scrollTop, before, "where the reader left it");
+});

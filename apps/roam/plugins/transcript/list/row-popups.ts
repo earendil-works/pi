@@ -8,7 +8,7 @@ const POPUP = '[role="dialog"]:not([hidden]), [role="menu"]:not([hidden]), dialo
 /** Leave the path from an open popup's row to the scroller free of the list's stacking contexts. */
 export function watchRowPopups(root: HTMLElement): () => void {
 	let frame = 0;
-	let held: HTMLElement | undefined;
+	let held: Element | undefined;
 	const path: HTMLElement[] = [];
 	function release() {
 		for (const element of path) element.removeAttribute("data-row-popup");
@@ -19,11 +19,17 @@ export function watchRowPopups(root: HTMLElement): () => void {
 	// Look only in the row the reader used, and only after a press or a focus.
 	// A :has() on the column makes WebKit check every row as an answer grows.
 	function check(row: HTMLElement, left: number) {
-		const popup = root.contains(row) ? row.querySelector(POPUP) : null;
-		if (popup !== null) {
-			if (row !== held) {
+		// A menu drawn as part of the card itself may never go away. Look at
+		// positions only when finding a new popup, not every frame it stays up.
+		const popup =
+			root.contains(row) &&
+			(held && row.contains(held) && held.matches(POPUP)
+				? held
+				: [...row.querySelectorAll(POPUP)].find((element) => getComputedStyle(element).position === "fixed"));
+		if (popup) {
+			if (popup !== held) {
 				release();
-				held = row;
+				held = popup;
 				// The part of a long answer it is in, or that answer's foot, has a layer of its own.
 				const part = popup.closest<HTMLElement>(`.${styles.layer}`);
 				if (part !== null) {
