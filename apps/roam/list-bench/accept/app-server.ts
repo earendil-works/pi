@@ -107,7 +107,7 @@ createServer(async (request, response) => {
 				chat.stop();
 				chats.delete(body.id);
 			}
-			answer = { entries: chat.chat.entries.length, busy: chat.busy, turns: chat.turns };
+			answer = { entries: chat.chat.entries.length, busy: chat.busy, turns: chat.turns, written: chat.written };
 		} else throw new Error(`nothing at ${request.url}`);
 		response.end(JSON.stringify(answer));
 	} catch (error) {

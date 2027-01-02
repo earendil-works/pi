@@ -65,7 +65,7 @@ export function benchTarget(name, query, base) {
 						else if (what === "stop") server.stop();
 						else if (what === "longer") server.longer(by);
 						else if (what === "speed") server.speed = by;
-						return { entries: server.chat.entries.length, busy: server.busy, turns: server.turns };
+						return { entries: server.chat.entries.length, busy: server.busy, turns: server.turns, written: server.written };
 					},
 					[what, by],
 				);

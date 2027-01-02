@@ -85,6 +85,11 @@ export class FakeServer {
 		return this.#live.generation !== undefined;
 	}
 
+	/** How much of the turn's answer stands. */
+	get written(): number {
+		return this.writing ? this.#written : 0;
+	}
+
 	get on(): boolean {
 		return this.#on;
 	}

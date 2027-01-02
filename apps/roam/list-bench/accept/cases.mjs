@@ -149,6 +149,94 @@ function turns(px, steps) {
 	};
 }
 
+/**
+ * The reader rests in the middle of an answer being written (`above` 0) or above it (1), and it ends: what he reads stays to the pixel until 5 s after. In turns
+ * the next one starts 3 s later, none does, or one does at once.
+ */
+function ends(above) {
+	return {
+		row: "2.9",
+		chat: { ...MIDDLE, answer: 6000, rate: 450, mid: 0.1 },
+		run: async ({ page, act }) => {
+			const tries = [];
+			for (let n = 0; n < 9; n++) {
+				await backToEnd(page);
+				await act("start");
+				await act("speed", 3);
+				await until(act, ({ written }) => written > 3200 && written < 4200);
+				await act("speed", 1);
+				await aside(page);
+				const tall = await page.evaluate(() => [...window.bench.units()].at(-1).closest("[data-row-key]").getBoundingClientRect().height);
+				await wheel(page, above === 0 ? -130 : -(tall + 500) / 7, 7);
+				await page.waitForTimeout(1200);
+				const words = await page.evaluate(watchWords);
+				const { turns } = await act("state");
+				const how = ["the next starts 3 s later", "none starts", "the next starts at once"][n % 3];
+				if (n % 3 === 0) {
+					await until(act, ({ written }) => written === 0);
+					await until(act, (now) => now.turns > turns);
+				} else {
+					await act("stop");
+					if (n % 3 === 2) await act("start");
+				}
+				await page.waitForTimeout(5000);
+				const seen = await page.evaluate(() => window.words.end());
+				tries.push({ ok: words !== undefined && seen.frames > 100 && seen.gone === 0 && Math.abs(seen.by) < 1, px: seen.by, note: `${how}${words === undefined ? "; no words to watch" : seen.frames <= 100 ? `; ${seen.frames} frames` : ""}${seen.gone > 0 ? `; not there in ${seen.gone} of ${seen.frames} frames` : ""}${seen.by === 0 ? "" : `; then ${seen.last}`}` });
+			}
+			return { tries };
+		},
+	};
+}
+
+/** Asks what the chat is at until `done` holds for it. */
+async function until(act, done) {
+	for (let n = 0; n < 900; n++) {
+		if (done(await act("state"))) return;
+		await new Promise((next) => setTimeout(next, 50));
+	}
+	throw new Error("the chat never came to where the try begins");
+}
+
+/**
+ * In the page: follows words in view wherever an element with them stands (an answer's row is another element once it has ended) and keeps the
+ * most they moved. Answers the words.
+ */
+function watchWords() {
+	const { bench } = window;
+	const { top, bottom } = bench.area;
+	const list = [...document.querySelectorAll("[data-transcript-scroller]")].find((each) => each.clientHeight > 0) ?? document;
+	const said = (element) => element.textContent.trim().slice(0, 60);
+	const places = (words, tag) => [...list.querySelectorAll(tag)].filter((each) => said(each) === words);
+	const all = [...list.querySelectorAll("p, li, pre, h2, h3, h4, td")].filter((each) => said(each).length > 12);
+	const own = (each) => places(said(each), each.localName).length === 1;
+	const at = (each) => each.getBoundingClientRect();
+	// What begins in view, or what fills it.
+	let it =
+		all.find((each) => at(each).top > top + 60 && at(each).top < bottom - 60 && own(each)) ??
+		all.find((each) => at(each).top <= top + 60 && at(each).bottom > top + 60 && own(each));
+	window.words = { end: () => ({ by: 0, last: 0, gone: 0, frames: 0 }) };
+	if (it === undefined) return undefined;
+	const words = said(it);
+	const tag = it.localName;
+	const from = it.getBoundingClientRect().top;
+	const seen = { by: 0, last: 0, gone: 0, frames: 0 };
+	const stop = bench.eachFrame(() => {
+		seen.frames += 1;
+		if (!it?.isConnected) it = places(words, tag)[0];
+		if (it === undefined) {
+			seen.gone += 1;
+			return;
+		}
+		seen.last = Math.round((it.getBoundingClientRect().top - from) * 10) / 10;
+		if (Math.abs(seen.last) > Math.abs(seen.by)) seen.by = seen.last;
+	});
+	window.words.end = () => {
+		stop();
+		return seen;
+	};
+	return words;
+}
+
 /** In the page: the element under the reader's eye, the first row that begins in view or the one that fills it, kept as `window.eye`, and where it is. */
 const mark = (page) =>
 	page.evaluate(() => {
@@ -486,6 +574,8 @@ export const CASES = {
 			return { tries: wholeTry(seen), seen };
 		},
 	},
+	"the answer ends around the reader": ends(0),
+	"the answer ends below the reader": ends(1),
 	"an answer starts under the wheel": {
 		row: "2.8",
 		// A chat the list has drawn whole: no older rows come in beside what is tried here.
@@ -996,6 +1086,7 @@ export const ROWS = [
 	["2.6", "A throw that stops short of the end", { tries: 10, must: true, limit: "0 taken along" }],
 	["2.7", "Reading above while it writes, 60 s", { tries: 3, must: true, limit: "0 px" }],
 	["2.8", "An answer starts under the wheel", { tries: 10, must: true, limit: "0 px" }],
+	["2.9", "The answer ends while he rests in it or above it", { tries: 18, must: true, limit: "0 px until 5 s after" }],
 	["3.1", "Black in case one", { not: "painting happens on a Mac only" }],
 	["3.3", "Code without its colours in view", { every: "bare", must: true, limit: "0 frames" }],
 	["3.3b", "The same in the block being written", { every: "written", must: true, limit: "0 frames" }],
