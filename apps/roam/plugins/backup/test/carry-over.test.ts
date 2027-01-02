@@ -64,7 +64,7 @@ import {
 	restoreCarryOver,
 } from "../contract.server.ts";
 import type { CarryOverFile } from "../own.server.ts";
-import { asOwner, type BackupWorld, folderChoice, newSession, withBackup } from "./backup-world.ts";
+import { asOwner, type BackupWorld, folderChoice, newSession, oneOf, withBackup } from "./backup-world.ts";
 
 /** What the carry-overs a case makes did, in order: `<name> <record>` per apply. */
 type Log = string[];
@@ -768,6 +768,8 @@ describe("a restore whose carry-over refreshes its record", () => {
 		await withBackup(
 			async (world) => {
 				const { restart } = await backedUp(world, t);
+				// The secrets plugin's record needs its vault, which Pi makes just after it starts.
+				await oneOf(world.t, FileVaultKind.name);
 				refreshing.fail = true;
 				t.after(() => {
 					refreshing.fail = false;
@@ -789,6 +791,7 @@ describe("a restore whose carry-over refreshes its record", () => {
 		await withBackup(
 			async (world) => {
 				await backedUp(world, t);
+				await oneOf(world.t, FileVaultKind.name);
 				refreshing.calls.length = 0;
 				await asOwner(world, (backup, ctx) => backup.restore({ target: folderChoice(world), device: "a" }, ctx));
 				assert.deepEqual(refreshing.calls, ["exported", "refreshed"]);
