@@ -80,6 +80,8 @@ const PLACES = 160;
 const PLACES_AFTER = 24;
 /** At most this many rows are in the page. */
 const MOST_ROWS = 110;
+/** A change this soon after a move up belongs to a row that came in with it. */
+const LATE_CHANGE_MS = 500;
 /** Rest this long before the rows are put back into order. */
 const STRAIGHT_MS = 400;
 /** A turn of the wheel is one until it rests this long. */
@@ -147,6 +149,8 @@ export class FreeList {
 	/** Pixels a millisecond, down positive. */
 	speed = 0;
 	#movedAt = -1e9;
+	/** The last move was up. */
+	#rising = false;
 	/** A finger is on the list. */
 	#pressed = false;
 	/** What a frame took lately, in ms. */
@@ -372,7 +376,12 @@ export class FreeList {
 
 	/** Takes new heights: rows above the one being read move up or down, else those below it. */
 	#grow(changes: readonly (readonly [key: string, height: number])[], measured: boolean): void {
-		const read = this.#rowAt(this.#at - this.#view);
+		// A row he has just scrolled up into settles late (a long message folds, a path becomes a chip): what he sees of it is
+		// its lower end, so that stays. The chat's last row grows at its lower end.
+		const top = this.#at - this.#view;
+		const first = this.#rowAt(top);
+		const late = this.#rising && performance.now() - this.#movedAt < LATE_CHANGE_MS && first < this.#keys.length - 1 && this.#top(first) < top;
+		const read = late ? first + 1 : first;
 		for (const [key, height] of changes) {
 			const index = this.#index.get(key);
 			if (measured) this.#measured.add(key);
@@ -553,7 +562,7 @@ export class FreeList {
 		const near = after !== undefined ? from.nextElementSibling : from.previousElementSibling;
 		if (near?.childElementCount === 0) return near as HTMLElement;
 		// A selection reads the page's order: with one, places come in between where they belong, whatever it costs.
-		const round = near === null && this.#strays.size === 0 ? (after !== undefined ? this.rows.firstElementChild : this.rows.lastElementChild) : null;
+		const round = near === null && this.#strays.size === 0 && !this.#pins() ? (after !== undefined ? this.rows.firstElementChild : this.rows.lastElementChild) : null;
 		if (round?.childElementCount === 0) {
 			this.#turned = true;
 			return round as HTMLElement;
@@ -562,6 +571,11 @@ export class FreeList {
 		if (after !== undefined) from.after(...made);
 		else from.before(...made);
 		return after !== undefined ? made[0]! : made.at(-1)!;
+	}
+
+	/** Whether any row is pinned: the order and the places of rows then stay as they are. */
+	#pins(): boolean {
+		return (this.#drawer.pinned?.().size ?? 0) > 0;
 	}
 
 	/** A place for row `index`, which has no neighbour in the page, in order among the pinned ones. */
@@ -576,7 +590,7 @@ export class FreeList {
 
 	/** Puts the rows back into the chat's order in the page, once nothing goes on. */
 	#straighten(): void {
-		if (!this.#turned || this.#strays.size > 0) return;
+		if (!this.#turned || this.#strays.size > 0 || this.#pins()) return;
 		this.#turned = false;
 		const rows = Array.from({ length: this.#to - this.#from }, (_, n) => this.#drawn.get(this.#keys[this.#from + n]!)!.element);
 		const slots = [...this.rows.children];
@@ -793,6 +807,7 @@ export class FreeList {
 	#moved(at: number): void {
 		const now = performance.now();
 		if (at !== this.#at) {
+			this.#rising = at < this.#at;
 			const past = now - this.#lastTime;
 			if (past > 4) {
 				this.speed = past > REST_MS ? 0 : (at - this.#lastAt) / past;
@@ -849,6 +864,7 @@ export class FreeList {
 			this.speed = past > REST_MS ? 0 : (aim - this.#at) / Math.max(past, 8);
 			this.following = aim >= this.#below - AT_END;
 			this.#exact = aim;
+			this.#rising = aim < this.#at;
 			this.#at = Math.round(aim);
 			this.#movedAt = now;
 			this.#lastTime = now;
