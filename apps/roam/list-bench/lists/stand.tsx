@@ -44,6 +44,8 @@ const QUIET_MS = 160;
 const FOLDS_MS = 500;
 /** Wheel events no further apart are one move. */
 const GESTURE_MS = 200;
+/** Coming down to an end counts for this long after the answer grew past it. */
+const LANDS_MS = 500;
 /** As far from the end still counts as at it. */
 const AT_END = 4;
 const WEBKIT = CSS.supports("font", "-apple-system-body");
@@ -98,6 +100,8 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	/** The free room above the drawn rows and below them (below 0: they hang past the end). */
 	let top = 0;
 	let below = 0;
+	/** Where the end was before it moved down lately, as `below` was then. */
+	const ends: { readonly below: number; readonly at: number }[] = [];
 	let follows = true;
 	let view = scroller.clientHeight;
 	/** The reader's way, up above 0, in px a millisecond. */
@@ -351,14 +355,14 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 					b = Math.max(b, n + 1);
 				}
 		draw(a, b);
-		ends();
+		edges();
 		button.toggleAttribute("data-shown", !follows && (to < keys.length || here - below > view / 2));
 		if (from < STOCK && chat.more()) chat.loadEarlier();
 		prepare();
 	}
 
 	/** At the chat's two ends the free room is none: the first row is the first, the last one the last. */
-	function ends(): void {
+	function edges(): void {
 		// In motion only once the reader comes up into it: until then the whole stays as high as it is.
 		if (from === 0 && !chat.more() && top !== 0 && (!moving || position() + view > below + sum(from, to))) {
 			top = 0;
@@ -371,7 +375,11 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			below = Math.max(0, here);
 			room();
 		}
-		if (here <= below + AT_END && (speed < 0 || !moving)) follows = true;
+		// Or down to where the end was a moment ago: the browser stopped them there, and the answer has grown on since.
+		const now = performance.now();
+		while (ends.length > 0 && now - ends[0]!.at > LANDS_MS) ends.shift();
+		const end = speed < 0 ? Math.max(below, ...ends.map((each) => each.below)) : below;
+		if (here <= end + AT_END && (speed < 0 || !moving)) follows = true;
 	}
 
 	/** Rows ready outside the page, the way the reader goes first; the far ones go. */
@@ -449,7 +457,10 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			changed = true;
 			// One that just came in from above and folds itself in view does so at its upper edge, as they come up to it.
 			const comes = speed > 0 && performance.now() - (fresh.get(key) ?? -Infinity) < FOLDS_MS;
-			if (!follows && n >= stands && !comes) below -= grown;
+			if (!follows && n >= stands && !comes) {
+				if (grown > 0) ends.push({ below, at: performance.now() });
+				below -= grown;
+			}
 			else top -= grown;
 		}
 		if (!changed) return;
