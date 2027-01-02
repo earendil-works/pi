@@ -1,5 +1,5 @@
-// The brand's tokens as the base serves them (`src/rgb-tokens.ts`): every colour of the package's file the same as
-// `rgb()`, and what has no such form left as written. The colours are compared with the terminal's colour maths, a
+// The brand's tokens as the base serves them (`src/rgb-tokens.ts`): every colour of the package's file the same in
+// hex, and what has no such form left as written. The colours are compared with the terminal's colour maths, a
 // conversion of its own (`plugins/terminals/color-space.ts`).
 
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import { rgbTokens } from "../src/rgb-tokens.ts";
 
 const PACKAGE = readFileSync(createRequire(import.meta.url).resolve("@earendil-works/design-tokens/pi.css"), "utf8");
 
-describe("the brand's tokens as rgb()", () => {
+describe("the brand's tokens in hex", () => {
 	it("writes every colour of the package's file as the same colour, and changes nothing else", () => {
 		const served = rgbTokens(PACKAGE);
 		assert.doesNotMatch(served, /oklch|oklab|lch\(|lab\(/, "no colour in a space of its own is left");
@@ -21,17 +21,15 @@ describe("the brand's tokens as rgb()", () => {
 			/oklch\(([\d.]+)% ([\d.]+) ([\d.]+)( \/ [^)]+)?\)/g,
 			(_all, l: string, c: string, h: string, alpha = "") => {
 				const { r, g, b } = oklchToRgb({ l: Number(l) / 100, c: Number(c), h: Number(h) });
-				return `rgb(${r} ${g} ${b}${alpha})`;
+				const a = alpha === "" ? [] : [Math.round(255 * Number(alpha.slice(3)))];
+				return `#${[r, g, b, ...a].map((each) => each.toString(16).padStart(2, "0")).join("")}`;
 			},
 		);
 		assert.equal(served, expected);
 	});
 
 	it("keeps a colour's alpha, and takes numbers and percents alike", () => {
-		assert.equal(
-			rgbTokens("a: oklch(100% 0 0 / 40%); b: oklch(0 0 0 / 0.5)"),
-			"a: rgb(255 255 255 / 40%); b: rgb(0 0 0 / 0.5)",
-		);
+		assert.equal(rgbTokens("a: oklch(100% 0 0 / 40%); b: oklch(0 0 0 / 0.5)"), "a: #ffffff66; b: #00000080");
 		assert.equal(rgbTokens("oklch(0.7161 22.65% 295deg)"), rgbTokens("oklch(71.61% 0.0906 295)"));
 	});
 

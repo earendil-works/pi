@@ -122,21 +122,29 @@ async function pageStyle(request) {
 	try {
 		response = await fetch(request);
 	} catch {
-		return (await (await caches.open(SHELL)).match(request)) ?? Response.error();
+		// Another version of it (`?v=`, the tokens') is better than none.
+		return (await (await caches.open(SHELL)).match(request, { ignoreSearch: true })) ?? Response.error();
 	}
 	if (response.ok) await keepStyle(request, response.clone()).catch(() => {});
 	return response;
 }
 
 // Keeps `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
-const keepStyle = async (request, response) => (await caches.open(SHELL)).put(request, response);
+// Its versions before (`?v=`) go once it is kept.
+async function keepStyle(request, response) {
+	const shell = await caches.open(SHELL);
+	await shell.put(request, response);
+	const { href } = new URL(typeof request === "string" ? request : request.url, self.location.href);
+	const kept = await shell.keys(request, { ignoreSearch: true });
+	await Promise.all(kept.filter(({ url }) => url !== href).map((old) => shell.delete(old)));
+}
 
 // The stylesheets an app page links outside the bundle (the first page loads them before the worker
 // controls it), kept with the install; each settles on its own, so a failed one never ends the install's wait for the
 // rest.
 async function keepStyles(response) {
 	const html = await response.clone().text();
-	const styles = [...html.matchAll(/href="(\/tokens\.css|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
+	const styles = [...html.matchAll(/href="(\/tokens\.css(?:\?v=\w+)?|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
 	await Promise.allSettled(
 		styles.map(async (style) => {
 			const fetched = await fetch(style, { credentials: "same-origin" });
