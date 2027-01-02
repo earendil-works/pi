@@ -132,10 +132,10 @@ describe("the transcript's row layers", () => {
 			value === undefined ? supports(key) : value === "-apple-system-body" || supports(key, value),
 		);
 		page.render(
-			<div style={{ height: 400, width: 400, display: "flex", flexDirection: "column" }}>
+			<div style={{ height: 400, width: 800, display: "flex", flexDirection: "column" }}>
 				<PlainList
 					rows={Array.from({ length: 30 }, (_, i) => ({ key: String(i) }))}
-					renderRow={({ key }) => <div style={{ height: 100 }}>Message {key}</div>}
+					renderRow={({ key }) => <div style={{ height: 160 }}>Message {key}</div>}
 					anchorOf={(row) => row.key}
 					anchorAliasOf={() => undefined}
 					restoreAnchor={() => false}
@@ -203,6 +203,18 @@ describe("the transcript's row layers", () => {
 			await select(4, 4);
 			await up(500);
 			assert.ok(marked().length > flick.length, "promotions resumed with just one row selected");
+
+			// A 2x display at 200% page zoom. The layers already added cost four times as much too.
+			const ratio = Object.getOwnPropertyDescriptor(window, "devicePixelRatio")!;
+			Object.defineProperty(window, "devicePixelRatio", { value: 4, configurable: true });
+			t.after(() => {
+				Object.defineProperty(window, "devicePixelRatio", ratio);
+			});
+			for (let i = 0; i < 5; i++) await up(500);
+			const box = rows[0]!.getBoundingClientRect();
+			const pixels = box.width * box.height * 4 ** 2;
+			const count = marked().length - initial.length;
+			assert.equal(count, Math.ceil((32 * 1024 * 1024) / pixels), "at most one row past 32 megapixels");
 
 			window.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 			await atRest();

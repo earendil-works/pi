@@ -140,9 +140,13 @@ export function rowLayers() {
 	// WebKit's cutoff on the Mac is 2,048 layout px. Leave room for 150% zoom.
 	const limit = 1300;
 	const batch = 4;
-	// Never release in motion. Bound the extra layers over repeated flicks without
-	// a rest in between (about 128 MiB at 2x), not just the number added per frame.
-	const budget = 8 * 1024 * 1024;
+	// Never release in motion. Allow about 128 MiB of extra layers between rests.
+	// Keep the total in CSS pixels: when page zoom changes, Safari's devicePixelRatio
+	// changes the cost of the layers already added too. Don't add more below 2x.
+	function budget() {
+		return (32 * 1024 * 1024) / Math.max(2, window.devicePixelRatio) ** 2;
+	}
+
 	let extra = 0;
 	const marked = new Set<Element>();
 	const wanted = new Set<Element>();
@@ -231,7 +235,8 @@ export function rowLayers() {
 		const skip = Math.min(2 * view.height, Math.abs(by) - view.height);
 		const add: Element[] = [];
 		let row: Element | null = up ? first.previousElementSibling : first;
-		while (row && add.length < batch && extra < budget) {
+		const area = budget();
+		while (row && add.length < batch && extra < area) {
 			const box = row.getBoundingClientRect();
 			const distance = up ? view.top - box.bottom : box.top - view.bottom;
 			if (distance > 3 * view.height) break;
@@ -266,7 +271,7 @@ export function rowLayers() {
 			const now = performance.now();
 			travel = travel * Math.max(0, 1 - (now - last) / 100) + Math.abs(by);
 			last = now;
-			ahead = first && by !== 0 && travel >= 400 && extra < budget && !selecting ? { root, first, by } : undefined;
+			ahead = first && by !== 0 && travel >= 400 && extra < budget() && !selecting ? { root, first, by } : undefined;
 			if (ahead) schedule();
 		},
 		mount(row: Element) {
