@@ -39,6 +39,7 @@ import { watchRowEffects } from "../row-effects.ts";
 import { endTop, fromEnd, reversed, startTop } from "./edges.ts";
 import { listenToReader, ScrollGesture, SETTLE_MS } from "./gesture.ts";
 import { type Glide, glideToEnd, tokenMs } from "./glide.ts";
+import { HeldWheel, holdsWheel } from "./held-wheel.ts";
 import { type KeptRow, keptAt, rowElements, visibleRows } from "./keep-row.ts";
 import { LayeredRows, type Spare } from "./layered-rows.ts";
 import { listNearness, NearContext } from "./near.ts";
@@ -998,6 +999,16 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 					if (s.owner.kind === "place" && !turned(s) && atEnd()) own(END);
 				},
 			});
+			// After the listeners above: they hear each event before it is taken, and the scroll it makes as the reader's.
+			const wheel = holdsWheel()
+				? new HeldWheel(element, {
+						at: () => element.scrollTop,
+						range: () => [startTop(element), endTop(element)],
+						go: (at) => {
+							element.scrollTop = at;
+						},
+					})
+				: undefined;
 			// The chrome starting to put the list back, or asking for a row: heard at once, and the row it asks for drawn
 			// before the frame paints (the chrome puts it back as soon as it is drawn).
 			const marks = new MutationObserver(() => flushSync(() => afterLayout(true)));
@@ -1009,6 +1020,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				s.effects = undefined;
 				stopLayers?.();
 				unlisten();
+				wheel?.stop();
 				gesture.dispose();
 				s.gesture = undefined;
 				cancelAnimationFrame(s.revealFrame);
