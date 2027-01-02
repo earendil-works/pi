@@ -28,6 +28,8 @@ export function watchRow() {
 		batches: 0,
 		/** How long each stop at the loaded top took, in ms, and whether older rows ended it (or the hand gave up). */
 		waits: [],
+		/** Whether the loaded top was in view at all. */
+		atTop: false,
 		longest: 0,
 		over50: 0,
 		quiet: 0,
@@ -132,6 +134,7 @@ export function watchRow() {
 		const more = edge?.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "start";
 		const held = edge !== undefined && more && edge.getBoundingClientRect().top >= bench.area.top - 1;
 		const asking = way > 0 && at - wheeled < 150;
+		if (held) watch.atTop = true;
 		if (held && asking && touched === 0) touched = at;
 		else if (touched > 0 && (!held || !asking)) {
 			watch.waits.push({ ms: Math.round(at - touched), ended: !held });

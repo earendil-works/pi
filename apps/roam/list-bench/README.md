@@ -74,6 +74,24 @@ answer growing at that many characters a second, fourteen times; it must follow 
 its animated wheel and carries lists on that stand on their end: it says "note", not "FAIL", as real Safari doesn't (trackpad and notched wheel on a
 Mac, flicks in the iPhone simulator 26.5; Page Up not tried).
 
+## The acceptance run
+
+The judge's list (`/home/badlogic/scratch/scroll-climb/acceptance.md`), row by row, over everything that needs neither a hand nor a Mac, in WebKit 27.2 and
+Chromium on slayer, each row with its count:
+
+    node accept.mjs --list sail --query answerRows=blocks --against 1.13     # a list on the bench, a yardstick beside it: about 20 minutes
+    node accept.mjs --app <commit> --against c90884f1b3                     # the app itself: a real server from that checkout, the same chats
+    node accept.mjs --list sail --query answerRows=blocks --quick           # what throws or pulls a reader, once: 4 minutes
+    node accept-looks.mjs --app <commit> --against c90884f1b3               # section 7: pictures of the same places, pixel by pixel
+
+`--rows 2,6.1`, `--case "the End key"`, `--engines webkit`, `--jobs 6`, `--out runs.json` (every try). `--app` takes a folder too, for a checkout that is built; for a
+commit it makes `/home/badlogic/worktrees/p4-accept-<hash>` once. A cell says `passes`, `FAILS` or `not run here: why`, never nothing; the last line counts
+the MUST rows.
+
+What it doesn't say: black, memory, times, a trackpad's glide and bounce, fingers. Two things are told apart from a list's own faults: this WebKit runs on by
+itself after a wheel step while a list stands on its end and older rows come in (real Safari doesn't), and a flick that never got near the end
+is no landing. The pointer lies beside the column in every case but those about the pointer: on an activity line it stops the wheel (row 6.1).
+
 `node reports.mjs [--since 2027-01-02T09:00]` prints what hands pressed and wrote: each "it jumped" and "it went black" with the list, the moment and where the
 list stood, and the words written with the pencil button.
 

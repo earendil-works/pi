@@ -92,7 +92,8 @@ async function pictures(target, engine, chat, view) {
 			shots.set(`place ${place + 1}`, await shot(page, n));
 		}
 		// A throw, then a second's rest.
-		await page.mouse.move(view.width / 2 + 60, view.height / 2);
+		// Beside the column on a desk; on a phone there is no beside.
+		await page.mouse.move(await page.evaluate(() => window.bench.area.left + 14), view.height / 2);
 		await wheel(page, 700, 12);
 		await page.mouse.move(1, view.height - 2);
 		await page.waitForTimeout(1000);

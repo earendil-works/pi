@@ -21,9 +21,21 @@ function numbers(seed) {
 const at = (page) => page.evaluate(() => ({ end: Math.round(window.bench.atEnd()), following: window.bench.following }));
 const follows = ({ end, following }) => following && Math.abs(end) < 40;
 
+/**
+ * The pointer over the list but beside its column: on an activity line it would stop the wheel (row 6.1 tries that, and no other row may hang
+ * on it).
+ */
+async function aside(page) {
+	const { left, top, bottom } = await page.evaluate(() => {
+		const { left, top, bottom } = window.bench.area;
+		return { left, top, bottom };
+	});
+	await page.mouse.move(left + 14, (top + bottom) / 2);
+}
+
 /** Leaves the end and comes to rest above it, the page's watch on. */
 async function away(page, px = 900) {
-	await page.mouse.move(640, 420);
+	await aside(page);
 	await wheel(page, -px / 3, 3, 40);
 	await page.waitForTimeout(500);
 	await page.evaluate(watchRow);
@@ -66,7 +78,7 @@ function onto(rate, times) {
 		chat: { ...LONG, mix: "ordinary", answer: 1_000_000, mid: 0.002, rate },
 		run: async ({ page }) => {
 			await page.waitForTimeout(800);
-			await page.mouse.move(640, 420);
+			await aside(page);
 			const tries = [];
 			let short = 0;
 			while (tries.length < times && short < times) {
@@ -113,7 +125,7 @@ function turns(px, steps) {
 		chat: { ...LONG, mix: "ordinary", answer: 1_000_000, mid: 0.002, rate: 150 },
 		run: async ({ page }) => {
 			await page.waitForTimeout(800);
-			await page.mouse.move(640, 420);
+			await aside(page);
 			const tries = [];
 			for (const [n, by] of px.entries()) {
 				await wheel(page, -700, 4);
@@ -333,7 +345,7 @@ export const CASES = {
 		chat: { ...LONG, rate: 300, answer: 64_000 },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, -900, 4 + 6 * n);
 				await page.waitForTimeout(700);
@@ -354,7 +366,7 @@ export const CASES = {
 		chat: { ...LONG, rate: 300, answer: 64_000 },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, -900, 4 + 6 * n);
 				await page.waitForTimeout(700);
@@ -374,7 +386,7 @@ export const CASES = {
 		chat: { ...LONG, stream: false, mid: undefined },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, -900, 4 + 6 * n);
 				await page.waitForTimeout(700);
@@ -395,7 +407,7 @@ export const CASES = {
 		chat: { ...LONG, mix: "ordinary", answer: 1_000_000, mid: 0.002, rate: 150 },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			const between = numbers(3);
 			for (let n = 0; n < 12; n++) {
 				const up = between(2, 9);
@@ -417,7 +429,7 @@ export const CASES = {
 		chat: { ...LONG, mix: "ordinary", answer: 1_000_000, mid: 0.002, rate: 150 },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			const between = numbers(5);
 			for (let n = 0; n < 10; n++) {
 				await wheel(page, -600, 4);
@@ -451,7 +463,7 @@ export const CASES = {
 		chat: { chat: 70, mix: "mixed", stream: false, mid: undefined },
 		run: async ({ page, act }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			await wheel(page, -900, 60);
 			await page.waitForTimeout(1500);
 			await backToEnd(page);
@@ -489,7 +501,7 @@ export const CASES = {
 		row: "4.7",
 		chat: { ...MIDDLE, answer: 6000, speed: 60 },
 		run: async ({ page, act }) => {
-			await page.mouse.move(640, 420);
+			await aside(page);
 			const from = (await act("state")).turns;
 			for (let n = 0; n < 60 && (await act("state")).turns < from + 60; n++) await page.waitForTimeout(2000);
 			await act("speed", 1);
@@ -532,10 +544,10 @@ export const CASES = {
 				chat: MIDDLE,
 				run: async ({ page }) => {
 					const tries = [];
-					await page.mouse.move(640, 420);
+					await aside(page);
 					await wheel(page, -900, 6);
 					await page.waitForTimeout(600);
-					for (let n = 0; n < 6; n++) {
+					for (let n = 0; n < 12 && tries.length < 6; n++) {
 						const spot = await spotOf(page, selector, n % 2 === 0 ? 0.3 : 0.6);
 						if (spot === undefined) break;
 						await page.mouse.move(spot.x, spot.y);
@@ -546,6 +558,12 @@ export const CASES = {
 						await rest(page);
 						const seen = await watched(page);
 						const went = seen.asked - seen.lost;
+						// Held at the loaded top meanwhile: that is row 4.5's, no fault of what the pointer is on.
+						if (seen.waits.length > 0 || seen.atTop) {
+							await wheel(page, 900, 3);
+							await page.waitForTimeout(500);
+							continue;
+						}
 						tries.push({ ok: went >= seen.asked * 0.9, px: Math.round(went), note: `of ${Math.round(seen.asked)} px asked` });
 					}
 					return { tries };
@@ -553,12 +571,39 @@ export const CASES = {
 			},
 		]),
 	),
+	"the pointer on the button to the end": {
+		row: "6.1b",
+		chat: MIDDLE,
+		run: async ({ page }) => {
+			const tries = [];
+			await aside(page);
+			for (let n = 0; n < 6; n++) {
+				await wheel(page, -600, 4);
+				await page.waitForTimeout(700);
+				const spot = await page.evaluate(() => {
+					const box = document.querySelector("[data-transcript-to-end][data-shown] button, button[data-transcript-to-end][data-shown]")?.getBoundingClientRect();
+					return box === undefined ? undefined : { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+				});
+				if (spot === undefined) break;
+				await page.mouse.move(spot.x, spot.y);
+				await page.waitForTimeout(300);
+				await page.evaluate(watchRow);
+				await wheel(page, -200, 4, 30);
+				await rest(page);
+				const seen = await watched(page);
+				const went = seen.asked - seen.lost;
+				tries.push({ ok: went >= seen.asked * 0.9, px: Math.round(went), note: `of ${Math.round(seen.asked)} px asked` });
+				await aside(page);
+			}
+			return { tries };
+		},
+	},
 	"sideways in code and tables, then up": {
 		row: "6.2",
 		chat: { ...MIDDLE, mix: "code" },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			await wheel(page, -900, 6);
 			await page.waitForTimeout(600);
 			for (let n = 0; n < 5; n++) {
@@ -599,7 +644,7 @@ export const CASES = {
 		chat: { ...LONG, rate: 60, answer: 64_000 },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			await wheel(page, -900, 12);
 			await page.waitForTimeout(800);
 			for (const [key, least, most] of [
@@ -650,7 +695,7 @@ export const CASES = {
 		chat: { ...MIDDLE, rate: 300, answer: 64_000 },
 		run: async ({ page }) => {
 			const tries = [];
-			await page.mouse.move(640, 420);
+			await aside(page);
 			for (let n = 0; n < 5; n++) {
 				await wheel(page, -900, 3 + n);
 				await page.waitForTimeout(700);
@@ -721,7 +766,7 @@ export const CASES = {
 		row: "6.9",
 		chat: { ...SHORT, stream: false, mid: undefined, mix: "mixed" },
 		run: async ({ page }) => {
-			await page.mouse.move(640, 420);
+			await aside(page);
 			await wheel(page, -900, 3);
 			await page.waitForTimeout(600);
 			await focusList(page);
@@ -805,17 +850,21 @@ async function spotOf(page, selector, share) {
 				const near = [...document.querySelectorAll(`[data-row-key] :is(${selector})`)]
 					.map((each) => ({ each, box: each.getBoundingClientRect() }))
 					.filter(({ box }) => box.height > 0 && box.bottom > top + 20 && box.top < bottom - 20)
-					.sort((a, b) => Math.abs(a.box.top - wanted) - Math.abs(b.box.top - wanted))[0];
-				if (near === undefined) return undefined;
-				const { box } = near;
-				const from = Math.max(box.left, left);
-				const to = Math.min(box.right, left + width);
-				return { x: (from + to) / 2, y: Math.min(Math.max((box.top + box.bottom) / 2, top + 12), bottom - 12), width: to - from };
+					.sort((a, b) => Math.abs(a.box.top - wanted) - Math.abs(b.box.top - wanted));
+				// The pointer on it, not on what stands over it there (the button to the end, the fade at the top).
+				for (const { each, box } of near) {
+					const from = Math.max(box.left, left);
+					const to = Math.min(box.right, left + width);
+					const x = (from + to) / 2;
+					const y = Math.min(Math.max((box.top + box.bottom) / 2, top + 40), bottom - 80);
+					if (each.contains(document.elementFromPoint(x, y))) return { x, y, width: to - from };
+				}
+				return undefined;
 			},
 			[selector, share],
 		);
 		if (spot !== undefined) return spot;
-		await page.mouse.move(640, 420);
+		await aside(page);
 		await wheel(page, -500, 2);
 		await page.waitForTimeout(500);
 	}
@@ -866,6 +915,7 @@ export const ROWS = [
 	["5.1", "Memory, WebKit's own releases", { not: "another system's memory" }],
 	["5.4", "The page loads itself again", { every: "loads", must: true, limit: "never" }],
 	["6.1", "The wheel with the pointer on things", { tries: 30, limit: "always moves the list" }],
+	["6.1b", "The same on the button to the end (not in the judge's list)", { tries: 6, limit: "told" }],
 	["6.2", "Sideways in code, then up", { tries: 5, limit: "both" }],
 	["6.3", "The scrolling keys", { tries: 40, limit: "right way, right distance" }],
 	["6.4", "Dragging the scroll bar", { not: "no scroll bar in a page without a window" }],
