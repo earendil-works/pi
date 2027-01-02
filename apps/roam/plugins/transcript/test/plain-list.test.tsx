@@ -517,6 +517,51 @@ describe("the transcript's list", () => {
 		await new Promise((resolve) => requestAnimationFrame(resolve));
 		land(0);
 		await waitFor(() => assert.equal(gap(), 0, "still followed with the resize first"), { timeout: 5000 });
+		// Mac Safari, notched wheel: during a 134 ms frame the answer grew
+		// before even the position of the final step reached the page.
+		const grow = (by: number) =>
+			new Promise<void>((resolve) => {
+				// The list's observer was made first. Wait until it has read the
+				// new height with the scroll position still short of the end.
+				const observer = new ResizeObserver(() => {
+					observer.disconnect();
+					resolve();
+				});
+				observer.observe(answer);
+				answer.style.height = `${answer.offsetHeight + by}px`;
+			});
+		for (const steps of [[20, 72, 120], [20]]) {
+			await leave(300);
+			const end = scroller.scrollTop + gap();
+			wheel(750);
+			for (const by of steps) await grow(by);
+			assert.equal(scroller.scrollTop, end - 300);
+			scroller.scrollTop = end;
+			scroller.dispatchEvent(new Event("scroll"));
+			assert.equal(gap(), steps.length === 1 ? 20 : 212, "no write under the wheel");
+			await waitFor(() => assert.equal(gap(), 0, "followed the old end after growth"), { timeout: 5000 });
+		}
+
+		await leave(300);
+		const end = scroller.scrollTop + gap();
+		wheel(750);
+		await grow(20);
+		await grow(72);
+		scroller.scrollTop = end + 8;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.equal(gap(), 84);
+		assert.ok(away(), "between two old ends is not an arrival");
+		// Once the first scroll came, even the second old end is no longer an arrival.
+		wheel(12);
+		scroller.scrollTop = end + 20;
+		scroller.dispatchEvent(new Event("scroll"));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		assert.ok(away(), "old ends were consumed by the first scroll");
+		wheel(gap());
+		scroller.scrollTop += gap();
+		await waitFor(() => assert.ok(!away()), { timeout: 5000 });
+
 		await leave(2);
 		wheel(-300);
 		scroller.scrollTop -= 300;

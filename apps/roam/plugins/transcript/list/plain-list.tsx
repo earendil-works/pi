@@ -93,6 +93,8 @@ const STOCK_QUIET_MS = 250;
 const EDGE_WAIT_MS = 700;
 /** Within this many pixels of the end, the reader is at the end. */
 const AT_END = 4;
+/** A wheel's last step came a 134 ms frame late on Safari. Keep up to eight growths, not an entire wheel gesture. */
+const WHEEL_ENDS = 8;
 /** A reveal steers for at most this many frames (rows drawn on the way move its row), then counts as placed. */
 const STEER_FRAMES = 60;
 
@@ -171,6 +173,7 @@ type SeenHeights = {
 	changedAt: number;
 	changedBy: number;
 	reachedTop: number | undefined;
+	wheelEnds: number[];
 };
 
 /** Notes `element`'s content and viewport heights as the list's last seen ones, and their change as a recent one. */
@@ -186,7 +189,13 @@ function sawHeights(element: HTMLElement, seen: SeenHeights): void {
 		const end = seen.lastHeight - client;
 		if (top > seen.lastTop && Math.abs(end - top) < 1) seen.reachedTop = top;
 		if (top > seen.lastTop && top > end && seen.fallback && seen.gesture?.active) seen.spring = true;
-	}
+		// In Safari even the position may arrive after several resizes. Remember
+		// only actual ends, not the range between them, for the next downward scroll.
+		if (seen.fallback && seen.gesture?.wheelingDown && end > seen.lastTop) {
+			if (seen.wheelEnds.length === WHEEL_ENDS) seen.wheelEnds.shift();
+			seen.wheelEnds.push(end);
+		}
+	} else if (by !== 0) seen.wheelEnds.length = 0;
 	seen.lastHeight = height;
 	seen.lastClient = client;
 	if (by === 0) return;
@@ -252,6 +261,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		spring: false,
 		/** A pending scroll to the end as it was before the rows grew. */
 		reachedTop: undefined as number | undefined,
+		wheelEnds: [] as number[],
 		/** Where the list's last pin moved from: a scroll back there undoes the pin (Safari's rubber band settling). */
 		pinnedFrom: undefined as number | undefined,
 		/** A position seen as inline code was replaced, for the scroll that follows. */
@@ -774,6 +784,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.edgeAt = 0;
 		if (s.spring && s.owner.kind === "place") own(END);
 		s.spring = false;
+		s.wheelEnds.length = 0;
 		turn();
 		if (s.owner.kind === "end") pin();
 		// Commit a prepend and its correction together. Otherwise the next wheel can start between asking React
@@ -919,6 +930,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				// The reader's own move stops a glide where it is, and where it stopped says whether the list follows the end.
 				started: () => {
 					s.spring = false;
+					if (!gesture.wheelingDown) s.wheelEnds.length = 0;
 					if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
 					if (gesture.pressed) s.edgeAt = 0;
 					if (s.owner.kind === "glide") own(atEnd() ? END : PLACE);
@@ -1002,8 +1014,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		s.swappedTop = undefined;
 		sawHeights(element, s);
 		s.lastTop = element.scrollTop;
-		const reached = up < 0 && s.lastTop === s.reachedTop;
+		const reached = up < 0 && (s.lastTop === s.reachedTop || s.wheelEnds.includes(s.lastTop));
 		s.reachedTop = undefined;
+		s.wheelEnds.length = 0;
 		// Within `AT_END` of the end, a move up is still the reader leaving it (read as at the end, the list followed it
 		// again and pinned it under each step of the move, which jittered); only exactly at the end does it stay there.
 		const atEnd = up > 0 && !bounced ? fromEnd(element) < 1 : fromEnd(element) <= AT_END;
