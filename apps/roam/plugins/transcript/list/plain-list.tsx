@@ -570,7 +570,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				// At the first pixel a flick has ended (it ran into the top): only a finger still down holds the step back.
 				if (room >= 1 && s.gesture?.pressed !== true && (above || latest.current.earlier)) write(1);
 			} else if (above) {
-				const rows = STEP_ROWS * 2 ** Math.max(0, s.steps - EVEN_STEPS);
+				// Under a held key they come only here, where it has run into the top: enough for some presses more.
+				const rows =
+					s.fallback && s.gesture?.keyed ? AHEAD_ROWS : STEP_ROWS * 2 ** Math.max(0, s.steps - EVEN_STEPS);
 				s.steps += 1;
 				drawFrom(s.from - rows);
 				if (s.from - rows <= AHEAD_ROWS && latest.current.earlier) asks();
