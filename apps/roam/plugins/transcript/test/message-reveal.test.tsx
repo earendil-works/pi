@@ -104,7 +104,7 @@ it("replaces an outstanding reveal without paging an intervening gap", async () 
 	w.showMessage(w.second);
 	await waitFor(() =>
 		assert.equal(
-			document.querySelector(`[data-reveal-entry="${w.second}"] [data-transcript-markdown]`)?.textContent,
+			document.querySelector(`[data-reveal-entry="${w.second}"] [data-transcript-markdown] p`)?.textContent,
 			"The destination note.",
 		),
 	);
@@ -263,7 +263,7 @@ it("retries a transient read and shows unavailable for a committed entry with no
 	await w.page.user.click(w.page.screen.getByRole("button", { name: "Retry" }));
 	await waitFor(() =>
 		assert.equal(
-			document.querySelector(`[data-reveal-entry="${w.first}"] [data-transcript-markdown]`)?.textContent,
+			document.querySelector(`[data-reveal-entry="${w.first}"] [data-transcript-markdown] p`)?.textContent,
 			"The outgoing answer.",
 		),
 	);

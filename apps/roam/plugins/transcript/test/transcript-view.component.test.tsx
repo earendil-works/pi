@@ -335,8 +335,7 @@ describe("the transcript", () => {
 		await w.write.stream({ text: "Both builds pass now.", deltas: 1 }, context);
 		w.show();
 		const answer = await present('[data-transcript-answer="final"]');
-		// Below its last block, in the block's row.
-		const time = answer.closest("[data-row-key]")!.querySelector("time");
+		const time = answer.querySelector("time");
 		assert.equal(answer.tagName, "ARTICLE");
 		assert.ok(
 			!answer.hasAttribute("data-align") && !answer.hasAttribute("aria-roledescription"),
@@ -388,7 +387,7 @@ describe("the transcript", () => {
 		const w = await world({ foot: true });
 		await w.write.stream({ text: "Both builds pass now.", deltas: 1 }, context);
 		w.show();
-		const foot = await present('[data-transcript-answer="final"] + [data-test-my-foot]');
+		const foot = await present('[data-transcript-answer="final"] [data-test-my-foot]');
 		assert.equal(foot.dataset.testMarkdown, "Both builds pass now.");
 		assert.equal(foot.dataset.testQuotes, "yes", "the host quotes: the plugin may offer it");
 		assert.deepEqual(

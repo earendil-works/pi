@@ -314,8 +314,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "only a committed answer reports itself shown",
 		file: `${T}/rows/answer-row.tsx`,
-		find: "tracker={committed ? shown : undefined}",
-		replace: "tracker={shown}",
+		find: "const answeredAt = message === undefined ? undefined : epochOf(message.timestamp);",
+		replace: 'const answeredAt = epochOf(Number(answer.key.split(":")[1]));',
 		tests: PAGE,
 	},
 
@@ -420,8 +420,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an answer is no Message",
 		file: `${T}/rows/answer-row.tsx`,
-		find: 'data-transcript-answer={props.final ? "final" : "note"}',
-		replace: 'aria-roledescription="message"\n\t\t\tdata-transcript-answer={props.final ? "final" : "note"}',
+		find: '"data-transcript-answer": final ? "final" : "note",',
+		replace: '"aria-roledescription": "message",\n\t\t\t\t"data-transcript-answer": final ? "final" : "note",',
 		tests: TRANSCRIPT_COMPONENT,
 		fails: "an answer is no Message",
 	},

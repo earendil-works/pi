@@ -77,10 +77,12 @@ describe("a copy with sent chips, on a desktop", { skip: BROWSER_SKIP }, () => {
 		/** Selects the answer's Markdown, from its first block to its last. */
 		const selectAnswer = (page: OpenedPage) =>
 			page.browser.evaluate(`(() => {
-				const blocks = document.querySelector('${FINAL} [data-transcript-markdown]') ?? document.querySelector('${FINAL}');
+				const blocks = [...document.querySelectorAll('${FINAL}')];
 				const range = document.createRange();
-				range.setStartBefore(blocks.firstElementChild);
-				range.setEndAfter(blocks.lastElementChild);
+				range.setStartBefore(blocks.at(0).firstElementChild);
+				// As a person's selection ends: in the last words, the foot below them left out.
+				const last = blocks.at(-1).firstElementChild;
+				range.setEnd(last, last.childNodes.length);
 				getSelection().removeAllRanges();
 				getSelection().addRange(range);
 			})()`);
@@ -165,7 +167,8 @@ describe("a copy with sent chips, on a desktop", { skip: BROWSER_SKIP }, () => {
 				2,
 			);
 			await page.browser.evaluate(`(() => {
-				getSelection().selectAllChildren(document.querySelector('${FINAL}'));
+				const blocks = [...document.querySelectorAll('${FINAL}')];
+				getSelection().setBaseAndExtent(blocks.at(0), 0, blocks.at(-1), blocks.at(-1).childNodes.length);
 			})()`);
 			const text = await copied(page);
 			assert.ok(!text.includes("hidden.md"), JSON.stringify(text));

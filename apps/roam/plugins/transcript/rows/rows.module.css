@@ -309,6 +309,23 @@
 	--above: calc(var(--room) / 2);
 }
 
+/*
+ * A block being written in (`answer-reveal.ts`), Elanor's Text reveal rules for it: what shows whole or with its next
+ * letter (a code block's ground, a list's marker, a picture) waits unseen and fades in as the letters get there.
+ */
+.answer[data-revealing] :is([data-reveal="whole"], [data-reveal="with-next"]):not([data-reveal-shown]) {
+	opacity: 0;
+}
+
+.answer[data-revealing] tr[data-reveal="whole"]:not([data-reveal-shown]) {
+	visibility: collapse;
+}
+
+.answer[data-revealing] [data-reveal-shown="fade"] {
+	animation: arrive var(--semantic-transition-fade-content-duration)
+		var(--semantic-transition-fade-content-timing-function) both;
+}
+
 /* The ring around an answer the page's address names, in the rows of its blocks: as the list's around one row. */
 .answer[data-ring] {
 	position: relative;
@@ -360,7 +377,7 @@
 }
 
 /* The answer fades in over a copy of its waiting line fading out (`Handover`). Its foot has its own fade. */
-.alone[data-handover] > :not(.handover) {
+.alone[data-handover] > :not(.handover, .footPlace) {
 	animation: arrive var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function) backwards;
 }
@@ -412,6 +429,14 @@
 	.messageActions {
 		--action-gap: var(--semantic-dimension-space-gap-small);
 	}
+}
+
+/* The foot in the element of an answer's last block, but no part of its prose: tight below it, in the interface's type. */
+.footPlace {
+	margin-block: 0;
+	font: var(--semantic-typography-ui-primary);
+	-webkit-user-select: none;
+	user-select: none;
 }
 
 /* The time as far from the last icon as two icons are apart: the room around an icon in its button, then the gap. */

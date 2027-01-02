@@ -453,13 +453,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// an alias of `user-select`: the prefix Safari needs is not seen here.
 			it("selects what was said and answered, their times, code and the draft; never the page, a message's or an answer's chrome; the cursor follows", async () => {
 				await w.show(deploy);
-				await w.shows('[data-transcript-answer="final"] [data-transcript-markdown] [data-code-snippet] button');
+				await w.shows('[data-transcript-answer="final"] [data-code-snippet] button');
 				await w.shows("[data-transcript-user] time");
 				await w.shows("[data-composer] [data-message]");
 				const selects = await read<Record<string, string | null>>(
 					w,
 					`(() => {
-						const answer = [...document.querySelectorAll('[data-transcript-answer="final"]')].at(-1);
+						// The last of its kind in an answer: each block is an element of its own.
+						const answer = { querySelector: (part) => [...document.querySelectorAll('[data-transcript-answer="final"] ' + part)].at(-1) ?? null };
 						const user = document.querySelector("[data-transcript-user]");
 						const of = (element) => (element === null ? null : getComputedStyle(element).userSelect);
 						const code = document.body.appendChild(document.createElement("code"));
@@ -467,11 +468,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						const label = button.appendChild(document.createElement("code"));
 						const drawn = {
 							// No inherited cursor: \`auto\` shows the text cursor exactly over what selects.
-							cursor: getComputedStyle(answer.querySelector("[data-transcript-markdown] p")).cursor,
+							cursor: getComputedStyle(answer.querySelector("p")).cursor,
 							page: of(document.body),
-							answer: of(answer.querySelector("[data-transcript-markdown] p")),
-							answerCode: of(answer.querySelector("[data-transcript-markdown] [data-code-snippet] code")),
-							answerCodeCopy: of(answer.querySelector("[data-transcript-markdown] [data-code-snippet] button")),
+							answer: of(answer.querySelector("p")),
+							answerCode: of(answer.querySelector("[data-code-snippet] code")),
+							answerCodeCopy: of(answer.querySelector("[data-code-snippet] button")),
 							answerTime: of(answer.querySelector("time")),
 							answerCopy: of(answer.querySelector('[aria-label="Copy answer"]')),
 							said: of(user.querySelector("p")),
@@ -1554,7 +1555,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					`(window.writtenFrames = [], (function frame() {
 						const answer = document.querySelector('[data-transcript-answer="final"]');
 						if (answer !== null) window.writtenFrames.push({
-							writing: answer.querySelector("[data-revealing]") !== null,
+							writing: answer.matches("[data-revealing]"),
 							hidden: [...(CSS.highlights.get("elanor-reveal-hidden") ?? [])].some((range) => !range.collapsed),
 							foot: answer.querySelector("button") !== null,
 						});
@@ -1601,7 +1602,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						});
 						await w.shows("[data-transcript-working]");
 						const startedAt = ids.epochMs(Date.now());
-						const answer = `document.querySelector("[data-transcript-answer] [data-transcript-markdown]")`;
+						const answer = `document.querySelector("[data-transcript-answer]")`;
 						for (const text of ["Half of the answer,", "Half of the answer, still streaming."]) {
 							await w.writer(reduced, (probe) =>
 								probe.stream({ text, startedAt, deltas: 1, commit: false }, context),
@@ -1722,7 +1723,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					const answer = await read<{ top: number; height: number }>(w, `(${box})(${alone})`);
 					const first = await read<{ top: number; height: number }>(
 						w,
-						`(() => { const p = document.querySelector("[data-transcript-alone] [data-transcript-markdown] > :first-child"); const r = p.getBoundingClientRect(); return { top: r.top + parseFloat(getComputedStyle(p).paddingTop), height: parseFloat(getComputedStyle(p).lineHeight) }; })()`,
+						`(() => { const p = document.querySelector("[data-transcript-alone]"); const r = p.getBoundingClientRect(); return { top: r.top + parseFloat(getComputedStyle(p).paddingTop), height: parseFloat(getComputedStyle(p).lineHeight) }; })()`,
 					);
 					assert.ok(Math.abs(answer.top - waited.top) <= 1, `where the line stood: ${answer.top}, ${waited.top}`);
 					assert.ok(answer.height >= waited.height - 1, `at least the line's height: ${answer.height}`);

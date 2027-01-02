@@ -9,7 +9,6 @@
 // again when they change: a block passed is done with and never looked at again.
 
 import { type RefObject, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
-import styles from "./answer-reveal.module.css";
 
 /** Elanor's highlights, whose looks are in its stylesheet: the hidden rest, then the fade's steps. */
 const HIDDEN = "elanor-reveal-hidden";
@@ -108,7 +107,6 @@ export class AnswerReveal {
 			attributeFilter: ["data-state", "data-reveal"],
 		});
 		root.dataset.revealing = "";
-		root.classList.add(styles.revealing);
 		// All the blocks of this commit at once, still before the frame paints.
 		if (!this.#queued) queueMicrotask(() => this.#changed());
 		this.#queued = true;
@@ -419,7 +417,6 @@ export class AnswerReveal {
 	/** Lets go of `part`, all of it shown or its row gone. */
 	#let({ start, root }: Part): void {
 		this.#parts.delete(start);
-		root.classList.remove(styles.revealing!);
 		delete root.dataset.revealing;
 		for (const element of root.querySelectorAll<HTMLElement>("[data-reveal-shown]"))
 			delete element.dataset.revealShown;

@@ -64,52 +64,51 @@ export function AnswerRow({ answer, part }: { readonly answer: AnswerRowOf; read
 	const [handover] = useState(() => (alone === undefined ? undefined : waiting.copy(alone)));
 	const final = committed && answer.final;
 	const text = committed ? cut.text : undefined;
-	const foot = final && last && !revealing;
 	const className = [
 		styles.answer,
 		alone === undefined ? "" : styles.alone,
-		// As tall as the line it takes the place of, which a block or the foot after it makes the answer anyway.
-		alone !== undefined && last && !foot ? styles.lineHigh : "",
+		// As tall as the line it takes the place of, which a block after it makes the answer anyway.
+		alone !== undefined && last ? styles.lineHigh : "",
 	]
 		.filter((each) => each !== "")
 		.join(" ");
 	return (
-		<>
-			<AnswerBlock
-				block={block}
-				growing={growing && !committed}
-				text={text}
-				root={{
-					article: first,
-					ref: root,
-					className,
-					"data-transcript-answer": final ? "final" : "note",
-					"data-transcript-alone": alone === undefined ? undefined : "",
-					"data-handover": handover === undefined ? undefined : "",
-					"data-block": kind,
-					"data-after": after,
-					"data-more": last ? undefined : "",
-					"data-ring": ringed ? "" : undefined,
-					// The list leaves the ring to what has an edge of its own.
-					"data-reveal-border": ringed && first ? "" : undefined,
-				}}
-			>
-				{handover === undefined ? null : <Handover line={handover} />}
-			</AnswerBlock>
-			{foot ? (
-				<Foot
-					id={answer.streamingKey}
-					arrived={reveal !== undefined}
-					onQuote={
-						quote === undefined
-							? undefined
-							: () => quote({ kind: "answer", key: answer.streamingKey, markdown: cut.text })
-					}
-					text={cut.text}
-					answeredAt={answeredAt!}
-				/>
+		<AnswerBlock
+			block={block}
+			growing={growing && !committed}
+			text={text}
+			root={{
+				article: first,
+				ref: root,
+				className,
+				"data-transcript-answer": final ? "final" : "note",
+				"data-transcript-alone": alone === undefined ? undefined : "",
+				"data-handover": handover === undefined ? undefined : "",
+				"data-block": kind,
+				"data-after": after,
+				"data-more": last ? undefined : "",
+				"data-ring": ringed ? "" : undefined,
+				// The list leaves the ring to what has an edge of its own.
+				"data-reveal-border": ringed && first ? "" : undefined,
+			}}
+		>
+			{handover === undefined ? null : <Handover line={handover} />}
+			{final && last && !revealing ? (
+				<div className={styles.footPlace} data-text-context="ui">
+					<Foot
+						id={answer.streamingKey}
+						arrived={reveal !== undefined}
+						onQuote={
+							quote === undefined
+								? undefined
+								: () => quote({ kind: "answer", key: answer.streamingKey, markdown: cut.text })
+						}
+						text={cut.text}
+						answeredAt={answeredAt!}
+					/>
+				</div>
 			) : null}
-		</>
+		</AnswerBlock>
 	);
 }
 
