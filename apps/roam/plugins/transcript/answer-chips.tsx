@@ -40,6 +40,7 @@ export function codeOf(code: string, mentions: AnswerMentions, text: string | un
 	return (
 		<PathChip
 			code={code}
+			inAnswer
 			label={found.label}
 			path={found.path}
 			text={text}
@@ -52,7 +53,14 @@ export function codeOf(code: string, mentions: AnswerMentions, text: string | un
 /** A known mention's chip in the transcript. */
 function KnownChip({ known, where }: { readonly known: Known; readonly where: MentionWhere }) {
 	return (
-		<MentionChipView label={known.label} place="transcript" subject={known.subject} type={known.type} where={where} />
+		<MentionChipView
+			inAnswer
+			label={known.label}
+			place="transcript"
+			subject={known.subject}
+			type={known.type}
+			where={where}
+		/>
 	);
 }
 
@@ -69,8 +77,10 @@ export function PathChip(props: {
 	/** The answer writing it (none: a path no answer wrote, or one still written) and its code span there. */
 	readonly text?: string;
 	readonly code?: string;
+	/** In an answer's text, which holds many (`MentionChipViewProps.inAnswer`); none: in a card. */
+	readonly inAnswer?: true;
 }) {
-	const { path, label, written, where, text, code = path } = props;
+	const { path, label, written, where, text, code = path, inAnswer } = props;
 	const relative = !isFullPath(path) && !path.startsWith("~");
 	const folders = useMemo(
 		() => (text === undefined || !relative ? undefined : foldersNear(text, code)),
@@ -82,6 +92,7 @@ export function PathChip(props: {
 	return (
 		<MentionChipView
 			check={chip.shown.kind === "placed" ? checked(chip.check, label) : undefined}
+			inAnswer={inAnswer}
 			label={found.label(label)}
 			place="transcript"
 			subject={found.subject}

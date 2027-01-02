@@ -5,9 +5,10 @@
 // dragged chip's address is at that origin once the page knows it (`usePublicHref`), the page's own meanwhile. A sent
 // chip whose type has a quick look for it (`MentionTypePage.look`: a picture's file) shows that on a press instead of
 // opening it; the look is mounted beside the rows by the list's `ChipsProvider`, so a row the list lets go meanwhile
-// takes no look with it. Where a type's chip is an icon and words, the transcript draws the sent one itself, as one box
-// (`SentWords`): an hour's answers hold hundreds, and Elanor's chip in its wrapper is eight elements and six of the
-// layers Safari walks at each scroll. A chip with a `check` (a path's, placed from its form alone) asks what it names when pressed
+// takes no look with it. In an answer's text (`inAnswer`), where a type's chip is an icon and words, the transcript draws
+// it itself, as one box (`SentWords`): an hour's answers hold hundreds, and Elanor's chip in its wrapper is eight elements,
+// six of which WebKit gives a layer. Everywhere else the type's chip stands in its wrapper: published plugins look for a
+// file in a person's message by what is in there. A chip with a `check` (a path's, placed from its form alone) asks what it names when pressed
 // and opens that. A sent chip keeps what a copy of it gives (`data-mention-copy`, `keepChip`).
 
 import { Button, Chip, Text, Tooltip, type TooltipHandle } from "@earendil-works/elanor-react";
@@ -62,6 +63,8 @@ export type MentionChipViewProps = {
 	readonly label: string;
 	readonly where: MentionWhere;
 	readonly place: "composer" | "transcript";
+	/** One of the many an answer's text holds: drawn as one box where its type says what it shows. */
+	readonly inAnswer?: true | undefined;
 	readonly outcome?: MentionOutcome | undefined;
 	/**
 	 * Asked when the chip is pressed, before it opens: what it names now (a path's chip, placed from its form alone),
@@ -197,12 +200,12 @@ function Known(
 	const showLook = shared?.showLook;
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const { entry, subject, label, where, place, outcome, check } = props;
+	const { entry, subject, label, where, place, inAnswer, outcome, check } = props;
 	const Own = entry.page.chip;
 	// One or the other for a type's whole life on the page: its hooks stay in order.
 	const useSent = entry.page.useSentChip ?? (Own === undefined ? useGenericChip : useNoSentChip);
 	const shows = useSent({ subject, label, where, outcome, entry });
-	const sent = place === "composer" || notRead(outcome, place) !== undefined ? undefined : shows;
+	const sent = inAnswer === undefined || notRead(outcome, place) !== undefined ? undefined : shows;
 	const chip: ChipProps<JsonValue> = { subject, label, where, place, outcome, WithTooltip };
 	const own = Own === undefined ? <GenericChip {...chip} entry={entry} /> : <Own {...chip} />;
 	// The composer's chips are Elanor's to drag and open nothing.
@@ -235,7 +238,7 @@ function Known(
 	const open = openAt(at);
 	const look = lookOf(subject, label);
 	const named = Own !== undefined || open !== undefined || look !== undefined;
-	const drawn = sent === undefined ? own : <SentWords chip={sent} at={!named} />;
+	const drawn = sent === undefined ? own : <SentWords chip={sent} at={!named} type={entry.type.name} />;
 	// What a press or a drag takes: around a type's own chip a box without a look, else the chip itself.
 	const box = (own: string) =>
 		sent === undefined
@@ -342,18 +345,25 @@ function Known(
  * An hour's answers hold hundreds of chips: an icon and words, no box of their own but one that cuts long words. `at`:
  * an unseen `@` before them, for a screen reader, where the chip has no name of its own (it opens nothing).
  */
-function SentWords({ chip, at }: { readonly chip: SentChip; readonly at: boolean }) {
+function SentWords(props: { readonly chip: SentChip; readonly at: boolean; readonly type: MentionTypeName }) {
+	const { chip, at, type } = props;
 	const { icon: Icon, label } = chip;
 	return (
 		<>
 			<Icon />
-			<span className={SHORT.test(label) ? styles.words : `${styles.words} ${styles.long}`}>
+			<span
+				className={SHORT.test(label) ? styles.words : `${styles.words} ${styles.long}`}
+				data-file-chip={type === FILE_MENTION ? "name" : undefined}
+			>
 				{at ? <span className={styles.sentAt}>@</span> : null}
 				{label}
 			</span>
 		</>
 	);
 }
+
+/** The files plugin's mention type: a published plugin finds a file's words in an answer as its own chip marks them. */
+const FILE_MENTION = "pi.files.file";
 
 /** Words no chip ever cuts, on a phone neither: cutting them takes the browser a layer of its own. */
 const SHORT = /^[ -~]{1,24}$/;

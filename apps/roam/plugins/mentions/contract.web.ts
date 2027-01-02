@@ -68,9 +68,9 @@ export type MentionTypePage<R extends JsonValue> = {
 	 */
 	readonly chip?: ComponentType<ChipProps<R>>;
 	/**
-	 * What a sent chip of it shows where `chip` needs no more than an icon and words: the transcript then draws it itself,
-	 * with half the elements, as an hour's answers hold hundreds. A hook, called for each chip; `undefined` for a subject
-	 * `chip` draws better. None: `chip` draws them all.
+	 * What a chip of it shows in an answer's text where `chip` needs no more than an icon and words: the transcript then
+	 * draws it itself, with half the elements, as an hour's answers hold hundreds. In a person's message and in a card it is
+	 * always `chip`. A hook, called for each chip; `undefined` for a subject `chip` draws better. None: `chip` draws them all.
 	 */
 	readonly useSentChip?: (props: Omit<ChipProps<R>, "place" | "WithTooltip">) => SentChip | undefined;
 	/**
@@ -265,7 +265,7 @@ export type ChipProps<R extends JsonValue> = {
 	readonly WithTooltip: ComponentType<ChipTooltipProps>;
 };
 
-/** A sent chip as the transcript draws it (`MentionTypePage.useSentChip`): its icon, its words, its tooltip. */
+/** A chip in an answer as the transcript draws it (`MentionTypePage.useSentChip`): its icon, its words, its tooltip. */
 export type SentChip = {
 	readonly icon: ComponentType;
 	readonly label: string;
