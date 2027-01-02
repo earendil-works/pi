@@ -63,7 +63,6 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	const scroller = host.appendChild(document.createElement("div"));
 	scroller.dataset.transcriptScroller = "";
 	scroller.dataset.codeKept = "";
-	scroller.dataset.paintsNothing = "";
 	scroller.tabIndex = 0;
 	scroller.style.cssText =
 		"flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; position: relative; display: flex; flex-direction: column-reverse; outline: none";
@@ -181,15 +180,13 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		}
 	}
 
-	/** `one` as high as its rows; where that is too high to be painted whole, its code's pieces of 32 lines are layers in it. */
+	/** `one` as high as its rows; where that is too high to be painted whole, what is in it gets the layers (`stand.module.css`). */
 	function sized(one: Group): void {
 		one.element.style.height = `${one.height}px`;
 		if (!reach.layers) return;
 		const whole = one.height <= WHOLE;
 		if (whole && one.element.dataset.tall === undefined) return;
 		one.element.toggleAttribute("data-tall", !whole);
-		for (const piece of one.element.querySelectorAll<HTMLElement>("[data-code-piece]"))
-			piece.style.willChange = whole ? "" : "transform";
 	}
 
 	/**

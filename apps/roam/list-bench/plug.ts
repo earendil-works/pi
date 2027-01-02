@@ -25,6 +25,8 @@ export type ListPlug = {
 	readonly tokens?: "oklch";
 	/** How its code was coloured then, where not ahead of the reader: `?code` says otherwise. */
 	readonly code?: "spans";
+	/** Its rows were those before light-rows: `?rows` says otherwise. */
+	readonly rows?: "today";
 	/** The whole chat is there from the start: nothing older to load. */
 	readonly all?: true;
 	/** The page scrolls, not a box in it. */

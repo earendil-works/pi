@@ -30,7 +30,8 @@ export function bars(server: FakeServer): void {
 		PARAMS.after > 0 ? `+${PARAMS.after} min` : "",
 		PARAMS.tokens,
 		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
-		...(["fades", "touch", "rows"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		`rows ${PARAMS.rows}`,
+		...(["fades", "touch"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
 		PARAMS.layers === "off" ? "" : "row layers",
 		PARAMS.answerRows === "one" ? "" : "a row per block",
 		COMMIT,
@@ -38,8 +39,16 @@ export function bars(server: FakeServer): void {
 		.filter(Boolean)
 		.join(" · ");
 	const elements = document.getElementById("elements")!;
+	const paints = document.getElementById("paints")!;
+	let said: string | undefined;
 	const count = () => {
 		elements.textContent = `${BENCH.elements.toLocaleString("en")} el · ${BENCH.rows} rows`;
+		const why = BENCH.painting()?.why;
+		paints.hidden = why === undefined;
+		paints.textContent = "PAINTS";
+		paints.title = why ?? "";
+		if (why !== said) mark(why === undefined ? "scroller needn't paint" : "scroller paints", why === undefined ? undefined : { why });
+		said = why;
 	};
 	// Counting walks the whole page: seldom, and never while it is filmed or recorded.
 	if (!PARAMS.blink && PARAMS.record === "off") setInterval(count, 3000);

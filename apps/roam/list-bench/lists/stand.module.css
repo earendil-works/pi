@@ -3,6 +3,21 @@
 	contain: strict;
 }
 
+/*
+ * Higher than WebKit paints a layer whole (one long code block): every part of it that paints is a layer of its own, its code by
+ * pieces of 32 lines, so nothing of that height is left to paint but plain colour. A rounded clip or a mask on the code's
+ * sideways scroller would make one tall picture of it again: square, and no fade there. As `sail` found.
+ */
+.frame[data-tall] :is([data-row-key], [data-code-piece], [data-code-snippet], [data-code-snippet] > *) {
+	will-change: transform;
+}
+
+.frame[data-tall] :is([data-code-snippet], [data-code-snippet] > div) {
+	border-radius: 0;
+	mask: none;
+	animation: none;
+}
+
 /* Over the list's end while the reader is away from it. */
 .toEnd {
 	position: absolute;

@@ -35,6 +35,7 @@ function Smooth<R extends { readonly key: string }>(props: ListProps<R>) {
 export default {
 	about: "smooth-safari f998b0e8ff: 1.13.0's list, settled rows on layers of their own during a flick",
 	code: "spans",
+	rows: "today",
 	List: Smooth,
 	layers: () => document.querySelectorAll("[data-row-layer]").length,
 } satisfies ListPlug;

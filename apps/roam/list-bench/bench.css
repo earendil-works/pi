@@ -37,6 +37,20 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* The scroller, or a layer with rows in it, would paint for itself in WebKit; why is its title and a mark. */
+#paints {
+	flex: none;
+	padding: 2px 7px;
+	border-radius: 6px;
+	background: #c62828;
+	color: #fff;
+	font-size: 12px;
+}
+
+#paints[hidden] {
+	display: none;
+}
+
 #says {
 	overflow: hidden;
 	white-space: nowrap;
@@ -189,16 +203,14 @@ html[data-ground] body {
 	background: var(--bench-ground);
 }
 
-html[data-ground] #root [data-transcript-scroller] {
+/* Behind the scroller, never on it: a background of its own has WebKit paint tiles for the whole scroller, which it
+ * otherwise spares a list whose rows all have layers, and the film would show another list than the one without it. */
+html[data-ground] #root {
 	background: var(--bench-ground);
 }
 
-/* A list whose scroller paints nothing keeps it so, the colour lies behind it: a background of its own would change how WebKit paints ahead. */
-html[data-ground] #root:has([data-paints-nothing]) {
-	background: var(--bench-ground);
-}
-
-html[data-ground] #root [data-transcript-scroller][data-paints-nothing] {
+html[data-ground] #root [data-transcript-scroller],
+html[data-ground] #root [data-transcript-scroller] > :not([data-row-key]) {
 	background: none;
 }
 

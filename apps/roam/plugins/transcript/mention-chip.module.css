@@ -59,6 +59,8 @@
 	flex: none;
 	inline-size: var(--semantic-dimension-size-x-small);
 	block-size: var(--semantic-dimension-size-x-small);
+	/* The bound in percent above would have the icon count for nothing in the width a table's column needs at least. */
+	max-inline-size: none;
 	overflow: visible;
 	color: var(--semantic-color-icon-secondary);
 }
@@ -75,6 +77,12 @@
 		padding-block: calc(1lh / 2 - 1cap / 2);
 		text-box: trim-both cap alphabetic;
 	}
+}
+
+.sentAt {
+	display: inline-block;
+	inline-size: 0;
+	color: transparent;
 }
 
 .long {

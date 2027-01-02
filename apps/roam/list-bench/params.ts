@@ -57,7 +57,13 @@ export const PARAMS = {
 	start: text("start", ["end", "mid", "top"], "end"),
 	fades: text("fades", ["app", "off"], "app"),
 	touch: text("touch", ["app", "off"], "app"),
-	rows: text("rows", ["app", "light"], "app"),
+	/**
+	 * The rows, as the page's head chose them (the address, else the list's own, else `light`): `light`, with few layers (light-rows);
+	 * `today`, as before it; `static`, settled rows as bare HTML.
+	 */
+	rows: document.documentElement.dataset.rows as "light" | "today" | "static",
+	/** How Prose spaces its blocks: `plain`, without an `@scope` (light-rows; what light and static rows come with), or `scope`, as Elanor writes it. */
+	prose: text("prose", ["plain", "scope"], document.documentElement.dataset.rows === "today" ? "scope" : "plain"),
 	/** `blocks`: an answer is one row per Markdown block. */
 	answerRows: text("answerRows", ["one", "blocks"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),

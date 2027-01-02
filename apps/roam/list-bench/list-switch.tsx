@@ -9,7 +9,7 @@ import type { ListProps } from "./plug.ts";
 import { GIVEN, PLUG } from "./start.ts";
 
 /** Whether rows are drawn as the app draws them, with nothing of the bench's around them. */
-const AS_THEY_ARE = !PARAMS.numbers && PARAMS.rows === "app" && PARAMS.answerRows === "one";
+const AS_THEY_ARE = !PARAMS.numbers && PARAMS.rows !== "static" && PARAMS.answerRows === "one";
 
 export function PlainList<R extends { readonly key: string }>(props: ListProps<R>) {
 	return PARAMS.answerRows === "blocks" ? <Cut {...props} /> : <Drawn {...props} />;
@@ -28,7 +28,7 @@ function Drawn<R extends { readonly key: string }>(props: ListProps<R>) {
 		(row: R, visit: object | undefined): ReactNode => {
 			const any = row as unknown as AnyRow | BlockRow;
 			const shown =
-				PARAMS.rows === "light" ? <LightRow row={any} /> : any.kind === "block" ? <Block row={any} /> : renderRow(row, visit);
+				PARAMS.rows === "static" ? <LightRow row={any} /> : any.kind === "block" ? <Block row={any} /> : renderRow(row, visit);
 			if (!PARAMS.numbers) return shown;
 			return (
 				<>

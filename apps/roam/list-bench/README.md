@@ -39,7 +39,8 @@ A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a Re
 | `start` | `end`, `mid`, `top` | where the reader stands once `bench.ready`: the same message for every list |
 | `fades` | `app`, `off` | Elanor's fades on wide code and tables |
 | `touch` | `app`, `off` | `touch-action` inside the rows |
-| `rows` | `app`, `light` | the app's rows, or static HTML |
+| `rows` | `light`; `today` for 1.12, 1.13 and smooth | `light`: few elements and layers (branch light-rows, 2e38100b1a); `today`: the rows before it (97dd07f54c); `static`: settled rows as bare HTML |
+| `prose` | `plain`; `scope` with `rows=today` | `plain`: Prose's spacing rules without their `@scope`, as light-rows' page rewrites them at its start; `scope`: as Elanor writes them |
 | `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
@@ -55,6 +56,11 @@ reader sees by its elements: px since the last call), `uncoloured()` (px of code
 painted), `missing()` (px of the view
 where no row is, `none`, or one that only keeps its room, `asleep`: `data-spare` or `data-asleep` on its wrapper), `rows`,
 `firstKey`, `lastKey`, `elements`, `layers`, `state` (`waiting`, `idle`), `area`, `marks`, `now()` (all in one), `server` (`start()`, `stop()`, `longer(n)`, `speed`).
+
+`painting()` answers whether WebKit has to paint the scroller itself: `why`, and per layer that holds rows the elements it would count (it stops at 200), its rows
+and how many have no layer. A group of rows no larger than a layer WebKit paints whole (2,048 px,
+1,280 on a touch screen) may paint them itself. It reads WebKit's rule off the page's styles and measures nothing. The bar shows PAINTS in red then, its title says
+why, and a mark notes each change; while filming or recording it looks only once.
 
 Marks (a run or an answer starts or ends, an older page asked for and here, paths turned into chips, each button, "it jumped", "it went black") are
 always kept and sent. `record=light` adds each frame's time and scroll position, `full` also, in the same line, the content's and the scroller's height, the px of code in view without colour, without a row, asleep; then wheel and touch events, every write of the

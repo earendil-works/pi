@@ -97,6 +97,8 @@ describe("a mention's chip", () => {
 			);
 		}
 		assert.equal(getComputedStyle(chip, "::after").content, "none");
+		// A bound in percent, and Safari leaves the icon out of what a table's column needs for the chip.
+		assert.equal(getComputedStyle(chip.querySelector("svg")!).maxInlineSize, "none");
 	});
 
 	// Astra, ERNDL-1496 review round 1 (must 11): `> ` and a chip stored a mention but drew plain quoted words.
