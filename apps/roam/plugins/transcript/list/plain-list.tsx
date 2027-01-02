@@ -1112,6 +1112,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 			(s.fallback && latest.current.growing && up < element.clientHeight / 2) ||
 			(performance.now() - s.changedAt < SETTLE_MS && up <= Math.min(s.changedBy, element.clientHeight));
 		s.swappedTop = undefined;
+		const shorter = s.fallback && element.scrollHeight < s.lastHeight && element.scrollTop - startTop(element) < 1;
 		sawHeights(element, s);
 		// Keep the first edge the flick ran past, not the one the answer grew to.
 		// Where nothing beyond zero is reachable that first edge was zero.
@@ -1180,9 +1181,18 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// before this event came (a long message folding under Show more) is what it still has to put back.
 		if (!ours) {
 			if (s.fallback) s.stockAfter = performance.now() + STOCK_QUIET_MS;
-			readKept();
-			if (s.both && s.owner.kind === "place" && latest.current.growing && element.dataset.capped === undefined)
+			// Something below got shorter than the reader is from the top: the browser cut the position off, and WebKit tells
+			// so before the observer hears of the new height. Their row goes back, not the one they were left at.
+			const cut = shorter && !reader && s.owner.kind === "place" && firstKept(s.kept, names) !== undefined;
+			if (!cut) readKept();
+			if (
+				s.both &&
+				s.owner.kind === "place" &&
+				latest.current.growing &&
+				(cut || element.dataset.capped === undefined)
+			)
 				turn();
+			if (cut) keepRow();
 		}
 		if (reader && element.dataset.restoring === undefined && s.owner.kind !== "glide") s.readerScrolled = true;
 		check();
