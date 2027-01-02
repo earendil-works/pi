@@ -11,8 +11,13 @@
 	min-inline-size: 0;
 	padding: var(--semantic-dimension-space-padding-medium) var(--semantic-dimension-space-padding-large)
 		var(--semantic-dimension-space-padding-large);
+	/* The grey with the hue 0 its token is written with: served in hex it has none, and the mix would turn from violet to blue. */
 	border: 1.5px solid
-		color-mix(in oklch, var(--semantic-color-border-information) 55%, var(--semantic-color-border-secondary));
+		color-mix(
+			in oklch,
+			var(--semantic-color-border-information) 55%,
+			oklch(from var(--semantic-color-border-secondary) l 0 0)
+		);
 	border-radius: var(--semantic-dimension-radius-large);
 	background: color-mix(in oklch, var(--semantic-color-text-primary) 3%, transparent);
 	animation: frame-in 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;

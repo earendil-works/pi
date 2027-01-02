@@ -298,8 +298,7 @@ class CodeAhead {
 			}
 		}
 		near.sort((a, b) => a.far - b.far);
-		const selection = document.getSelection();
-		const ends = selection === null || selection.isCollapsed ? [] : [selection.anchorNode, selection.focusNode];
+		const ends = selectionEnds();
 		// Written anew, the text a selection ends in would go, and the selection with it.
 		const held = ({ pieces }: Block, index: number) => ends.some((node) => pieces[index]!.contains(node));
 		const reach = view.height + this.#speed * LATE_MS;
@@ -408,6 +407,21 @@ class CodeAhead {
 			},
 		);
 	}
+}
+
+/**
+ * The nodes the page's selection starts and ends in, the innermost: one said as "the code's children from 0 to 4" ends
+ * in its last words, and in Safari goes with them.
+ */
+function selectionEnds(): readonly Node[] {
+	const selection = document.getSelection();
+	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return [];
+	const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0);
+	let first = startContainer.childNodes[startOffset] ?? startContainer;
+	while (first.firstChild !== null) first = first.firstChild;
+	let last = endContainer.childNodes[endOffset - 1] ?? endContainer;
+	while (last.lastChild !== null) last = last.lastChild;
+	return [first, last];
 }
 
 /** How many lines a code has: all its pieces are full but the last. */

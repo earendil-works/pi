@@ -168,7 +168,7 @@ button.head:disabled {
 	padding: 40px;
 	background:
 		linear-gradient(
-			100deg,
+			100deg in oklab,
 			var(--semantic-color-logo-symbol-3),
 			var(--semantic-color-logo-symbol-2) 35%,
 			var(--semantic-color-logo-symbol-1) 70%,
@@ -222,7 +222,7 @@ button.head:disabled {
 	padding: var(--semantic-dimension-border-width-focus-ring);
 	border-radius: calc(var(--semantic-dimension-radius-medium) + 4px);
 	background: linear-gradient(
-		100deg,
+		100deg in oklab,
 		var(--semantic-color-logo-symbol-3),
 		var(--semantic-color-logo-symbol-2) 35%,
 		var(--semantic-color-logo-symbol-1) 70%,

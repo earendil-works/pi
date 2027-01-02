@@ -422,7 +422,7 @@
 /* A call waiting for its result: striped to the end of the track, its end not known. */
 .bar[data-kind="waiting"] {
 	background: repeating-linear-gradient(
-		-45deg,
+		-45deg in oklab,
 		var(--semantic-color-background-fill-primary-warning) 0 4px,
 		var(--semantic-color-background-fill-secondary-warning) 4px 8px
 	);
