@@ -5,17 +5,80 @@
 
 /*
  * Higher than WebKit paints a layer whole (one long code block): every part of it that paints is a layer of its own, its code by
- * pieces of 32 lines, so nothing of that height is left to paint but plain colour. A rounded clip or a mask on the code's
- * sideways scroller would make one tall picture of it again: square, and no fade there. As `sail` found.
+ * pieces of 32 lines, so nothing of that height is left to paint. A rounded clip or a mask on the code's sideways scroller would
+ * make one tall picture of it again (as `sail` found), so its look is put together from what is small or plain: the fill is
+ * a plain rectangle, which needs no picture; its corners lie over it, the canvas with the rounded fill on it; and the
+ * faded edges are strips of the fill over the code. The fill and the canvas are opaque, so it looks as Elanor draws it.
  */
 .frame[data-tall] :is([data-row-key], [data-code-piece], [data-code-snippet], [data-code-snippet] > *) {
 	will-change: transform;
 }
 
-.frame[data-tall] :is([data-code-snippet], [data-code-snippet] > div) {
+.frame[data-tall] [data-code-snippet] {
+	border-radius: 0;
+}
+
+.frame[data-tall] [data-code-snippet]::before,
+.frame[data-tall] [data-code-snippet]::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	z-index: 1;
+	pointer-events: none;
+	block-size: var(--semantic-dimension-radius-small);
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow: 0 0 0 var(--semantic-dimension-radius-small) var(--semantic-color-background-canvas);
+	clip-path: inset(0);
+	will-change: transform;
+}
+
+.frame[data-tall] [data-code-snippet]::before {
+	inset-block-start: 0;
+	border-start-start-radius: var(--semantic-dimension-radius-small);
+	border-start-end-radius: var(--semantic-dimension-radius-small);
+}
+
+.frame[data-tall] [data-code-snippet]::after {
+	inset-block-end: 0;
+	border-end-start-radius: var(--semantic-dimension-radius-small);
+	border-end-end-radius: var(--semantic-dimension-radius-small);
+}
+
+.frame[data-tall] [data-code-snippet] > div {
+	display: grid;
+	grid-template: 100% / minmax(100%, max-content);
 	border-radius: 0;
 	mask: none;
-	animation: none;
+}
+
+.frame[data-tall] [data-code-snippet] > div > pre {
+	grid-area: 1 / 1;
+}
+
+/* Each as wide as Elanor's mask there: it grows over the first px scrolled and goes over the last. */
+.frame[data-tall] [data-code-snippet] > div[data-transcript-fade]::before,
+.frame[data-tall] [data-code-snippet] > div[data-transcript-fade]::after {
+	content: "";
+	position: sticky;
+	z-index: 1;
+	grid-area: 1 / 1;
+	pointer-events: none;
+	will-change: transform;
+}
+
+.frame[data-tall] [data-code-snippet] > div[data-transcript-fade]::before {
+	inset-inline-start: 0;
+	justify-self: start;
+	inline-size: calc(var(--scroller-fade-x) * var(--scroller-fade-left));
+	background: linear-gradient(to right, var(--semantic-color-background-fill-secondary), transparent);
+}
+
+.frame[data-tall] [data-code-snippet] > div[data-transcript-fade]::after {
+	/* Held from the start as well: held from the end, WebKit 27 leaves it behind as the code scrolls. */
+	inset-inline-start: calc(100% - var(--scroller-fade-x) * var(--scroller-fade-right));
+	justify-self: start;
+	inline-size: calc(var(--scroller-fade-x) * var(--scroller-fade-right));
+	background: linear-gradient(to left, var(--semantic-color-background-fill-secondary), transparent);
 }
 
 /* Over the list's end while the reader is away from it. */

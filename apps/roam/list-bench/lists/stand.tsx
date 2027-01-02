@@ -7,6 +7,7 @@
 // The next rows stand ready outside the page, drawn with their colours: there they cost no style, no layout, no layer.
 
 import { colorNow } from "../../plugins/transcript/code-ahead.ts";
+import { watchRowEffects } from "../../plugins/transcript/row-effects.ts";
 import type { ListPlug } from "../plug.ts";
 import { LOOK, type Mount, mountedList, withoutReact } from "../without-react.tsx";
 import styles from "./stand.module.css";
@@ -37,7 +38,16 @@ export type Reach = {
 };
 
 /** Up to this height WebKit paints a layer whole (2,048 layout px on a Mac, 1,280 on an iPhone), with room for what hangs over. */
-export const WHOLE = matchMedia("(any-pointer: coarse)").matches ? 1200 : 1900;
+const WHOLE = matchMedia("(any-pointer: coarse)").matches ? 1200 : 1900;
+
+/**
+ * The same in CSS px as the page is zoomed now: WebKit counts zoomed ones. By the window's width, which a sidebar of Safari's
+ * makes too large a zoom of: lower groups than need be, never too high ones.
+ */
+function whole(): number {
+	const zoom = outerWidth > innerWidth && innerWidth > 0 ? outerWidth / innerWidth : 1;
+	return Math.floor(WHOLE / Math.min(4, zoom < 1.05 ? 1 : zoom));
+}
 
 /** Rows kept ready outside the page on each side of the drawn ones, and the most drawn there in a frame, in milliseconds. */
 const READY = 50;
@@ -112,6 +122,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	let view = scroller.clientHeight;
 	/** The reader's way, up above 0, in px a millisecond. */
 	let speed = 0;
+	/** The width and the group's height everything is measured for. */
+	let width = scroller.clientWidth;
+	let limit = Math.min(reach.group, whole());
 	let seen = { position: 0, at: 0 };
 	let pressed = false;
 	let quiet = 0 as ReturnType<typeof setTimeout> | 0;
@@ -151,9 +164,9 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		let height = 0;
 		for (let m = n; m >= 0 && m < keys.length && !groups.has(keys[m]!); m += way) {
 			if (members.length > 0 && alone(m)) break;
-			if (!heights.has(keys[m]!)) measure(m, way, reach.group - height);
+			if (!heights.has(keys[m]!)) measure(m, way, limit - height);
 			const more = heights.get(keys[m]!)!;
-			if (members.length > 0 && height + more > reach.group) break;
+			if (members.length > 0 && height + more > limit) break;
 			members.push(keys[m]!);
 			height += more;
 			row(m);
@@ -191,9 +204,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	function sized(one: Group): void {
 		one.element.style.height = `${one.height}px`;
 		if (!reach.layers) return;
-		const whole = one.height <= WHOLE;
-		if (whole && one.element.dataset.tall === undefined) return;
-		one.element.toggleAttribute("data-tall", !whole);
+		one.element.toggleAttribute("data-tall", one.height > whole());
 	}
 
 	/**
@@ -224,7 +235,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			const end = n + one.keys.length;
 			const next = end < to - 3 ? groups.get(keys[end]!) : undefined;
 			if (next === undefined) return;
-			if (n === 0 || end + next.keys.length > to - 3 || one.height + next.height > reach.group) {
+			if (n === 0 || end + next.keys.length > to - 3 || one.height + next.height > limit) {
 				n = end;
 				continue;
 			}
@@ -512,6 +523,28 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		update();
 	}
 
+	/** Every height is another one (the window narrower, the page zoomed): measured anew, the first row in view where its top was. */
+	function reflow(): void {
+		const n = from < to ? reading() : undefined;
+		const upper = n === undefined ? 0 : below + sum(n, to);
+		for (const one of new Set(groups.values())) disband(one);
+		heights.clear();
+		if (follows || n === undefined) {
+			from = keys.length;
+			to = keys.length;
+			below = 0;
+		} else {
+			measure(n, -1, 1);
+			from = n + 1;
+			to = n + 1;
+			below = upper - heights.get(keys[n]!)!;
+			draw(n, n + 1);
+		}
+		top = spare() + sum(0, from);
+		room();
+		update();
+	}
+
 	/** A row no longer there: its room too. */
 	function gather(key: string): void {
 		drop(key);
@@ -661,7 +694,26 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 	scroller.addEventListener("touchstart", touch, { passive: true });
 	scroller.addEventListener("touchend", lift, { passive: true });
 	scroller.addEventListener("touchcancel", lift, { passive: true });
-	const frameSize = new ResizeObserver(() => schedule());
+	// Elanor's faded edges only on what is wide enough and near.
+	const stopEffects = watchRowEffects(scroller, () => {});
+	const frameSize = new ResizeObserver(() => {
+		const high = scroller.clientHeight;
+		// Hidden: as it was, for when it shows again.
+		if (high === 0) return;
+		const now = Math.min(reach.group, whole());
+		if (high !== view && !follows && !moving) {
+			// It stands on its end: a keyboard coming in from below would push what is read up by its height.
+			scroller.scrollTop -= view - high;
+			seen = { position: position(), at: performance.now() };
+		}
+		view = high;
+		if (scroller.clientWidth !== width || now !== limit) {
+			width = scroller.clientWidth;
+			limit = now;
+			reflow();
+		}
+		schedule();
+	});
 	frameSize.observe(scroller);
 	const stop = chat.on((change) => {
 		if (change.kind === "rows") take();
@@ -690,6 +742,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		destroy: () => {
 			gone = true;
 			stop();
+			stopEffects?.();
 			sizes.disconnect();
 			frameSize.disconnect();
 			cancelAnimationFrame(frame);
@@ -707,6 +760,6 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 export default {
 	about: "Stands on its end, few rows, free room for the rest, the next ones ready outside the page; writes no position in motion",
-	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: false, group: WHOLE })),
+	List: withoutReact(stand({ rest: 2, stock: 10, lead: 400, ahead: 10, behind: 1, held: false, layers: false, group: Infinity })),
 	following: () => mountedList()?.following?.() ?? false,
 } satisfies ListPlug;
