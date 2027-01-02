@@ -1,5 +1,5 @@
-// Safari gives a positioned chip and a clipped icon a layer each. Flatten only the wrappers
-// that can do without one. A file's hidden copy text must never escape a scrolling table.
+// Safari gives a positioned chip and a clipped icon a layer each: a sent file's chip has neither. In the last cell of a
+// wide table it stays inside the table that scrolls, and moves with it.
 
 // roam-test: plugins test/plugins/transcript-probe
 
@@ -21,7 +21,7 @@ describe("icons and file chips in a transcript", () => {
 				{ name: "Chips", viewport, builtIns: ["files"] },
 				async () => ({}),
 			);
-			// The chip and the words a copy takes are in the last cell, past the right edge.
+			// The chip is in the last cell, past the right edge.
 			const text = [
 				"`images/icon.png`",
 				"",
@@ -33,24 +33,26 @@ describe("icons and file chips in a transcript", () => {
 			show();
 			await page.loaded();
 			const list = document.querySelector<HTMLElement>("[data-transcript-scroller]")!;
-			const file = 'td [data-mention-copy] [data-mention-type="pi.files.file"]';
+			const file = 'td [data-mention-copy][data-mention-type="pi.files.file"]';
 			await waitFor(() => assert.ok(list.querySelector(file) !== null, "path chip"), { timeout: 5000 });
 			const chip = list.querySelector<HTMLElement>(file)!;
-			const icon = chip.querySelector("svg")!;
 			const table = chip.closest<HTMLElement>("[data-fade]")!;
+			const cell = chip.closest("td")!;
 			assert.ok(table.scrollWidth > table.clientWidth, "the table scrolls");
 			assert.equal(list.scrollWidth, list.clientWidth, "nothing escapes the table");
-			assert.equal(getComputedStyle(icon).overflow, viewport.phone ? "hidden" : "visible");
-			const picture = list.querySelector('[data-mention-open] [data-mention-type="pi.files.file"]')!;
-			assert.equal(getComputedStyle(picture).position, viewport.phone ? "relative" : "static");
-			const said = chip.querySelector('[data-file-chip="said"]')!;
-			const offset = () => said.getBoundingClientRect().left - chip.getBoundingClientRect().left;
+			assert.equal(getComputedStyle(chip.querySelector("svg")!).overflow, "visible");
+			const picture = list.querySelector('[data-mention-open][data-mention-type="pi.files.file"]')!;
+			assert.equal(getComputedStyle(picture).position, "static");
+			const offset = () => chip.getBoundingClientRect().left - cell.getBoundingClientRect().left;
 			const before = offset();
+			const edge = () => table.getBoundingClientRect().right;
+			assert.ok(chip.getBoundingClientRect().left > edge(), "past the right edge");
 			table.scrollLeft = table.scrollWidth;
 			assert.ok(table.scrollLeft > 0, "the rightmost cell reached");
+			assert.ok(chip.getBoundingClientRect().right <= edge(), "the chip in view");
 			assert.equal(list.scrollWidth, list.clientWidth, "still inside");
-			assert.equal(said.textContent, "@scripts/build.mjs");
-			assert.equal(offset(), before, "the hidden copy text moved with the drag-only chip");
+			assert.equal(chip.textContent, "scripts/build.mjs");
+			assert.equal(offset(), before, "moved with its cell");
 		});
 	}
 });
