@@ -27,7 +27,7 @@ const app = git("log", "-1", "--format=%h", "--", "../plugins", "../src");
  * of its own, as its parts reach from a row's line to the styles of a whole chat.
  */
 const TODAY = "97dd07f54c";
-const LIGHT = "bc7eb06129";
+const LIGHT = "a57bf50214";
 const ROOT = resolve(APP, "../..");
 const before = new Map(
 	git("diff", "--name-only", "--diff-filter=MD", TODAY, LIGHT, "--", ":/apps/roam/plugins", ":/apps/roam/src")
