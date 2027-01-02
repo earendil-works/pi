@@ -9,6 +9,10 @@ import { use, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./answer-code.module.css";
 import { CodeTokenizerContext, colorAhead, PIECE_LINES } from "./code-ahead.ts";
 import { GrowingCode } from "./code-growing.ts";
+import { LayeredRowsContext } from "./list/layered-rows.ts";
+
+// Asking for a split block with :has() makes WebKit check the list again for each word colored.
+const splitBlocks = new WeakMap<Element, number>();
 
 /** Elanor's `CodeBlock`, colored ahead of the reader, and as it is written. */
 export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
@@ -16,6 +20,25 @@ export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 	const tokenizer = use(CodeTokenizerContext);
 	const root = useRef<HTMLDivElement>(null);
 	const pieces = useMemo(() => piecesOf(code), [code]);
+	const split = use(LayeredRowsContext) !== undefined && pieces.length > 1;
+	// A row can have several such blocks. Its layer stays until the last goes, including as
+	// parts of a long answer give up their elements far from the reader.
+	useLayoutEffect(() => {
+		if (!split) return;
+		const row = root.current!.closest("[data-row-key]");
+		if (!row) return;
+		const count = splitBlocks.get(row) ?? 0;
+		splitBlocks.set(row, count + 1);
+		if (!count) row.setAttribute("data-split-code", "");
+		return () => {
+			const left = splitBlocks.get(row)! - 1;
+			if (left) splitBlocks.set(row, left);
+			else {
+				splitBlocks.delete(row);
+				row.removeAttribute("data-split-code");
+			}
+		};
+	}, [split]);
 	// A code this saw being written keeps what was written into its pieces: React draws them empty from then on.
 	const [grows, setGrows] = useState(false);
 	if (growing && !grows && language !== null && tokenizer !== undefined) setGrows(true);
@@ -40,6 +63,7 @@ export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 			actions={<CopyButton value={code} />}
 			className={styles.block}
 			data-reveal="with-next"
+			data-split-code={split ? "" : undefined}
 			fade
 			ref={root}
 		>
