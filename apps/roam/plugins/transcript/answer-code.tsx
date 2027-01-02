@@ -5,27 +5,36 @@
 
 import { type MarkdownCodeBlockProps, useMarkdownBlockOpen } from "@earendil-works/elanor-markdown/react";
 import { CodeSnippet, CopyButton } from "@earendil-works/elanor-react";
-import { use, useLayoutEffect, useMemo, useRef } from "react";
+import { use, useLayoutEffect, useMemo, useRef, useState } from "react";
 import styles from "./answer-code.module.css";
 import { CodeTokenizerContext, colorAhead, PIECE_LINES } from "./code-ahead.ts";
+import { GrowingCode } from "./code-growing.ts";
 
-/**
- * Elanor's `CodeBlock`, colored ahead of the reader. One still being written stays plain: coloring whole lines of it
- * would repeat the work with each word.
- */
+/** Elanor's `CodeBlock`, colored ahead of the reader, and as it is written. */
 export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 	const growing = useMarkdownBlockOpen();
 	const tokenizer = use(CodeTokenizerContext);
 	const root = useRef<HTMLDivElement>(null);
 	const pieces = useMemo(() => piecesOf(code), [code]);
-	// A layout effect: a block that settles in view is colored in the frame that settles it.
-	useLayoutEffect(
-		() =>
-			growing || language === null || tokenizer === undefined
-				? undefined
-				: colorAhead(root.current!, pieces, language.toLowerCase(), tokenizer),
-		[growing, pieces, language, tokenizer],
-	);
+	// A code this saw being written keeps what was written into its pieces: React draws them empty from then on.
+	const [grows, setGrows] = useState(false);
+	if (growing && !grows && language !== null && tokenizer !== undefined) setGrows(true);
+	const name = language?.toLowerCase();
+	const grown = useRef<{ readonly language: string; readonly code: GrowingCode }>(undefined);
+	// A layout effect: what came in this frame, or settled in view, is colored before it paints.
+	useLayoutEffect(() => {
+		if (name === undefined || tokenizer === undefined) return;
+		if (!grows) return colorAhead(root.current!, pieces, name, tokenizer);
+		// Its name is written too: `t` comes before `ts`.
+		if (grown.current?.language !== name) {
+			grown.current?.code.end();
+			grown.current = { language: name, code: new GrowingCode(root.current!, name, tokenizer) };
+		}
+		const written = grown.current.code;
+		written.write(code);
+		return growing ? undefined : colorAhead(root.current!, pieces, name, tokenizer, written.end());
+	}, [grows, growing, code, pieces, name, tokenizer]);
+	useLayoutEffect(() => () => void grown.current?.code.end(), []);
 	return (
 		<CodeSnippet
 			actions={<CopyButton value={code} />}
@@ -35,10 +44,10 @@ export function AnswerCodeBlock({ code, language }: MarkdownCodeBlockProps) {
 			ref={root}
 		>
 			{pieces.map((text, index) => (
-				// Its text is React's, its colors aren't: React writes a changed text over whatever is in there.
+				// Its colors aren't React's, which writes a changed text over whatever is in there.
 				// biome-ignore lint/suspicious/noArrayIndexKey: lines never move.
 				<span className={styles.piece} data-code-piece="" key={index}>
-					{text}
+					{grows ? undefined : text}
 				</span>
 			))}
 		</CodeSnippet>
