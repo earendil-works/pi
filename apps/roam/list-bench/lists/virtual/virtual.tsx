@@ -13,6 +13,7 @@ import type { ListProps } from "../../plug.ts";
 import { answerOf, contentOf, saidOf, textOf as wordsOf } from "../../../plugins/transcript/content.ts";
 import { FreeList } from "./free-list.ts";
 import { Guesses } from "./guess.ts";
+import { lighterProse } from "./prose.ts";
 import styles from "./virtual.module.css";
 
 /** Rows let go of that are kept whole, those longest away thrown out first. */
@@ -22,9 +23,12 @@ const EARLIER_WITHIN = 30;
 /** Room above the first row, clear of the fade. */
 const BEFORE = 32;
 
-/** For comparing on a Mac: `?v=flat` (no layer for each row), `v=bare` (nothing prepared), `v=kept20` (rows stay 20 views around). */
+/** For comparing on a Mac: `?v=flat` (no layer for each row), `v=bare` (nothing prepared), `v=kept20` (rows stay 20 views around), `v=prose` (`prose.ts`). */
 const V = new URLSearchParams(location.search).get("v")?.split(",") ?? [];
 const KEPT = Number(V.find((each) => each.startsWith("kept"))?.slice(4) ?? 6);
+
+if (V.includes("prose")) lighterProse();
+if (V.includes("prose2")) lighterProse(false);
 
 /** The list shown last, for the bench. */
 export const shown: { list: FreeList | undefined } = { list: undefined };
@@ -131,10 +135,9 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 				const from = selection?.isCollapsed === false ? rowOf(selection.anchorNode) : null;
 				const to = selection?.isCollapsed === false ? rowOf(selection.focusNode) : null;
 				if (from !== null && to !== null && made.rows.contains(from) && made.rows.contains(to)) {
-					const back = (from.compareDocumentPosition(to) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
-					const last = back ? from : to;
-					for (let at: Element | null = back ? to : from; at !== null; at = at === last ? null : at.nextElementSibling)
-						keys.add((at as HTMLElement).dataset.rowKey!);
+					const all = [...made.rows.querySelectorAll<HTMLElement>(":scope > * > [data-row-key]")];
+					const ends = [all.indexOf(from), all.indexOf(to)].sort((a, b) => a - b);
+					for (const row of all.slice(ends[0], ends[1]! + 1)) keys.add(row.dataset.rowKey!);
 				}
 				const focused = rowOf(document.activeElement);
 				if (focused !== null && made.rows.contains(focused)) keys.add(focused.dataset.rowKey!);

@@ -62,6 +62,9 @@ const REST_MS = 150;
 /** Within this many pixels of the end the list follows it. */
 const AT_END = 2;
 
+/** Empty places for rows kept at each side of the drawn ones, and made at a time. */
+const PLACES = 32;
+
 type Drawn = { readonly key: string; readonly element: HTMLElement; top: number };
 
 export class FreeList {
@@ -430,20 +433,21 @@ export class FreeList {
 		const began = performance.now();
 		const made = new Map(this.#drawer.draw(fresh).map((element, n) => [fresh[n]!, element]));
 		const filled = performance.now();
-		const ahead = jumped ? undefined : this.#drawn.get(this.#keys[this.#from]!)!.element;
-		for (const [n, key] of keys.entries()) {
+		// Upward from the first drawn row, then downward from the last: each next to one that is there.
+		const before = indices.filter((index) => jumped || index < first).reverse();
+		const order = jumped ? indices : [...before, ...indices.filter((index) => index >= first)];
+		for (const index of order) {
+			const key = this.#keys[index]!;
 			const element = made.get(key);
 			if (element === undefined) {
 				this.#strays.delete(key);
 				continue;
 			}
-			const top = this.#top(indices[n]!) - this.#shift;
+			const top = this.#top(index) - this.#shift;
 			element.dataset.rowKey = key;
 			element.style.top = `${top}px`;
+			this.#slot(index).append(element);
 			this.#drawn.set(key, { key, element, top });
-			// In the page in the chat's order, for a reader's voice and for a selection dragged on.
-			if (ahead !== undefined && indices[n]! < first) ahead.before(element);
-			else this.#insert(element, indices[n]!);
 		}
 		this.#from = from;
 		this.#to = to;
@@ -473,12 +477,40 @@ export class FreeList {
 		this.#follow();
 	}
 
-	/** Puts `element`, row `index`, after the last row before it that is in the page. */
-	#insert(element: HTMLElement, index: number): void {
-		let after = this.rows.lastElementChild as HTMLElement | null;
-		while (after !== null && (this.#index.get(after.dataset.rowKey!) ?? -1) > index) after = after.previousElementSibling as HTMLElement | null;
-		if (after === null) this.rows.prepend(element);
-		else after.after(element);
+	/**
+	 * An empty place for row `index`, in the chat's order among the rows in the page. The places are there before the rows
+	 * and stay after them: a row put between two others has WebKit style the next one anew, whole, for any rule with a
+	 * `+` or `~` that looks at every element.
+	 */
+	#slot(index: number): HTMLElement {
+		const beside = (at: number) => this.#drawn.get(this.#keys[at] ?? "")?.element.parentElement ?? undefined;
+		let after = beside(index - 1);
+		let next = after === undefined ? beside(index + 1) : undefined;
+		if (after === undefined && next === undefined)
+			// Far from the drawn rows: after the last pinned one before it.
+			for (const key of this.#strays) {
+				const at = this.#index.get(key)!;
+				const slot = this.#drawn.get(key)!.element.parentElement!;
+				if (at < index && (after === undefined || (after.compareDocumentPosition(slot) & 4) !== 0)) after = slot;
+				if (at > index && (next === undefined || (next.compareDocumentPosition(slot) & 2) !== 0)) next = slot;
+			}
+		if (after === undefined && next === undefined) {
+			if (this.rows.childElementCount === 0) this.rows.append(...places());
+			return this.rows.children[this.rows.childElementCount >> 1] as HTMLElement;
+		}
+		const down = after !== undefined;
+		const near = (down ? after!.nextElementSibling : next!.previousElementSibling) as HTMLElement | null;
+		let slot = near !== null && near.childElementCount === 0 ? near : undefined;
+		if (slot === undefined) {
+			const made = places();
+			if (down) after!.after(...made);
+			else next!.before(...made);
+			slot = down ? made[0]! : made.at(-1)!;
+		}
+		// More places while the outermost is still empty: it is the one styled anew for them.
+		if (down && slot.nextElementSibling === null) slot.after(...places());
+		if (!down && slot.previousElementSibling === null) slot.before(...places());
+		return slot;
 	}
 
 	#take(row: Drawn): void {
@@ -607,6 +639,19 @@ export class FreeList {
 		return index !== undefined;
 	}
 
+	/** Takes away places no row is in, but for some next to one. */
+	#tidy(): void {
+		const slots = [...this.rows.children];
+		let empty = PLACES;
+		const far = (slot: Element) => (slot.childElementCount > 0 ? (empty = 0) : ++empty) > PLACES;
+		const forward = slots.map(far);
+		empty = PLACES;
+		const gone = slots.filter((slot, at) => forward[at]! && slot.childElementCount === 0);
+		const back = new Set<Element>();
+		for (const slot of slots.reverse()) if (far(slot)) back.add(slot);
+		for (const slot of gone) if (back.has(slot)) slot.remove();
+	}
+
 	/** Lets go of rows far from the view, and of those no longer pinned. */
 	#trim(at: number): void {
 		if (this.#strays.size > 0) {
@@ -638,6 +683,7 @@ export class FreeList {
 		this.#range();
 		this.#place();
 		const waits = resting && !more && this.#prepare(now + SPEND_RESTING_MS);
+		if (resting && this.rows.childElementCount > this.#drawn.size + 8 * PLACES) this.#tidy();
 		if (more || !resting || waits) this.#wake();
 		this.#options.stepped?.(this);
 	}
@@ -750,6 +796,11 @@ export class FreeList {
 		if (!this.free) this.#write(this.#at);
 		this.#step();
 	}
+}
+
+/** Empty places for rows. */
+function places(): HTMLElement[] {
+	return Array.from({ length: PLACES }, () => document.createElement("div"));
 }
 
 /** Whether the wheel is over something in the list that scrolls by itself that way. */
