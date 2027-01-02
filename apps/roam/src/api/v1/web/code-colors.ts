@@ -9,8 +9,9 @@
 // frame.
 
 import type { HighlightedLines } from "@earendil-works/elanor-react";
-import { createContext, use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { BACKGROUND_CONTEXT, reportError } from "../index.ts";
+import { namedContext } from "./named.ts";
 
 /** Lines `from` to `to` (not included) of some code: the ones on screen. */
 export type ShownLines = { readonly from: number; readonly to: number };
@@ -43,8 +44,11 @@ export type CodeTokenizer = {
 	readonly warm: () => Promise<void>;
 };
 
-/** The page's tokenizer, provided by the page's entry beside Markdown's engines. */
-export const CodeTokenizerContext = createContext<CodeTokenizer | undefined>(undefined);
+/**
+ * The page's tokenizer, provided by the page's entry beside Markdown's engines. Named, so that the transcript, which
+ * comes with this base, reads it without a place in `/v1/web` (`plugins/transcript/code-ahead.ts` declares it too).
+ */
+export const CodeTokenizerContext = namedContext<CodeTokenizer | undefined>("pi-roam.code-tokenizer", undefined);
 
 /** Lines in a block of `CodeLines`, and between the grammar's kept states. */
 export const BLOCK_LINES = 64;

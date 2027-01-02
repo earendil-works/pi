@@ -20,10 +20,11 @@ const TRANSCRIPT_PROBE = fileURLToPath(new URL("plugins/transcript-probe/", impo
 const FETCHED = `performance.getEntriesByType("resource").map((entry) => new URL(entry.name).pathname)
 	.filter((path) => path.includes("/lazy/")).map((path) => path.split("/").at(-1).replace(/\\.[A-Z0-9]+\\.js$/, ""))`;
 
+// Words of one color in a row are one element (`code-ahead.ts`): `export const `.
 const colored = (word: string, answer = "[data-transcript-answer]") =>
 	`[...document.querySelectorAll(${JSON.stringify(
 		`${answer} pre span`,
-	)})].some((span) => span.textContent === ${JSON.stringify(word)} && span.style.color.includes("keyword"))`;
+	)})].some((span) => span.childElementCount === 0 && span.textContent.split(/\\s/).includes(${JSON.stringify(word)}) && getComputedStyle(span).color !== getComputedStyle(span.closest("code")).color)`;
 
 const formulas = (count: number) => `document.querySelectorAll(".katex").length === ${count}`;
 
