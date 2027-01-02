@@ -2187,6 +2187,49 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
+			// What got shorter below the reader left room there, so that their row stays: coming down they must not end up in it.
+			it("in WebKit, an answer that got much shorter below the reader moves nothing, and scrolling down stops at the last row", async () => {
+				const webkit = await beforeLoad(w.page.browser, AS_WEBKIT);
+				try {
+					const long = await w.session("Room below");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
+					await w.writer(long, (probe) =>
+						probe.stream({ text: `${LONG}\n\n${LONG}`, deltas: 1, commit: false }, context),
+					);
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					// Up over the whole answer, to the rows before it.
+					await wheel(w.page.browser, -6000);
+					await w.page.browser.wait(TO_END_SHOWN);
+					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
+					const height = `document.querySelector("[data-transcript-scroller]").firstElementChild.offsetHeight`;
+					const was = await read<number>(w, height);
+					await w.writer(long, (probe) => probe.stream({ text: "Done.", deltas: 1, commit: true }, context));
+					await w.page.browser.wait(`${height} < ${was - 1000}`);
+					const now = (await rested(w)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						now !== undefined && Math.abs(now.top - before.top) <= 1,
+						`the reader's row kept its place (${before.top} px, then ${now?.top ?? "not drawn"})`,
+					);
+					// The most room seen below the last row in any frame from here on.
+					await read(
+						w,
+						`(() => { window.mostRoom = 0; const look = () => { const s = document.querySelector("[data-transcript-scroller]"); window.mostRoom = Math.max(window.mostRoom, s.getBoundingClientRect().bottom - s.firstElementChild.getBoundingClientRect().bottom); requestAnimationFrame(look); }; requestAnimationFrame(look); return true; })()`,
+					);
+					for (let turns = 0; turns < 12; turns++) {
+						await wheel(w.page.browser, 900);
+						await frames(w.page.browser, 4);
+					}
+					await w.page.browser.wait(`!(${TO_END_SHOWN})`);
+					assert.equal((await rested(w)).atEnd, true, "at the end");
+					const most = await read<number>(w, "window.mostRoom");
+					assert.ok(most <= 2, `no room shown below the last row on the way (${most} px)`);
+				} finally {
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
 			// Safari before 27 has no scroll anchoring (and drops a position written while its scroll moves): there the
 			// scroller stands on its end while nothing grows there (`list/edges.ts`), so an earlier page arriving above the
 			// reader moves nothing, with no write, also with a finger down; while a run goes on it stands on its top, and it

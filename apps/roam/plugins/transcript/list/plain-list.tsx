@@ -825,6 +825,10 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		// Not as the chrome puts the list back or a message is steered to: those scrolls are no finger's.
 		if (s.fallback && !ours && s.owner.kind === "place") s.gesture?.unheard();
 		const up = s.lastTop - element.scrollTop;
+		// Room below the end (something got shorter there) is given back as they come down into it: the last row stops at
+		// the viewport's end.
+		const room = element.scrollTop - held(element);
+		if (held(element) < 0 && up < 0 && room > 0) setHeld(Math.min(0, held(element) + Math.min(-up, room)));
 		// Back at the top from the bounce past it (Safari reports the rubber band as a position past the top): rested.
 		const bouncedBack = s.fallback && s.lastTop < startTop(element) && element.scrollTop >= startTop(element);
 		// The rubber band past the end (Safari) settling back: not a move of the reader's away from it.

@@ -32,7 +32,7 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 		else high = middle;
 	}
 	const end = rowsBox.getBoundingClientRect().bottom;
-	const scale = scaleOf(rowsBox);
+	const scale = scaleOf(scroller);
 	const kept: KeptRow[] = [];
 	for (let at = low; at < rows.length && kept.length < KEPT; at++) {
 		const element = rows[at] as HTMLElement;
@@ -64,7 +64,7 @@ export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: re
 	const row = still(kept);
 	if (row === undefined) return 0;
 	const grown =
-		(rowsBox.getBoundingClientRect().bottom - row.element.getBoundingClientRect().top) / scaleOf(rowsBox) -
+		(rowsBox.getBoundingClientRect().bottom - row.element.getBoundingClientRect().top) / scaleOf(scroller) -
 		scroller.clientHeight -
 		row.below;
 	return Math.abs(grown) < 0.5 ? 0 : grown;
@@ -72,10 +72,12 @@ export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: re
 
 /**
  * How many pixels on screen one of the layout's takes: a plugin may draw the transcript scaled (`transform: scale`), and
- * only what is read from the screen is.
+ * only what is read from the screen is. By the scroller's width, which no row changes, so that two readings compare; its
+ * layout width is rounded, so nearly 1 is 1.
  */
-function scaleOf(element: HTMLElement): number {
-	return element.offsetHeight === 0 ? 1 : element.getBoundingClientRect().height / element.offsetHeight;
+function scaleOf(scroller: HTMLElement): number {
+	const scale = scroller.getBoundingClientRect().width / scroller.offsetWidth;
+	return Math.abs(scale - 1) < 0.01 || !Number.isFinite(scale) ? 1 : scale;
 }
 
 /** The first of `kept` still drawn, its element the same row's. */
