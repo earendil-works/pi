@@ -121,10 +121,11 @@ export class Reach {
 		const view = this.#root.getBoundingClientRect();
 		const selection = document.getSelection();
 		const selected = selection === null || selection.isCollapsed ? undefined : selection.getRangeAt(0);
+		// By where they are now: one just drawn is in no observer's report yet.
 		const far = [...this.#groups]
-			.filter((group) => !this.#within.has(group) && group.childElementCount > 0)
-			.filter((group) => selected?.intersectsNode(group) !== true)
+			.filter((group) => group.childElementCount > 0 && selected?.intersectsNode(group) !== true)
 			.map((group) => ({ group, box: group.getBoundingClientRect() }))
+			.filter(({ box }) => distance(box, view) > READY * view.height)
 			.sort((a, b) => distance(b.box, view) - distance(a.box, view))
 			.slice(0, EMPTIED_A_FRAME);
 		for (const { group, box } of far)
