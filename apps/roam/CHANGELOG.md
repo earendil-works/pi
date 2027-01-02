@@ -384,6 +384,7 @@
 - A hold of a contract somebody changed without giving it a new version says so, instead of "v1 does not match the served v1"
 - `click` of the browser in tests waits until its target stands still, and `user.clear` until a click would reach the field
 - Changed where Pi's app on an Android home screen lives: under `/pwa/`, no longer at the whole address. A phone that has it updates it by itself, without a question, usually within a day or two while it charges on Wi-Fi. Until Pi was opened once after that, Chrome's menu can go on saying a plugin's app is already installed. Links from other apps open Pi's app in Chrome 158 and newer, a tab in older versions. If a proxy in front of your Pi blocks or protects paths, give it the same rules under `/pwa/`; Pi's sign-in and invites (`/_pi-roam/…`) have one address as before
+- The page serves the colour tokens (`--semantic-color-…`) in hex in place of `oklch()`. As CSS colours they work as before, in `color-mix()` and `oklch(from …)` too. A gradient or transition between two of them can look different in its middle: name the space where it matters (`linear-gradient(in oklab, …)`). Code that reads the text of a token finds `#rrggbb` or `#rrggbbaa`
 
 ### Fixed
 
