@@ -25,12 +25,23 @@ const file = (label: string) =>
 		label,
 	}) as const;
 
+/** An answer of several blocks, code among them. */
+const ANSWER = [
+	"Read `shots/b.png`.",
+	"First.",
+	"~~~ts\none();\n~~~",
+	"Between.",
+	"- a list\n- of two",
+	"~~~ts\ntwo();\n~~~",
+	"Last.",
+].join("\n\n");
+
 /** A person's message naming two pictures, then an answer naming one; drawn. A picture opens by itself: a quick look, no side pane needed. */
 async function opened() {
 	const world = await transcriptPage({ name: "Shots", viewport: DESKTOP, builtIns: ["files"] }, async () => ({}));
 	const writes = await written(world.page, world.session);
 	await writes.input({ author: world.reader, ...sent([file("shots/a.png"), " and ", file("shots/b.png")]) }, context);
-	await (await world.probe()).stream({ text: "Read `shots/b.png`.", deltas: 1 }, context);
+	await (await world.probe()).stream({ text: ANSWER, deltas: 1 }, context);
 	world.show();
 	await world.page.loaded();
 	await waitFor(() => {
@@ -72,6 +83,36 @@ describe("what published plugins look for in a conversation", () => {
 			["shots/a.png", "shots/b.png", "shots/b.png"],
 		);
 		for (const name of names) assert.ok(name.closest("button, a") !== null, "a press on it opens the file");
+	});
+
+	// Notes people stored: `{ row: "entry:<id>", start, end }`, counted in the text of the answer's one element.
+	it("pi-roam-annotations (1.3.0) and pi-roam-cite (@dbachelder 0.1.0): an answer's whole text in one row's one element", async () => {
+		await opened();
+		const last = all('[data-transcript-answer="final"]').at(-1)!;
+		const anchor = last.closest<HTMLElement>("[data-row-key]")!.dataset.scrollAnchor!;
+		assert.match(anchor, /^entry:\d+$/);
+		assert.equal(all(`[data-row-key][data-scroll-anchor="${anchor}"]`).length, 1, "one row with the answer's entry");
+		const row = document.querySelector(`[data-row-key="${anchor}"], [data-row-key][data-scroll-anchor="${anchor}"]`)!;
+		const bodies = all("[data-transcript-answer] [data-transcript-markdown]", row);
+		assert.equal(bodies.length, 1, "one element holds its words");
+		const text = bodies[0]!.textContent ?? "";
+		const places = ["Read ", "First.", "one();", "Between.", "two();", "Last."].map((words) => text.indexOf(words));
+		assert.ok(
+			places.every((place, at) => place >= 0 && (at === 0 || place > places[at - 1]!)),
+			`all of it, in order: ${places}`,
+		);
+	});
+
+	it("pi-roam-message-actions (@firstpick 0.1.3): every code block of an answer from its foot, each with its Copy button", async () => {
+		await opened();
+		const foot = all("[data-transcript-answer-foot]").at(-1)!;
+		const blocks = all("[data-transcript-markdown] [data-code-snippet]", foot.closest("[data-transcript-answer]")!);
+		assert.deepEqual(
+			blocks.map((block) => block.querySelector("pre")?.textContent?.trim()),
+			["one();", "two();"],
+		);
+		for (const block of blocks)
+			assert.ok(block.querySelector("button[data-copy-state]")?.parentElement, "its Copy button");
 	});
 
 	it("ultimate (2.202701.6) and pi-roam-fork (0.2.1): an answer's entry and time by the row its foot stands in", async () => {
