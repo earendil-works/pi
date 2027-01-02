@@ -492,16 +492,23 @@ than 30 rows are left above the drawn ones, so a fast flick finds it there. In S
 anchoring: before 27 it has none, and from 27 on it keeps no row while a flick glides, and a finger caught on a glide, of
 which the page hears nothing, puts back the position from before it, which threw the reader up by every step drawn above.
 Safari also drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
-from where it was): there no row is skipped, the browser's anchoring is off on the scroller, and it
-stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
-position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
-earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
-run goes on and until the last letter of its text shows and the answer's foot is drawn (`growing`), so the answer
-growing below the reader moves nothing. Rows above wait for rest, except when an upward wheel keeps asking at the
-loaded top for 700 ms. There, once the rubber band is over and the scroll is still at zero, the list draws up to 30 rows
-and scrolls by how far the reader's row moved (`scrollBy`, so WebKit sends its scrolling thread the difference, not
-an old absolute position). A finger never takes this step. A text that starts to appear outside a run doesn't turn the
-list (`written-in.tsx`).
+from where it was). The browser's anchoring is off on the scroller. Instead the list stands on its end
+(`flex-direction: column-reverse`, zero at the end, negative above; `list/edges.ts`). An earlier page or a
+message folding above the reader moves nothing, even mid-flick. During a run, until the last letter shows
+and the answer's foot is drawn (`growing`), a reader leaving the end holds that end. If new lines below
+move the reader's row up by 20 px, the list takes 20 px off the column's lower margin: the row stays
+put and the new lines are reachable at positive positions. It subtracts the reader's own scroll from
+the measurement. The column keeps its natural height: a newly drawn card above can still fold before
+the next frame. The list tells Back the new end in pixels (`data-scroll-end` on a list marked
+`data-follows-end`); zero alone needn't mean the reader wants to follow. The margin goes at rest at
+the end, or at rest after the run. There is no scroll write to draw history under a finger.
+
+Where the browser needs the fallback but cannot actually scroll past zero (`scrollsPastZero`), the list
+turns to stand on its top while a run goes on. Rows above wait for rest, except when an upward wheel
+keeps asking at the loaded top for 700 ms. There, once the rubber band is over and the scroll is still at
+zero, the list draws up to 30 rows and scrolls by how far the reader's row moved (`scrollBy`, so WebKit
+sends its scrolling thread the difference, not an old absolute position). A finger never takes this step.
+A text that starts to appear outside a run doesn't turn the list (`written-in.tsx`).
 A finger's scroll rests there at its `scrollend`, which waits also for a finger that caught the glide. A trackpad's
 rests after the last wheel or scroll event and two quiet frames, never while pulled past the top or just because it
 bounced back (`list/gesture.ts`). The list turns at rest, a flex container on both sides (`data-turns`: a changed
