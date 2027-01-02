@@ -36,6 +36,7 @@ if (V.includes("prose2")) lighterProse(false);
 export const shown: { list: FreeList | undefined } = { list: undefined };
 
 type AnyRow = { readonly key: string; readonly kind?: string };
+type Visit = NonNullable<ListProps["reveal"]>["visit"];
 
 export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel: "native" | "held" }) {
 	const { rows, renderRow, wheel } = props;
@@ -47,6 +48,16 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 	const [near] = useState(listNearness);
 	const byKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
 	const known = useRef(byKey);
+	// A message shown for this visit, and the chrome putting the list back (page.md, "A list keeps its reader's row").
+	const placing = useRef<() => void>(() => {});
+	const visiting = useRef({
+		visit: undefined as Visit | undefined,
+		ready: false,
+		repeating: false,
+		here: undefined as Visit | undefined,
+		seeking: undefined as { readonly key: string; readonly abort: AbortController } | undefined,
+		named: undefined as { readonly element: HTMLElement; readonly anchor: string } | undefined,
+	});
 	useLayoutEffect(() => {
 		latest.current.props = props;
 		known.current = byKey;
@@ -63,6 +74,7 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 				latest.current.elements = now;
 				setElements(now);
 			};
+			const marks = new MutationObserver(() => placing.current());
 			const made = new FreeList(
 				scroller,
 				{
@@ -82,6 +94,8 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 							// The latest drawn last: the first ones are thrown out first.
 							now.delete(key);
 							now.set(key, element);
+							const row = known.current.get(key);
+							if (row !== undefined) element.dataset.scrollAnchor = latest.current.props.anchorOf(row as R);
 							return element;
 						});
 						if (fresh) flushSync(() => show(now));
@@ -112,7 +126,12 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 					more: () => latest.current.props.earlier,
 					prepare: V.includes("bare") ? [0, 0] : [20, 8],
 					kept: KEPT,
+					moved() {
+						const visit = latest.current.props.reveal?.visit;
+						if (scroller.dataset.restoring === undefined && visit !== undefined && !visit.isPlaced()) visit.placed();
+					},
 					stepped(now) {
+						placing.current();
 						colorFrame(scroller, now.speed, now.speed === 0 ? 600 : 120);
 						setAway(!now.following);
 						const { earlier, onEarlier, deferEarlier } = latest.current.props;
@@ -133,6 +152,80 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 			);
 			list.current = made;
 			shown.list = made;
+			placing.current = () => place(made, scroller);
+			marks.observe(scroller, { attributes: true, attributeFilter: ["data-restoring", "data-scroll-wanted"] });
+			const place = (at: FreeList, element: HTMLElement) => {
+				const v = visiting.current;
+				const { reveal, rows: all, anchorOf, anchorAliasOf, restoreAnchor, deferEarlier, onEarlier } = latest.current.props;
+				const visit = reveal?.visit;
+				if (v.visit !== visit) {
+					// Closing the phone's drawer can start a saved restore just before the same hit renews the screen.
+					v.repeating = visit !== undefined && v.visit?.entry === visit.entry;
+					v.visit = visit;
+					v.ready = false;
+					// The chrome starts a saved restore first.
+					if (visit !== undefined)
+						requestAnimationFrame(() => {
+							if (v.visit !== visit) return;
+							v.ready = true;
+							placing.current();
+						});
+				}
+				if (element.clientHeight === 0) return;
+				const restoring = element.dataset.restoring;
+				const waits = reveal?.key !== undefined && !reveal.visit.isPlaced();
+				if (v.repeating && visit?.isPlaced() && restoring === undefined) v.repeating = false;
+				const putBack = !v.repeating && restoring !== undefined && restoring !== "end";
+				const toEnd = !v.repeating && restoring === "end" && !(visit !== undefined && (waits || v.here === visit));
+				if ((putBack || toEnd) && waits && !reveal.visit.resume) reveal.visit.placed();
+				if (toEnd) {
+					if (!at.following) at.put("end");
+				} else if (putBack) {
+					if (at.following) at.yield();
+				} else if (waits && v.ready) {
+					const row = all.find((each) => anchorOf(each) === reveal.key);
+					if (row !== undefined) {
+						// A quarter of the view down, as the message before it says where one is.
+						at.put({ key: row.key, offset: Math.round(at.view / 4) });
+						v.here = reveal.visit;
+						reveal.visit.placed();
+					}
+				}
+				// The row the chrome puts the list back by: brought among the rows, and where it lies is said, so the chrome
+				// scrolls there and the list draws it.
+				const wanted = element.dataset.scrollWanted;
+				if (v.seeking !== undefined && v.seeking.key !== wanted) {
+					v.seeking.abort.abort();
+					v.seeking = undefined;
+				}
+				if (v.named !== undefined && v.named.anchor !== wanted) {
+					const own = all.find((each) => latest.current.elements.get(each.key) === v.named!.element);
+					if (own !== undefined) v.named.element.dataset.scrollAnchor = anchorOf(own);
+					v.named = undefined;
+				}
+				if (wanted === undefined) {
+					delete element.dataset.scrollWantedAt;
+					return;
+				}
+				const sameName = all.filter((each) => anchorAliasOf(each) === wanted);
+				const row = all.find((each) => anchorOf(each) === wanted) ?? (sameName.length === 1 ? sameName[0] : undefined);
+				if (row === undefined) {
+					delete element.dataset.scrollWantedAt;
+					if (v.seeking !== undefined || (visit?.resume && !visit.isPlaced())) return;
+					const abort = new AbortController();
+					if (restoreAnchor(wanted, abort.signal)) v.seeking = { key: wanted, abort };
+					else if (!deferEarlier) onEarlier();
+					return;
+				}
+				const drawnRow = drawn.has(row.key) ? latest.current.elements.get(row.key) : undefined;
+				if (drawnRow !== undefined && drawnRow.dataset.scrollAnchor !== wanted) {
+					// Left while it was written, under the name it had then.
+					drawnRow.dataset.scrollAnchor = wanted;
+					v.named = { element: drawnRow, anchor: wanted };
+				}
+				const said = String(at.positionOf(row.key));
+				if (element.dataset.scrollWantedAt !== said) element.dataset.scrollWantedAt = said;
+			};
 			// Rows a selection spans stay, and the one the focus is in.
 			const pin = () => {
 				const selection = document.getSelection();
@@ -162,6 +255,10 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 				scroller.removeEventListener("focusin", pin);
 				scroller.removeEventListener("focusout", pin);
 				stopNear();
+				marks.disconnect();
+				placing.current = () => {};
+				visiting.current.seeking?.abort.abort();
+				visiting.current.seeking = undefined;
 				made.stop();
 				latest.current.elements = new Map();
 				list.current = undefined;
@@ -175,13 +272,29 @@ export function Virtual<R extends AnyRow>(props: ListProps<R> & { readonly wheel
 	// The list's turn comes right after React's commit, still before the frame paints: it draws by `flushSync`.
 	useLayoutEffect(() => {
 		const keys = rows.map((row) => row.key);
-		queueMicrotask(() => list.current?.setRows(keys));
+		const { elements: now, props: given } = latest.current;
+		for (const row of rows) {
+			const element = now.get(row.key);
+			const anchor = given.anchorOf(row);
+			if (element !== undefined && element.dataset.scrollAnchor !== anchor) element.dataset.scrollAnchor = anchor;
+		}
+		queueMicrotask(() => {
+			list.current?.setRows(keys);
+			placing.current();
+		});
 	}, [rows]);
+	useLayoutEffect(() => {
+		if (props.reveal !== undefined) queueMicrotask(() => placing.current());
+	}, [props.reveal]);
 
 	const drawnRows: ReactNode[] = [];
 	for (const [key, element] of elements) {
 		const row = byKey.get(key);
-		if (row !== undefined) drawnRows.push(<Row key={key} element={element} renderRow={renderRow} row={row} />);
+		if (row === undefined) continue;
+		const visit = props.reveal !== undefined && props.anchorOf(row) === props.reveal.key ? props.reveal.visit : undefined;
+		if (visit === undefined) delete element.dataset.revealEntry;
+		else element.dataset.revealEntry = String(visit.entry);
+		drawnRows.push(<Row key={key} element={element} renderRow={renderRow} row={row} visit={visit} />);
 	}
 	return (
 		<div className={app.list}>
@@ -223,11 +336,13 @@ function textOf(row: AnyRow | undefined): string | undefined {
 const Row = memo(function Row<R extends AnyRow>(props: {
 	readonly row: R;
 	readonly element: HTMLElement;
+	readonly visit: Visit | undefined;
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
 }) {
-	return createPortal(props.renderRow(props.row, undefined), props.element);
+	return createPortal(props.renderRow(props.row, props.visit), props.element);
 }) as <R extends AnyRow>(props: {
 	readonly row: R;
 	readonly element: HTMLElement;
+	readonly visit: Visit | undefined;
 	readonly renderRow: (row: R, visit: object | undefined) => ReactNode;
 }) => ReactNode;

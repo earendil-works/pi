@@ -36,12 +36,14 @@ export type Options = {
 	readonly wheel?: "native" | "held";
 	/** How many views of rows further up, and down, are filled and measured out of the page while nothing else goes on. */
 	readonly prepare?: readonly [up: number, down: number];
-	/** Whether the room above changes at once also in a glide, or waits for rest. Left out: at once on a Mac only. */
+	/** Whether the room above changes at once also in a glide, or waits for rest. Left out: at once in Apple's WebKit only. */
 	readonly range?: "live" | "rest";
 	/** Whether older rows are left to load. */
 	readonly more?: () => boolean;
 	/** How far rows stay in the page past the view, in views. */
 	readonly kept?: number;
+	/** The reader moved the list: a wheel, a finger, a key, the scroll bar; not what the list or the chrome wrote. */
+	readonly moved?: () => void;
 	/** Called after each step that changed something: what is drawn, whether older rows are wanted. */
 	readonly stepped?: (list: FreeList) => void;
 };
@@ -85,6 +87,8 @@ const PLACES_AFTER = 24;
 const MORE_PLACES = 24;
 /** At most this many rows are in the page. */
 const MOST_ROWS = 110;
+/** A row put in a place stays there this long, whatever changes its height around it. */
+const KEPT_MS = 1_500;
 /** Catching up with an end that grew on while a throw went there. */
 const CATCH_UP_MS = 200;
 /** A change this soon after a move up belongs to a row that came in with it. */
@@ -107,7 +111,7 @@ export class FreeList {
 	readonly #aside = document.createElement("div");
 	/** The browser scrolls on past the fixed point (see the file's head). */
 	readonly free: boolean;
-	/** Its glides count from the top, so a room above that changes during one moves the reader (WebKit but on a Mac). */
+	/** Its glides count from the top, so a room above that changes during one moves the reader (WebKit but Apple's). */
 	readonly #leaps: boolean;
 	readonly #drawer: Drawer;
 	readonly #options: Options;
@@ -175,6 +179,8 @@ export class FreeList {
 	#notched = false;
 	/** How far the rows are pulled past an end. */
 	#over = 0;
+	/** The row `put` put somewhere: the one being read for a while, wherever it is in the view. */
+	#kept: { readonly key: string; readonly until: number } | undefined;
 	#glide: { readonly from: number; readonly began: number; readonly ms: number } | undefined;
 	readonly #observer: ResizeObserver;
 	#stopped = false;
@@ -188,8 +194,9 @@ export class FreeList {
 		this.#before = options.before ?? 0;
 		this.#after = options.after ?? 0;
 		this.free = reachesPastItsStart();
-		const mac = navigator.platform === "MacIntel" && navigator.maxTouchPoints === 0;
-		this.#leaps = this.free && options.wheel !== "held" && (options.range ?? (mac ? "live" : "rest")) === "rest";
+		// Apple's glides keep to the fixed point, on a Mac and on an iPhone (iOS 26.5 and 27.2, in the simulator).
+		const apple = /^(Mac|iP)/.test(navigator.platform);
+		this.#leaps = this.free && options.wheel !== "held" && (options.range ?? (apple ? "live" : "rest")) === "rest";
 		scroller.style.overflowAnchor = "none";
 		if (this.free) Object.assign(scroller.style, { display: "flex", flexDirection: "column-reverse" });
 		Object.assign(this.room.style, { position: "relative", flex: "none", inlineSize: "100%" });
@@ -303,6 +310,21 @@ export class FreeList {
 		this.#place();
 	}
 
+	/** Where the scroll position puts row `key`'s top at the view's: for who scrolls the list to a row that isn't drawn. */
+	positionOf(key: string): number | undefined {
+		const index = this.#index.get(key);
+		if (index === undefined) return undefined;
+		return Math.round(this.free ? this.#top(index) + this.#view : this.#above + this.#top(index));
+	}
+
+	/** Another places the list now (the chrome, on Back): it neither follows its end nor glides. */
+	yield(): void {
+		this.#glide = undefined;
+		this.#over = 0;
+		this.#kept = undefined;
+		this.following = false;
+	}
+
 	/** The reader's place: a row and how far its top is below the view's. */
 	place(): { key: string; offset: number; following: boolean } | undefined {
 		const key = this.#held();
@@ -310,13 +332,17 @@ export class FreeList {
 		return { key, offset: this.#top(this.#index.get(key)!) - (this.#at - this.#view), following: this.following };
 	}
 
-	/** Puts row `key` `offset` pixels below the view's top, or the list at its end. At rest only: it may write. */
+	/**
+	 * Puts row `key` `offset` pixels below the view's top, or the list at its end. At rest only: it may write. What changes
+	 * its height soon after moves the other rows, not this one.
+	 */
 	put(place: { key: string; offset: number; following?: boolean } | "end"): void {
 		this.#pending = 0;
 		this.#glide = undefined;
 		this.#over = 0;
 		const top = this.#at - this.#view;
 		const atEnd = place === "end" || place.following === true || !this.#index.has(place.key);
+		this.#kept = atEnd ? undefined : { key: place.key, until: performance.now() + KEPT_MS };
 		this.following = atEnd;
 		// The rows move to the view, not the view to the rows: no write, unless the fixed point would lie outside the chat.
 		const aim = () => {
@@ -433,7 +459,8 @@ export class FreeList {
 		const top = this.#at - this.#view;
 		const first = this.#rowAt(top);
 		const late = this.#rising && performance.now() - this.#movedAt < LATE_CHANGE_MS && first < this.#keys.length - 1 && this.#top(first) < top;
-		const read = late ? first + 1 : first;
+		const kept = this.#kept !== undefined && performance.now() < this.#kept.until ? this.#index.get(this.#kept.key) : undefined;
+		const read = kept ?? (late ? first + 1 : first);
 		for (const [key, height] of changes) {
 			const index = this.#index.get(key);
 			if (measured) this.#measured.add(key);
@@ -864,6 +891,7 @@ export class FreeList {
 		this.#ended = false;
 		const at = this.#read();
 		const taken = Math.abs(at - this.#at) > 1;
+		if (taken) this.#options.moved?.();
 		this.#moved(at);
 		if (taken) this.#leaveGlide();
 		this.#step();
@@ -872,6 +900,7 @@ export class FreeList {
 	#moved(at: number): void {
 		const now = performance.now();
 		if (at !== this.#at) {
+			this.#kept = undefined;
 			this.#rising = at < this.#at;
 			const past = now - this.#lastTime;
 			if (past > 4) {
@@ -905,6 +934,7 @@ export class FreeList {
 		this.#gesture.at = event.timeStamp;
 		if (!this.#gesture.held) return;
 		event.preventDefault();
+		this.#options.moved?.();
 		this.#leaveGlide();
 		// What came up under the pointer (a tooltip) gets none of it.
 		if (!inside) event.stopPropagation();
@@ -931,6 +961,7 @@ export class FreeList {
 			this.speed = past > REST_MS ? 0 : (aim - this.#at) / Math.max(past, 8);
 			this.following = aim >= this.#below - AT_END;
 			this.#exact = aim;
+			this.#kept = undefined;
 			this.#rising = aim < this.#at;
 			this.#at = Math.round(aim);
 			this.#movedAt = now;
@@ -984,10 +1015,10 @@ export class FreeList {
 			for (const key of [...this.#measured]) if (!this.#drawn.has(key)) this.#measured.delete(key);
 		}
 		if (view === 0) return;
-		if (before === 0) this.#at = this.free ? this.#read() : 0;
 		this.#follow();
 		this.#range();
-		if (!this.free) this.#write(this.#at);
+		// Shown again after it was hidden, the browser may have forgotten the position.
+		if (!this.free || (before === 0 && this.#read() !== this.#at)) this.#write(this.#at);
 		this.#step();
 	}
 }
