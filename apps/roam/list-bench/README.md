@@ -14,7 +14,7 @@ answers come from the page itself. Made on 2 January 2027; nothing of it ships.
 ## A list
 
 A file `lists/<name>.tsx` whose default export is a `ListPlug` (`plug.ts`): a React component with the props of the app's own list, or a
-plain `mount` without React. The build finds it. The bench measures by two attributes: `data-transcript-scroller` on what scrolls,
+`mount` function without React (`withoutReact`, `without-react.tsx`; example `lists/bare.tsx`). The build finds it. The bench measures by two attributes: `data-transcript-scroller` on what scrolls,
 `data-row-key` on each row's wrapper.
 
 ## The address
@@ -40,6 +40,7 @@ plain `mount` without React. The build finds it. The bench measures by two attri
 | `fades` | `app`, `off` | Elanor's fades on wide code and tables |
 | `touch` | `app`, `off` | `touch-action` inside the rows |
 | `rows` | `app`, `light` | the app's rows, or static HTML |
+| `answerRows` | `one`, `blocks` | an answer is one row, or one per Markdown block (key `a:<time>#n`) |
 | `layers` | `off`, `rows` | every row a clipped layer of its own |
 | `bounce` | `app`, `contain`, `none`, `auto` | `overscroll-behavior` |
 | `tickers` | `off`, `on` | a run's line takes the wheel while the pointer rests on it |

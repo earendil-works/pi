@@ -2,19 +2,33 @@
 
 import { type ReactNode, useCallback } from "react";
 import type { AnyRow } from "../plugins/transcript/rows.ts";
+import { Block, type BlockRow, useBlockRows } from "./blocks.tsx";
 import { LightRow } from "./light-row.tsx";
 import { PARAMS } from "./params.ts";
 import type { ListProps } from "./plug.ts";
 import { PLUG } from "./start.ts";
 
+/** Whether rows are drawn as the app draws them, with nothing of the bench's around them. */
+const AS_THEY_ARE = !PARAMS.numbers && PARAMS.rows === "app" && PARAMS.answerRows === "one";
+
 export function PlainList<R extends { readonly key: string }>(props: ListProps<R>) {
+	return PARAMS.answerRows === "blocks" ? <Cut {...props} /> : <Drawn {...props} />;
+}
+
+/** The rows with every answer cut into its blocks. */
+function Cut<R extends { readonly key: string }>(props: ListProps<R>) {
+	// The transcript's rows: the switch knows its one caller.
+	const rows = useBlockRows(props.rows as unknown as readonly AnyRow[]);
+	return <Drawn {...props} rows={rows as unknown as readonly R[]} />;
+}
+
+function Drawn<R extends { readonly key: string }>(props: ListProps<R>) {
 	const { renderRow } = props;
 	const drawn = useCallback(
 		(row: R, visit: object | undefined): ReactNode => {
-			// The transcript's rows: the switch knows its one caller.
-			const any = row as unknown as AnyRow;
-			const inner = PARAMS.rows === "light" ? (<LightRow row={any} />) : undefined;
-			const shown = inner ?? renderRow(row, visit);
+			const any = row as unknown as AnyRow | BlockRow;
+			const shown =
+				PARAMS.rows === "light" ? <LightRow row={any} /> : any.kind === "block" ? <Block row={any} /> : renderRow(row, visit);
 			if (!PARAMS.numbers) return shown;
 			return (
 				<>
@@ -26,11 +40,11 @@ export function PlainList<R extends { readonly key: string }>(props: ListProps<R
 		[renderRow],
 	);
 	const plug = PLUG!;
-	return <plug.List {...props} renderRow={PARAMS.numbers || PARAMS.rows === "light" ? drawn : renderRow} />;
+	return <plug.List {...props} renderRow={AS_THEY_ARE ? renderRow : drawn} />;
 }
 
 /** A row's number, the same whatever is loaded: its entry's, `live` for what has none yet. */
-function numberOf(row: AnyRow): string {
+function numberOf(row: AnyRow | BlockRow): string {
 	switch (row.kind) {
 		case "activity": {
 			const step = row.steps.at(-1)!;
@@ -38,6 +52,8 @@ function numberOf(row: AnyRow): string {
 		}
 		case "edge":
 			return "top";
+		case "block":
+			return `${row.entry ?? "live"}.${row.n}`;
 		case "user":
 		case "answer":
 		case "entry":

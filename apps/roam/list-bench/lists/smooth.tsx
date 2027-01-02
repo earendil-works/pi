@@ -1,12 +1,15 @@
 // smooth-safari (f998b0e8ff), last night's best: 1.13.0's list with settled rows on layers of their own during a flick, fewer fades.
 
 import type { AnyRow } from "../../plugins/transcript/rows.ts";
+import type { BlockRow } from "../blocks.tsx";
 import type { ListPlug, ListProps } from "../plug.ts";
 import { PlainList } from "./f998b0e8ff/plain-list.tsx";
 
 /** Its transcript's own (`settled` in `transcript-view.tsx`): the growing rows stay off the layers. */
-function settled(row: AnyRow): boolean {
+function settled(row: AnyRow | BlockRow): boolean {
 	switch (row.kind) {
+		case "block":
+			return !row.open;
 		case "streaming":
 		case "working":
 		case "compacting":

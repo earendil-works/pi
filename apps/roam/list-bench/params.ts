@@ -54,6 +54,8 @@ export const PARAMS = {
 	fades: text("fades", ["app", "off"], "app"),
 	touch: text("touch", ["app", "off"], "app"),
 	rows: text("rows", ["app", "light"], "app"),
+	/** `blocks`: an answer is one row per Markdown block. */
+	answerRows: text("answerRows", ["one", "blocks"], "one"),
 	layers: text("layers", ["off", "rows"], "off"),
 	bounce: text("bounce", ["app", "contain", "none", "auto"], "app"),
 	tickers: on("tickers", false),

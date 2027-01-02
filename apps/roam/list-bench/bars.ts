@@ -30,7 +30,9 @@ export function bars(server: FakeServer): void {
 		PARAMS.after > 0 ? `+${PARAMS.after} min` : "",
 		PARAMS.tokens,
 		PARAMS.start === "end" ? "" : `starts ${PARAMS.start}`,
-		...(["fades", "touch", "rows", "layers"] as const).map((each) => (PARAMS[each] === "app" || PARAMS[each] === "off" && each === "layers" ? "" : `${each} ${PARAMS[each]}`)),
+		...(["fades", "touch", "rows"] as const).map((each) => (PARAMS[each] === "app" ? "" : `${each} ${PARAMS[each]}`)),
+		PARAMS.layers === "off" ? "" : "row layers",
+		PARAMS.answerRows === "one" ? "" : "a row per block",
 		COMMIT,
 	]
 		.filter(Boolean)
