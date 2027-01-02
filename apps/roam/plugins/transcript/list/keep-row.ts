@@ -32,6 +32,7 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 		else high = middle;
 	}
 	const end = rowsBox.getBoundingClientRect().bottom;
+	const scale = scaleOf(rowsBox);
 	const kept: KeptRow[] = [];
 	for (let at = low; at < rows.length && kept.length < KEPT; at++) {
 		const element = rows[at] as HTMLElement;
@@ -41,7 +42,7 @@ export function visibleRows(scroller: HTMLElement, rowsBox: HTMLElement): readon
 			element,
 			anchor: element.dataset.scrollAnchor!,
 			top: top - view,
-			below: end - top - scroller.clientHeight,
+			below: (end - top) / scale - scroller.clientHeight,
 		});
 	}
 	return kept;
@@ -63,11 +64,18 @@ export function grownBelow(scroller: HTMLElement, rowsBox: HTMLElement, kept: re
 	const row = still(kept);
 	if (row === undefined) return 0;
 	const grown =
-		rowsBox.getBoundingClientRect().bottom -
-		row.element.getBoundingClientRect().top -
+		(rowsBox.getBoundingClientRect().bottom - row.element.getBoundingClientRect().top) / scaleOf(rowsBox) -
 		scroller.clientHeight -
 		row.below;
 	return Math.abs(grown) < 0.5 ? 0 : grown;
+}
+
+/**
+ * How many pixels on screen one of the layout's takes: a plugin may draw the transcript scaled (`transform: scale`), and
+ * only what is read from the screen is.
+ */
+function scaleOf(element: HTMLElement): number {
+	return element.offsetHeight === 0 ? 1 : element.getBoundingClientRect().height / element.offsetHeight;
 }
 
 /** The first of `kept` still drawn, its element the same row's. */
