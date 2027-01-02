@@ -211,6 +211,8 @@ describe("the things plugin's reads, refused or failed", () => {
 		page.render(<Picker />);
 		await present(`[data-things-pick="${key}"]`);
 		await page.user.click(await present('[data-things-recipient-tab="agents"]'));
+		// Not People's search, which goes as the tab changes.
+		await present('[data-things-recipient-tab="agents"][aria-selected="true"]');
 		// A search over every session: the read asked for with the tabs still there.
 		await page.user.type(await present("[data-things-picker-query]"), "Deploy");
 		await waitFor(() =>
