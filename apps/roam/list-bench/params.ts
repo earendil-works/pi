@@ -41,9 +41,16 @@ export const PARAMS = {
 	delay: number("delay", 30),
 	/** Milliseconds an older page takes. */
 	older: number("older", 100),
+	/** What answers are made of: mostly words, mostly long code, or some of everything. */
+	mix: text("mix", ["mixed", "ordinary", "code"], "mixed"),
+	/** `plain`: no code is coloured, no word of it an element of its own. */
+	code: text("code", ["spans", "plain"], "spans"),
 	/** `repeat`: tool call ids come back every few turns, as some models send them. */
 	ids: text("ids", ["unique", "repeat"], "unique"),
-	tokens: text("tokens", ["oklch", "hex"], "oklch"),
+	/** The colours' form, as the page's head chose it: the address, else the list's own (`plug.ts`), else hex. */
+	tokens: document.documentElement.dataset.tokens as "oklch" | "hex",
+	/** Where the reader stands once the page is ready: the same row for every list. */
+	start: text("start", ["end", "mid", "top"], "end"),
 	fades: text("fades", ["app", "off"], "app"),
 	touch: text("touch", ["app", "off"], "app"),
 	rows: text("rows", ["app", "light"], "app"),

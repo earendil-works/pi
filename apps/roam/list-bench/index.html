@@ -9,12 +9,18 @@
 <link rel="stylesheet" href="fonts/niphra-sans.css">
 <link rel="stylesheet" href="fonts/niphra-serif.css">
 <link rel="stylesheet" href="fonts/niphra-mono.css">
-<script>document.write('<link rel="stylesheet" href="tokens-' + (new URLSearchParams(location.search).get("tokens") === "hex" ? "hex" : "oklch") + '.css">');</script>
+<script>{
+	const asked = new URLSearchParams(location.search);
+	const own = %OKLCH%.includes(asked.get("list") ?? "1.12") ? "oklch" : "hex";
+	const tokens = ["oklch", "hex"].includes(asked.get("tokens")) ? asked.get("tokens") : own;
+	document.documentElement.dataset.tokens = tokens;
+	document.write(`<link rel="stylesheet" href="tokens-${tokens}.css">`);
+}</script>
 <link rel="stylesheet" href="%CSS%">
 </head>
 <body>
 <div id="bench">
-<header id="top"><select id="list" aria-label="List"></select><span id="says"></span><span id="blink" hidden></span></header>
+<header id="top"><select id="list" aria-label="List"></select><b id="elements"></b><span id="says"></span><span id="blink" hidden></span></header>
 <main id="root"></main>
 <footer id="foot">
 <div class="bench-tools">

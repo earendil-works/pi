@@ -1,7 +1,7 @@
 // The chat's server, in the page: it hands out the newest entries, older pages after a delay, and goes on chatting: a
 // message, a run with thinking and tool calls, an answer written letter by letter every 100 ms (Durable's pace), a pause.
 
-import { assistant, Chat, random, type Call, type Entry, Writer } from "./chat.ts";
+import { assistant, type Call, Chat, type Entry, type Mix, random, Writer } from "./chat.ts";
 
 /** Milliseconds between two values of the feed while something is written, as Durable's `partialIntervalMs`. */
 const BEAT = 100;
@@ -11,6 +11,7 @@ type Options = {
 	readonly seed: number;
 	readonly chat: number;
 	readonly repeat: boolean;
+	readonly mix: Mix;
 	readonly answer: number;
 	readonly rate: number;
 	readonly mid: number | undefined;
@@ -48,7 +49,7 @@ export class FakeServer {
 	constructor(options: Options, mark: Mark) {
 		this.#options = options;
 		this.#mark = mark;
-		this.chat = new Chat(options.seed, options.chat, options.repeat);
+		this.chat = new Chat(options.seed, options.chat, options.repeat, options.mix);
 		if (options.after > 0) {
 			this.#on = true;
 			this.#advance(options.after * 60_000);
@@ -176,8 +177,8 @@ export class FakeServer {
 	/** One turn, answering after each step how long it takes. Returned early, it commits what it has. */
 	*#turn(): Generator<number, void, void> {
 		const { chat } = this;
-		const { seed, answer, rate } = this.#options;
-		const writer = new Writer(random(seed * 100_003 + this.#turns++));
+		const { seed, answer, rate, mix } = this.#options;
+		const writer = new Writer(random(seed * 100_003 + this.#turns++), mix);
 		const run = { taskId: this.#turns, inputs: [], turns: 0 };
 		let open: { text: string; thinking: string; at: number } | undefined;
 		this.#written = 0;

@@ -52,12 +52,23 @@ const PATHS = [
 const NAMES = ["scroller", "entries", "anchor", "view", "height", "offset", "batch", "cursor", "session", "frame", "queue", "token"];
 const TYPES = ["number", "string", "boolean", "HTMLElement", "ReadonlyMap<string, Entry>", "Promise<void>", "readonly Row[]"];
 
+/** What answers are made of: up to which share each kind of block goes, how often its code is long, and how long then and else. */
+const MIXES = {
+	mixed: { paragraph: 0.46, heading: 0.58, list: 0.74, code: 0.9, table: 0.97, long: 0.2, lines: [30, 90], short: [4, 24] },
+	ordinary: { paragraph: 0.58, heading: 0.68, list: 0.86, code: 0.94, table: 0.98, long: 0, lines: [0, 0], short: [1, 9] },
+	code: { paragraph: 0.28, heading: 0.34, list: 0.42, code: 0.97, table: 0.99, long: 0.7, lines: [40, 140], short: [10, 40] },
+} as const;
+
+export type Mix = keyof typeof MIXES;
+
 /** Writes texts from one stream of random numbers. */
 export class Writer {
 	readonly #next: () => number;
+	readonly #mix: (typeof MIXES)[Mix];
 
-	constructor(next: () => number) {
+	constructor(next: () => number, mix: Mix) {
 		this.#next = next;
+		this.#mix = MIXES[mix];
 	}
 
 	int(from: number, to: number): number {
@@ -154,11 +165,12 @@ export class Writer {
 	/** One Markdown block. */
 	block(): string {
 		const kind = this.#next();
-		if (kind < 0.46) return this.paragraph();
-		if (kind < 0.58) return `## ${this.words(this.int(2, 6))}`;
-		if (kind < 0.74) return this.list();
-		if (kind < 0.9) return this.code(this.chance(0.2) ? this.int(30, 90) : this.int(4, 24), this.chance(0.3));
-		if (kind < 0.97) return this.table();
+		const mix = this.#mix;
+		if (kind < mix.paragraph) return this.paragraph();
+		if (kind < mix.heading) return `## ${this.words(this.int(2, 6))}`;
+		if (kind < mix.list) return this.list();
+		if (kind < mix.code) return this.code(this.int(...(this.chance(mix.long) ? mix.lines : mix.short)), this.chance(0.3));
+		if (kind < mix.table) return this.table();
 		return `> ${this.sentence()}`;
 	}
 
@@ -211,9 +223,9 @@ export class Chat {
 	/** The chat's own clock, in its entries' times only: no two alike. */
 	#at = Date.UTC(2027, 0, 1, 6);
 
-	constructor(seed: number, count: number, repeat: boolean) {
+	constructor(seed: number, count: number, repeat: boolean, mix: Mix) {
 		this.#repeat = repeat;
-		const writer = new Writer(random(seed));
+		const writer = new Writer(random(seed), mix);
 		while (this.entries.length < count) this.#turn(writer);
 	}
 

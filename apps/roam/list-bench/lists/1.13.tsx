@@ -5,5 +5,6 @@ import type { ListPlug } from "../plug.ts";
 
 export default {
 	about: "1.13.0's list: stands on the side that doesn't change, draws ahead at rest",
+	tokens: "oklch",
 	List: PlainList,
 } satisfies ListPlug;

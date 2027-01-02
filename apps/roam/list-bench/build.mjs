@@ -4,14 +4,16 @@
 // (`list-switch.tsx`), the feed (`conversation-hold.ts`) and who knows the paths (`path-reader.tsx`).
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve } from "node:path";
 import { build } from "esbuild";
 
 const HERE = import.meta.dirname;
 const APP = resolve(HERE, "..");
-const OUT = process.env.OUT ?? join(HERE, "out");
+/** Where the bench goes, whole: a page being served meanwhile never meets half a build. */
+const DONE = resolve(process.env.OUT ?? join(HERE, "out"));
+const OUT = `${DONE}.new`;
 const dev = process.argv.includes("--dev");
 const require = createRequire(join(APP, "package.json"));
 const git = (...args) => execFileSync("git", args, { cwd: HERE, encoding: "utf8" }).trim();
@@ -91,10 +93,24 @@ const { metafile } = await build({
 	plugins: [bench],
 	logLevel: "warning",
 });
+/** The lists as their files say them: as released or as tried first, the controls last. */
+const ORDER = ["1.12", "1.13", "smooth", "glide", "return", "flat"];
+const CONTROLS = ["stays", "all", "page"];
+const place = ({ name }) => (ORDER.includes(name) ? ORDER.indexOf(name) : CONTROLS.includes(name) ? 200 + CONTROLS.indexOf(name) : 100);
+const lists = readdirSync(join(HERE, "lists"))
+	.filter((name) => name.endsWith(".tsx"))
+	.flatMap((name) => {
+		const source = readFileSync(join(HERE, "lists", name), "utf8");
+		const about = /about:\s*"([^"]+)"/.exec(source)?.[1];
+		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about, oklch: /tokens:\s*"oklch"/.test(source) }];
+	})
+	.sort((a, b) => place(a) - place(b) || a.name.localeCompare(b.name));
+const oklch = JSON.stringify(lists.filter((each) => each.oklch).map(({ name }) => name));
 const [js, entry] = Object.entries(metafile.outputs).find(([, { entryPoint }]) => entryPoint?.endsWith("main.tsx"));
 const page = readFileSync(join(HERE, "index.html"), "utf8")
 	.replaceAll("%COMMIT%", commit)
 	.replaceAll("%APP%", app)
+	.replace("%OKLCH%", oklch)
 	.replaceAll("%JS%", basename(js))
 	.replaceAll("%CSS%", basename(entry.cssBundle));
 writeFileSync(join(OUT, "bench.html"), page);
@@ -102,12 +118,9 @@ const fonts = dirname(require.resolve("@earendil-works/elanor-fonts/niphra-sans.
 cpSync(fonts, join(OUT, "fonts"), { recursive: true });
 copyFileSync(require.resolve("@earendil-works/design-tokens/pi.css"), join(OUT, "tokens-oklch.css"));
 copyFileSync(join(HERE, "tokens-hex.css"), join(OUT, "tokens-hex.css"));
-const lists = readdirSync(join(HERE, "lists"))
-	.filter((name) => name.endsWith(".tsx"))
-	.flatMap((name) => {
-		const source = readFileSync(join(HERE, "lists", name), "utf8");
-		const about = /about:\s*"([^"]+)"/.exec(source)?.[1];
-		return about === undefined ? [] : [{ name: basename(name, ".tsx"), about }];
-	});
 writeFileSync(join(OUT, "index.html"), readFileSync(join(HERE, "lists.html"), "utf8").replaceAll("%COMMIT%", commit).replace("%LISTS%", JSON.stringify(lists)));
-console.log(`${commit}: ${lists.map(({ name }) => name).join(", ")} in ${OUT}`);
+rmSync(`${DONE}.old`, { recursive: true, force: true });
+if (existsSync(DONE)) renameSync(DONE, `${DONE}.old`);
+renameSync(OUT, DONE);
+rmSync(`${DONE}.old`, { recursive: true, force: true });
+console.log(`${commit}: ${lists.map(({ name }) => name).join(", ")} in ${DONE}`);

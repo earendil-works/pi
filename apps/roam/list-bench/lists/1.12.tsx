@@ -4,6 +4,7 @@ import type { ListPlug } from "../plug.ts";
 import { PlainList } from "./v1.12.0/plain-list.tsx";
 
 export default {
-	about: "v1.12.0's list as released: 30 rows, 10 more near the top, column-reverse in Safari",
+	about: "v1.12.0's list as released: 30 rows, 10 more near the top; on its end before Safari 27, scroll anchoring from 27 on",
+	tokens: "oklch",
 	List: PlainList,
 } satisfies ListPlug;

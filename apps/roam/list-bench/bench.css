@@ -31,6 +31,12 @@
 	border-bottom: 1px solid #8884;
 }
 
+#elements {
+	flex: none;
+	font-size: 17px;
+	font-variant-numeric: tabular-nums;
+}
+
 #says {
 	overflow: hidden;
 	white-space: nowrap;
