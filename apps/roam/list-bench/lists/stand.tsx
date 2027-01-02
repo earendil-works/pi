@@ -21,7 +21,15 @@ export type Reach = {
 	readonly behind: number;
 	/** The page takes the wheel and moves the list itself, so that no frame shows what isn't painted yet; a finger scrolls as ever. */
 	readonly held: boolean;
+	/**
+	 * Each row in the page is a layer of its own. WebKit paints a layer up to a certain height whole as it comes in, also far
+	 * outside the view, and only a strip ahead of everything else: so what a throw gets to is painted before.
+	 */
+	readonly layers: boolean;
 };
+
+/** Up to this height WebKit paints a layer whole (2,048 layout px on a Mac, 1,280 on an iPhone), with room for what hangs over. */
+const WHOLE = matchMedia("(any-pointer: coarse)").matches ? 1200 : 1900;
 
 /** Rows kept ready outside the page on each side of the drawn ones, and the most drawn there in a frame, in milliseconds. */
 const READY = 50;
@@ -98,6 +106,18 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 		box.style.marginBlockEnd = `${below}px`;
 	};
 
+	/** A row's layer, or, where it is too tall for one, its code's: every 32 lines are an element (`code-ahead.ts`). */
+	function layer({ frame, element }: Row, height: number): void {
+		if (!reach.layers) return;
+		const whole = height <= WHOLE;
+		frame.style.willChange = whole ? "transform" : "";
+		for (const piece of element.querySelectorAll<HTMLElement>("[data-code-piece]")) {
+			// A block: an inline element gets no layer. Its lines' last break ends it, so it is as high as before.
+			piece.style.display = whole ? "" : "block";
+			piece.style.willChange = whole ? "" : "transform";
+		}
+	}
+
 	function row(n: number): Row {
 		const key = keys[n]!;
 		let one = held.get(key);
@@ -170,6 +190,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			const height = heights.get(key)!;
 			colorNow(element);
 			frame.style.height = `${height}px`;
+			layer(held.get(key)!, height);
 			if (n < head) {
 				box.insertBefore(frame, first);
 				fresh.set(key, performance.now());
@@ -299,6 +320,7 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 			if (grown === 0) continue;
 			heights.set(key, height);
 			held.get(key)!.frame.style.height = `${height}px`;
+			layer(held.get(key)!, height);
 			changed = true;
 			// One that just came in from above and folds itself in view does so at its upper edge, as they come up to it.
 			const comes = speed > 0 && performance.now() - (fresh.get(key) ?? -Infinity) < FOLDS_MS;
@@ -516,6 +538,6 @@ export const stand = (reach: Reach): Mount => (host, chat) => {
 
 export default {
 	about: "Stands on its end, few rows, free room for the rest, the next ones ready outside the page; writes no position in motion",
-	List: withoutReact(stand({ rest: 4, lead: 400, ahead: 10, behind: 1, held: false })),
+	List: withoutReact(stand({ rest: 4, lead: 400, ahead: 10, behind: 1, held: false, layers: false })),
 	following: () => mountedList()?.following?.() ?? false,
 } satisfies ListPlug;

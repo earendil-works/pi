@@ -7,6 +7,6 @@ import { stand } from "./stand.tsx";
 
 export default {
 	about: "stand, and the page moves the list itself under a wheel or trackpad: no frame shows what isn't painted yet",
-	List: withoutReact(stand({ rest: 2.5, lead: 150, ahead: 5, behind: 1, held: true })),
+	List: withoutReact(stand({ rest: 2.5, lead: 150, ahead: 5, behind: 1, held: true, layers: false })),
 	following: () => mountedList()?.following?.() ?? false,
 } satisfies ListPlug;
