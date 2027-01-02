@@ -42,6 +42,7 @@ const CANCELS = ["pointerdown", "keydown", "touchstart"] as const;
 
 export default {
 	...sail,
+	styledAs: "sail",
 	about: "Sail with the wheel held by the page: the same rows and list, moved in the frame that paints them",
 	List: SailHeld,
 } satisfies ListPlug;

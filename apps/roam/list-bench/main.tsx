@@ -36,7 +36,7 @@ import { mark, record } from "./record.ts";
 import { LISTS, PLUG, SERVER } from "./start.ts";
 
 const html = document.documentElement;
-html.dataset.list = PARAMS.list;
+html.dataset.list = PLUG?.styledAs ?? PARAMS.list;
 if (PLUG?.page) html.dataset.scrolls = "page";
 if (PARAMS.ground !== undefined) {
 	html.dataset.ground = "";
