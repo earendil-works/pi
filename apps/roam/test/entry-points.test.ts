@@ -851,6 +851,7 @@ describe("the entry points", () => {
 				"useAction",
 				"useArchived",
 				"useCodeColors",
+				"useCodeTokenizer",
 				"useCollabText",
 				"useCommand",
 				"useCommandKeys",

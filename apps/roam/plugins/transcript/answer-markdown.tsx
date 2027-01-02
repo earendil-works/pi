@@ -2,10 +2,8 @@
 
 import type { UrlTransform } from "@earendil-works/elanor-markdown/core";
 import {
-	CodeBlock,
 	imageLinks,
 	Markdown,
-	type MarkdownCodeBlockProps,
 	type MarkdownComponents,
 	type MarkdownContentProps,
 	type MarkdownFileReferenceProps,
@@ -31,6 +29,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { type AnswerMentions, codeOf, KnownMentionsContext, runView } from "./answer-chips.tsx";
+import { AnswerCodeBlock } from "./answer-code.tsx";
 import styles from "./answer-markdown.module.css";
 import { NO_LABELS, runsOf } from "./answer-mentions.ts";
 import { ANSWER_TAGS } from "./rows.ts";
@@ -121,12 +120,6 @@ function AnswerCode({ code }: MarkdownInlineCodeProps) {
 	const labels = useSyncExternalStore(reads?.subscribe ?? NOT_FOLLOWED, () => reads?.labels() ?? NO_LABELS);
 	const text = use(AnswerText);
 	return reads === undefined ? <InlineCode>{code}</InlineCode> : codeOf(code, { where: reads.where, labels }, text);
-}
-
-// Highlight only after the block settles or the answer is committed. Highlighting complete lines in the
-// growing block would repeat work on every delta until Elanor can color them incrementally.
-function AnswerCodeBlock(props: MarkdownCodeBlockProps) {
-	return <CodeBlock {...props} language={useMarkdownBlockOpen() ? null : props.language} />;
 }
 
 function AnswerMention({ name }: MarkdownMentionProps) {
