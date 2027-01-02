@@ -6,8 +6,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { plainInView } from "../code-ahead.ts";
+import { type CodeTokenizer, plainInView, type Tokenize } from "../code-ahead.ts";
+import { GrowingCode } from "../code-growing.ts";
 import { transcriptPage } from "./transcript-page.tsx";
 
 /** An answer of `blocks` code blocks of `lines` lines, each after a paragraph. */
@@ -25,13 +28,14 @@ const answer = (blocks: number, lines: number): string =>
 /** The answer's page, scrolled to its end, its code colored; `blocks` its code blocks, oldest first. */
 async function opened(text: string) {
 	const { show, page, probe } = await transcriptPage({ name: "Code" }, async () => ({}));
-	await (await probe()).stream({ text, deltas: 1 }, context);
+	const writer = await probe();
+	await writer.stream({ text, deltas: 1 }, context);
 	show();
 	await page.loaded();
 	const list = await waitFor(() => document.querySelector<HTMLElement>("[data-transcript-scroller]")!);
 	const blocks = [...list.querySelectorAll<HTMLElement>("[data-transcript-markdown] [data-code-snippet]")];
 	await waitFor(() => assert.ok(colored(blocks.at(-1)!) > 0, "the last block's colors"));
-	return { list, blocks };
+	return { list, blocks, writer };
 }
 
 const colored = (block: HTMLElement): number => block.querySelectorAll("[data-code-piece] > span").length;
@@ -115,5 +119,152 @@ describe("an answer's code", () => {
 		assert.ok(colored(blocks.at(-1)!) > 0, "the selected one stays as it is");
 		assert.equal(selection.toString(), whole);
 		selection.removeAllRanges();
+	});
+
+	it("is colored while it is written, line by line, in every frame, what stands there staying as it is", async () => {
+		const { list, writer } = await opened(answer(1, 12));
+		const code = Array.from({ length: 70 }, (_, at) => `const b${at} = { on: "${at}" }; // <b>\u0026</b>`).join("\n");
+		const frames: string[] = [];
+		const kept = new Map<number, Node>();
+		const look = () => {
+			const block = [...list.querySelectorAll<HTMLElement>("[data-code-snippet]")][1];
+			if (block === undefined) return;
+			const pieces = [...block.querySelectorAll<HTMLElement>("[data-code-piece]")];
+			const text = pieces.map((piece) => piece.textContent).join("");
+			frames.push(text);
+			assert.equal(code.slice(0, text.length), text, "the code so far, to the letter");
+			for (const piece of pieces) {
+				for (const node of piece.childNodes)
+					if (node instanceof Text) assert.doesNotMatch(node.data, /\bconst\b/, "a keyword in its color");
+			}
+			// The first word of each finished line stays the same node.
+			for (const [at, piece] of pieces.entries()) {
+				if (at === pieces.length - 1) continue;
+				const first = piece.firstChild!;
+				assert.ok((kept.get(at) ?? first) === first, "a full piece isn't written again");
+				kept.set(at, first);
+			}
+		};
+		let running = true;
+		const { port1, port2 } = new MessageChannel();
+		const failures: unknown[] = [];
+		// Right after each frame painted.
+		port1.onmessage = () => {
+			try {
+				look();
+			} catch (error) {
+				failures.push(error);
+			}
+			if (running) requestAnimationFrame(() => port2.postMessage(undefined));
+		};
+		requestAnimationFrame(() => port2.postMessage(undefined));
+		const fence = "Now this:\n\n```ts\n";
+		await writer.stream(
+			{ text: `${fence}${code}`, deltas: 60, every: 30, startedAt: ids.epochMs(9), commit: false },
+			context,
+		);
+		const block = () => [...list.querySelectorAll<HTMLElement>("[data-code-snippet]")][1]!;
+		await waitFor(() => assert.equal(block()?.querySelector("code")?.textContent, code));
+		const written = [...block().querySelectorAll("[data-code-piece]")].map((piece) => piece.firstChild);
+		const height = block().offsetHeight;
+		await writer.stream({ text: `${fence}${code}\n\`\`\`\n\nDone.`, deltas: 1, startedAt: ids.epochMs(9) }, context);
+		await waitFor(() => assert.ok(list.textContent.includes("Done.")));
+		await frame();
+		await frame();
+		running = false;
+		// The look on its way is the last.
+		await frame();
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		port1.close();
+		if (failures.length > 0) throw failures[0];
+		assert.ok(new Set(frames).size > 20, `${new Set(frames).size} states of it seen`);
+		const pieces = [...block().querySelectorAll("[data-code-piece]")];
+		assert.ok(
+			pieces.length === 3 && pieces.every((piece, at) => piece.firstChild === written[at]),
+			"settled, it keeps what was written",
+		);
+		assert.equal(block().offsetHeight, height);
+		assert.equal(block().querySelector("code")!.textContent, code);
+	});
+});
+
+describe("code being written", () => {
+	/** A tokenizer of words: each `k…` is a keyword, and it counts the letters it reads. */
+	function words(ready = true) {
+		const read = { letters: 0 };
+		let now = ready;
+		let loaded: (() => void) | undefined;
+		const tokenize: Tokenize = (code, state) => {
+			read.letters += code.length;
+			const lines = code.split("\n").map((line) =>
+				line.split(/(?= )/).map((content) => ({
+					content,
+					color: /^ ?k/.test(content)
+						? "var(--semantic-color-text-code-keyword)"
+						: "var(--semantic-color-text-code)",
+				})),
+			);
+			return { kind: "tokens", lines: lines as never, state: Number(state ?? 0) + lines.length };
+		};
+		const tokenizer: CodeTokenizer = {
+			grammar: () => (now ? { kind: "ready", tokenize } : { kind: "loading" }),
+			load: () =>
+				new Promise((done) => {
+					loaded = () => {
+						now = true;
+						done({ kind: "ready", tokenize });
+					};
+				}),
+		};
+		return { read, tokenizer, arrive: () => loaded?.() };
+	}
+
+	/** A code block's element with room for `lines` lines, outside a list. */
+	async function drawn(lines: number) {
+		await componentPage({ builtIns: [] });
+		const element = document.body.appendChild(document.createElement("div"));
+		const pieces = Array.from({ length: Math.floor(lines / 32) + 1 }, () => "<span data-code-piece></span>");
+		element.innerHTML = `<pre><code>${pieces.join("")}</code></pre>`;
+		return element;
+	}
+
+	it("costs a word its line, however long the code is", async () => {
+		const element = await drawn(200);
+		const { read, tokenizer } = words();
+		const growing = new GrowingCode(element, "x", tokenizer);
+		const line = "key of some words";
+		growing.write(Array.from({ length: 200 }, () => line).join("\n"));
+		read.letters = 0;
+		for (let to = 1; to <= line.length; to++)
+			growing.write(`${Array.from({ length: 200 }, () => line).join("\n")}\n${line.slice(0, to)}`);
+		assert.ok(read.letters < 2 * line.length * line.length, `${read.letters} letters read`);
+		assert.equal(element.textContent, `${Array.from({ length: 201 }, () => line).join("\n")}`);
+	});
+
+	it("gets its colors as its grammar comes, and begins anew where the code is another", async () => {
+		const element = await drawn(4);
+		const { tokenizer, arrive } = words(false);
+		const growing = new GrowingCode(element, "x", tokenizer);
+		growing.write("a kea\nb <kiwi>\nc k");
+		assert.equal(element.textContent, "a kea\nb <kiwi>\nc k");
+		const piece = element.querySelector("[data-code-piece]")!;
+		assert.equal(piece.childElementCount, 0, "plain while it loads");
+		arrive();
+		await waitFor(() =>
+			assert.deepEqual(
+				[...piece.children].map((word) => word.textContent),
+				[" kea\n", " k"],
+			),
+		);
+		assert.equal(element.textContent, "a kea\nb <kiwi>\nc k");
+		// A fence at its end: what looked like a line of code goes.
+		growing.write("a kea\nb");
+		assert.equal(element.textContent, "a kea\nb");
+		growing.write("a kea");
+		assert.equal(element.textContent, "a kea");
+		assert.deepEqual(
+			[...piece.children].map((word) => word.textContent),
+			[" kea"],
+		);
 	});
 });

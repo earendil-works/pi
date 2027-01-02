@@ -4,7 +4,7 @@
 // The colors are known long before they are needed: once a code block is drawn, far above the reader, its words are found
 // in the background and kept as ready HTML. Coming within `VIEWS` views of what shows, a piece takes its HTML; further
 // behind it is plain again. Both change no size. What is nearest goes first, a few hundred words in a frame; what the next
-// frames can show doesn't wait for its turn.
+// frames can show doesn't wait for its turn. Code still being written is `code-growing.ts`'s, until all of it is there.
 
 import { reportError } from "@earendil-works/pi-roam/v1";
 import { type CodeColors, namedContext } from "@earendil-works/pi-roam/v1/web";
@@ -16,14 +16,14 @@ import styles from "./answer-code.module.css";
  */
 export const CodeTokenizerContext = namedContext<CodeTokenizer | undefined>("pi-roam.code-tokenizer", undefined);
 
-type CodeTokenizer = {
+export type CodeTokenizer = {
 	readonly grammar: (language: string) => Grammar;
 	readonly load: (language: string) => Promise<Grammar>;
 };
 
 type Grammar = { readonly kind: "ready"; readonly tokenize: Tokenize } | { readonly kind: "loading" | "plain" };
 
-type Tokenize = (
+export type Tokenize = (
 	code: string,
 	state: unknown,
 ) =>
@@ -61,15 +61,21 @@ const KEPT = 2_000_000;
 const LATE_MS = 200;
 
 /**
- * Colors the code React drew plain in `element` (Elanor's `CodeSnippet`), `pieces` in an element each, as the reader
- * comes near, until the answer is called.
+ * Colors the code drawn in `element` (Elanor's `CodeSnippet`), `pieces` in an element each, as the reader comes near,
+ * until the answer is called. `grown`: what is known of it from when it was written.
  */
 export function colorAhead(
 	element: HTMLElement,
 	pieces: readonly string[],
 	language: string,
 	tokenizer: CodeTokenizer,
+	grown?: Known,
 ): () => void {
+	return aheadOf(element, tokenizer).add(element, pieces, language, grown);
+}
+
+/** The colored code blocks around `element`. */
+export function aheadOf(element: HTMLElement, tokenizer: CodeTokenizer): CodeAhead {
 	const scroller = element.closest<HTMLElement>("[data-transcript-scroller]");
 	// Outside a transcript (an answer in a tab of its own): against the page.
 	const root = scroller ?? document.documentElement;
@@ -78,7 +84,7 @@ export function colorAhead(
 		ahead = new CodeAhead(scroller, tokenizer);
 		AHEADS.set(root, ahead);
 	}
-	return ahead.add(element, pieces, language);
+	return ahead;
 }
 
 /** How many px of code show without the colors they have in `scroller`, for a test or a measurement. */
@@ -89,9 +95,11 @@ export function plainInView(scroller: HTMLElement): number {
 const AHEADS = new WeakMap<Element, CodeAhead>();
 
 /** What is known of a code's colors: the HTML of its first pieces, and where the grammar stood after them. */
-type Known = {
+export type Known = {
 	readonly language: string;
 	readonly pieces: readonly string[];
+	/** How many lines its element shows. */
+	lines: number;
 	readonly html: string[];
 	state: unknown;
 	/** No more colors will come: the language has none, or it failed. */
@@ -110,7 +118,7 @@ type Block = {
 type View = { readonly top: number; readonly height: number };
 
 /** The code blocks in one scroller (`undefined`, the page). */
-class CodeAhead {
+export class CodeAhead {
 	readonly #scroller: HTMLElement | null;
 	readonly #tokenizer: CodeTokenizer;
 	readonly #blocks = new Map<Element, Block>();
@@ -153,23 +161,16 @@ class CodeAhead {
 		);
 	}
 
-	add(element: HTMLElement, pieces: readonly string[], language: string): () => void {
-		if (this.#blocks.size === 0) {
-			const target = this.#scroller ?? document;
-			target.addEventListener("scroll", this.#scrolled, { capture: true, passive: true });
-			document.addEventListener("selectionchange", this.#moved);
-		}
+	add(element: HTMLElement, pieces: readonly string[], language: string, grown?: Known): () => void {
 		const drawn = [...element.querySelectorAll<HTMLElement>("[data-code-piece]")];
 		const block: Block = {
 			pieces: drawn,
-			known: this.#knownOf(pieces, language),
-			// React leaves the pieces whose text didn't change as they are.
+			known: this.#knownOf(pieces, language, grown),
+			// React leaves the pieces whose text didn't change as they are, and those of a code it saw written.
 			colored: new Set([...drawn.keys()].filter((index) => drawn[index]!.childElementCount > 0)),
 			near: undefined,
 		};
-		this.#blocks.set(element, block);
-		this.#active.add(block);
-		this.#edge.observe(element);
+		this.#keep(element, block);
 		// Once all of this commit is drawn and placed, still before the frame paints.
 		if (!this.#came)
 			queueMicrotask(() => {
@@ -177,15 +178,44 @@ class CodeAhead {
 				this.#look();
 			});
 		this.#came = true;
-		return () => {
-			this.#edge.unobserve(element);
-			this.#blocks.delete(element);
-			this.#active.delete(block);
-			if (this.#blocks.size > 0) return;
-			const target = this.#scroller ?? document;
-			target.removeEventListener("scroll", this.#scrolled, { capture: true });
-			document.removeEventListener("selectionchange", this.#moved);
+		return () => this.#drop(element, block);
+	}
+
+	/**
+	 * Takes the finished pieces of the code being written in `element`: `pieces`, in their colors, and `known`, both of
+	 * which go on growing (`grew` says so). Far from the reader they are plain, as any other.
+	 */
+	follow(element: HTMLElement, pieces: readonly HTMLElement[], known: Known): { grew(): void; stop(): void } {
+		const block: Block = { pieces, known, colored: new Set(), near: undefined };
+		this.#keep(element, block);
+		return {
+			grew: () => {
+				block.colored.add(pieces.length - 1);
+				this.#active.add(block);
+			},
+			stop: () => this.#drop(element, block),
 		};
+	}
+
+	#keep(element: HTMLElement, block: Block): void {
+		if (this.#blocks.size === 0) {
+			const target = this.#scroller ?? document;
+			target.addEventListener("scroll", this.#scrolled, { capture: true, passive: true });
+			document.addEventListener("selectionchange", this.#moved);
+		}
+		this.#blocks.set(element, block);
+		this.#active.add(block);
+		this.#edge.observe(element);
+	}
+
+	#drop(element: HTMLElement, block: Block): void {
+		this.#edge.unobserve(element);
+		this.#blocks.delete(element);
+		this.#active.delete(block);
+		if (this.#blocks.size > 0) return;
+		const target = this.#scroller ?? document;
+		target.removeEventListener("scroll", this.#scrolled, { capture: true });
+		document.removeEventListener("selectionchange", this.#moved);
 	}
 
 	plainInView(): number {
@@ -200,11 +230,19 @@ class CodeAhead {
 		return px;
 	}
 
-	#knownOf(pieces: readonly string[], language: string): Known {
+	#knownOf(pieces: readonly string[], language: string, grown: Known | undefined): Known {
 		const code = pieces.join("");
 		const key = `${language}\n${code}`;
 		const before = this.#kept.get(key);
-		const known: Known = before ?? { language, pieces, html: [], state: undefined, failed: false };
+		const goesOn = grown?.pieces.every((text, index) => text === pieces[index]) === true;
+		const known: Known = before ?? {
+			language,
+			pieces,
+			lines: (pieces.length - 1) * PIECE_LINES + pieces.at(-1)!.split("\n").length,
+			html: goesOn ? [...grown.html] : [],
+			state: goesOn ? grown.state : undefined,
+			failed: false,
+		};
 		this.#kept.delete(key);
 		this.#kept.set(key, known);
 		if (before !== undefined) return known;
@@ -287,7 +325,7 @@ class CodeAhead {
 				continue;
 			}
 			const { top, height } = block.pieces[0]!.parentElement!.getBoundingClientRect();
-			const lines = height / linesOf(block.known);
+			const lines = height / block.known.lines;
 			for (const index of block.pieces.keys()) {
 				const from = top + index * PIECE_LINES * lines;
 				const to = Math.min(from + PIECE_LINES * lines, top + height);
@@ -317,7 +355,7 @@ class CodeAhead {
 			if (html === undefined || held(block, index)) continue;
 			const piece = block.pieces[index]!;
 			piece.innerHTML = html;
-			if (html.includes(OTHER)) colorOthers(piece);
+			colorOthers(piece, html);
 			words += piece.childElementCount;
 			block.colored.add(index);
 		}
@@ -362,19 +400,16 @@ class CodeAhead {
 			else this.#giveUp(known);
 			return false;
 		}
-		const text = pieces[html.length]!;
 		try {
-			// Shiki splits lines at a carriage return too: without it there, and back in the text after.
-			const lines = (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
-			const result = grammar.tokenize(lines.map(withoutReturn).join("\n"), known.state);
-			if (result.kind === "replaced") {
+			const colored = coloredText(pieces[html.length]!, known.state, grammar.tokenize);
+			if (colored === undefined) {
 				// By loading a language it embeds: what is colored stays until its turn comes again.
 				html.length = 0;
 				known.state = undefined;
 				return true;
 			}
-			html.push(htmlOf(result.lines, lines, text.endsWith("\n")));
-			known.state = result.state;
+			html.push(colored.html);
+			known.state = colored.state;
 		} catch (error) {
 			reportError("transcript: code could not be colored", error);
 			this.#giveUp(known);
@@ -424,9 +459,20 @@ function selectionEnds(): readonly Node[] {
 	return [first, last];
 }
 
-/** How many lines a code has: all its pieces are full but the last. */
-function linesOf({ pieces }: Known): number {
-	return (pieces.length - 1) * PIECE_LINES + pieces.at(-1)!.split("\n").length;
+/**
+ * `text` in colors, as HTML, and where the grammar stands after it, going on from `state`; none when the grammar was
+ * replaced since.
+ */
+export function coloredText(
+	text: string,
+	state: unknown,
+	tokenize: Tokenize,
+): { readonly html: string; readonly state: unknown } | undefined {
+	const broken = text.endsWith("\n");
+	// Shiki splits lines at a carriage return too: without it there, and back in the text after.
+	const lines = (broken ? text.slice(0, -1) : text).split("\n");
+	const result = tokenize(lines.map(withoutReturn).join("\n"), state);
+	return result.kind === "replaced" ? undefined : { html: htmlOf(result.lines, lines, broken), state: result.state };
 }
 
 function withoutReturn(line: string): string {
@@ -441,13 +487,19 @@ const CLASSES = new Map(
 	]),
 );
 
+/** `text` as HTML that reads as exactly it. */
+export const escaped = (text: string): string =>
+	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll("\r", "&#13;");
+
 /** The color of code that is no token: the block's own, so it needs no element. */
 const OWN = "var(--semantic-color-text-code)";
 
 /** Names a color that is none of the theme's: the page's policy refuses a style written in HTML. */
 const OTHER = "data-code-color";
 
-function colorOthers(piece: HTMLElement): void {
+/** Gives the words in `piece`, whose HTML is `html`, the colors that are none of the theme's. */
+export function colorOthers(piece: HTMLElement, html: string): void {
+	if (!html.includes(OTHER)) return;
 	for (const word of piece.querySelectorAll<HTMLElement>(`[${OTHER}]`)) word.style.color = word.getAttribute(OTHER)!;
 }
 
@@ -460,7 +512,7 @@ function htmlOf(colors: CodeColors["lines"], lines: readonly string[], broken: b
 	let run = "";
 	let color: string | undefined;
 	const flush = () => {
-		const text = run.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+		const text = escaped(run);
 		const kind = color === undefined ? undefined : CLASSES.get(color);
 		if (color === undefined) html += text;
 		else if (kind !== undefined) html += `<span class="${kind}">${text}</span>`;
